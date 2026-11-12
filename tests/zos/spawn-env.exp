@@ -1,0 +1,11 @@
+shareas=YES
+shareas=NO
+shareas=YES
+shareas=[unset]
+spawned script arg
+no magic arg
+spawned script again
+no magic again
+[x]
+steplib=none
+[status 0]

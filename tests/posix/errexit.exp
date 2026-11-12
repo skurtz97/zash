@@ -1,0 +1,51 @@
+1: 1
+yes
+2: 0
+ok3
+3: 0
+ok4
+4: 0
+ok5
+5: 0
+ok6
+6: 0
+ok7
+7: 0
+8: 1
+in-tested
+ok9
+9: 0
+10: 1
+ok11
+11: 0
+ok12
+12: 0
+13: 1
+14: 3
+15: 1
+ok16
+16: 0
+17: 1
+18: 1
+19: 1
+trap-ran
+20: 1
+ok21
+21: 0
+22: 2
+default
+0 
+23: 0
+24: 2
+25: 1
+26: 1
+no-e
+has-e
+echo traced
+traced
+verbose
+noexec 0
+*
+*
+1
+[status 0]

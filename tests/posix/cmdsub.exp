@@ -1,0 +1,41 @@
+a b c  d e f
+[trail]
+[
+
+lead]
+nested deep est
+bq-nested
+dq in bq
+1 0
+4
+5
+
+0
+0
+1
+2
+case-in-sub
+subshell
+a-b
+inner outer
+/
+1
+a"b a'b a a
+$HOME /
+3000
+108893
+heredoc in sub
+) ) ) (
+a
+fn
+in-f arg
+one two three
+ab
+x	y
+ab ab
+7
+from-heredoc
+end
+x x
+deep
+[status 0]

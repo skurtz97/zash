@@ -1,0 +1,41 @@
+1 2 3
+3
+1
+assign ro 2
+unset ro fails
+re-readonly 2
+[unset]
+unset missing 0
+[gone]
+func gone 127
+env
+shell
+temp
+temp
+persist
+in g: tmp
+after g: [unset]
+1
+q='a b'
+e=''
+1
+22
+1
+/tmp
+1
+/tmp
+cd fails
+/tmp/zt.N/a
+pwd-set oldpwd-set
+exported
+0
+c
+4096
+custom> 
+ppid $
+1
+3 a
+4 d
+1 x
+0
+[status 0]

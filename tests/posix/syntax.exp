@@ -1,0 +1,53 @@
+a
+a
+b
+c
+newline-if
+x
+1
+2
+case-nl
+no-dsemi
+1
+paren-pat
+group-nl
+sub-nl
+func-nl
+func-if-body
+func-for-body
+func-subshell-body
+if then else fi for do done while until case esac in { }
+keywords as args:  if
+1 2
+and-continued
+or-continued
+pipe-continued
+a
+b
+c
+bang
+bang-if
+g1
+g2
+s1
+s2
+nested-sub
+spaced-nested
+ab
+abc
+12
+12 1${y}
+a1
+a2
+b1
+b2
+broke
+2
+a;b c&d e|f
+fd-prefix-ok
+(1 was an arg)
+a1
+
+
+end
+[status 0]

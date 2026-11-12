@@ -1,0 +1,30 @@
+plain val cmd 2 bq
+  indented $x \ ` "quotes" 'single'
+quoted $x $(echo cmd) \n
+bs $x
+tabbed val
+two
+spaced delim $x
+first
+second
+UPPER
+[l1]
+[l2]
+in function arg
+linecontinued
+
+blank above
+in if
+in cmdsub
+to file
+in cmdsub
+"in cmdsub"
+'in cmdsub'
+a
+b
+3000
+and-list
+after-and
+two (wins)
+unterminated is ok at end of file
+[status 0]

@@ -1,0 +1,95 @@
+a b
+x
+
+str|    r|l    |00042|ff|10|c|%
+1 2
+3 4
+no newline
+
+a	b\c
+x	y\
+abc|        xy|
+31
+8
+-5
+    3|3    |+3
+/
+/tmp
+5
+6
+[]
+7
+ro 2 1
+[unset]
+b c d
+d
+shift 2
+eval 2
+ev
+empty eval 0
+eval false 1
+sourced d
+1
+colon 0
+0
+1
+t1
+t2
+t3
+t4
+t5
+t6
+t7
+t8
+t9
+t10
+t11
+t12
+t13
+t14
+t15
+t16
+t17
+t18
+t19
+empty test 1
+empty [ 1
+t20
+t21
+t22
+t23
+t24
+t25
+0027
+type-ok
+type 127
+echo
+1
+cv 127
+via-command
+b c|a
+[lead  trail]
+[ab cd]
+[a]
+3 2 1
+1 [nonl]
+[one] []
+eof 1
+wait 0
+-a -b
+0
+a 
+b arg
+c 
+rest: file
+a 
+c 
+b arg
+rest: x y
+rest: x
+? 
+rest: 
+times 0
+hash 0
+exec-replaces
+[status 0]

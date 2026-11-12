@@ -1,0 +1,33 @@
+lower in [a-z]: 26
+upper in [A-Z]: 26
+digits in [0-9]: 10
+a in a-i
+i in a-i
+j in j-r
+r in j-r
+s in s-z
+z in s-z
+j in i-j
+k not in a-j
+case sensitive
+punct class
+alpha class
+digit class
+space class
+upper class
+two classes
+xdigit class
+{a}[b]~c^d|e 14
+a}[b]~c^d|e {a}[b]~c^d|e e
+2
+tilde~ ^    {}|
+tab	here
+newline done
+!"#$%&()*+,-./:;<=>?@[\]^_`{|}~
+2
+2
+31 255 2748
+3
+string less
+string greater
+[status 0]

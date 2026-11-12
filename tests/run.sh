@@ -1,0 +1,103 @@
+#!/bin/sh
+# Run the zash test suite.
+#
+#   sh tests/run.sh ./zash [name-pattern]
+#
+# tests/posix/*.sh  behaviour every POSIX shell agrees on; the .exp files
+#                   were produced by a reference shell (see tests/regen.sh)
+# tests/zash/*.sh   behaviour specific to zash
+# tests/proc/*.sh   process accounting: how many spawns and forks a script
+#                   costs (the last line of .exp is the expected count)
+# tests/linux/*.sh  run only on Linux (error text, /dev/full)
+# tests/zos/*.sh    run only on z/OS (spawn() and BPX environment)
+#
+# Tests named *.ascii.sh depend on ASCII code points or collation and are
+# skipped when the shell under test is an EBCDIC build.
+#
+# This runner checks behaviour only.  The sanitizer and Valgrind runs are
+# separate make targets (asan, valgrind) and exist only on Linux.
+#
+# Each test runs in an empty scratch directory.  Its stdout and stderr,
+# followed by "[status N]", must equal the .exp file.  ZASH_TEST_WRAP may
+# name a wrapper such as valgrind, and ZASH_TEST_SKIP a list of test names
+# to leave out.  Nothing is printed for a passing test
+# unless -v is given.
+
+verbose=0
+if [ "$1" = -v ]; then
+    verbose=1
+    shift
+fi
+shell=${1:?usage: run.sh [-v] shell [pattern]}
+pattern=${2:-}
+case $shell in
+/*) ;;
+*) shell=$PWD/$shell ;;
+esac
+TSH=$shell
+export TSH
+here=$(cd "$(dirname "$0")" && pwd)
+work=${TMPDIR:-/tmp}/zash-test.$$
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM
+mkdir -p "$work" || exit 1
+
+case $(uname -s) in
+Linux) platform=linux ;;
+OS/390) platform=zos ;;
+*) platform=none ;;
+esac
+# "\101" is "A" only if the shell was built for ASCII.
+if [ "$("$shell" -c "printf '\\101'")" = A ]; then
+    ascii=1
+else
+    ascii=0
+fi
+
+pass=0
+fail=0
+for t in "$here"/posix/*.sh "$here"/zash/*.sh "$here"/proc/*.sh \
+    "$here/$platform"/*.sh; do
+    [ -f "$t" ] || continue
+    case $t in
+    *.ascii.sh) [ "$ascii" = 1 ] || continue ;;
+    esac
+    name=${t#"$here"/}
+    name=${name%.sh}
+    case $name in
+    *"$pattern"*) ;;
+    *) continue ;;
+    esac
+    case " $ZASH_TEST_SKIP " in
+    *" $name "*) continue ;;
+    esac
+    dir=$work/d
+    rm -rf "$dir"
+    mkdir "$dir"
+    case $name in
+    proc/*) ZASH_PROCSTAT=1 && export ZASH_PROCSTAT ;;
+    *) unset ZASH_PROCSTAT ;;
+    esac
+    (
+        cd "$dir" || exit 1
+        # shellcheck disable=SC2086
+        $ZASH_TEST_WRAP "$shell" "$t" </dev/null >"$work/out" 2>&1
+        echo "[status $?]" >>"$work/out"
+    )
+    # Error messages name the shell and script; make them comparable.
+    sed -e "s|$t|SCRIPT|g" -e "s|$shell|SHELL|g" "$work/out" >"$work/got"
+    if cmp -s "$work/got" "${t%.sh}.exp"; then
+        pass=$((pass + 1))
+        [ "$verbose" = 1 ] && echo "ok   $name"
+    else
+        fail=$((fail + 1))
+        echo "FAIL $name" >&2
+        diff "${t%.sh}.exp" "$work/got" | sed 's/^/    /' >&2
+    fi
+done
+if [ "$fail" -gt 0 ]; then
+    echo "$fail failed, $pass passed" >&2
+    exit 1
+fi
+[ "$verbose" = 1 ] && echo "$pass passed"
+exit 0

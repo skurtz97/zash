@@ -1,0 +1,4 @@
+YES: same address space
+NO: own address space
+fork: own address space
+[status 0]

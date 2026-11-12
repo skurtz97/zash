@@ -1,0 +1,7 @@
+# z/OS: check text out tagged ISO8859-1 so both ASCII and EBCDIC builds read it.
+* text=auto eol=lf
+*.c    text zos-working-tree-encoding=iso8859-1 git-encoding=utf-8
+*.h    text zos-working-tree-encoding=iso8859-1 git-encoding=utf-8
+*.sh   text zos-working-tree-encoding=iso8859-1 git-encoding=utf-8
+*.md   text zos-working-tree-encoding=iso8859-1 git-encoding=utf-8
+Makefile text zos-working-tree-encoding=iso8859-1 git-encoding=utf-8

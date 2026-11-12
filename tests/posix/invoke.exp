@@ -1,0 +1,57 @@
+c-string
+name a b 2
+5
+1
+a
+b
+127
+syntax 2
+syntax 2
+syntax 2
+noscript fails
+from-stdin
+args x y
+one
+two
+script-file arg
+script-file arg2
+3
+no-trailing-newline
+a
+b
+-e 1
+-u 2
+combined
+1
+dash-c ok
+echotraced
+traced
+-n 0
+*
+plus-e
+3
+exit-trap
+2
+last-command
+exit-trap-exec
+sub
+4
+after
+multi
+1
+2
+here-stdin
+after
+a
+b
+multi
+line
+exported
+[unset]
+0
+Terminated
+sig 143
+bare exit 0
+exit keeps 1
+1
+[status 0]

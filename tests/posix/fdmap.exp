@@ -1,0 +1,37 @@
+out
+err
+out
+err
+piped: err
+out
+out
+out
+to3
+to9
+fd4: to3
+heredoc on fd 5
+fd 3 closed
+stdout closed
+stdin closed
+stderr closed: 2
+inherited
+inherited
+dup
+1
+first
+second
+first
+second
+e
+first
+second
+via stderr: data
+data
+x
+order matters: 0
+(nothing above)
+rw
+no descriptor leak: ok
+1
+[unset]
+[status 0]

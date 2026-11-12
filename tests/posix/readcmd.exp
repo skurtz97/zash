@@ -1,0 +1,39 @@
+[a b c]
+[a] [b c]
+[a] [b] [c] []
+[a] [b]
+[a] [b:c]
+[a] [] [c]
+[] [a] []
+[a b] [c d]
+[ a b ]
+[a b] [c]
+[ab]
+[a\] [b]
+[a	b]
+1 [l1l2l3] []
+1 [partial]
+1 []
+0 []
+<one>
+<two>
+k -> v
+b
+[data]
+[2 3 4 5]
+[b]
+[b:c:]
+[b:c::]
+1 [trail]
+[from file]
+devnull 1 []
+first second
+|  keep  spaces  |
+|back\slash|
+1
+4
+9
+b
+r
+s
+[status 0]

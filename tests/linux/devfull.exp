@@ -1,0 +1,9 @@
+SCRIPT: line 2: write error: No space left on device
+echo s=1
+SCRIPT: line 3: write error: No space left on device
+printf s=1
+SCRIPT: line 4: write error: No space left on device
+SCRIPT: line 4: write error: No space left on device
+subshell s=1
+ok
+[status 0]

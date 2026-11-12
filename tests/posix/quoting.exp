@@ -1,0 +1,16 @@
+single $x `y` \z
+double $x `y` \z "q" 
+a b cde'f
+a b a  b $x
+a
+b
+ab
+a  b$xa  b
+ $
+2
+' " \ \
+$HOME " ' \
+
+a#b c #d
+tab	here
+[status 0]

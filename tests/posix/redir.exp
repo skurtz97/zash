@@ -1,0 +1,37 @@
+one
+one
+two
+2
+err
+err2
+err
+out
+out
+err
+via3
+one
+two
+a b c
+empty-ok
+noclobber 2
+yes
+missing 2
+baddir 2
+rw
+got via3
+1
+2
+cond
+infunc
+sub
+sub2
+keep
+kept
+3
+to5
+badfd 2
+heredoc to file
+shown
+dyn
+status 0
+[status 0]

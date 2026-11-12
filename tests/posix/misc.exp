@@ -1,0 +1,39 @@
+1
+1 2
+x1
+with space
+tilde-assign
+1
+tilde-slash
+~ ~ a~
+tilde-colon
+[1]
+dflt dflt
+1
+3
+axb
+
+; && | ; & | < > ( )
+a
+b
+c
+paren
+paren2
+brace
+semi
+0
+misc.sh
+expanded
+1000
+10 10 11
+11
+~
+/h
+a b c
+{a,b} {} { }
+5
+1 1
+11
+0
+42
+[status 7]

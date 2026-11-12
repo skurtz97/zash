@@ -1,0 +1,71 @@
+a b q r q  r q r
+'single in dq' single  unq
+$esc a}b a}b
+b a b
+a b a b
+* * *
+a  b a b a  b
+[a b]
+[c d]
+[a]
+[b]
+[c]
+[d]
+[a b c d]
+[pre a b]
+[c d post]
+[a b]
+[c d]
+[a b]
+[c d]
+[a b]
+[c d]
+[none]
+zero iterations
+[]
+[x y z]
+[x y z]
+[x y z]
+[x:y z]
+[x:y z]
+a b
+$(not run) $(not run) $(not run)
+a"b a a$b a`b a\zb a
+continued
+ab ab ab a
+0
+1
+1
+1
+0
+1
+1 [x]
+1 [  x  ]
+3 1 31 a1
+abc a b ab ab
+bc ab bc ab abc abc x
+aXb a bXc c
+d.e a/b.c a/b.c/d a/b c/d.e e
+x] [x x]
+*b b 
+bc abc
+3 3 1
+ [] [] [x]
+3 3 3 6 6
+22a
+assigned
+assigned
+deep
+'q'
+2:a:bc
+x y x  y x yx y x  yx  y
+a b c
+abcd
+ x 
+1
+1 150 300
+inner-defined
+bottom
+2000 2000
+2000
+[status 0]
