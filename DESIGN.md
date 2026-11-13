@@ -23,8 +23,11 @@ written but not yet verified on z/OS, it says so.
 15. [HLASM](#hlasm)
 16. [Testing](#testing)
 17. [Deliberate differences from other shells](#deliberate-differences-from-other-shells)
-18. [Roadmap](#roadmap)
-19. [Open questions](#open-questions)
+18. [Extensions](#extensions)
+19. [The interactive layer](#the-interactive-layer)
+20. [Job control](#job-control)
+21. [Roadmap](#roadmap)
+22. [Open questions](#open-questions)
 
 ## What zash is
 
@@ -43,34 +46,44 @@ character encoding.
 
 ## Language level
 
-- **C23**, compiled with `-std=c23`.
-- **Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS.** No other
-  compiler is a target. The legacy z/OS XL C/C++ (`xlc`) cannot compile
-  C23 and is not supported.
-- **Clang 21 on both platforms.** Open XL C/C++ on z/OS is currently
-  based on Clang 21.1.1, and Linux development uses Clang 21 as well, so
-  the two front ends accept the same language. All of C23 that Clang 21
-  implements is fair game, and the code uses it where it makes the code
-  clearer or safer:
+- **C11**, compiled with `-std=c11` and no compiler extensions beyond a
+  few attributes that are wrapped in macros. C23 was tried first and
+  dropped: it cannot be relied on for the z/OS toolchain.
+- **Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS.** The tree
+  also builds cleanly with GCC (`-std=c11 -pedantic -Wall -Wextra`),
+  which is checked from time to time to keep the code honest. The legacy
+  z/OS XL C/C++ (`xlc`) is not a target.
+- What the code uses from C11 and C99: `_Noreturn`, `_Static_assert`,
+  `_Alignas`, `<stdbool.h>`, designated initialisers, compound literals,
+  flexible array members, `static` array parameters.
+- Three attributes are used through macros in `shell.h`, which expand to
+  nothing on a compiler that lacks them: `NODISCARD`, `FALLTHROUGH`,
+  `UNREACHABLE()`; plus `PRINTFLIKE` for format checking.
+- Constants are `#define`s with a typed value, or anonymous `enum`s for
+  sets of related integer constants.
+- Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes
+  -Wmissing-prototypes -Wconversion`, and the tree stays warning-free.
 
-  | Feature | Used for |
-  |---|---|
-  | `constexpr` objects | sizes and limits, instead of `#define` |
-  | `bool`, `true`, `false`, `nullptr` | everywhere |
-  | `[[noreturn]]`, `[[nodiscard]]`, `[[maybe_unused]]`, `[[fallthrough]]` | intent the compiler can check |
-  | enums with a fixed underlying type | compact, typed tags in the tree |
-  | `typeof`, `auto` | generic helpers and obvious initialisers |
-  | `static_assert` | layout and table-size assumptions |
-  | `<stdckdint.h>` | overflow-checked arithmetic |
-  | `unreachable()`, digit separators, `{}` initialisers | as needed |
-  | `#embed` | available; no use for it yet |
+### Style
 
-  A Linux build with an older Clang is not supported. **To verify on
-  z/OS:** that the installed Open XL release accepts `-std=c23` and the
-  library pieces (`<stdckdint.h>`, `unreachable()`), which come from the
-  compiler's own headers rather than the z/OS C library.
-- Warnings: `-Wall -Wextra`, and the tree stays warning-free.
-- Formatting: clang-format, LLVM base, 4-space indent, 80 columns.
+- Formatting: clang-format (`.clang-format`: LLVM base, 4-space indent,
+  80 columns). `make format` applies it.
+- Types are declared as `typedef struct name { ... } name;` and
+  `typedef enum name { ... } name;` and are then used by the bare name.
+  A struct that refers to itself uses `struct name *` inside its own
+  body. An enum that only groups constants (flag bits, key codes) stays
+  anonymous and gets no typedef.
+- Because typedef names share a namespace with variables, a type is
+  never given the name of an existing variable or function: hence
+  `input_src` (there is a global `input`), `tok_kind` (the current token
+  is `tok`) and `arena_marker` (the function is `arena_mark()`).
+- Every function, type, global and macro has a Doxygen comment
+  (`/** @brief ... */`) at its definition; struct members and enum
+  constants are documented with `/**< ... */`. Prototypes in headers are
+  not documented a second time. Longer explanations use Markdown.
+  `make doc` runs Doxygen if it is installed.
+- `.clang-tidy` and `.clangd` are provided; `make tidy` and
+  `make compdb` drive them.
 
 ## Source layout
 
@@ -79,18 +92,28 @@ One directory, one module per file, each with a narrow header.
 | File | Contents |
 |---|---|
 | `shell.h`, `util.c` | heap, arenas, string builder, buffered output, errors |
+| `charset.h` | control characters that differ between ASCII and EBCDIC |
 | `ast.h` | parse tree types |
 | `input.c`, `parser.c`, `parser.h` | input stack, lexer, recursive-descent parser |
+| `alias.c` | alias table, `alias`, `unalias` |
 | `var.c`, `var.h` | variables, scopes, positional parameters, environment |
 | `expand.c`, `expand.h` | word expansion, field splitting, globbing |
 | `pattern.c` | `case`/glob/trim pattern matching |
-| `arith.c` | `$(( ))` |
-| `exec.c`, `exec.h` | evaluator, pipelines, command substitution, jobs |
+| `arith.c` | `$(( ))`, `(( ))`, `let` |
+| `exec.c`, `exec.h` | evaluator, pipelines, command substitution |
+| `jobs.c` | child processes, the job table, job control, `jobs` `fg` `bg` `wait` |
+| `unparse.c` | command text for job listings |
 | `redir.c` | redirection: real and planned |
-| `trap.c` | signals and `trap` |
-| `builtin.c`, `test.c`, `printf.c` | builtins |
+| `trap.c` | signals, `trap`, `kill` |
+| `builtin.c`, `test.c`, `printf.c` | POSIX builtins |
+| `builtin_ext.c` | `print`, `whence`, `typeset`, `let`, `setvar`, `ulimit` |
+| `interact.c`, `interact.h` | prompts and reading lines from a terminal |
+| `history.c` | history list, `HISTFILE`, `fc` |
+| `edit_builtin.c` | the built-in line editor (emacs and vi modes) |
+| `edit_libedit.c` | the same interface on top of libedit (optional) |
+| `complete.c` | completion candidates for the built-in editor |
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the only platform-specific code |
-| `main.c` | startup, options, the read-eval loop |
+| `main.c` | startup, options, exit |
 
 Everything except `sys_zos.c` compiles and runs on Linux. That is a
 design constraint, not a convenience: it is what lets the sanitizers and
@@ -401,6 +424,7 @@ Tests are written with the code, not after it.
 | `tests/zash/`: behaviour specific to zash | regressions in the deliberate differences | Linux, z/OS |
 | `tests/proc/`: process accounting (`ZASH_PROCSTAT`) | an unexpected `fork()` or extra process | Linux, z/OS |
 | `tests/linux/`, `tests/zos/` | platform-specific behaviour (`/dev/full`; `spawn()`, BPX variables, address spaces) | one platform each |
+| `tests/linux/i-*.sh`: the interactive shell driven through a pseudo-terminal | editor keys, completion, history, prompts, job control | Linux (needs python3; skipped without it) |
 | `make asan`: the suite under ASan + UBSan | memory errors, undefined behaviour | Linux |
 | `make valgrind`: the suite under Valgrind | uninitialised reads, invalid frees | Linux |
 | Parser fuzzing and randomised arithmetic against bash (ad hoc so far) | crashes on malformed input, evaluator disagreements | Linux |
@@ -427,6 +451,13 @@ Rules:
   dependency is a bug in the test.
 - The `tests/zos/` expectations were written from documentation and have
   not been run. The first z/OS build must review them, not trust them.
+- The interactive tests are the one exception to "POSIX utilities only":
+  they need a pseudo-terminal, which `tests/tools/ptydrive.py` provides.
+  They run on Linux; on z/OS the interactive layer has to be tried by
+  hand until there is a driver that runs there.
+- Under Valgrind only the outer shell of each test is instrumented; a
+  shell that a test starts itself (`$TSH -c ...`, the interactive tests)
+  runs natively. The ASan build has no such gap.
 
 ## Deliberate differences from other shells
 
@@ -436,7 +467,20 @@ Rules:
   `fork()`, and variables set in the loop survive it.
 - Consequently `cmd | exit 3` exits the shell, and `cmd | cd dir` changes
   its directory.
+- **Under job control every stage is a process.** In an interactive
+  shell with `set -m` (the default there) the last stage is not run in
+  the shell, because it could not be stopped with the rest of the job;
+  `cmd | read x` therefore does not set `x` at the prompt. bash makes
+  the same choice.
 - **`$((` is always arithmetic** (as in dash).
+- **`((` at the start of a command is arithmetic only if it can be.**
+  `((a) | b)` and `((echo x))` remain nested subshells, as POSIX has
+  them; see `parse_arith_command()` for the rule. Write `( (` to be
+  certain of a subshell.
+- **`trap` in a pipeline or `$( )` prints the traps of the shell that
+  started it**, until that subshell sets a trap of its own.
+- **`function` is a reserved word**, so a command cannot be named
+  `function`.
 - **Arithmetic** has `++`, `--`, the comma operator and every `op=`.
 - **A script on standard input shares it with its commands.** zash never
   reads ahead of the command it is running, so
@@ -450,26 +494,157 @@ Rules:
 - **`local`** is provided (as in FreeBSD sh and dash) although POSIX does
   not define it.
 - **`set -o pipefail`** is provided (POSIX.1-2024).
+- The extensions listed under [Extensions](#extensions).
+
+## Extensions
+
+Features beyond POSIX `sh`, taken from FreeBSD `sh` and the Korn shell.
+The z/OS `/bin/sh` is described by IBM as based on the KornShell and
+conforming to POSIX 1003.2-1992, so scripts written for it use `print`,
+`whence`, `typeset`, `alias` and `function name { }`; the Korn items are
+chosen to keep those scripts running.
+
+### The performance rule
+
+An extension is accepted only if it costs a script that does not use it
+nothing measurable. Concretely:
+
+- **Parse-time or lookup-time only.** `function f { }` and `$'...'` are
+  gone after parsing. New builtins are rows in the builtin table.
+- **Computed on read.** `RANDOM` and `SECONDS` are `V_DYNAMIC`: an unused
+  one costs nothing.
+- **Inside a branch that is already taken.** The `ERR` trap is tested
+  only after a command has failed, where `errexit` was already tested.
+  Integer and dynamic variables share the one flag test that read-only
+  variables already needed in `var_set_n()`.
+- **Guarded by one test.** Alias lookup is skipped while no alias is
+  defined, and happens while parsing, so a loop body pays once.
+- **Measured.** Instruction counts (`valgrind --tool=callgrind`) of the
+  benchmarks before and after the whole extension and interactive work
+  differ by about 0.1% (loop, strings, functions, read loop). One real
+  regression was found this way and fixed: more builtins meant longer
+  hash chains in the command table, so entries now store their hash and
+  compare it before the name.
+
+### Implemented
+
+| Item | From | Notes |
+|---|---|---|
+| `$'...'` | FreeBSD, ksh93 | decoded in the lexer; `\cX` in ASCII builds only |
+| `alias`, `unalias` | POSIX/XSI | command position; a value ending in a blank chains |
+| `function name { }` | ksh | same node as `name() { }` |
+| `(( expr ))`, `let` | ksh | reuse `arith.c` |
+| `typeset [-irx]`, `integer` | ksh | local inside a function |
+| `print [-nrR] [-u fd]` | ksh | pure builtin: runs in-shell in pipelines and `$( )` |
+| `whence [-pv]` | ksh | |
+| `RANDOM`, `SECONDS` | ksh | assignable (seed, restart) |
+| `trap ... ERR` | ksh | |
+| `read -t seconds` | ksh, FreeBSD | status above 128 on timeout |
+| `setvar name value` | FreeBSD | assignment by name without `eval` |
+| `ulimit` | FreeBSD, XSI | resources present on the platform |
+| `chdir`, `trap -p` | FreeBSD | |
+| `set -o` `notify trackall nolog ignoreeof emacs vi` | both | the first three are accepted and have no effect |
+| `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
+| `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
+
+### Deferred or declined
+
+- **`[[ ]]`.** Common in ksh scripts; needs a second expression parser.
+  Next on the list.
+- **Indexed arrays.** Variables hold one string; arrays touch `var.c`
+  and `expand.c` on the hot path. Only if real scripts need them, and
+  measured first.
+- **Extended globbing (`@(a|b)`, `*(x)`),** co-processes (`|&`,
+  `print -p`), `typeset -u/-l/-L/-R`, `select`.
+- **ksh93 and bash extras:** associative arrays, `${v/pat/repl}`,
+  `${v:off:len}`, floating point, process substitution.
+- **`MAIL` checking, `bind`,** and FreeBSD's `-p` privileged mode.
+
+## The interactive layer
+
+Nothing here is reached by a script. The single hook on the shared path
+is one test in `input_fill()`: "is this input a terminal in an
+interactive shell?"
+
+- **Prompts** (`interact.c`). PS1 and PS2 get FreeBSD's backslash
+  escapes (`\h \H \u \w \W \$`) and then parameter, command and
+  arithmetic expansion. The prompt is expanded from inside the lexer, so
+  the parser's state is saved around it, and an error in the expansion
+  falls back to the raw text instead of failing at every prompt.
+- **The built-in editor** (`edit_builtin.c`) needs only a terminal that
+  understands four ANSI sequences; there is no terminfo or curses
+  dependency. The line is drawn on one row that scrolls sideways, and is
+  redrawn in a single `write()` per key. Emacs mode has the usual motion,
+  kill and yank keys, `^R` incremental search and Tab completion. Vi mode
+  has insert and command modes with counts, the common motions, `d c y`
+  with motions, `x X r ~ D C S p P u`, history with `k j G / ? n N`.
+  UTF-8 is handled as far as single-width characters.
+- **libedit** (`edit_libedit.c`) implements the same two functions:
+  `make EDIT=libedit LDLIBS=-ledit`. The shell's own history list stays
+  authoritative and is copied into libedit before each line.
+- **Completion** (`complete.c`): variables after `$`; aliases,
+  functions, builtins and `PATH` programs in command position; files
+  elsewhere, with `/` after a directory. Completed text is
+  backslash-escaped unless the word is inside quotes.
+- **History** (`history.c`): whole commands (a PS2 line is appended to
+  its entry), `HISTSIZE`, `HISTFILE` (mode 0600), and `fc -l`, `fc -s`,
+  `fc -e`.
+- **Character sets.** Key codes and ESC come from `charset.h`. The
+  EBCDIC values are IBM-1047 and have not been tried on a z/OS terminal.
+
+## Job control
+
+Job control is on when `set -m` is, which is the default for an
+interactive shell on a terminal (`jobs.c`).
+
+- Without it, nothing changes: a foreground child is one `waitpid()`,
+  and no process group or job record exists for it. Background children
+  are recorded so that `wait`, `jobs`, `kill %n` and `$!` work.
+- With it, each command that creates processes is a job in its own
+  process group. The evaluator brackets process creation with
+  `job_begin()` and `job_wait_fg()` or `job_end_bg()`; while a job is
+  being launched, `fork_shell()` and `spawn_command()` ask `jobs.c` for
+  the group to join.
+- **Spawn and the terminal.** A forked child puts itself in the group
+  and takes the terminal before it runs anything. A spawned child cannot
+  run code, so the platform layer does it: `POSIX_SPAWN_SETPGROUP` plus,
+  on glibc 2.35 and later, the `tcsetpgrp` file action; on z/OS,
+  `SPAWN_SETGROUP` and `SPAWN_SETTCPGRP` in the inheritance structure
+  (unverified). Where neither exists the parent hands over the terminal
+  and sends `SIGCONT`, in case the child touched the terminal first.
+- The shell ignores `SIGTSTP`, `SIGTTIN` and `SIGTTOU`, takes the
+  terminal back when a job stops or ends, and restores the terminal
+  modes if the job stopped or was killed.
+- `^C` reaches only the foreground job. When a job dies of `SIGINT` the
+  shell abandons the rest of the command line, as it would without job
+  control.
+- Job listings need command text, which the shell does not keep; it is
+  rebuilt from the tree by `unparse.c` when a job is recorded.
 
 ## Roadmap
 
-1. **Scripting core** (done on Linux): parser, expansion, spawn-first
-   execution, redirection, traps, builtins, tests, benchmarks against
-   dash on Linux.
-2. **First z/OS build**: compile with Open XL in both character modes,
-   resolve every `VERIFY`, run the suite, benchmark against `/bin/sh`
-   with and without `_BPX_SHAREAS`.
-3. **Interactive layer**: built-in line editor with history and file and
-   command completion; libedit as a compile-time alternative; job
-   control; aliases; `fc`.
-4. **z/OS features**: file tagging and auto-conversion, MVS data sets,
+1. **Scripting core** (done on Linux).
+2. **Extensions, job control and the interactive layer** (done on Linux,
+   tested there under ASan/UBSan; interactive tests need a
+   pseudo-terminal).
+3. **First z/OS build**: compile with Open XL in both character modes,
+   resolve every `VERIFY` in `sys_zos.c` and `charset.h`, run the suite,
+   try the editor on a real terminal, benchmark against `/bin/sh` with
+   and without `_BPX_SHAREAS`.
+4. **`[[ ]]`**, then whatever real z/OS scripts turn out to need.
+5. **z/OS features**: file tagging and auto-conversion, MVS data sets,
    `tso`, z/OS-specific builtins.
-5. **Tuning**: profile on z/OS; HLASM where it is justified.
+6. **Tuning**: profile on z/OS; HLASM where it is justified.
 
 ## Open questions
 
 - Should zash apply any `_BPX_SHAREAS` default of its own, such as
   excluding background jobs, or stay a pure pass-through like `/bin/sh`?
 - Is `read` from a pipe worth optimising beyond one byte per `read()`?
+- Should a vi-mode user get `v` (edit the line in `$EDITOR`) and `.`
+  (repeat)? They are the two commonly used vi keys still missing.
+- Should an interactive shell predefine the Korn aliases (`history`,
+  `r`)? At present nothing is predefined, so the alias table stays empty
+  unless the user fills it.
 - `a | b &` and `{ a; } | b` still fork where a spawn-only plan exists;
   worth doing once z/OS measurements say how much a fork really costs.
