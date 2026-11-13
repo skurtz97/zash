@@ -1,10 +1,11 @@
-/*
- * expand.c: word expansion.
+/**
+ * @file expand.c
+ * @brief Word expansion.
  *
- * A word's parts are expanded in one pass.  In field mode each output byte
- * is recorded as quoted or unquoted in a parallel mask, which is all that
- * field splitting and pathname expansion need to know; the text itself
- * never carries quoting marks, so it is safe in any character set.
+ * A word's parts are expanded in one pass.  In field mode each output
+ * byte is recorded as quoted or unquoted in a parallel mask, which is all
+ * that field splitting and pathname expansion need to know; the text
+ * itself never carries quoting marks, so it is safe in any character set.
  */
 #include "expand.h"
 
@@ -17,32 +18,50 @@
 #include "exec.h"
 #include "var.h"
 
-enum xmode : unsigned char {
-    X_FIELDS, /* command arguments: split and glob */
-    X_SINGLE, /* one string, quotes removed */
-    X_PATTERN /* one string, quoted characters backslash-escaped */
-};
+/**
+ * @brief What an expansion is producing.
+ */
+typedef enum xmode {
+    X_FIELDS, /**< command arguments: split and glob */
+    X_SINGLE, /**< one string, quotes removed */
+    X_PATTERN /**< one string, quoted characters backslash-escaped */
+} xmode;
 
-enum sepstate : unsigned char { SEP_NONE, SEP_SPACE, SEP_HARD };
+/**
+ * @brief What ended the previous field, which decides whether a following IFS
+ * delimiter creates an empty field.
+ */
+typedef enum sepstate { SEP_NONE, SEP_SPACE, SEP_HARD } sepstate;
 
-struct expand {
-    enum xmode mode;
-    struct strbuf text;
-    struct strbuf mask; /* X_FIELDS: 1 where the byte is unquoted */
-    bool have;          /* a field is in progress (it may be empty) */
-    bool glob;          /* ... and contains an unquoted * ? or [ */
-    enum sepstate sep;  /* what ended the previous field */
-    int arg_depth;      /* inside the word of an unquoted ${x-word} */
+/**
+ * @brief State of one expansion.
+ */
+typedef struct expansion {
+    xmode mode;
+    strbuf text;
+    strbuf mask;   /**< X_FIELDS: 1 where the byte is unquoted */
+    bool have;     /**< a field is in progress (it may be empty) */
+    bool glob;     /**< ... and contains an unquoted * ? or [ */
+    sepstate sep;  /**< what ended the previous field */
+    int arg_depth; /**< inside the word of an unquoted ${x-word} */
     char **argv;
     int argc;
     int cap;
-};
+} expansion;
 
-static void expand_parts(struct expand *x, const struct wpart *p);
+static void expand_parts(expansion *x, const wpart *p);
 
+/**
+ * @brief The empty field, shared.
+ */
 static const char empty_string[] = "";
 
-static void field_add(struct expand *x, const char *s) {
+/**
+ * @brief Append a finished field to the argument vector.
+ * @param x Expansion state.
+ * @param s The field (scratch memory), or NULL to terminate the vector.
+ */
+static void field_add(expansion *x, const char *s) {
     if (x->argc + 1 >= x->cap) {
         int cap = x->cap ? x->cap * 2 : 16;
         x->argv =
@@ -53,22 +72,39 @@ static void field_add(struct expand *x, const char *s) {
     x->argv[x->argc++] = (char *)s;
 }
 
+/**
+ * @brief glob_expand() callback: add one matching path as a field.
+ */
 static void glob_add(void *ctx, const char *path) {
     field_add(ctx, arena_strndup(&scratch, path, strlen(path)));
 }
 
+/**
+ * @brief qsort() comparison of two strings.
+ */
 static int cmp_str(const void *a, const void *b) {
     return strcmp(*(char *const *)a, *(char *const *)b);
 }
 
+/**
+ * @brief Is `c` special in a pattern, so that a quoted one must be escaped?
+ */
 static bool is_pattern_char(char c) {
     return c == '*' || c == '?' || c == '[' || c == ']' || c == '\\' ||
            c == '!' || c == '^' || c == '-';
 }
 
-/* Pathname-expand a finished field, or keep it if nothing matches. */
-static void glob_field(struct expand *x, const char *s) {
-    struct strbuf pat;
+/**
+ * @brief Pathname-expand a finished field, or keep it if nothing matches.
+ *
+ * Quoted bytes are backslash-escaped first so that only unquoted pattern
+ * characters are active.  Matches are sorted.
+ *
+ * @param x Expansion state.
+ * @param s The field's text.
+ */
+static void glob_field(expansion *x, const char *s) {
+    strbuf pat;
     sb_init(&pat, &scratch);
     for (size_t i = 0; i < x->text.len; i++) {
         if (!x->mask.s[i] && is_pattern_char(s[i]))
@@ -84,12 +120,14 @@ static void glob_field(struct expand *x, const char *s) {
               cmp_str);
 }
 
-/*
- * Is the field really a pattern?  An unquoted "[" only starts a bracket
- * expression if an unquoted "]" follows, so the test command "[" and
- * words like "a[1" are spared a pointless directory scan.
+/**
+ * @brief Is the field really a pattern?
+ *
+ * An unquoted `[` only starts a bracket expression if an unquoted `]`
+ * follows, so the test command `[` and words like `a[1` are spared a
+ * pointless directory scan.
  */
-static bool worth_globbing(const struct expand *x) {
+static bool worth_globbing(const expansion *x) {
     const char *s = x->text.s;
     const char *m = x->mask.s;
     bool open = false;
@@ -103,7 +141,11 @@ static bool worth_globbing(const struct expand *x) {
     return false;
 }
 
-static void field_end(struct expand *x) {
+/**
+ * @brief Finish the field in progress: glob it if it is a pattern, add it to
+ * the result, and start a new one.
+ */
+static void field_end(expansion *x) {
     const char *s = sb_cstr(&x->text);
     if (x->glob && !opt.noglob && worth_globbing(x))
         glob_field(x, s);
@@ -115,7 +157,15 @@ static void field_end(struct expand *x) {
     x->glob = false;
 }
 
-static void put_field_bytes(struct expand *x, const char *s, size_t n,
+/**
+ * @brief Append bytes to the field in progress, recording whether they are
+ * quoted.
+ * @param x        Expansion state.
+ * @param s        Bytes.
+ * @param n        How many.
+ * @param unquoted Whether they take part in splitting and globbing.
+ */
+static void put_field_bytes(expansion *x, const char *s, size_t n,
                             bool unquoted) {
     sb_put(&x->text, s, n);
     sb_reserve(&x->mask, n);
@@ -133,7 +183,13 @@ static void put_field_bytes(struct expand *x, const char *s, size_t n,
     }
 }
 
-static void emit_quoted(struct expand *x, const char *s, size_t n) {
+/**
+ * @brief Emit text that came from inside quotes: never split or globbed.
+ *
+ * In pattern mode its pattern characters are escaped so that they match
+ * themselves.
+ */
+static void emit_quoted(expansion *x, const char *s, size_t n) {
     switch (x->mode) {
     case X_FIELDS:
         put_field_bytes(x, s, n, false);
@@ -151,11 +207,13 @@ static void emit_quoted(struct expand *x, const char *s, size_t n) {
     }
 }
 
-/*
- * Emit the unquoted result of an expansion: in field mode it is split at
- * IFS characters as it goes.
+/**
+ * @brief Emit the unquoted result of an expansion.
+ *
+ * In field mode it is split at IFS characters as it goes: white-space
+ * delimiters merge, and other delimiters each end a field.
  */
-static void emit_split(struct expand *x, const char *s, size_t n) {
+static void emit_split(expansion *x, const char *s, size_t n) {
     if (x->mode != X_FIELDS) {
         sb_put(&x->text, s, n);
         return;
@@ -185,8 +243,13 @@ static void emit_split(struct expand *x, const char *s, size_t n) {
     }
 }
 
-/* Emit unquoted text that was written literally in the script. */
-static void emit_lit(struct expand *x, const char *s, size_t n) {
+/**
+ * @brief Emit unquoted text that was written literally in the script.
+ *
+ * Literal text is not field-split, except inside the word of an unquoted
+ * `${x-word}`.
+ */
+static void emit_lit(expansion *x, const char *s, size_t n) {
     if (x->mode != X_FIELDS)
         sb_put(&x->text, s, n);
     else if (x->arg_depth)
@@ -195,7 +258,10 @@ static void emit_lit(struct expand *x, const char *s, size_t n) {
         put_field_bytes(x, s, n, true);
 }
 
-static void emit(struct expand *x, const char *s, size_t n, bool quoted) {
+/**
+ * @brief Emit text as quoted or unquoted.
+ */
+static void emit(expansion *x, const char *s, size_t n, bool quoted) {
     if (quoted)
         emit_quoted(x, s, n);
     else
@@ -204,13 +270,19 @@ static void emit(struct expand *x, const char *s, size_t n, bool quoted) {
 
 /* ---- tilde ----------------------------------------------------------- */
 
-/*
- * Expand the tilde-prefix at s[0] == '~'.  Returns how many bytes of `s`
- * it replaced, or 0 if there is nothing to expand.  `last` says no more
- * parts follow, so a prefix may run to the end of `s`.
+/**
+ * @brief Expand a tilde-prefix.
+ *
+ * @param x      Expansion state.
+ * @param s      Text starting with `~`.
+ * @param n      Length of `s`.
+ * @param assign In an assignment, where `:` also ends the prefix.
+ * @param last   No more parts follow, so the prefix may run to the end.
+ * @return How many bytes of `s` were replaced, or 0 if there is nothing to
+ *         expand (unknown user, or the prefix is cut short by a quote).
  */
-static size_t expand_tilde(struct expand *x, const char *s, size_t n,
-                           bool assign, bool last) {
+static size_t expand_tilde(expansion *x, const char *s, size_t n, bool assign,
+                           bool last) {
     size_t e = 1;
     while (e < n && s[e] != '/' && !(assign && s[e] == ':'))
         e++;
@@ -222,7 +294,7 @@ static size_t expand_tilde(struct expand *x, const char *s, size_t n,
     } else {
         const struct passwd *pw =
             getpwnam(arena_strndup(&scratch, s + 1, e - 1));
-        home = pw ? pw->pw_dir : nullptr;
+        home = pw ? pw->pw_dir : NULL;
     }
     if (!home)
         return 0;
@@ -230,8 +302,16 @@ static size_t expand_tilde(struct expand *x, const char *s, size_t n,
     return e;
 }
 
-/* Unquoted literal in an assignment value: ~ after the = and each : */
-static void emit_assign_lit(struct expand *x, const char *s, size_t n,
+/**
+ * @brief Emit an unquoted literal of an assignment value, expanding `~` after
+ * the `=` and after each `:` (as in `PATH=~/bin:~/sbin`).
+ * @param x        Expansion state.
+ * @param s        The literal.
+ * @param n        Its length.
+ * @param at_start It directly follows the `=`.
+ * @param last     It is the last part of the word.
+ */
+static void emit_assign_lit(expansion *x, const char *s, size_t n,
                             bool at_start, bool last) {
     size_t i = 0;
     bool may_start = at_start;
@@ -257,8 +337,13 @@ static void emit_assign_lit(struct expand *x, const char *s, size_t n,
 
 /* ---- parameters ------------------------------------------------------ */
 
+/**
+ * @brief Join the positional parameters into one string.
+ * @param sep Separator, or NUL for none.
+ * @return The joined string, in scratch memory.
+ */
 static const char *join_params(char sep) {
-    struct strbuf sb;
+    strbuf sb;
     sb_init(&sb, &scratch);
     for (int i = 0; i < shellparam.n; i++) {
         if (i && sep)
@@ -268,8 +353,17 @@ static const char *join_params(char sep) {
     return sb_cstr(&sb);
 }
 
-/* $@ and $* with no operator. */
-static void expand_all_params(struct expand *x, char which, bool quoted) {
+/**
+ * @brief Expand `$@` or `$*` with no operator.
+ *
+ * `"$@"` gives one field per parameter, even an empty one; `"$*"` gives
+ * one field joined with the first character of IFS; unquoted, both are
+ * split.
+ * @param x      Expansion state.
+ * @param which  `@` or `*`.
+ * @param quoted Whether the expansion is inside double quotes.
+ */
+static void expand_all_params(expansion *x, char which, bool quoted) {
     int n = shellparam.n;
     char **p = shellparam.p;
     if (x->mode != X_FIELDS) {
@@ -297,6 +391,13 @@ static void expand_all_params(struct expand *x, char which, bool quoted) {
     }
 }
 
+/**
+ * @brief Value of a special parameter (`$?`, `$$`, `$#`, `$!`, `$-`).
+ * @param c    The parameter character.
+ * @param buf  Work space for numbers.
+ * @param size Size of `buf`.
+ * @return The value, or NULL if it is unset (`$!` before any `&`).
+ */
 static const char *special_value(char c, char *buf, size_t size) {
     switch (c) {
     case '?':
@@ -308,32 +409,44 @@ static const char *special_value(char c, char *buf, size_t size) {
         return fmt_int(shellparam.n, buf);
     case '!':
         if (!last_bg_pid)
-            return nullptr;
+            return NULL;
         snprintf(buf, size, "%ld", (long)last_bg_pid);
         return buf;
     case '-':
         return option_letters();
     default:
-        return nullptr;
+        return NULL;
     }
 }
 
-static const char *param_value(const struct param *pm, char *buf, size_t size) {
+/**
+ * @brief Current value of a parameter of any kind.
+ * @return The value, or NULL if the parameter is unset.
+ */
+static const char *param_value(const param *pm, char *buf, size_t size) {
     switch (pm->type) {
     case PT_VAR:
         return var_get_n(pm->name, pm->nlen);
     case PT_POS:
         if (pm->pos == 0)
             return arg0;
-        return pm->pos <= shellparam.n ? shellparam.p[pm->pos - 1] : nullptr;
+        return pm->pos <= shellparam.n ? shellparam.p[pm->pos - 1] : NULL;
     case PT_SPECIAL:
         return special_value(pm->special, buf, size);
     }
-    return nullptr;
+    return NULL;
 }
 
-/* Remove the prefix or suffix of `val` that matches `pat`. */
-static const char *trim(const char *val, const char *pat, enum param_op op,
+/**
+ * @brief Remove the prefix or suffix of a value that matches a pattern
+ * (`${x#p}`, `${x##p}`, `${x%p}`, `${x%%p}`).
+ * @param val  The value.
+ * @param pat  The pattern.
+ * @param op   Which of the four operators.
+ * @param lenp Receives the length of the result.
+ * @return Start of the result within `val`.
+ */
+static const char *trim(const char *val, const char *pat, param_op op,
                         size_t *lenp) {
     size_t n = strlen(val);
     const char *end = val + n;
@@ -377,7 +490,13 @@ static const char *trim(const char *val, const char *pat, enum param_op op,
     return val;
 }
 
-static void expand_arg(struct expand *x, const struct param *pm, bool quoted) {
+/**
+ * @brief Expand the word of `${x-word}` and friends.
+ *
+ * When the expansion is unquoted, literal text in the word is subject to
+ * field splitting, which `arg_depth` tells emit_lit().
+ */
+static void expand_arg(expansion *x, const param *pm, bool quoted) {
     if (!quoted)
         x->arg_depth++;
     expand_parts(x, pm->arg);
@@ -385,8 +504,13 @@ static void expand_arg(struct expand *x, const struct param *pm, bool quoted) {
         x->arg_depth--;
 }
 
-static void expand_param(struct expand *x, const struct param *pm,
-                         bool quoted) {
+/**
+ * @brief Expand one parameter expansion, with its operator.
+ * @param x      Expansion state.
+ * @param pm     The parameter.
+ * @param quoted Whether it is inside double quotes.
+ */
+static void expand_param(expansion *x, const param *pm, bool quoted) {
     char buf[32];
     const char *val;
     bool all =
@@ -398,7 +522,7 @@ static void expand_param(struct expand *x, const struct param *pm,
             return;
         }
         val = shellparam.n ? join_params(pm->special == '*' ? ifs_first : ' ')
-                           : nullptr;
+                           : NULL;
     } else {
         val = param_value(pm, buf, sizeof buf);
     }
@@ -476,13 +600,20 @@ static void expand_param(struct expand *x, const struct param *pm,
 
 /* ---- parts ----------------------------------------------------------- */
 
-static void expand_arith(struct expand *x, const struct wpart *p) {
+/**
+ * @brief Expand `$((...))`: expand the expression text, evaluate it, emit the
+ * number.
+ */
+static void expand_arith(expansion *x, const wpart *p) {
     char buf[INT_BUFSZ];
     const char *s = fmt_int(arith_eval(expand_string(p->u.arith, 0)), buf);
     emit(x, s, (size_t)(buf + INT_BUFSZ - 1 - s), p->quoted);
 }
 
-static void expand_parts(struct expand *x, const struct wpart *p) {
+/**
+ * @brief Expand a list of word parts into the current field or string.
+ */
+static void expand_parts(expansion *x, const wpart *p) {
     for (; p; p = p->next) {
         switch (p->kind) {
         case P_LIT:
@@ -507,8 +638,10 @@ static void expand_parts(struct expand *x, const struct wpart *p) {
     }
 }
 
-/* Expand a word, handling a leading tilde-prefix. */
-static void expand_word(struct expand *x, const struct wpart *p) {
+/**
+ * @brief Expand a word, handling a leading tilde-prefix.
+ */
+static void expand_word(expansion *x, const wpart *p) {
     if (p && p->kind == P_LIT && !p->quoted && p->u.lit.s[0] == '~') {
         size_t used =
             expand_tilde(x, p->u.lit.s, p->u.lit.len, false, !p->next);
@@ -522,11 +655,22 @@ static void expand_word(struct expand *x, const struct wpart *p) {
 
 /* ---- entry points ---------------------------------------------------- */
 
-char **expand_words(const struct word *list, int *argc) {
-    struct expand x = {.mode = X_FIELDS};
+/**
+ * @brief Expand command words into an argument vector.
+ *
+ * This is the full treatment: parameter, command and arithmetic
+ * expansion, field splitting, pathname expansion and quote removal.  A
+ * word marked `plain` by the parser needs none of it and is used as is.
+ *
+ * @param list The words.
+ * @param argc Receives the number of fields.
+ * @return A NULL-terminated vector in scratch memory.
+ */
+char **expand_words(const word *list, int *argc) {
+    expansion x = {.mode = X_FIELDS};
     sb_init(&x.text, &scratch);
     sb_init(&x.mask, &scratch);
-    for (const struct word *w = list; w; w = w->next) {
+    for (const word *w = list; w; w = w->next) {
         if (w->plain) {
             field_add(&x, w->plain);
             continue;
@@ -536,13 +680,19 @@ char **expand_words(const struct word *list, int *argc) {
             field_end(&x);
         x.sep = SEP_NONE;
     }
-    field_add(&x, nullptr);
+    field_add(&x, NULL);
     *argc = x.argc - 1;
     return x.argv;
 }
 
-char *expand_string(const struct wpart *parts, unsigned flags) {
-    struct expand x = {.mode = X_SINGLE};
+/**
+ * @brief Expand word parts to a single string: no splitting, no globbing.
+ * @param parts The parts.
+ * @param flags XS_TILDE to expand a leading `~`.
+ * @return The string, in scratch memory.
+ */
+char *expand_string(const wpart *parts, unsigned flags) {
+    expansion x = {.mode = X_SINGLE};
     sb_init(&x.text, &scratch);
     if (flags & XS_TILDE)
         expand_word(&x, parts);
@@ -551,18 +701,24 @@ char *expand_string(const struct wpart *parts, unsigned flags) {
     return sb_cstr(&x.text);
 }
 
-char *expand_pattern(const struct wpart *parts) {
-    struct expand x = {.mode = X_PATTERN};
+/**
+ * @brief Expand word parts to a pattern for pat_match(): characters that were
+ * quoted are backslash-escaped so that they match literally.
+ */
+char *expand_pattern(const wpart *parts) {
+    expansion x = {.mode = X_PATTERN};
     sb_init(&x.text, &scratch);
     expand_parts(&x, parts);
     return sb_cstr(&x.text);
 }
 
-/* Expand an assignment word to "name=value". */
-char *expand_assign(const struct word *w) {
-    struct expand x = {.mode = X_SINGLE};
+/**
+ * @brief Expand an assignment word to `name=value`.
+ */
+char *expand_assign(const word *w) {
+    expansion x = {.mode = X_SINGLE};
     sb_init(&x.text, &scratch);
-    const struct wpart *p = w->parts;
+    const wpart *p = w->parts;
     size_t skip = w->assign_len + 1;
     sb_put(&x.text, p->u.lit.s, skip);
     emit_assign_lit(&x, p->u.lit.s + skip, p->u.lit.len - skip, true, !p->next);
@@ -570,8 +726,8 @@ char *expand_assign(const struct word *w) {
         if (p->kind == P_LIT && !p->quoted) {
             emit_assign_lit(&x, p->u.lit.s, p->u.lit.len, false, !p->next);
         } else {
-            struct wpart one = *p;
-            one.next = nullptr;
+            wpart one = *p;
+            one.next = NULL;
             expand_parts(&x, &one);
         }
     }

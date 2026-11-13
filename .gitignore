@@ -3,3 +3,4 @@ zash-asan
 *.o
 compile_commands.json
 tests/out/
+doc/

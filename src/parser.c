@@ -1,10 +1,15 @@
-/*
- * parser.c: lexer and recursive-descent parser.
+/**
+ * @file parser.c
+ * @brief Lexer and recursive-descent parser.
  *
- * Words are parsed into typed parts as they are read (see ast.h), so the
- * evaluator never looks for quote characters again.
+ * The parser reads characters from the input stack (input.c) and builds a
+ * tree (ast.h) in an arena.  Words are stored as a list of typed parts;
+ * no control bytes are embedded in strings, so the same code is correct
+ * in ASCII and in EBCDIC.
  */
 #include "parser.h"
+
+#include "charset.h"
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -12,7 +17,10 @@
 
 /* ---- tokens ---------------------------------------------------------- */
 
-enum tok : unsigned char {
+/**
+ * @brief Kinds of token.
+ */
+typedef enum tok_kind {
     T_EOF,
     T_NL,
     T_SEMI,
@@ -25,9 +33,12 @@ enum tok : unsigned char {
     T_DSEMI,
     T_WORD,
     T_REDIR
-};
+} tok_kind;
 
-enum keyword : unsigned char {
+/**
+ * @brief Reserved words.
+ */
+typedef enum keyword {
     KW_NONE,
     KW_IF,
     KW_THEN,
@@ -44,89 +55,148 @@ enum keyword : unsigned char {
     KW_IN,
     KW_LBRACE,
     KW_RBRACE,
-    KW_BANG
-};
+    KW_BANG,
+    KW_FUNCTION
+} keyword;
 
-struct token {
-    enum tok t;
-    enum keyword kw;   /* T_WORD: reserved word this could be */
-    enum redir_op op;  /* T_REDIR */
-    bool strip;        /* T_REDIR: <<- */
-    int fd;            /* T_REDIR */
-    struct word *word; /* T_WORD */
-};
+/**
+ * @brief The current token.
+ */
+typedef struct token {
+    tok_kind t;
+    keyword kw;    /**< T_WORD: reserved word this could be */
+    redir_op op;   /**< T_REDIR */
+    bool strip;    /**< T_REDIR: <<- */
+    bool bare;     /**< T_WORD: one unquoted literal (may be an alias) */
+    bool alias_ok; /**< T_WORD: follows an alias whose value ends blank */
+    int fd;        /**< T_REDIR */
+    word *word;    /**< T_WORD */
+} token;
 
-struct heredoc {
+/**
+ * @brief A here-document whose body has not been read yet.
+ *
+ * The body starts on the line after the command, so its redirection is
+ * queued when the `<<` is parsed and filled in at the next newline.
+ */
+typedef struct heredoc {
     struct heredoc *next;
-    struct redir *redir;
+    redir *redir;
     const char *delim;
     bool quoted;
     bool strip;
-};
+} heredoc;
 
-static struct arena *pa; /* where the tree being built is allocated */
-static struct token tok;
+/**
+ * @brief Arena in which the tree being built is allocated.
+ */
+static arena *pa; /**< where the tree being built is allocated */
+/**
+ * @brief The token most recently read.
+ */
+static token tok;
+/**
+ * @brief `tok` has been peeked at and not yet consumed.
+ */
 static bool tok_pushed;
-static struct heredoc *here_head;
-static struct heredoc **here_tail = &here_head;
+/**
+ * @brief Queue of here-documents waiting for their bodies.
+ */
+static heredoc *here_head;
+/**
+ * @brief Where the next pending here-document is linked.
+ */
+static heredoc **here_tail = &here_head;
 
-static struct node *parse_clist(void);
-static struct node *parse_command_node(void);
-static struct node *parse_substring(const char *s, size_t len);
+/**
+ * @brief Set by input_fill() when an alias whose value ends in a blank runs
+ * out: the next word is then subject to alias substitution too.
+ */
+bool alias_ended_blank;
 
+static node *parse_clist(void);
+static node *parse_command_node(void);
+static node *parse_substring(const char *s, size_t len);
+
+/**
+ * @brief Forget any half-read token and pending here-documents (after an
+ * error).
+ */
 void parser_reset(void) {
     tok_pushed = false;
-    here_head = nullptr;
+    here_head = NULL;
     here_tail = &here_head;
 }
 
-[[noreturn]] static void syntax_error(const char *msg) {
+/**
+ * @brief Report a syntax error at the current line and abort the command.
+ */
+static _Noreturn void syntax_error(const char *msg) {
     cur_lineno = input->lineno;
     parser_reset();
     sh_error("syntax error: %s", msg);
 }
 
+/**
+ * @brief Push one character back onto the input.
+ */
 static void unget(int c) {
     if (c != PEOF)
         input->p--;
 }
 
+/**
+ * @brief Allocate zeroed memory in the parse arena.
+ */
 static void *pnew(size_t n) {
     return memset(arena_alloc(pa, n), 0, n);
 }
 
 /* ---- building words -------------------------------------------------- */
 
-struct pbuild {
-    struct wpart *head;
-    struct wpart **tail;
-    struct strbuf lit; /* literal text not yet turned into a part */
-    bool litq;         /* ... and whether it is quoted */
-    bool force;        /* emit the literal even if empty: '' or "" */
-};
+/**
+ * @brief A word under construction: its parts so far and the literal text being
+ * gathered.
+ */
+typedef struct pbuild {
+    wpart *head;
+    wpart **tail;
+    strbuf lit; /**< literal text not yet turned into a part */
+    bool litq;  /**< ... and whether it is quoted */
+    bool force; /**< emit the literal even if empty: '' or "" */
+} pbuild;
 
-/* Contexts in which word text is read. */
-enum mode : unsigned char {
-    M_WORD,     /* a command word: ends at a metacharacter */
-    M_DQ,       /* inside "...": ends at the closing quote */
-    M_BRACE,    /* the word in ${x:-word}: ends at } */
-    M_BRACE_DQ, /* the same, inside double quotes */
-    M_ARITH,    /* $(( ... )): ends at )) */
-    M_HERE      /* here-document body: ends at end of input */
-};
+/**
+ * @brief What surrounds the text being read, which decides what ends it and
+ * which characters are special.
+ */
+typedef enum lex_mode {
+    M_WORD,     /**< a command word: ends at a metacharacter */
+    M_DQ,       /**< inside "...": ends at the closing quote */
+    M_BRACE,    /**< the word in ${x:-word}: ends at } */
+    M_BRACE_DQ, /**< the same, inside double quotes */
+    M_ARITH,    /**< $(( ... )): ends at )) */
+    M_HERE      /**< here-document body: ends at end of input */
+} lex_mode;
 
-static void read_parts(struct pbuild *b, enum mode mode, bool litq);
+static void read_parts(pbuild *b, lex_mode mode, bool litq);
 
-static void pb_init(struct pbuild *b) {
-    b->head = nullptr;
+/**
+ * @brief Start building a word.
+ */
+static void pb_init(pbuild *b) {
+    b->head = NULL;
     b->tail = &b->head;
     sb_init(&b->lit, pa);
     b->litq = false;
     b->force = false;
 }
 
-static struct wpart *pb_add(struct pbuild *b, enum part_kind kind, bool q) {
-    struct wpart *p = pnew(sizeof *p);
+/**
+ * @brief Append a finished part to the word.
+ */
+static wpart *pb_add(pbuild *b, part_kind kind, bool q) {
+    wpart *p = pnew(sizeof *p);
     p->kind = kind;
     p->quoted = q;
     *b->tail = p;
@@ -134,44 +204,66 @@ static struct wpart *pb_add(struct pbuild *b, enum part_kind kind, bool q) {
     return p;
 }
 
-static void pb_flush(struct pbuild *b) {
+/**
+ * @brief Turn the literal text gathered so far into a P_LIT part.
+ */
+static void pb_flush(pbuild *b) {
     if (!b->lit.len && !b->force)
         return;
     size_t len = b->lit.len;
     const char *s = sb_cstr(&b->lit);
-    struct wpart *p = pb_add(b, P_LIT, b->litq);
+    wpart *p = pb_add(b, P_LIT, b->litq);
     p->u.lit.s = s;
     p->u.lit.len = len;
     sb_init(&b->lit, pa);
     b->force = false;
 }
 
-static void pb_lit(struct pbuild *b, int c, bool quoted) {
+/**
+ * @brief Add one literal character, starting a new part when the quoting
+ * changes.
+ */
+static void pb_lit(pbuild *b, int c, bool quoted) {
     if ((b->lit.len || b->force) && b->litq != quoted)
         pb_flush(b);
     b->litq = quoted;
     sb_putc(&b->lit, (char)c);
 }
 
-/* Record that '' or "" was seen, so the word yields an empty field. */
-static void pb_empty_quoted(struct pbuild *b) {
+/**
+ * @brief Record an empty quoted string (`''` or `""`), which still makes a
+ * field.
+ */
+static void pb_empty_quoted(pbuild *b) {
     if (!b->lit.len) {
         b->litq = true;
         b->force = true;
     }
 }
 
+/**
+ * @brief Is `c` a special parameter character (`@ * # ? - $ ! 0`)?
+ */
 static bool is_special_param(int c) {
     return c == '@' || c == '*' || c == '#' || c == '?' || c == '-' ||
            c == '$' || c == '!';
 }
 
+/**
+ * @brief Can `c` appear in a variable name?
+ */
 static bool is_name_char(int c) {
     return c != PEOF && (isalnum(c) || c == '_');
 }
 
-static struct param *new_param(const char *name, size_t nlen) {
-    struct param *pm = pnew(sizeof *pm);
+/**
+ * @brief Create a parameter record for a name.
+ *
+ * The kind of parameter (variable, positional, special) is worked out
+ * here, once, not at every expansion.
+ */
+static param *new_param(const char *name, size_t nlen) {
+    param *pm = pnew(sizeof *pm);
     pm->name = name;
     pm->nlen = nlen;
     pm->op = PS_NORMAL;
@@ -187,9 +279,13 @@ static struct param *new_param(const char *name, size_t nlen) {
     return pm;
 }
 
-/* Read a parameter name whose first character `c` has been consumed. */
-static struct param *read_param_name(int c, bool braced) {
-    struct strbuf sb;
+/**
+ * @brief Read the name that follows `$` when it is not in braces.
+ * @return The parameter, or NULL if `$` is not followed by a name (it
+ *         is then an ordinary character).
+ */
+static param *read_param_name(int c, bool braced) {
+    strbuf sb;
     sb_init(&sb, pa);
     sb_putc(&sb, (char)c);
     if (isalpha(c) || c == '_') {
@@ -205,7 +301,13 @@ static struct param *read_param_name(int c, bool braced) {
     return new_param(sb_cstr(&sb), len);
 }
 
-static void parse_braced_param(struct pbuild *b, bool q, bool dq) {
+/**
+ * @brief Parse `${...}`: the name, an optional operator and its word.
+ * @param b  Word being built.
+ * @param q  The expansion is quoted.
+ * @param dq It is inside double quotes or a here-document.
+ */
+static void parse_braced_param(pbuild *b, bool q, bool dq) {
     bool length = false;
     int c = pgetc();
     if (c == '#') {
@@ -223,7 +325,7 @@ static void parse_braced_param(struct pbuild *b, bool q, bool dq) {
     }
     if (c == PEOF || !(is_name_char(c) || is_special_param(c)))
         syntax_error("bad substitution");
-    struct param *pm = read_param_name(c, true);
+    param *pm = read_param_name(c, true);
     c = pgetc();
     if (length) {
         if (c != '}')
@@ -276,7 +378,7 @@ static void parse_braced_param(struct pbuild *b, bool q, bool dq) {
      * Inside double quotes the word of - = ? + is itself quoted, but a
      * trim pattern is not: "${x#*.}" still treats * as a wildcard.
      */
-    struct pbuild ab;
+    pbuild ab;
     pb_init(&ab);
     read_parts(&ab, dq ? M_BRACE_DQ : M_BRACE, trim ? false : q);
     pb_flush(&ab);
@@ -284,12 +386,18 @@ static void parse_braced_param(struct pbuild *b, bool q, bool dq) {
     pb_add(b, P_PARAM, q)->u.param = pm;
 }
 
-/* Parse "$(" ... ")" in place, from the same input as the word. */
-static struct node *parse_cmdsub(void) {
-    struct token saved = tok;
+/**
+ * @brief Parse `$( ... )` by running the real parser on its contents.
+ *
+ * Recursing into the parser (and not scanning for the closing
+ * parenthesis) is what makes `$(case x in x) ;; esac)` work.
+ * @return The command, or NULL if the substitution is empty.
+ */
+static node *parse_cmdsub(void) {
+    token saved = tok;
     bool saved_pushed = tok_pushed;
     tok_pushed = false;
-    struct node *n = parse_clist();
+    node *n = parse_clist();
     if (tok.t != T_RP || !tok_pushed)
         syntax_error("missing ')'");
     tok = saved;
@@ -297,8 +405,14 @@ static struct node *parse_cmdsub(void) {
     return n;
 }
 
-static void parse_backquote(struct pbuild *b, bool q, bool dq) {
-    struct strbuf sb;
+/**
+ * @brief Parse a backquoted command substitution.
+ *
+ * The text is collected up to the closing backquote with its backslash
+ * escapes removed, then parsed as a string.
+ */
+static void parse_backquote(pbuild *b, bool q, bool dq) {
+    strbuf sb;
     sb_init(&sb, pa);
     for (;;) {
         int c = pgetc();
@@ -322,13 +436,155 @@ static void parse_backquote(struct pbuild *b, bool q, bool dq) {
     pb_add(b, P_CMDSUB, q)->u.cmd = parse_substring(sb_cstr(&sb), len);
 }
 
-static void parse_dollar(struct pbuild *b, bool q, bool dq) {
+/**
+ * @brief Read one hexadecimal or octal digit run for a `$'...'` escape.
+ *
+ * @param base   8 or 16.
+ * @param maxlen Most digits to consume.
+ * @return The value read (0 when there were no digits).
+ */
+static int read_escape_digits(int base, int maxlen) {
+    int v = 0;
+    for (int i = 0; i < maxlen; i++) {
+        int c = pgetc();
+        int d;
+        if (c >= '0' && c <= '7')
+            d = c - '0';
+        else if (base == 16 && (c == '8' || c == '9'))
+            d = c - '0';
+        else if (base == 16 && c >= 'a' && c <= 'f')
+            d = 10 + (c - 'a');
+        else if (base == 16 && c >= 'A' && c <= 'F')
+            d = 10 + (c - 'A');
+        else {
+            unget(c);
+            break;
+        }
+        v = v * base + d;
+    }
+    return v;
+}
+
+/**
+ * @brief Read the body of `$'...'` (the opening quote has been consumed).
+ *
+ * The text is a quoted literal in which backslash escapes are decoded at
+ * parse time:
+ *
+ * @verbatim
+ *   \a \b \e \f \n \r \t \v   the usual control characters
+ *   \\ \' \"                  the character itself
+ *   \nnn                      a byte, in octal (1 to 3 digits)
+ *   \xHH                      a byte, in hexadecimal
+ *   \cX                       control-X (ASCII builds only)
+ * @endverbatim
+ *
+ * Numeric escapes name raw bytes of the build's character set.  A NUL
+ * produced by an escape ends the string's contribution, as in FreeBSD
+ * sh.  A backslash before any other character is kept.
+ *
+ * @param b Word being built.
+ */
+static void read_ansi_quoted(pbuild *b) {
+    size_t len0 = b->lit.len;
+    wpart **tail0 = b->tail;
+    bool dead = false; /* an escape produced NUL: drop the rest */
+    for (;;) {
+        int c = pgetc();
+        if (c == PEOF)
+            syntax_error("unterminated quoted string");
+        if (c == '\'')
+            break;
+        if (c == '\n')
+            input->lineno++;
+        if (c == '\\') {
+            c = pgetc();
+            switch (c) {
+            case PEOF:
+                syntax_error("unterminated quoted string");
+            case 'a':
+                c = '\a';
+                break;
+            case 'b':
+                c = '\b';
+                break;
+            case 'e':
+                c = CH_ESC;
+                break;
+            case 'f':
+                c = '\f';
+                break;
+            case 'n':
+                c = '\n';
+                break;
+            case 'r':
+                c = '\r';
+                break;
+            case 't':
+                c = '\t';
+                break;
+            case 'v':
+                c = '\v';
+                break;
+            case 'x':
+                c = read_escape_digits(16, 2) & 0xff;
+                break;
+            case '0':
+            case '1':
+            case '2':
+            case '3':
+            case '4':
+            case '5':
+            case '6':
+            case '7':
+                unget(c);
+                c = read_escape_digits(8, 3) & 0xff;
+                break;
+#if ZASH_ASCII
+            case 'c':
+                c = pgetc();
+                if (c == PEOF)
+                    syntax_error("unterminated quoted string");
+                c = c == '?' ? CH_DEL : c & 0x1f;
+                break;
+#endif
+            case '\n':
+                input->lineno++;
+                break;
+            case '\\':
+            case '\'':
+            case '"':
+                break;
+            default: /* not an escape: the backslash stays */
+                unget(c);
+                c = '\\';
+                break;
+            }
+            if (c == 0)
+                dead = true;
+        }
+        if (!dead)
+            pb_lit(b, c, true);
+    }
+    if (b->lit.len == len0 && b->tail == tail0)
+        pb_empty_quoted(b);
+}
+
+/**
+ * @brief Parse whatever follows a `$`: `$'...'`, `$(...)`, `$((...))`,
+ * `${...}`, `$name`, or a lone dollar sign.
+ */
+static void parse_dollar(pbuild *b, bool q, bool dq) {
     int c = pgetc();
+    if (c == '\'' && !dq) {
+        read_ansi_quoted(b);
+        return;
+    }
     if (c == '(') {
         pb_flush(b);
         int c2 = pgetc();
         if (c2 == '(') {
-            struct pbuild ab;
+            pbuild ab;
             pb_init(&ab);
             read_parts(&ab, M_ARITH, true);
             pb_flush(&ab);
@@ -349,6 +605,9 @@ static void parse_dollar(struct pbuild *b, bool q, bool dq) {
     }
 }
 
+/**
+ * @brief Does `c` end an unquoted word?
+ */
 static bool is_meta(int c) {
     switch (c) {
     case ' ':
@@ -367,9 +626,12 @@ static bool is_meta(int c) {
     }
 }
 
-static void read_single_quoted(struct pbuild *b) {
+/**
+ * @brief Read a single-quoted string up to the closing quote.
+ */
+static void read_single_quoted(pbuild *b) {
     size_t len0 = b->lit.len;
-    struct wpart **tail0 = b->tail;
+    wpart **tail0 = b->tail;
     int c;
     while ((c = pgetc()) != '\'') {
         if (c == PEOF)
@@ -382,19 +644,29 @@ static void read_single_quoted(struct pbuild *b) {
         pb_empty_quoted(b);
 }
 
-static void read_double_quoted(struct pbuild *b) {
+/**
+ * @brief Read a double-quoted string up to the closing quote.
+ */
+static void read_double_quoted(pbuild *b) {
     size_t len0 = b->lit.len;
-    struct wpart **tail0 = b->tail;
+    wpart **tail0 = b->tail;
     read_parts(b, M_DQ, true);
     if (b->lit.len == len0 && b->tail == tail0)
         pb_empty_quoted(b);
 }
 
-/*
- * Read word text in the given context, appending parts to `b`.  `litq`
- * says whether ordinary characters and expansions count as quoted.
+/**
+ * @brief Read text into word parts until the construct `mode` describes ends.
+ *
+ * This one function serves words, double-quoted strings, the word of
+ * `${x-word}`, arithmetic, and here-document bodies; `mode` says which
+ * characters are special and what terminates.
+ *
+ * @param b    Word being built.
+ * @param mode The surrounding construct.
+ * @param litq Whether literal text read here counts as quoted.
  */
-static void read_parts(struct pbuild *b, enum mode mode, bool litq) {
+static void read_parts(pbuild *b, lex_mode mode, bool litq) {
     /* Contexts that follow double-quote rules for backslash and quotes. */
     bool dq = mode != M_WORD && mode != M_BRACE;
     /* A trim pattern inside double quotes: quotes still quote. */
@@ -486,17 +758,31 @@ static void read_parts(struct pbuild *b, enum mode mode, bool litq) {
 
 /* ---- tokens ---------------------------------------------------------- */
 
-static enum keyword keyword_lookup(const char *s) {
+/**
+ * @brief Is this word a reserved word?
+ */
+static keyword keyword_lookup(const char *s) {
     static const struct {
         const char *name;
-        enum keyword kw;
+        keyword kw;
     } table[] = {
-        {"if", KW_IF},       {"then", KW_THEN},   {"else", KW_ELSE},
-        {"elif", KW_ELIF},   {"fi", KW_FI},       {"do", KW_DO},
-        {"done", KW_DONE},   {"case", KW_CASE},   {"esac", KW_ESAC},
-        {"while", KW_WHILE}, {"until", KW_UNTIL}, {"for", KW_FOR},
-        {"in", KW_IN},       {"{", KW_LBRACE},    {"}", KW_RBRACE},
+        {"if", KW_IF},
+        {"then", KW_THEN},
+        {"else", KW_ELSE},
+        {"elif", KW_ELIF},
+        {"fi", KW_FI},
+        {"do", KW_DO},
+        {"done", KW_DONE},
+        {"case", KW_CASE},
+        {"esac", KW_ESAC},
+        {"while", KW_WHILE},
+        {"until", KW_UNTIL},
+        {"for", KW_FOR},
+        {"in", KW_IN},
+        {"{", KW_LBRACE},
+        {"}", KW_RBRACE},
         {"!", KW_BANG},
+        {"function", KW_FUNCTION},
     };
     for (size_t i = 0; i < ARRAY_LEN(table); i++) {
         if (s[0] == table[i].name[0] && !strcmp(s, table[i].name))
@@ -505,6 +791,9 @@ static enum keyword keyword_lookup(const char *s) {
     return KW_NONE;
 }
 
+/**
+ * @brief Read a redirection operator; `c` is its first character.
+ */
 static void read_redir_op(int c, int fd) {
     tok.t = T_REDIR;
     tok.strip = false;
@@ -541,16 +830,22 @@ static void read_redir_op(int c, int fd) {
     }
 }
 
-/* Read a word.  `escaped` is a character already consumed after "\". */
+/**
+ * @brief Read a word token starting with `c`.
+ *
+ * Works out the facts the evaluator's fast paths rely on: whether the
+ * word is a single literal (`plain`), whether it looks like an
+ * assignment, and whether it is a reserved word.
+ */
 static void read_word(int escaped) {
-    struct pbuild b;
+    pbuild b;
     pb_init(&b);
     if (escaped != PEOF)
         pb_lit(&b, escaped, true);
     read_parts(&b, M_WORD, false);
     pb_flush(&b);
 
-    struct wpart *p = b.head;
+    wpart *p = b.head;
     bool single_lit = p && !p->next && p->kind == P_LIT;
 
     /* A lone digit directly before < or > is a file descriptor number. */
@@ -565,11 +860,12 @@ static void read_word(int escaped) {
         unget(c);
     }
 
-    struct word *w = pnew(sizeof *w);
+    word *w = pnew(sizeof *w);
     w->parts = p;
     tok.t = T_WORD;
     tok.word = w;
     tok.kw = KW_NONE;
+    tok.bare = single_lit && !p->quoted;
     if (single_lit) {
         const char *s = p->u.lit.s;
         if (p->quoted) {
@@ -592,12 +888,12 @@ static void read_word(int escaped) {
 
 static void read_heredocs(void);
 
-static void next_token(void) {
-    if (tok_pushed) {
-        tok_pushed = false;
-        return;
-    }
+/**
+ * @brief Read the next token from the input into #tok.
+ */
+static void lex_token(void) {
     int c;
+    tok.bare = false;
     for (;;) {
         c = pgetc();
         if (c == ' ' || c == '\t')
@@ -621,7 +917,7 @@ static void next_token(void) {
         while ((c = pgetc()) != '\n' && c != PEOF)
             ;
     }
-    tok.word = nullptr;
+    tok.word = NULL;
     tok.kw = KW_NONE;
     switch (c) {
     case PEOF:
@@ -674,27 +970,80 @@ static void next_token(void) {
     }
 }
 
-static enum tok peek(void) {
+/**
+ * @brief Advance to the next token, or re-deliver one that was pushed back.
+ *
+ * Also records whether the token directly follows the text of an alias
+ * whose value ends in a blank, in which case POSIX says the token is
+ * itself subject to alias substitution.
+ */
+static void next_token(void) {
+    if (tok_pushed) {
+        tok_pushed = false;
+        return;
+    }
+    alias_ended_blank = false;
+    lex_token();
+    tok.alias_ok = alias_ended_blank;
+}
+
+/**
+ * @brief Substitute an alias for the word token that was just peeked.
+ *
+ * The alias text is pushed as an input source, so the caller simply reads
+ * the next token again.  An alias is not expanded inside its own text,
+ * which is what stops `alias ls='ls -F'` from recursing.  The whole
+ * function is skipped while no aliases are defined.
+ *
+ * @return true if the token was replaced and must be read again.
+ */
+static bool alias_expand(void) {
+    if (!alias_count || !tok.bare)
+        return false;
+    alias *a = alias_find(tok.word->parts->u.lit.s);
+    if (!a || a->in_use)
+        return false;
+    tok_pushed = false;
+    input_push_alias(a);
+    return true;
+}
+
+/**
+ * @brief Look at the next token without consuming it.
+ */
+static tok_kind peek(void) {
     next_token();
     tok_pushed = true;
     return tok.t;
 }
 
+/**
+ * @brief Consume the token that was peeked.
+ */
 static void consume(void) {
     tok_pushed = false;
 }
 
-static bool peek_kw(enum keyword kw) {
+/**
+ * @brief Is the next token the reserved word `k`?
+ */
+static bool peek_kw(keyword kw) {
     return peek() == T_WORD && tok.kw == kw;
 }
 
-static bool accept_kw(enum keyword kw) {
+/**
+ * @brief Consume the next token if it is the reserved word `k`.
+ */
+static bool accept_kw(keyword kw) {
     if (!peek_kw(kw))
         return false;
     consume();
     return true;
 }
 
+/**
+ * @brief Describe the current token for an error message.
+ */
 static const char *token_text(void) {
     switch (tok.t) {
     case T_EOF:
@@ -725,8 +1074,11 @@ static const char *token_text(void) {
     return "?";
 }
 
-[[noreturn]] static void unexpected(void) {
-    struct strbuf sb;
+/**
+ * @brief Report the current token as a syntax error.
+ */
+static _Noreturn void unexpected(void) {
+    strbuf sb;
     sb_init(&sb, &scratch);
     sb_puts(&sb, "unexpected '");
     sb_puts(&sb, token_text());
@@ -734,11 +1086,18 @@ static const char *token_text(void) {
     syntax_error(sb_cstr(&sb));
 }
 
-static void expect_kw(enum keyword kw) {
+/**
+ * @brief Require the reserved word `k` next.
+ */
+static void expect_kw(keyword kw) {
     if (!accept_kw(kw))
         unexpected();
 }
 
+/**
+ * @brief Skip newline tokens, reading pending here-document bodies as they
+ * pass.
+ */
 static void skip_newlines(void) {
     while (peek() == T_NL)
         consume();
@@ -746,8 +1105,11 @@ static void skip_newlines(void) {
 
 /* ---- here-documents -------------------------------------------------- */
 
-static void read_heredoc_body(struct heredoc *h) {
-    struct strbuf sb;
+/**
+ * @brief Read the body of one here-document up to its delimiter line.
+ */
+static void read_heredoc_body(heredoc *h) {
+    strbuf sb;
     sb_init(&sb, pa);
     size_t dlen = strlen(h->delim);
     for (;;) {
@@ -761,7 +1123,8 @@ static void read_heredoc_body(struct heredoc *h) {
         }
         if (c == '\n')
             input->lineno++;
-        if (sb.len - start == dlen && !memcmp(sb.s + start, h->delim, dlen)) {
+        if (sb.len - start == dlen &&
+            (!dlen || !memcmp(sb.s + start, h->delim, dlen))) {
             sb.len = start;
             break;
         }
@@ -772,10 +1135,10 @@ static void read_heredoc_body(struct heredoc *h) {
     size_t len = sb.len;
     const char *body = sb_cstr(&sb);
 
-    struct pbuild b;
+    pbuild b;
     pb_init(&b);
     if (h->quoted) {
-        struct wpart *p = pb_add(&b, P_LIT, true);
+        wpart *p = pb_add(&b, P_LIT, true);
         p->u.lit.s = body;
         p->u.lit.len = len;
     } else {
@@ -784,24 +1147,30 @@ static void read_heredoc_body(struct heredoc *h) {
         pb_flush(&b);
         input_pop();
     }
-    struct word *w = pnew(sizeof *w);
+    word *w = pnew(sizeof *w);
     w->parts = b.head;
     h->redir->target = w;
 }
 
+/**
+ * @brief Read the bodies of all pending here-documents.
+ */
 static void read_heredocs(void) {
-    struct heredoc *h = here_head;
-    here_head = nullptr;
+    heredoc *h = here_head;
+    here_head = NULL;
     here_tail = &here_head;
     for (; h; h = h->next)
         read_heredoc_body(h);
 }
 
-static void add_heredoc(struct redir *r, const struct word *delim, bool strip) {
-    struct heredoc *h = pnew(sizeof *h);
-    struct strbuf sb;
+/**
+ * @brief Queue a here-document whose body follows the current line.
+ */
+static void add_heredoc(redir *r, const word *delim, bool strip) {
+    heredoc *h = pnew(sizeof *h);
+    strbuf sb;
     sb_init(&sb, pa);
-    for (const struct wpart *p = delim->parts; p; p = p->next) {
+    for (const wpart *p = delim->parts; p; p = p->next) {
         if (p->kind != P_LIT)
             syntax_error("bad here-document delimiter");
         if (p->quoted)
@@ -817,16 +1186,21 @@ static void add_heredoc(struct redir *r, const struct word *delim, bool strip) {
 
 /* ---- grammar --------------------------------------------------------- */
 
-static struct node *new_node(enum node_kind kind) {
-    struct node *n = pnew(sizeof *n);
+/**
+ * @brief Allocate a tree node of the given kind, stamped with the current line.
+ */
+static node *new_node(node_kind kind) {
+    node *n = pnew(sizeof *n);
     n->kind = kind;
     n->lineno = input->lineno;
     return n;
 }
 
-/* The current token is T_REDIR: parse it and its operand. */
-static struct redir *parse_redir(void) {
-    struct redir *r = pnew(sizeof *r);
+/**
+ * @brief Parse one redirection; the operator token is current.
+ */
+static redir *parse_redir(void) {
+    redir *r = pnew(sizeof *r);
     r->fd = tok.fd;
     r->op = tok.op;
     bool strip = tok.strip;
@@ -840,8 +1214,11 @@ static struct redir *parse_redir(void) {
     return r;
 }
 
-static void parse_redirs(struct node *n) {
-    struct redir **tail = &n->redirs;
+/**
+ * @brief Parse any redirections that follow a compound command.
+ */
+static void parse_redirs(node *n) {
+    redir **tail = &n->redirs;
     while (*tail)
         tail = &(*tail)->next;
     while (peek() == T_REDIR) {
@@ -850,8 +1227,16 @@ static void parse_redirs(struct node *n) {
     }
 }
 
-/* Can the token just peeked begin a command? */
+/**
+ * @brief Can the token just peeked begin a command?
+ *
+ * This is the command-name position, so it is also where alias
+ * substitution happens.
+ */
 static bool command_start(void) {
+    /* This is the command-name position: the one place aliases apply. */
+    while (tok.t == T_WORD && tok.kw == KW_NONE && alias_expand())
+        peek();
     switch (tok.t) {
     case T_LP:
     case T_REDIR:
@@ -875,19 +1260,29 @@ static bool command_start(void) {
     }
 }
 
-static struct node *parse_simple(void) {
-    struct node *n = new_node(N_SIMPLE);
-    struct word **atail = &n->u.simple.assigns;
-    struct word **wtail = &n->u.simple.args;
-    struct redir **rtail = &n->redirs;
+/**
+ * @brief Parse a simple command: assignments, words and redirections in any
+ * order.  `name()` here turns it into a function definition.
+ */
+static node *parse_simple(void) {
+    node *n = new_node(N_SIMPLE);
+    word **atail = &n->u.simple.assigns;
+    word **wtail = &n->u.simple.args;
+    redir **rtail = &n->redirs;
 
     for (;;) {
-        enum tok t = peek();
+        tok_kind t = peek();
         if (t == T_REDIR) {
             *rtail = parse_redir();
             rtail = &(*rtail)->next;
         } else if (t == T_WORD) {
-            struct word *w = tok.word;
+            word *w = tok.word;
+            /* After "x=1" the command name is still to come, and a word
+             * after a blank-ended alias is checked too ("sudo ll"). */
+            bool name_pos =
+                !n->u.simple.args && n->u.simple.assigns && !w->assign_len;
+            if ((name_pos || tok.alias_ok) && alias_expand())
+                continue;
             consume();
             if (!n->u.simple.args && w->assign_len) {
                 *atail = w;
@@ -906,7 +1301,7 @@ static struct node *parse_simple(void) {
                 if (tok.t != T_RP)
                     unexpected();
                 skip_newlines();
-                struct node *f = new_node(N_FUNC);
+                node *f = new_node(N_FUNC);
                 f->u.func.name = w->plain;
                 f->u.func.arena = pa;
                 if (!command_start())
@@ -920,8 +1315,11 @@ static struct node *parse_simple(void) {
     }
 }
 
-static struct node *parse_if(void) {
-    struct node *n = new_node(N_IF);
+/**
+ * @brief Parse `if ... then ... [elif ...] [else ...] fi`.
+ */
+static node *parse_if(void) {
+    node *n = new_node(N_IF);
     n->u.if_.cond = parse_clist();
     expect_kw(KW_THEN);
     n->u.if_.then_part = parse_clist();
@@ -935,8 +1333,11 @@ static struct node *parse_if(void) {
     return n;
 }
 
-static struct node *parse_loop(enum node_kind kind) {
-    struct node *n = new_node(kind);
+/**
+ * @brief Parse a `while` or `until` loop.
+ */
+static node *parse_loop(node_kind kind) {
+    node *n = new_node(kind);
     n->u.loop.cond = parse_clist();
     expect_kw(KW_DO);
     n->u.loop.body = parse_clist();
@@ -944,8 +1345,11 @@ static struct node *parse_loop(enum node_kind kind) {
     return n;
 }
 
-static struct node *parse_for(void) {
-    struct node *n = new_node(N_FOR);
+/**
+ * @brief Parse `for name [in words]; do ... done`.
+ */
+static node *parse_for(void) {
+    node *n = new_node(N_FOR);
     next_token();
     if (tok.t != T_WORD || !tok.word->plain || !is_name(tok.word->plain))
         syntax_error("bad for loop variable");
@@ -955,7 +1359,7 @@ static struct node *parse_for(void) {
     skip_newlines();
     if (accept_kw(KW_IN)) {
         n->u.for_.has_in = true;
-        struct word **tail = &n->u.for_.words;
+        word **tail = &n->u.for_.words;
         while (peek() == T_WORD) {
             *tail = tok.word;
             tail = &tok.word->next;
@@ -972,23 +1376,26 @@ static struct node *parse_for(void) {
     return n;
 }
 
-static struct node *parse_case(void) {
-    struct node *n = new_node(N_CASE);
+/**
+ * @brief Parse `case word in pattern) list ;; ... esac`.
+ */
+static node *parse_case(void) {
+    node *n = new_node(N_CASE);
     next_token();
     if (tok.t != T_WORD)
         unexpected();
     n->u.case_.subject = tok.word;
     skip_newlines();
     expect_kw(KW_IN);
-    struct caseitem **itail = &n->u.case_.items;
+    caseitem **itail = &n->u.case_.items;
     for (;;) {
         skip_newlines();
         if (accept_kw(KW_ESAC))
             break;
         if (peek() == T_LP)
             consume();
-        struct caseitem *item = pnew(sizeof *item);
-        struct word **ptail = &item->patterns;
+        caseitem *item = pnew(sizeof *item);
+        word **ptail = &item->patterns;
         for (;;) {
             next_token();
             if (tok.t != T_WORD)
@@ -1014,20 +1421,174 @@ static struct node *parse_case(void) {
     return n;
 }
 
-static struct node *parse_command_node(void) {
-    struct node *n;
+/**
+ * @brief Parse `function name { ...; }` (the Korn shell spelling).
+ *
+ * `function name() compound-command` is accepted as well.  The result is
+ * the same N_FUNC node that `name() compound-command` produces.
+ *
+ * @return The function-definition node.
+ */
+static node *parse_function_kw(void) {
+    next_token();
+    if (tok.t != T_WORD || !tok.word->plain || !is_name(tok.word->plain))
+        syntax_error("bad function name");
+    node *f = new_node(N_FUNC);
+    f->u.func.name = tok.word->plain;
+    f->u.func.arena = pa;
+    if (peek() == T_LP) {
+        consume();
+        next_token();
+        if (tok.t != T_RP)
+            unexpected();
+    }
+    skip_newlines();
+    if (!command_start())
+        unexpected();
+    f->u.func.body = parse_command_node();
+    return f;
+}
+
+/**
+ * @brief Give back text read while testing for `(( ))`, as a subshell.
+ * @param sb   What was read after the "((".
+ * @param last The character read after that, or PEOF.
+ * @return NULL, for the caller to return.
+ */
+static node *arith_fallback(strbuf *sb, int last) {
+    strbuf back;
+    sb_init(&back, pa);
+    sb_putc(&back, '(');
+    sb_put(&back, sb->s, sb->len);
+    if (last != PEOF)
+        sb_putc(&back, (char)last);
+    size_t len = back.len;
+    input_push_back(sb_cstr(&back), len);
+    return NULL;
+}
+
+/**
+ * @brief Try to parse an arithmetic command, `(( expression ))`.
+ *
+ * Called when "((" has just been read at the start of a command.  That
+ * spelling is ambiguous: `((a) | b)` and `((echo x))` are legal nested
+ * subshells in POSIX `sh`.  The text is read up to the parenthesis that
+ * balances the first "(", and is taken as arithmetic only if
+ *
+ * - that parenthesis is immediately followed by ")", and
+ * - the text could be an expression: it has no `;`, and no two words
+ *   separated only by blanks (`echo x`), which no expression contains.
+ *
+ * Otherwise everything read is pushed back as input, with the second "("
+ * restored, and the caller parses a subshell.  POSIX advises writing
+ * `( (` for nested subshells, which is never taken as arithmetic.
+ *
+ * The scan gives up early (as "not arithmetic") on a long run of opening
+ * parentheses or a very long body, so that deeply nested subshells do not
+ * get rescanned at every level.
+ *
+ * @return An N_ARITH node, or NULL if this is not arithmetic.
+ */
+static node *parse_arith_command(void) {
+    const size_t max_body = 4096;
+    const int max_open_run = 8;
+    strbuf sb;
+    sb_init(&sb, pa);
+    int depth = 2;
+    int lines = 0;
+    int open_run = 0;        /* "(" seen with nothing else before them */
+    bool only_open = true;   /* nothing but "(" so far */
+    bool after_word = false; /* the last non-blank ended a word */
+    bool gap = false;        /* blanks since then */
+    char quote = 0;
+    for (;;) {
+        int c = pgetc();
+        if (c == PEOF)
+            syntax_error("missing '))'");
+        if (quote) {
+            sb_putc(&sb, (char)c);
+            if (c == '\n')
+                lines++;
+            if (c == quote)
+                quote = 0;
+            continue;
+        }
+        bool word_char = is_name_char(c) || c == '$' || c == '"' || c == '\'';
+        if (c == ';' || (word_char && after_word && gap) || sb.len > max_body ||
+            (only_open && open_run > max_open_run))
+            return arith_fallback(&sb, c);
+        sb_putc(&sb, (char)c);
+        if (c == '(' && only_open)
+            open_run++;
+        else
+            only_open = false;
+        if (c == ' ' || c == '\t' || c == '\n') {
+            gap = true;
+        } else {
+            after_word = is_name_char(c) || c == '}';
+            gap = false;
+        }
+        if (c == '\n')
+            lines++;
+        if (c == '\\') {
+            c = pgetc();
+            if (c != PEOF)
+                sb_putc(&sb, (char)c);
+        } else if (c == '\'' || c == '"') {
+            quote = (char)c;
+            after_word = true;
+        } else if (c == '(') {
+            depth++;
+        } else if (c == ')' && --depth == 1) {
+            c = pgetc();
+            if (c == ')')
+                break;
+            return arith_fallback(&sb, c);
+        }
+    }
+    /* sb holds "expression)": hand read_parts the usual "))" ending. */
+    sb_putc(&sb, ')');
+    size_t len = sb.len;
+    node *n = new_node(N_ARITH);
+    pbuild ab;
+    pb_init(&ab);
+    input_push_string(sb_cstr(&sb), len);
+    read_parts(&ab, M_ARITH, true);
+    pb_flush(&ab);
+    input_pop();
+    input->lineno += lines;
+    wpart *p = pnew(sizeof *p);
+    p->kind = P_ARITH;
+    p->quoted = true;
+    p->u.arith = ab.head;
+    n->u.arith = p;
+    return n;
+}
+
+/**
+ * @brief Parse one command: simple, compound, or a function definition.
+ */
+static node *parse_command_node(void) {
+    node *n;
     if (stack_low())
         syntax_error("commands nested too deeply");
     peek();
     if (tok.t == T_LP) {
         consume();
+        int c = pgetc();
+        if (c == '(' && (n = parse_arith_command()) != NULL) {
+            parse_redirs(n);
+            return n;
+        }
+        if (c != '(')
+            unget(c);
         n = new_node(N_SUBSHELL);
         n->u.body = parse_clist();
         if (peek() != T_RP)
             unexpected();
         consume();
     } else if (tok.t == T_WORD && tok.kw != KW_NONE && tok.kw != KW_IN) {
-        enum keyword kw = tok.kw;
+        keyword kw = tok.kw;
         consume();
         switch (kw) {
         case KW_IF:
@@ -1045,6 +1606,8 @@ static struct node *parse_command_node(void) {
         case KW_CASE:
             n = parse_case();
             break;
+        case KW_FUNCTION:
+            return parse_function_kw();
         case KW_LBRACE:
             n = new_node(N_GROUP);
             n->u.body = parse_clist();
@@ -1061,17 +1624,20 @@ static struct node *parse_command_node(void) {
     return n;
 }
 
-static struct node *parse_pipeline(void) {
+/**
+ * @brief Parse `[!] command [| command]...`.
+ */
+static node *parse_pipeline(void) {
     bool negate = false;
     while (accept_kw(KW_BANG))
         negate = !negate;
     if (!command_start())
         unexpected();
-    struct node *n = parse_command_node();
+    node *n = parse_command_node();
     if (peek() == T_PIPE) {
         struct item {
             struct item *next;
-            struct node *n;
+            node *n;
         } *head = pnew(sizeof *head), **tail = &head->next;
         head->n = n;
         int count = 1;
@@ -1088,56 +1654,63 @@ static struct node *parse_pipeline(void) {
         }
         n = new_node(N_PIPE);
         n->u.pipe.n = count;
-        n->u.pipe.cmds = pnew((size_t)count * sizeof(struct node *));
+        n->u.pipe.cmds = pnew((size_t)count * sizeof(node *));
         int i = 0;
         for (struct item *it = head; it; it = it->next)
             n->u.pipe.cmds[i++] = it->n;
     }
     if (negate) {
-        struct node *not = new_node(N_NOT);
+        node *not = new_node(N_NOT);
         not->u.body = n;
         n = not;
     }
     return n;
 }
 
-static struct node *parse_and_or(void) {
-    struct node *n = parse_pipeline();
+/**
+ * @brief Parse pipelines joined by `&&` and `||`.
+ */
+static node *parse_and_or(void) {
+    node *n = parse_pipeline();
     for (;;) {
-        enum tok t = peek();
+        tok_kind t = peek();
         if (t != T_AND && t != T_OR)
             return n;
         consume();
         skip_newlines();
-        struct node *b = new_node(t == T_AND ? N_AND : N_OR);
+        node *b = new_node(t == T_AND ? N_AND : N_OR);
         b->u.bin.left = n;
         b->u.bin.right = parse_pipeline();
         n = b;
     }
 }
 
-/*
- * Append `n` to a right-leaning chain of N_SEQ nodes so that a long list
- * can be evaluated by iteration rather than recursion.
+/**
+ * @brief Append a command to a sequence.
+ *
+ * The list is built right-leaning so that the evaluator can walk a long
+ * script in a loop rather than recursing.
  */
-static void seq_append(struct node ***slot, struct node *n) {
+static void seq_append(node ***slot, node *n) {
     if (!**slot) {
         **slot = n;
         return;
     }
-    struct node *s = new_node(N_SEQ);
+    node *s = new_node(N_SEQ);
     s->u.bin.left = **slot;
     s->u.bin.right = n;
     **slot = s;
     *slot = &s->u.bin.right;
 }
 
-/* One and-or list plus its terminator; returns the terminator seen. */
-static struct node *parse_list_item(enum tok *term) {
-    struct node *n = parse_and_or();
-    enum tok t = peek();
+/**
+ * @brief Parse one and-or list and its terminator (`;`, `&` or newline).
+ */
+static node *parse_list_item(tok_kind *term) {
+    node *n = parse_and_or();
+    tok_kind t = peek();
     if (t == T_AMP) {
-        struct node *bg = new_node(N_BG);
+        node *bg = new_node(N_BG);
         bg->u.body = n;
         n = bg;
         consume();
@@ -1148,13 +1721,16 @@ static struct node *parse_list_item(enum tok *term) {
     return n;
 }
 
-/* A list inside a compound command: runs until a closing token. */
-static struct node *parse_clist(void) {
-    struct node *head = nullptr;
-    struct node **slot = &head;
+/**
+ * @brief Parse a compound list: the body of a loop, group, `if` branch and so
+ * on.
+ */
+static node *parse_clist(void) {
+    node *head = NULL;
+    node **slot = &head;
     skip_newlines();
     while (command_start() || peek_kw(KW_BANG)) {
-        enum tok term;
+        tok_kind term;
         seq_append(&slot, parse_list_item(&term));
         if (term != T_AMP && term != T_SEMI && term != T_NL)
             break;
@@ -1163,12 +1739,23 @@ static struct node *parse_clist(void) {
     return head;
 }
 
-struct node *parse_command(struct arena *a, bool *eof) {
+/**
+ * @brief Parse one complete command line.
+ *
+ * @param a   Arena for the tree.
+ * @param eof Set when the input has ended.
+ * @return The command, or NULL for an empty line.
+ */
+node *parse_command(arena *a, bool *eof) {
     pa = a;
-    struct node *head = nullptr;
-    struct node **slot = &head;
+    node *head = NULL;
+    node **slot = &head;
     for (;;) {
-        enum tok t = peek();
+        tok_kind t = peek();
+        if (t == T_WORD) { /* an alias may expand to nothing at all */
+            command_start();
+            t = tok.t;
+        }
         if (t == T_EOF) {
             consume();
             *eof = true;
@@ -1180,7 +1767,7 @@ struct node *parse_command(struct arena *a, bool *eof) {
         }
         if (!command_start())
             unexpected();
-        enum tok term;
+        tok_kind term;
         seq_append(&slot, parse_list_item(&term));
         if (term != T_AMP && term != T_SEMI && term != T_NL && term != T_EOF)
             unexpected();
@@ -1188,17 +1775,88 @@ struct node *parse_command(struct arena *a, bool *eof) {
     return head;
 }
 
-/* Parse a complete string (the inside of backquotes). */
-static struct node *parse_substring(const char *s, size_t len) {
-    struct token saved = tok;
+/**
+ * @brief Parse a string as a complete script (backquotes, `eval` of a
+ * constant).
+ */
+static node *parse_substring(const char *s, size_t len) {
+    token saved = tok;
     bool saved_pushed = tok_pushed;
     tok_pushed = false;
     input_push_string(s, len);
-    struct node *n = parse_clist();
+    node *n = parse_clist();
     if (peek() != T_EOF)
         unexpected();
     input_pop();
     tok = saved;
     tok_pushed = saved_pushed;
     return n;
+}
+
+/**
+ * @brief Parse a string the way a here-document body is parsed.
+ *
+ * Parameter expansions, command substitutions and arithmetic are
+ * recognised; quotes are ordinary characters.  This is how PS1, PS2 and
+ * PS4 are prepared for expansion.  The parser's own state is saved and
+ * restored, so this is safe to call while a command is being parsed (the
+ * PS2 prompt is printed from inside the lexer).
+ *
+ * @param a   Arena for the parts.
+ * @param s   Text to parse.
+ * @param len Length of `s`.
+ * @return The parts, ready for expand_string().
+ */
+wpart *parse_text_parts(arena *a, const char *s, size_t len) {
+    arena *saved_pa = pa;
+    pbuild b;
+    pa = a;
+    pb_init(&b);
+    input_push_string(s, len);
+    read_parts(&b, M_HERE, true);
+    pb_flush(&b);
+    input_pop();
+    pa = saved_pa;
+    return b.head;
+}
+
+/**
+ * @brief Snapshot of the parser's static state.
+ *
+ * Taken around anything that might run the parser re-entrantly while a
+ * command is half parsed (expanding a prompt that contains `$(...)`).
+ */
+typedef struct parser_state {
+    arena *pa;
+    token tok;
+    bool tok_pushed;
+    heredoc *here_head;
+    heredoc **here_tail;
+} parser_state;
+
+_Static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
+               "PARSER_STATE_SIZE in parser.h is too small");
+
+/**
+ * @brief Save the parser's state and reset it.
+ * @param state A buffer of PARSER_STATE_SIZE bytes, suitably aligned.
+ */
+void parser_save(void *state) {
+    parser_state *ps = state;
+    *ps = (parser_state){pa, tok, tok_pushed, here_head, here_tail};
+    if (here_tail == &here_head)
+        ps->here_tail = NULL;
+    parser_reset();
+}
+
+/**
+ * @brief Put back the state saved by parser_save().
+ */
+void parser_restore(const void *state) {
+    const parser_state *ps = state;
+    pa = ps->pa;
+    tok = ps->tok;
+    tok_pushed = ps->tok_pushed;
+    here_head = ps->here_head;
+    here_tail = ps->here_tail ? ps->here_tail : &here_head;
 }

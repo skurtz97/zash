@@ -1,9 +1,10 @@
-/*
- * pattern.c: shell pattern matching and pathname expansion.
+/**
+ * @file pattern.c
+ * @brief Pattern matching (`case`, `${x#pat}`) and pathname expansion.
  *
- * Patterns arrive with quoted characters backslash-escaped.  Matching is
- * done here rather than with fnmatch() and glob() so that it behaves the
- * same on every platform and in both ASCII and EBCDIC builds.
+ * Ranges and character classes are defined over the portable character
+ * set by position in the alphabet, so `[a-z]` means the same in ASCII and
+ * in EBCDIC, where the letters are not contiguous.
  */
 #include <ctype.h>
 #include <dirent.h>
@@ -12,16 +13,21 @@
 
 #include "expand.h"
 
-/* Position of `c` in the alphabet `set`, or -1. */
+/**
+ * @brief Position of `c` in the alphabet `set`.
+ * @return The index, or -1 if `c` is not in it.
+ */
 static int index_in(const char *set, unsigned char c) {
-    const char *p = c ? strchr(set, c) : nullptr;
+    const char *p = c ? strchr(set, c) : NULL;
     return p ? (int)(p - set) : -1;
 }
 
-/*
- * Is `c` within lo-hi?  Letters are not contiguous in EBCDIC, so a range
- * between two letters of the same case, or two digits, is taken by
- * position in the alphabet; any other range is by character code.
+/**
+ * @brief Is `c` within the range `lo`-`hi` of a bracket expression?
+ *
+ * Letters are not contiguous in EBCDIC, so a range between two letters of
+ * the same case, or between two digits, is taken by position in the
+ * alphabet; any other range is by character code.
  */
 static bool in_range(unsigned char lo, unsigned char hi, unsigned char c) {
     static const char *const sets[] = {"abcdefghijklmnopqrstuvwxyz",
@@ -38,6 +44,12 @@ static bool in_range(unsigned char lo, unsigned char hi, unsigned char c) {
     return lo <= c && c <= hi;
 }
 
+/**
+ * @brief Does `c` belong to a named class such as `alpha` in `[[:alpha:]]`?
+ * @param name Class name (not NUL-terminated).
+ * @param len  Its length.
+ * @param c    The character.
+ */
 static bool in_class(const char *name, size_t len, unsigned char c) {
     static const struct {
         const char *name;
@@ -56,10 +68,14 @@ static bool in_class(const char *name, size_t len, unsigned char c) {
     return false;
 }
 
-/*
- * Match `c` against the bracket expression at `p` (which points at '[').
- * Returns 1 for a match, 0 for no match, -1 if this is not a well-formed
- * bracket expression.  *endp is set past the closing ']'.
+/**
+ * @brief Match one character against a bracket expression.
+ *
+ * @param p    Points at the `[`.
+ * @param endp Receives the position after the closing `]`.
+ * @param c    The character to test.
+ * @return 1 for a match, 0 for no match, -1 if this is not a well-formed
+ *         bracket expression (the `[` is then an ordinary character).
  */
 static int match_bracket(const char *p, const char **endp, unsigned char c) {
     const char *q = p + 1;
@@ -100,10 +116,21 @@ static int match_bracket(const char *p, const char **endp, unsigned char c) {
     return found != negate;
 }
 
-/* Does `pat` match the whole of [s, send)? */
+/**
+ * @brief Does a pattern match a whole string?
+ *
+ * Supports `*`, `?`, bracket expressions and backslash quoting.  The match
+ * is iterative with a single backtrack point per `*`, so it cannot recurse
+ * deeply or take exponential time.
+ *
+ * @param pat  The pattern, NUL-terminated.
+ * @param s    Start of the string.
+ * @param send One past its end.
+ * @return true if all of [s, send) matches.
+ */
 bool pat_match(const char *pat, const char *s, const char *send) {
-    const char *star_pat = nullptr;
-    const char *star_s = nullptr;
+    const char *star_pat = NULL;
+    const char *star_s = NULL;
     for (;;) {
         char c = *pat;
         if (c == '*') {
@@ -151,12 +178,18 @@ bool pat_match(const char *pat, const char *s, const char *send) {
 
 /* ---- pathname expansion ---------------------------------------------- */
 
-struct globber {
-    struct strbuf path;
+/**
+ * @brief State of one pathname expansion.
+ */
+typedef struct globber {
+    strbuf path;
     void (*add)(void *ctx, const char *path);
     void *ctx;
-};
+} globber;
 
+/**
+ * @brief Does a path component contain an unquoted pattern character?
+ */
 static bool has_meta(const char *s, size_t n) {
     for (size_t i = 0; i < n; i++) {
         if (s[i] == '\\' && i + 1 < n)
@@ -167,7 +200,16 @@ static bool has_meta(const char *s, size_t n) {
     return false;
 }
 
-static void glob_from(struct globber *g, const char *pat) {
+/**
+ * @brief Expand the rest of a pattern, one path component at a time.
+ *
+ * `g->path` holds the directory reached so far.  A component with no
+ * pattern characters is appended without reading the directory.
+ *
+ * @param g   Expansion state.
+ * @param pat Remaining pattern.
+ */
+static void glob_from(globber *g, const char *pat) {
     size_t saved = g->path.len;
     while (*pat == '/') {
         sb_putc(&g->path, '/');
@@ -202,7 +244,7 @@ static void glob_from(struct globber *g, const char *pat) {
     if (dir) {
         char *comp = arena_strndup(&scratch, pat, clen);
         const struct dirent *de;
-        while ((de = readdir(dir)) != nullptr) {
+        while ((de = readdir(dir)) != NULL) {
             const char *name = de->d_name;
             if (name[0] == '.' && comp[0] != '.' &&
                 !(comp[0] == '\\' && comp[1] == '.'))
@@ -218,10 +260,15 @@ static void glob_from(struct globber *g, const char *pat) {
     g->path.len = saved;
 }
 
-/* Call `add` with each existing path that matches `pat`, in any order. */
+/**
+ * @brief Pathname expansion.
+ * @param pat Pattern; quoted characters are backslash-escaped.
+ * @param add Called with each existing path that matches, in any order.
+ * @param ctx Passed through to `add`.
+ */
 void glob_expand(const char *pat, void (*add)(void *ctx, const char *path),
                  void *ctx) {
-    struct globber g = {.add = add, .ctx = ctx};
+    globber g = {.add = add, .ctx = ctx};
     sb_init(&g.path, &scratch);
     glob_from(&g, pat);
 }

@@ -1,5 +1,6 @@
-/*
- * redir.c: redirection.
+/**
+ * @file redir.c
+ * @brief Redirection.
  *
  * Every redirection is first resolved to a descriptor, a duplicate, or a
  * close.  It is then either applied to the shell's own descriptors (for
@@ -21,24 +22,40 @@
 
 /* A here-document up to this size fits in a pipe without blocking. */
 #ifdef PIPE_BUF
-constexpr size_t HEREDOC_PIPE_MAX = PIPE_BUF;
+#define HEREDOC_PIPE_MAX ((size_t)PIPE_BUF)
 #else
-constexpr size_t HEREDOC_PIPE_MAX = 512; /* _POSIX_PIPE_BUF */
+#define HEREDOC_PIPE_MAX ((size_t)512) /* _POSIX_PIPE_BUF */
 #endif
 
-/* Where shell-private descriptors start. */
-constexpr int PRIVATE_FD = SYS_NFD;
+/**
+ * @brief Where shell-private descriptors start: above everything a script can
+ * name.
+ */
+#define PRIVATE_FD SYS_NFD
 
-enum resolved : unsigned char {
+/**
+ * @brief What a redirection turned out to refer to.
+ */
+typedef enum resolved {
     RK_ERROR,
-    RK_FD,   /* a newly opened descriptor, to be closed after use */
-    RK_DUP,  /* an existing descriptor number */
-    RK_CLOSE /* n>&- */
-};
+    RK_FD,   /**< a newly opened descriptor, to be closed after use */
+    RK_DUP,  /**< an existing descriptor number */
+    RK_CLOSE /**< n>&- */
+} resolved;
 
-struct redirsave *redir_top;
+/**
+ * @brief The innermost set of redirections applied to the shell itself.
+ */
+redirsave *redir_top;
+/**
+ * @brief Bit i is set when descriptor i (0..9) is open.  z/OS spawn() must not
+ * be asked to pass on a descriptor that is closed.
+ */
 unsigned fd_open_mask;
 
+/**
+ * @brief Record in #fd_open_mask that a low descriptor was opened or closed.
+ */
 static void note_fd(int fd, bool open) {
     if (fd < SYS_NFD) {
         if (open)
@@ -48,6 +65,10 @@ static void note_fd(int fd, bool open) {
     }
 }
 
+/**
+ * @brief Write a whole buffer, retrying after interruptions.
+ * @return false on a write error.
+ */
 static bool write_all(int fd, const char *s, size_t n) {
     while (n) {
         ssize_t w = write(fd, s, n);
@@ -62,8 +83,16 @@ static bool write_all(int fd, const char *s, size_t n) {
     return true;
 }
 
-/* Open a descriptor from which the here-document text can be read. */
-static int heredoc_open(const struct redir *r) {
+/**
+ * @brief Open a descriptor from which a here-document's text can be read.
+ *
+ * A short document is written into a pipe, which costs no file.  A long
+ * one, which could block the pipe, goes to an unlinked temporary file.
+ *
+ * @param r The here-document redirection.
+ * @return A readable descriptor, or -1.
+ */
+static int heredoc_open(const redir *r) {
     const char *text = expand_string(r->target->parts, 0);
     size_t len = strlen(text);
     if (len <= HEREDOC_PIPE_MAX) {
@@ -93,7 +122,13 @@ static int heredoc_open(const struct redir *r) {
     return copy;
 }
 
-static int open_file(const struct redir *r, const char *path) {
+/**
+ * @brief Open the file a redirection names, honouring `noclobber`.
+ * @param r    The redirection (its operator decides the open mode).
+ * @param path The expanded file name.
+ * @return A descriptor, or -1 with errno set.
+ */
+static int open_file(const redir *r, const char *path) {
     int flags;
     switch (r->op) {
     case R_IN:
@@ -113,7 +148,7 @@ static int open_file(const struct redir *r, const char *path) {
                 return -1;
             }
         }
-        [[fallthrough]];
+        FALLTHROUGH;
     default:
         flags = O_WRONLY | O_CREAT | O_TRUNC;
         break;
@@ -121,8 +156,13 @@ static int open_file(const struct redir *r, const char *path) {
     return sys_open(path, flags, 0666);
 }
 
-/* Work out what a redirection refers to, reporting any error. */
-static enum resolved resolve(const struct redir *r, int *fdp) {
+/**
+ * @brief Work out what a redirection refers to, reporting any error.
+ * @param r   The redirection.
+ * @param fdp Receives a descriptor for RK_FD and RK_DUP.
+ * @return The kind of result.
+ */
+static resolved resolve(const redir *r, int *fdp) {
     if (r->op == R_HERE) {
         *fdp = heredoc_open(r);
         if (*fdp < 0) {
@@ -152,7 +192,10 @@ static enum resolved resolve(const struct redir *r, int *fdp) {
     return RK_FD;
 }
 
-static int count_redirs(const struct redir *r) {
+/**
+ * @brief Number of redirections in a list.
+ */
+static int count_redirs(const redir *r) {
     int n = 0;
     for (; r; r = r->next)
         n++;
@@ -161,7 +204,10 @@ static int count_redirs(const struct redir *r) {
 
 /* ---- applying redirections to the shell itself ----------------------- */
 
-static bool is_saved(const struct redirsave *sv, int fd) {
+/**
+ * @brief Has descriptor `fd` already been saved in this set?
+ */
+static bool is_saved(const redirsave *sv, int fd) {
     for (int i = 0; i < sv->n; i++) {
         if (sv->e[i].fd == fd)
             return true;
@@ -169,8 +215,13 @@ static bool is_saved(const struct redirsave *sv, int fd) {
     return false;
 }
 
-/* Remember descriptor `fd` so redir_pop can put it back. */
-static void save_fd(struct redirsave *sv, int fd, bool was_closed) {
+/**
+ * @brief Remember a descriptor so that redir_pop() can put it back.
+ * @param sv         The save set.
+ * @param fd         The descriptor about to be changed.
+ * @param was_closed It is not open now, so "putting it back" means closing.
+ */
+static void save_fd(redirsave *sv, int fd, bool was_closed) {
     if (is_saved(sv, fd))
         return;
     int copy = was_closed ? -1 : sys_dupfd(fd, PRIVATE_FD);
@@ -179,18 +230,32 @@ static void save_fd(struct redirsave *sv, int fd, bool was_closed) {
     sv->n++;
 }
 
-static void begin_save(struct redirsave *sv, int max) {
+/**
+ * @brief Start a save set with room for `max` descriptors and make it
+ * innermost.
+ */
+static void begin_save(redirsave *sv, int max) {
     sv->e = arena_alloc(&scratch, (size_t)(max ? max : 1) * sizeof *sv->e);
     sv->n = 0;
     sv->prev = redir_top;
     redir_top = sv;
 }
 
-bool redir_push(const struct redir *list, struct redirsave *sv) {
+/**
+ * @brief Apply a list of redirections to the shell's own descriptors.
+ *
+ * The previous state of each descriptor touched is saved in `sv`; undo
+ * with redir_pop().  On failure everything done so far is undone.
+ *
+ * @param list The redirections.
+ * @param sv   Caller-provided save set.
+ * @return false if a redirection failed (a message has been printed).
+ */
+bool redir_push(const redir *list, redirsave *sv) {
     begin_save(sv, count_redirs(list));
-    for (const struct redir *r = list; r; r = r->next) {
+    for (const redir *r = list; r; r = r->next) {
         int src = -1;
-        enum resolved k = resolve(r, &src);
+        resolved k = resolve(r, &src);
         if (k == RK_ERROR)
             goto fail;
         if (k == RK_DUP && src == r->fd)
@@ -225,8 +290,13 @@ fail:
     return false;
 }
 
-/* Redirect one descriptor to `src`, which is consumed. */
-void redir_push_fd(struct redirsave *sv, int fd, int src) {
+/**
+ * @brief Redirect one descriptor of the shell to another, saving the old one.
+ * @param sv  Caller-provided save set.
+ * @param fd  Descriptor to replace.
+ * @param src Descriptor to put there; it is consumed (closed).
+ */
+void redir_push_fd(redirsave *sv, int fd, int src) {
     begin_save(sv, 1);
     save_fd(sv, fd, false);
     dup2(src, fd);
@@ -234,12 +304,13 @@ void redir_push_fd(struct redirsave *sv, int fd, int src) {
     note_fd(fd, true);
 }
 
-/*
- * Undo the most recent redir_push.  With `keep` the redirections stay in
- * force (the `exec` builtin) and only the saved copies are discarded.
+/**
+ * @brief Undo the most recent redir_push().
+ * @param keep Leave the redirections in force (the `exec` builtin) and
+ *             only discard the saved copies.
  */
 void redir_pop(bool keep) {
-    struct redirsave *sv = redir_top;
+    redirsave *sv = redir_top;
     for (int i = sv->n; i-- > 0;) {
         int fd = sv->e[i].fd;
         int copy = sv->e[i].copy;
@@ -258,29 +329,49 @@ void redir_pop(bool keep) {
     redir_top = sv->prev;
 }
 
-void redir_unwind(struct redirsave *to) {
+/**
+ * @brief Undo redirections until `to` is the innermost set again.
+ */
+void redir_unwind(redirsave *to) {
     while (redir_top != to)
         redir_pop(false);
 }
 
 /* ---- planning redirections for a child ------------------------------- */
 
-void plan_init(struct fdplan *p, int in, int out) {
+/**
+ * @brief Start a descriptor plan in which the child inherits 0..9 unchanged.
+ * @param p   The plan.
+ * @param in  Descriptor for the child's stdin, or -1.
+ * @param out Descriptor for the child's stdout, or -1.
+ */
+void plan_init(fdplan *p, int in, int out) {
     for (int i = 0; i < SYS_NFD; i++)
         p->map[i] = i;
     if (in >= 0)
         p->map[0] = in;
     if (out >= 0)
         p->map[1] = out;
-    p->temps = nullptr;
+    p->temps = NULL;
     p->ntemps = 0;
 }
 
-bool plan_redirs(struct fdplan *p, const struct redir *list) {
+/**
+ * @brief Add a command's redirections to a plan.
+ *
+ * Files are opened in the shell, but the shell's descriptors 0..9 are not
+ * changed: the plan only records which descriptor the child should get in
+ * each slot.
+ *
+ * @param p    The plan.
+ * @param list The redirections.
+ * @return false if a redirection failed (a message has been printed).
+ */
+bool plan_redirs(fdplan *p, const redir *list) {
     int max = count_redirs(list);
     if (max)
         p->temps = arena_alloc(&scratch, (size_t)max * sizeof *p->temps);
-    for (const struct redir *r = list; r; r = r->next) {
+    for (const redir *r = list; r; r = r->next) {
         int src = -1;
         switch (resolve(r, &src)) {
         case RK_ERROR:
@@ -307,17 +398,22 @@ bool plan_redirs(struct fdplan *p, const struct redir *list) {
     return true;
 }
 
-void plan_close(struct fdplan *p) {
+/**
+ * @brief Close the descriptors that were opened for a plan.
+ */
+void plan_close(fdplan *p) {
     for (int i = 0; i < p->ntemps; i++)
         close(p->temps[i]);
     p->ntemps = 0;
 }
 
-/*
- * Make the shell's own descriptors match the plan.  This is only used
- * immediately before exec() replaces the shell, so nothing is saved.
+/**
+ * @brief Make the shell's own descriptors match a plan.
+ *
+ * Used only immediately before exec() replaces the shell, so nothing is
+ * saved.
  */
-void plan_apply(struct fdplan *p) {
+void plan_apply(fdplan *p) {
     /* Move every source out of the 0..9 range so no dup2 below can
      * overwrite a descriptor that is still needed. */
     for (int i = 0; i < SYS_NFD; i++) {

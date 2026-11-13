@@ -1,93 +1,130 @@
-/*
- * ast.h: the parse tree.
+/**
+ * @file ast.h
+ * @brief The parse tree.
  *
- * Words are kept as lists of typed parts rather than as strings with
- * in-band quoting bytes.  The traditional Almquist encoding reserves byte
- * values (0x81 and up) that are ordinary letters in EBCDIC; a typed tree
- * has no such values and is the same in either character set.
+ * A word is a list of parts.  Each part is either literal text or one
+ * expansion, and carries a flag saying whether it was quoted.  Nothing is
+ * encoded in-band in the text, which keeps the representation independent
+ * of the character set.
  */
 #ifndef ZASH_AST_H
 #define ZASH_AST_H
 
 #include "shell.h"
 
-struct node;
+/* The tree types refer to one another. */
+typedef struct node node;
+typedef struct word word;
+typedef struct wpart wpart;
+typedef struct param param;
+typedef struct redir redir;
+typedef struct caseitem caseitem;
 
-enum part_kind : unsigned char { P_LIT, P_PARAM, P_CMDSUB, P_ARITH };
+/**
+ * @brief Kinds of word part.
+ */
+typedef enum part_kind { P_LIT, P_PARAM, P_CMDSUB, P_ARITH } part_kind;
 
-struct wpart {
+/**
+ * @brief One part of a word.
+ */
+typedef struct wpart {
     struct wpart *next;
-    enum part_kind kind;
-    bool quoted; /* result is not split or globbed */
+    part_kind kind;
+    bool quoted; /**< result is not split or globbed */
     union {
         struct {
             const char *s;
             size_t len;
         } lit;
-        struct param *param;
-        struct node *cmd;    /* P_CMDSUB; nullptr for an empty $() */
-        struct wpart *arith; /* P_ARITH: the expression text */
+        param *param;
+        node *cmd;           /**< P_CMDSUB; NULL for an empty $() */
+        struct wpart *arith; /**< P_ARITH: the expression text */
     } u;
-};
+} wpart;
 
-enum param_type : unsigned char { PT_VAR, PT_POS, PT_SPECIAL };
+/**
+ * @brief What a parameter name refers to, decided when it is parsed.
+ */
+typedef enum param_type { PT_VAR, PT_POS, PT_SPECIAL } param_type;
 
-enum param_op : unsigned char {
+/**
+ * @brief The operator of a parameter expansion.
+ */
+typedef enum param_op {
     PS_NORMAL,
-    PS_LENGTH,   /* ${#x}  */
-    PS_MINUS,    /* ${x-w} */
-    PS_EQUAL,    /* ${x=w} */
-    PS_QUESTION, /* ${x?w} */
-    PS_PLUS,     /* ${x+w} */
-    PS_TRIML,    /* ${x#w} */
-    PS_TRIMLL,   /* ${x##w} */
-    PS_TRIMR,    /* ${x%w} */
-    PS_TRIMRR    /* ${x%%w} */
-};
+    PS_LENGTH,   /**< `${#x}`  */
+    PS_MINUS,    /**< `${x-w}` */
+    PS_EQUAL,    /**< `${x=w}` */
+    PS_QUESTION, /**< `${x?w}` */
+    PS_PLUS,     /**< `${x+w}` */
+    PS_TRIML,    /**< `${x#w}` */
+    PS_TRIMLL,   /**< `${x##w}` */
+    PS_TRIMR,    /**< `${x%w}` */
+    PS_TRIMRR    /**< `${x%%w}` */
+} param_op;
 
-struct param {
+/**
+ * @brief A parameter expansion: `$x`, `${x}`, `${x:-word}` and so on.
+ */
+typedef struct param {
     const char *name;
     size_t nlen;
-    enum param_type type;
-    enum param_op op;
-    bool colon;   /* the ":" form: treat empty as unset */
-    char special; /* PT_SPECIAL: one of @ * # ? - $ ! */
-    int pos;      /* PT_POS */
-    struct wpart *arg;
-};
+    param_type type;
+    param_op op;
+    bool colon;   /**< the ":" form: treat empty as unset */
+    char special; /**< PT_SPECIAL: one of @ * # ? - $ ! */
+    int pos;      /**< PT_POS */
+    wpart *arg;
+} param;
 
-struct word {
+/**
+ * @brief A word of a command.
+ */
+typedef struct word {
     struct word *next;
-    struct wpart *parts;
-    const char *plain; /* set when the word is this exact string as written */
-    size_t assign_len; /* length of NAME when the word looks like NAME=... */
-};
+    wpart *parts;
+    const char *plain; /**< set when the word is this exact string as written */
+    size_t assign_len; /**< length of NAME when the word looks like NAME=... */
+} word;
 
-enum redir_op : unsigned char {
-    R_IN,      /* <   */
-    R_OUT,     /* >   */
-    R_CLOBBER, /* >|  */
-    R_APPEND,  /* >>  */
-    R_RDWR,    /* <>  */
-    R_DUPIN,   /* <&  */
-    R_DUPOUT,  /* >&  */
-    R_HERE     /* << and <<- */
-};
+/**
+ * @brief Redirection operators.
+ */
+typedef enum redir_op {
+    R_IN,      /**< <   */
+    R_OUT,     /**< >   */
+    R_CLOBBER, /**< >|  */
+    R_APPEND,  /**< >>  */
+    R_RDWR,    /**< <>  */
+    R_DUPIN,   /**< <&  */
+    R_DUPOUT,  /**< >&  */
+    R_HERE     /**< << and <<- */
+} redir_op;
 
-struct redir {
+/**
+ * @brief One redirection.
+ */
+typedef struct redir {
     struct redir *next;
     int fd;
-    enum redir_op op;
-    struct word *target; /* file name, fd number, or here-document body */
-};
+    redir_op op;
+    word *target; /**< file name, fd number, or here-document body */
+} redir;
 
-struct caseitem {
+/**
+ * @brief One `pattern) list ;;` item of a `case` command.
+ */
+typedef struct caseitem {
     struct caseitem *next;
-    struct word *patterns;
-    struct node *body;
-};
+    word *patterns;
+    node *body;
+} caseitem;
 
-enum node_kind : unsigned char {
+/**
+ * @brief Kinds of command.
+ */
+typedef enum node_kind {
     N_SIMPLE,
     N_PIPE,
     N_AND,
@@ -102,17 +139,21 @@ enum node_kind : unsigned char {
     N_UNTIL,
     N_FOR,
     N_CASE,
-    N_FUNC
-};
+    N_FUNC,
+    N_ARITH /**< (( expression )) */
+} node_kind;
 
-struct node {
-    enum node_kind kind;
+/**
+ * @brief A command.
+ */
+typedef struct node {
+    node_kind kind;
     int lineno;
-    struct redir *redirs;
+    redir *redirs;
     union {
         struct {
-            struct word *assigns;
-            struct word *args;
+            word *assigns;
+            word *args;
         } simple;
         struct {
             struct node **cmds;
@@ -121,8 +162,9 @@ struct node {
         struct {
             struct node *left;
             struct node *right;
-        } bin;             /* N_AND, N_OR, N_SEQ */
-        struct node *body; /* N_NOT, N_BG, N_SUBSHELL, N_GROUP */
+        } bin;             /**< N_AND, N_OR, N_SEQ */
+        struct node *body; /**< N_NOT, N_BG, N_SUBSHELL, N_GROUP */
+        wpart *arith;      /**< N_ARITH: one P_ARITH part */
         struct {
             struct node *cond;
             struct node *then_part;
@@ -134,20 +176,20 @@ struct node {
         } loop;
         struct {
             const char *var;
-            struct word *words;
+            word *words;
             bool has_in;
             struct node *body;
         } for_;
         struct {
-            struct word *subject;
-            struct caseitem *items;
+            word *subject;
+            caseitem *items;
         } case_;
         struct {
             const char *name;
             struct node *body;
-            struct arena *arena; /* owns the body */
+            arena *arena; /**< owns the body */
         } func;
     } u;
-};
+} node;
 
 #endif

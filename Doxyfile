@@ -1,0 +1,24 @@
+# Doxygen configuration for zash.  Run with `make doc`; output goes to doc/.
+PROJECT_NAME           = zash
+PROJECT_BRIEF          = "A small, fast POSIX shell for z/OS UNIX"
+OUTPUT_DIRECTORY       = doc
+# The source reference only; README.md and DESIGN.md are read as they are.
+INPUT                  = src
+FILE_PATTERNS          = *.c *.h
+MARKDOWN_SUPPORT       = YES
+OPTIMIZE_OUTPUT_FOR_C  = YES
+TYPEDEF_HIDES_STRUCT   = YES
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+EXTRACT_LOCAL_CLASSES  = YES
+SOURCE_BROWSER         = YES
+REFERENCED_BY_RELATION = YES
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_NO_PARAMDOC       = NO
+# Two files each have an alternative that defines the same functions
+# (the editor, the platform layer); only the default one is documented.
+EXCLUDE                = src/edit_libedit.c src/sys_zos.c
+PREDEFINED             = PRINTFLIKE(f,a)= NODISCARD= _Noreturn=

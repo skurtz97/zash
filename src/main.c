@@ -1,5 +1,6 @@
-/*
- * main.c: options, startup and exit.
+/**
+ * @file main.c
+ * @brief Options, startup and exit.
  */
 #include <fcntl.h>
 #include <limits.h>
@@ -9,24 +10,52 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "interact.h"
 #include "parser.h"
 
 extern char **environ;
 
-struct options opt;
+/**
+ * @brief Current option settings.
+ */
+options opt;
+/**
+ * @brief `$0`.
+ */
 const char *arg0;
+/**
+ * @brief Line of the command being executed, for messages and `$LINENO`.
+ */
 int cur_lineno;
 
-static const char *invoked_as; /* argv[0] */
-static char *start_dir;        /* cwd at startup, if invoked_as is relative */
-static bool startup;           /* parsing the shell's own command line */
-static bool opt_command;       /* -c */
-static bool opt_login;         /* -l */
+/**
+ * @brief argv[0] as given.
+ */
+static const char *invoked_as; /**< argv[0] */
+/**
+ * @brief Working directory at startup, kept if argv[0] is a relative path.
+ */
+static char *start_dir; /**< cwd at startup, if invoked_as is relative */
+/**
+ * @brief The shell's own command line is being parsed.
+ */
+static bool startup; /**< parsing the shell's own command line */
+/**
+ * @brief `-c` was given.
+ */
+static bool opt_command; /**< -c */
+/**
+ * @brief `-l` was given, or argv[0] starts with `-`.
+ */
+static bool opt_login; /**< -l */
 
 /* ---- options --------------------------------------------------------- */
 
+/**
+ * @brief The options: letter, long name and where the value lives.
+ */
 static const struct {
-    char letter; /* '\0' if the option only has a name */
+    char letter; /**< '\0' if the option only has a name */
     const char *name;
     bool *value;
     bool startup_only;
@@ -43,8 +72,38 @@ static const struct {
     {'v', "verbose", &opt.verbose, false},
     {'x', "xtrace", &opt.xtrace, false},
     {'\0', "pipefail", &opt.pipefail, false},
+    {'b', "notify", &opt.notify, false},
+    {'h', "trackall", &opt.trackall, false},
+    {'\0', "ignoreeof", &opt.ignoreeof, false},
+    {'\0', "nolog", &opt.nolog, false},
+    {'E', "emacs", &opt.emacs, false},
+    {'V', "vi", &opt.vi, false},
 };
 
+/**
+ * @brief `-m` or `+m` appeared on the command line.
+ */
+static bool monitor_given; /**< -m or +m appeared on the command line */
+
+/**
+ * @brief Apply the side effects of changing one option.
+ * @param value The option's storage.
+ * @param on    Its new value.
+ */
+static void option_changed(const bool *value, bool on) {
+    /* The two editing modes exclude each other. */
+    if (value == &opt.emacs && on)
+        opt.vi = false;
+    else if (value == &opt.vi && on)
+        opt.emacs = false;
+    else if (value == &opt.monitor && startup)
+        monitor_given = true;
+}
+
+/**
+ * @brief Set or clear an option by its letter.
+ * @return false if there is no such option.
+ */
 bool option_set_letter(int letter, bool on) {
     if (startup && letter == 'c') {
         opt_command = on;
@@ -58,23 +117,33 @@ bool option_set_letter(int letter, bool on) {
         if (option_table[i].letter == letter &&
             (startup || !option_table[i].startup_only)) {
             *option_table[i].value = on;
+            option_changed(option_table[i].value, on);
             return true;
         }
     }
     return false;
 }
 
+/**
+ * @brief Set or clear an option by its `-o` name.
+ * @return false if there is no such option.
+ */
 bool option_set_name(const char *name, bool on) {
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
         if (!strcmp(option_table[i].name, name) &&
             (startup || !option_table[i].startup_only)) {
             *option_table[i].value = on;
+            option_changed(option_table[i].value, on);
             return true;
         }
     }
     return false;
 }
 
+/**
+ * @brief Print every option (`set -o`), or as commands that restore them
+ * (`set +o`).
+ */
 void options_print(bool as_commands) {
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
         bool on = *option_table[i].value;
@@ -87,7 +156,9 @@ void options_print(bool as_commands) {
     }
 }
 
-/* The value of $-. */
+/**
+ * @brief The value of `$-`.
+ */
 const char *option_letters(void) {
     static char buf[ARRAY_LEN(option_table) + 1];
     size_t n = 0;
@@ -99,10 +170,13 @@ const char *option_letters(void) {
     return buf;
 }
 
-/*
- * Process option arguments as `set` does.  Returns the index of the first
- * operand; *set_params is set when the operands (even if there are none)
- * are meant to replace the positional parameters.
+/**
+ * @brief Process option arguments as `set` does.
+ * @param argc       Argument count.
+ * @param argv       Arguments; argv[0] is skipped.
+ * @param set_params Set when the operands (even if there are none) are
+ *                   meant to replace the positional parameters.
+ * @return Index of the first operand.
  */
 int parse_set_options(int argc, char **argv, bool *set_params) {
     int i = 1;
@@ -136,6 +210,9 @@ int parse_set_options(int argc, char **argv, bool *set_params) {
 
 /* ---- identity -------------------------------------------------------- */
 
+/**
+ * @brief `$$`: process ID of the original shell, also in subshells.
+ */
 pid_t shell_pid(void) {
     static pid_t pid;
     if (!pid)
@@ -143,8 +220,9 @@ pid_t shell_pid(void) {
     return pid;
 }
 
-/*
- * The path of this shell, for running scripts that have no "#!" line.
+/**
+ * @brief The path of this shell, for running scripts that have no `#!` line.
+ *
  * Worked out the first time it is needed.
  */
 const char *shell_path(void) {
@@ -163,7 +241,7 @@ const char *shell_path(void) {
         path = full;
     } else {
         const char *search = var_get("PATH");
-        char *found = search ? path_search(name, search, true) : nullptr;
+        char *found = search ? path_search(name, search, true) : NULL;
         path = found ? xstrdup(found) : "/bin/sh";
     }
     return path;
@@ -171,29 +249,42 @@ const char *shell_path(void) {
 
 /* ---- exit ------------------------------------------------------------ */
 
+/**
+ * @brief Leave the shell: run the EXIT trap, save history, hand back the
+ * terminal, flush output.
+ * @param status Exit status (the EXIT trap may change it by calling exit).
+ */
 void exit_shell(int status) {
     static bool exiting;
+    volatile int code = status; /* survives the longjmp below */
     if (!exiting) {
         exiting = true;
         exitstatus = status;
-        struct jmploc jl;
+        jmploc jl;
         if (setjmp(jl.buf) == 0) {
             exc_handler = &jl;
             trap_run_exit();
         } else if (exc_code == EXC_EXIT) {
-            status = exitstatus; /* the trap called exit itself */
+            code = exitstatus; /* the trap called exit itself */
         }
     }
-    exc_handler = nullptr;
+    exc_handler = NULL;
+    if (!in_subshell) {
+        interact_exit();
+        jc_exit();
+    }
     if (!in_subshell && var_get("ZASH_PROCSTAT"))
         out_printf(&out2, "zash: spawns=%ld forks=%ld\n", stat_spawns,
                    stat_forks);
     flush_all();
-    _exit(status);
+    _exit(code);
 }
 
 /* ---- startup --------------------------------------------------------- */
 
+/**
+ * @brief Open a script on a descriptor above the ones scripts can name.
+ */
 static int open_script(const char *path) {
     int fd = sys_open(path, O_RDONLY, 0);
     if (fd < 0)
@@ -203,6 +294,9 @@ static int open_script(const char *path) {
     return high;
 }
 
+/**
+ * @brief Run the commands in a file, if it exists (profile and ENV files).
+ */
 static void source_file(const char *path) {
     int fd = open_script(path);
     if (fd < 0)
@@ -212,6 +306,9 @@ static void source_file(const char *path) {
     input_pop();
 }
 
+/**
+ * @brief A login shell reads /etc/profile and ~/.profile.
+ */
 static void read_profiles(void) {
     source_file("/etc/profile");
     const char *home = var_get("HOME");
@@ -222,10 +319,16 @@ static void read_profiles(void) {
     }
 }
 
+/**
+ * @brief Start the shell.
+ *
+ * Order: stack guard, variables, command table, options, signals, job
+ * control, profiles and ENV, then commands from `-c`, a script, or stdin.
+ */
 int main(int argc, char **argv) {
-    struct jmploc jl;
-    const char *script = nullptr;
-    const char *command = nullptr;
+    jmploc jl;
+    const char *volatile script = NULL;
+    const char *volatile command = NULL;
     bool ignored = false;
 
     stack_init();
@@ -260,7 +363,7 @@ int main(int argc, char **argv) {
         script = argv[i++];
         arg0 = script;
     }
-    shellparam = (struct shparam){argc - i, argv + i, nullptr};
+    shellparam = (shparam){argc - i, argv + i, NULL};
 
     if (!command && !script) {
         opt.stdin_cmds = true;
@@ -268,6 +371,11 @@ int main(int argc, char **argv) {
             opt.interactive = true;
     }
     trap_init();
+    if (opt.interactive && !monitor_given)
+        opt.monitor = true; /* job control is the interactive default */
+    jc_sync();
+    if (opt.interactive)
+        interact_init();
     if (opt_login)
         read_profiles();
     if (opt.interactive) {

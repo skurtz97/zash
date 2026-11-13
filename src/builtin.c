@@ -1,9 +1,11 @@
-/*
- * builtin.c: the builtin commands.
+/**
+ * @file builtin.c
+ * @brief The builtin commands of POSIX `sh`, and the builtin table.
  *
- * Builtins write through out1/out2 only.  Regular builtins report errors
- * with sh_warn() and a non-zero status; only special builtins use
- * sh_error(), which POSIX says ends a non-interactive shell.
+ * A builtin writes to #out1 and #out2 and never to a file descriptor, so
+ * that its output can be captured or piped without a process.  It reports
+ * problems with sh_warn() and returns a status; only the special builtins
+ * raise errors.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -11,7 +13,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <poll.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/times.h>
 #include <unistd.h>
 
@@ -21,18 +25,30 @@
 
 /* ---- trivial ones ---------------------------------------------------- */
 
+/**
+ * @brief The `:` and `true` builtins.
+ */
 static int b_true(int argc, char **argv) {
     (void)argc;
     (void)argv;
     return 0;
 }
 
+/**
+ * @brief The `false` builtin.
+ */
 static int b_false(int argc, char **argv) {
     (void)argc;
     (void)argv;
     return 1;
 }
 
+/**
+ * @brief The `echo` builtin.
+ *
+ * XSI behaviour: backslash escapes are interpreted and `-n` suppresses
+ * the newline.  Use `printf` or `print -r` for exact output.
+ */
 static int b_echo(int argc, char **argv) {
     int i = 1;
     bool newline = true;
@@ -53,7 +69,13 @@ static int b_echo(int argc, char **argv) {
 
 /* ---- control flow ---------------------------------------------------- */
 
-/* The optional numeric argument of exit, return, break, continue, shift. */
+/**
+ * @brief Parse the optional count of `break`, `continue`, `shift` and friends.
+ * @param argc Argument count.
+ * @param argv Arguments.
+ * @param dflt Value when no count is given.
+ * @return The count; a bad or negative one raises an error.
+ */
 static long count_arg(int argc, char **argv, long dflt) {
     if (argc < 2)
         return dflt;
@@ -63,11 +85,26 @@ static long count_arg(int argc, char **argv, long dflt) {
     return n;
 }
 
+/**
+ * @brief The `exit` builtin: `exit [n]`.
+ *
+ * An interactive shell with stopped jobs refuses once.
+ */
 static int b_exit(int argc, char **argv) {
+    /* Leaving would orphan stopped jobs: say so once, then let it happen. */
+    static bool warned;
+    if (opt.interactive && !in_subshell && !warned && jobs_stopped()) {
+        warned = true;
+        sh_warn("there are stopped jobs");
+        return 1;
+    }
     exitstatus = (int)(count_arg(argc, argv, exitstatus) & 0xff);
     exc_raise(EXC_EXIT);
 }
 
+/**
+ * @brief The `return` builtin: `return [n]`, valid in a function or `.` file.
+ */
 static int b_return(int argc, char **argv) {
     int status = (int)(count_arg(argc, argv, exitstatus) & 0xff);
     if (!func_depth && !dot_depth) {
@@ -78,7 +115,10 @@ static int b_return(int argc, char **argv) {
     return status;
 }
 
-static int loop_skip(int argc, char **argv, enum skip kind) {
+/**
+ * @brief Common part of `break` and `continue`: start leaving `n` loop levels.
+ */
+static int loop_skip(int argc, char **argv, skip_type kind) {
     long n = count_arg(argc, argv, 1);
     if (n < 1)
         sh_error("%s: %s: bad number", argv[0], argv[1]);
@@ -89,18 +129,27 @@ static int loop_skip(int argc, char **argv, enum skip kind) {
     return 0;
 }
 
+/**
+ * @brief The `break` builtin.
+ */
 static int b_break(int argc, char **argv) {
     return loop_skip(argc, argv, SKIP_BREAK);
 }
 
+/**
+ * @brief The `continue` builtin.
+ */
 static int b_continue(int argc, char **argv) {
     return loop_skip(argc, argv, SKIP_CONTINUE);
 }
 
+/**
+ * @brief The `eval` builtin: join the arguments with spaces and run the result.
+ */
 static int b_eval(int argc, char **argv) {
     if (argc < 2)
         return 0;
-    struct strbuf sb;
+    strbuf sb;
     sb_init(&sb, &scratch);
     for (int i = 1; i < argc; i++) {
         if (i > 1)
@@ -111,6 +160,12 @@ static int b_eval(int argc, char **argv) {
     return eval_string(sb_cstr(&sb), 0);
 }
 
+/**
+ * @brief The `.` builtin: run a file in the current shell.
+ *
+ * A name without a slash is looked up in PATH (it need not be
+ * executable).
+ */
 static int b_dot(int argc, char **argv) {
     if (argc < 2)
         sh_error(".: file name required");
@@ -136,6 +191,12 @@ static int b_dot(int argc, char **argv) {
     return exitstatus;
 }
 
+/**
+ * @brief The `exec` builtin.
+ *
+ * With a command, replaces the shell.  With only redirections, makes them
+ * permanent.
+ */
 int builtin_exec(int argc, char **argv) {
     int i = 1;
     if (i < argc && !strcmp(argv[i], "--"))
@@ -147,6 +208,12 @@ int builtin_exec(int argc, char **argv) {
 
 /* ---- variables ------------------------------------------------------- */
 
+/**
+ * @brief Common part of `export` and `readonly`.
+ * @param argc Argument count.
+ * @param argv Arguments.
+ * @param flag V_EXPORT or V_READONLY.
+ */
 static int export_or_readonly(int argc, char **argv, unsigned flag) {
     int i = 1;
     if (i < argc && !strcmp(argv[i], "-p"))
@@ -168,14 +235,23 @@ static int export_or_readonly(int argc, char **argv, unsigned flag) {
     return 0;
 }
 
+/**
+ * @brief The `export` builtin.
+ */
 static int b_export(int argc, char **argv) {
     return export_or_readonly(argc, argv, V_EXPORT);
 }
 
+/**
+ * @brief The `readonly` builtin.
+ */
 static int b_readonly(int argc, char **argv) {
     return export_or_readonly(argc, argv, V_READONLY);
 }
 
+/**
+ * @brief The `unset` builtin: `unset [-fv] name...`.
+ */
 static int b_unset(int argc, char **argv) {
     int i = 1;
     bool functions = false;
@@ -200,6 +276,9 @@ static int b_unset(int argc, char **argv) {
     return status;
 }
 
+/**
+ * @brief The `local` builtin: make variables local to the current function.
+ */
 static int b_local(int argc, char **argv) {
     if (!func_depth) {
         sh_warn("local: not in a function");
@@ -219,6 +298,10 @@ static int b_local(int argc, char **argv) {
     return 0;
 }
 
+/**
+ * @brief The `set` builtin: options, positional parameters, or a listing of
+ * every variable.
+ */
 static int b_set(int argc, char **argv) {
     if (argc == 1) {
         var_print_all(0, "");
@@ -228,9 +311,13 @@ static int b_set(int argc, char **argv) {
     int i = parse_set_options(argc, argv, &set_params);
     if (set_params)
         params_set(argv + i, argc - i);
+    jc_sync(); /* "set -m" and "set +m" take effect at once */
     return 0;
 }
 
+/**
+ * @brief The `shift` builtin.
+ */
 static int b_shift(int argc, char **argv) {
     long n = count_arg(argc, argv, 1);
     if (n > shellparam.n)
@@ -240,20 +327,55 @@ static int b_shift(int argc, char **argv) {
     return 0;
 }
 
+/**
+ * @brief The `read` builtin: `read [-r] [-t seconds] [name...]`.
+ *
+ * The shell must not consume input beyond the line it returns, because
+ * the next command may read the same descriptor.  On a seekable input the
+ * line is read in blocks and the excess given back with lseek(); on a
+ * pipe or terminal it is read a byte at a time.
+ *
+ * @return 0; 1 at end of input; over 128 if `-t` timed out or a trapped
+ *         signal arrived.
+ */
 static int b_read(int argc, char **argv) {
-    static char *default_vars[] = {"REPLY", nullptr};
+    static char *default_vars[] = {"REPLY", NULL};
     bool raw = false;
+    double timeout = -1; /* seconds; negative: wait for ever */
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
         if (!strcmp(argv[i], "--")) {
             i++;
             break;
         }
-        if (strcmp(argv[i], "-r")) {
-            sh_warn("read: %s: bad option", argv[i]);
-            return 2;
+        for (const char *p = argv[i] + 1; *p; p++) {
+            if (*p == 'r') {
+                raw = true;
+            } else if (*p == 't') {
+                const char *num = p[1] ? p + 1 : i + 1 < argc ? argv[++i] : "";
+                char *end;
+                timeout = strtod(num, &end);
+                if (end == num || *end || timeout < 0) {
+                    sh_warn("read: -t: bad timeout");
+                    return 2;
+                }
+                break;
+            } else {
+                sh_warn("read: -%c: bad option", *p);
+                return 2;
+            }
         }
-        raw = true;
+    }
+    struct timeval deadline = {0};
+    if (timeout >= 0) {
+        gettimeofday(&deadline, NULL);
+        deadline.tv_sec += (time_t)timeout;
+        deadline.tv_usec +=
+            (suseconds_t)((timeout - (double)(time_t)timeout) * 1e6);
+        if (deadline.tv_usec >= 1000000) {
+            deadline.tv_sec++;
+            deadline.tv_usec -= 1000000;
+        }
     }
     char **vars = i < argc ? argv + i : default_vars;
     for (char **v = vars; *v; v++) {
@@ -269,8 +391,8 @@ static int b_read(int argc, char **argv) {
      * there is no way to give bytes back, so they are read one at a time.
      */
     input_sync();
-    struct strbuf line;
-    struct strbuf esc; /* 1 where the byte was backslash-escaped */
+    strbuf line;
+    strbuf esc; /* 1 where the byte was backslash-escaped */
     sb_init(&line, &scratch);
     sb_init(&esc, &scratch);
     bool seekable = lseek(0, 0, SEEK_CUR) != (off_t)-1;
@@ -281,6 +403,22 @@ static int b_read(int argc, char **argv) {
     ssize_t pos = 0;
     for (;;) {
         if (pos == have) {
+            if (timeout >= 0) {
+                /* -t: give up (status > 128) if no input arrives in time. */
+                struct timeval now;
+                gettimeofday(&now, NULL);
+                long ms = (long)(deadline.tv_sec - now.tv_sec) * 1000 +
+                          (long)(deadline.tv_usec - now.tv_usec) / 1000;
+                struct pollfd pfd = {.fd = 0, .events = POLLIN};
+                int ready = ms > 0 ? poll(&pfd, 1, (int)ms) : 0;
+                if (ready == 0)
+                    return 128 + SIGALRM;
+                if (ready < 0 && errno == EINTR) {
+                    if (trap_pending)
+                        return 128 + (int)trap_pending;
+                    continue;
+                }
+            }
             have = read(0, buf, seekable ? sizeof buf : 1);
             if (have < 0 && errno == EINTR) {
                 have = pos = 0;
@@ -319,6 +457,10 @@ static int b_read(int argc, char **argv) {
     const char *e = sb_cstr(&esc);
     size_t n = line.len;
     size_t p = 0;
+/**
+ * @brief Splitting class of byte k of the line being split by `read` (an
+ * escaped byte is never a separator).
+ */
 #define IFS_AT(k) (e[k] ? IFS_NONE : ifs_class[(unsigned char)s[k]])
     while (p < n && IFS_AT(p) == IFS_SPACE)
         p++;
@@ -350,22 +492,36 @@ static int b_read(int argc, char **argv) {
 
 /* ---- getopts --------------------------------------------------------- */
 
-static size_t getopts_off; /* position inside the current argument */
+/**
+ * @brief `getopts`: position inside the argument being scanned.
+ */
+static size_t getopts_off; /**< position inside the current argument */
+/**
+ * @brief `getopts` itself is assigning OPTIND, so the hook must not reset.
+ */
 static bool getopts_setting;
 
-/* Assigning OPTIND from a script restarts option parsing. */
+/**
+ * @brief OPTIND hook: an assignment by the script restarts the scan.
+ */
 void getopts_reset(const char *value) {
     (void)value;
     if (!getopts_setting)
         getopts_off = 0;
 }
 
+/**
+ * @brief Assign OPTIND from inside `getopts` without triggering a reset.
+ */
 static void set_optind(long ind) {
     getopts_setting = true;
     var_set_long("OPTIND", ind);
     getopts_setting = false;
 }
 
+/**
+ * @brief The `getopts` builtin: `getopts optstring name [arg...]`.
+ */
 static int b_getopts(int argc, char **argv) {
     if (argc < 3 || !is_name(argv[2])) {
         sh_warn("getopts: usage: getopts optstring name [arg ...]");
@@ -382,7 +538,7 @@ static int b_getopts(int argc, char **argv) {
     if (v && (!parse_long(v, &ind) || ind < 1))
         ind = 1;
 
-    const char *arg = ind <= nargs ? args[ind - 1] : nullptr;
+    const char *arg = ind <= nargs ? args[ind - 1] : NULL;
     if (getopts_off && (!arg || getopts_off >= strlen(arg)))
         getopts_off = 0; /* the arguments changed under us: start afresh */
     if (getopts_off == 0) {
@@ -402,8 +558,8 @@ static int b_getopts(int argc, char **argv) {
     char c = arg[getopts_off++];
     char opt_name[2] = {c, '\0'};
     const char *result = opt_name;
-    const char *optval = nullptr;
-    const char *spec = c == ':' ? nullptr : strchr(optstring, c);
+    const char *optval = NULL;
+    const char *spec = c == ':' ? NULL : strchr(optstring, c);
     bool took_arg = false;
 
     if (!spec) {
@@ -453,8 +609,14 @@ static int b_getopts(int argc, char **argv) {
 
 /* ---- directories ----------------------------------------------------- */
 
-static char *curdir; /* logical working directory, found on first use */
+/**
+ * @brief The logical working directory, found on first use.
+ */
+static char *curdir; /**< logical working directory, found on first use */
 
+/**
+ * @brief The logical working directory: `$PWD` if it is correct, else getcwd().
+ */
 static const char *get_curdir(void) {
     if (curdir)
         return curdir;
@@ -471,9 +633,13 @@ static const char *get_curdir(void) {
     return curdir;
 }
 
-/* Resolve "." and ".." in an absolute path textually (cd -L). */
+/**
+ * @brief Remove `.`, `..` and repeated slashes from an absolute path, textually
+ * (the logical view `cd -L` uses).
+ * @return The cleaned path in scratch memory.
+ */
 static char *normalize_path(const char *path) {
-    struct strbuf sb;
+    strbuf sb;
     sb_init(&sb, &scratch);
     for (const char *p = path; *p;) {
         while (*p == '/')
@@ -495,8 +661,11 @@ static char *normalize_path(const char *path) {
     return sb_cstr(&sb);
 }
 
+/**
+ * @brief Join a directory and a relative path.
+ */
 static char *join_path(const char *dir, const char *name) {
-    struct strbuf sb;
+    strbuf sb;
     sb_init(&sb, &scratch);
     sb_puts(&sb, dir);
     if (sb.len && sb.s[sb.len - 1] != '/')
@@ -505,12 +674,21 @@ static char *join_path(const char *dir, const char *name) {
     return sb_cstr(&sb);
 }
 
+/**
+ * @brief Is this path a directory?
+ */
 static bool is_directory(const char *path) {
     struct stat st;
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-/* Find `dest` through CDPATH; returns the path to use, or `dest`. */
+/**
+ * @brief Find a relative directory through CDPATH.
+ * @param dest  The directory asked for.
+ * @param print Set if the result came from a non-empty CDPATH entry, in
+ *              which case `cd` prints where it went.
+ * @return The path to use, or NULL if CDPATH has no match.
+ */
 static const char *cdpath_search(const char *dest, bool *print) {
     const char *cdpath = var_get("CDPATH");
     if (!cdpath || dest[0] == '/' || dest[0] == '.')
@@ -533,6 +711,11 @@ static const char *cdpath_search(const char *dest, bool *print) {
     }
 }
 
+/**
+ * @brief The `cd` and `chdir` builtins: `cd [-L | -P] [dir | -]`.
+ *
+ * Keeps PWD and OLDPWD up to date.
+ */
 static int b_cd(int argc, char **argv) {
     bool physical = false;
     bool print = false;
@@ -582,6 +765,9 @@ static int b_cd(int argc, char **argv) {
     return 0;
 }
 
+/**
+ * @brief The `pwd` builtin: `pwd [-L | -P]`.
+ */
 static int b_pwd(int argc, char **argv) {
     char buf[PATH_MAX];
     if (argc > 1 && !strcmp(argv[1], "-P")) {
@@ -598,10 +784,14 @@ static int b_pwd(int argc, char **argv) {
 
 /* ---- commands -------------------------------------------------------- */
 
+/**
+ * @brief Is this word a reserved word of the shell language?
+ */
 static bool is_keyword(const char *s) {
     static const char *const words[] = {
-        "if",   "then",  "else",  "elif", "fi", "do", "done", "case",
-        "esac", "while", "until", "for",  "in", "{",  "}",    "!",
+        "if",   "then", "else", "elif",  "fi",       "do",
+        "done", "case", "esac", "while", "until",    "for",
+        "in",   "{",    "}",    "!",     "function",
     };
     for (size_t i = 0; i < ARRAY_LEN(words); i++) {
         if (!strcmp(s, words[i]))
@@ -610,10 +800,27 @@ static bool is_keyword(const char *s) {
     return false;
 }
 
-/* `command -v` (terse) and `type` / `command -V` (verbose). */
+/**
+ * @brief Say what a command name refers to.
+ * @param name    The name.
+ * @param verbose The `type` / `command -V` form instead of the terse
+ *                `command -v` form.
+ * @return 0 if found, 127 if not.
+ */
 int describe_command(const char *name, bool verbose) {
-    struct cmdinfo ci;
-    const char *what = nullptr;
+    cmdinfo ci;
+    const char *what = NULL;
+    const alias *al = alias_count ? alias_find(name) : NULL;
+    if (al) {
+        if (verbose) {
+            out_printf(&out1, "%s is an alias for %s\n", name, al->value);
+        } else {
+            out_printf(&out1, "alias %s=", name);
+            out_quote(&out1, al->value);
+            out_putc(&out1, '\n');
+        }
+        return 0;
+    }
     if (is_keyword(name)) {
         what = "a shell keyword";
     } else {
@@ -634,7 +841,7 @@ int describe_command(const char *name, bool verbose) {
                     out_printf(&out1, "%s\n", ci.path);
                 return 0;
             }
-            [[fallthrough]];
+            FALLTHROUGH;
         case C_NOTFOUND:
             if (verbose)
                 sh_warn("%s: not found", name);
@@ -648,7 +855,12 @@ int describe_command(const char *name, bool verbose) {
     return 0;
 }
 
-/* Only reached for -v, -V or no command; see simple_prep(). */
+/**
+ * @brief The `command` builtin when it is only asked to describe (`-v`, `-V`).
+ *
+ * Running a command through `command` is handled in simple_prep(), which
+ * strips the prefix before the command is looked up.
+ */
 int builtin_command(int argc, char **argv) {
     int i = 1;
     bool verbose = false;
@@ -669,6 +881,9 @@ int builtin_command(int argc, char **argv) {
     return status;
 }
 
+/**
+ * @brief The `type` builtin.
+ */
 static int b_type(int argc, char **argv) {
     int status = 0;
     for (int i = 1; i < argc; i++)
@@ -676,6 +891,9 @@ static int b_type(int argc, char **argv) {
     return status;
 }
 
+/**
+ * @brief The `hash` builtin: `hash [-r] [name...]`.
+ */
 static int b_hash(int argc, char **argv) {
     if (argc == 1) {
         hash_print();
@@ -687,7 +905,7 @@ static int b_hash(int argc, char **argv) {
             hash_clear();
             continue;
         }
-        struct cmdinfo ci;
+        cmdinfo ci;
         find_command(argv[i], &ci, FC_NOFUNC);
         if (ci.kind == C_NOTFOUND) {
             sh_warn("hash: %s: not found", argv[i]);
@@ -699,6 +917,9 @@ static int b_hash(int argc, char **argv) {
 
 /* ---- process attributes ---------------------------------------------- */
 
+/**
+ * @brief Print a file mode mask in the `u=rwx,g=rx,o=rx` form.
+ */
 static void print_umask_symbolic(mode_t mask) {
     static const char who[] = "ugo";
     for (int i = 0; i < 3; i++) {
@@ -710,7 +931,12 @@ static void print_umask_symbolic(mode_t mask) {
     out_putc(&out1, '\n');
 }
 
-/* Apply a symbolic mode such as "u=rwx,go-w" to the permitted bits. */
+/**
+ * @brief Apply a symbolic mode such as `g-w,o=` to a mask.
+ * @param s     The mode text.
+ * @param maskp The current mask; updated.
+ * @return false if the text is not a valid mode.
+ */
 static bool parse_symbolic_umask(const char *s, mode_t *maskp) {
     mode_t perms = ~*maskp & 0777;
     while (*s) {
@@ -745,6 +971,9 @@ static bool parse_symbolic_umask(const char *s, mode_t *maskp) {
     return true;
 }
 
+/**
+ * @brief The `umask` builtin: `umask [-S] [mask]`.
+ */
 static int b_umask(int argc, char **argv) {
     int i = 1;
     bool symbolic = false;
@@ -778,6 +1007,9 @@ static int b_umask(int argc, char **argv) {
     return 0;
 }
 
+/**
+ * @brief The `times` builtin: CPU time used by the shell and by its children.
+ */
 static int b_times(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -793,29 +1025,17 @@ static int b_times(int argc, char **argv) {
     return 0;
 }
 
-static int b_wait(int argc, char **argv) {
-    if (argc < 2)
-        return jobs_wait_all();
-    int status = 0;
-    for (int i = 1; i < argc; i++) {
-        long pid;
-        if (!parse_long(argv[i], &pid)) {
-            sh_warn("wait: %s: bad process id", argv[i]);
-            return 2;
-        }
-        status = jobs_wait((pid_t)pid);
-    }
-    return status;
-}
-
 /* ---- the table ------------------------------------------------------- */
 
-const struct builtin builtins[] = {
+const builtin builtins[] = {
     {".", b_dot, BI_SPECIAL},
     {":", b_true, BI_SPECIAL},
     {"[", builtin_test, BI_PURE},
+    {"alias", builtin_alias, 0},
+    {"bg", builtin_bg, 0},
     {"break", b_break, BI_SPECIAL},
     {"cd", b_cd, 0},
+    {"chdir", b_cd, 0},
     {"command", builtin_command, 0},
     {"continue", b_continue, BI_SPECIAL},
     {"echo", b_echo, BI_PURE},
@@ -824,25 +1044,39 @@ const struct builtin builtins[] = {
     {"exit", b_exit, BI_SPECIAL},
     {"export", b_export, BI_SPECIAL},
     {"false", b_false, BI_PURE},
+    {"fc", builtin_fc, 0},
+    {"fg", builtin_fg, 0},
     {"getopts", b_getopts, 0},
     {"hash", b_hash, 0},
+    {"integer", builtin_typeset, 0},
+    {"jobs", builtin_jobs, BI_PURE},
     {"kill", builtin_kill, 0},
+    {"let", builtin_let, 0},
     {"local", b_local, 0},
+    {"print", builtin_print, BI_PURE},
     {"printf", builtin_printf, BI_PURE},
     {"pwd", b_pwd, BI_PURE},
     {"read", b_read, 0},
     {"readonly", b_readonly, BI_SPECIAL},
     {"return", b_return, BI_SPECIAL},
     {"set", b_set, BI_SPECIAL},
+    {"setvar", builtin_setvar, 0},
     {"shift", b_shift, BI_SPECIAL},
     {"test", builtin_test, BI_PURE},
     {"times", b_times, BI_SPECIAL},
     {"trap", builtin_trap, BI_SPECIAL},
     {"true", b_true, BI_PURE},
     {"type", b_type, BI_PURE},
+    {"typeset", builtin_typeset, 0},
+    {"ulimit", builtin_ulimit, 0},
     {"umask", b_umask, 0},
+    {"unalias", builtin_unalias, 0},
     {"unset", b_unset, BI_SPECIAL},
-    {"wait", b_wait, 0},
+    {"wait", builtin_wait, 0},
+    {"whence", builtin_whence, BI_PURE},
 };
 
+/**
+ * @brief Number of entries in #builtins.
+ */
 const size_t nbuiltins = ARRAY_LEN(builtins);

@@ -1,0 +1,44 @@
+# clangd settings for zash.  `make compdb` writes compile_commands.json; this
+# file adds what that database cannot say.
+CompileFlags:
+  # The build uses these (see CSTD and CPPFLAGS in the Makefile), so the
+  # editor sees the same language level and feature macros.
+  Add: [-std=c11, -D_XOPEN_SOURCE=700, -Wall, -Wextra, -Wshadow,
+        -Wstrict-prototypes, -Wmissing-prototypes, -Wconversion,
+        -Wno-sign-conversion]
+  # IBM Open XL and the z/OS-only file are not built on Linux.
+  Remove: [-fzos-le-char-mode=*, -m64]
+  CompilationDatabase: .
+
+---
+# The z/OS layer includes <spawn.h> constants that Linux headers lack, so
+# do not flag them while editing on Linux.
+If:
+  PathMatch: src/sys_zos\.c
+Diagnostics:
+  Suppress: ['*']
+
+---
+# Tests and benchmarks are shell scripts, not C.
+If:
+  PathMatch: (tests|bench)/.*
+Diagnostics:
+  Suppress: ['*']
+
+---
+Diagnostics:
+  UnusedIncludes: Strict
+  MissingIncludes: Strict
+  ClangTidy:
+    # Use .clang-tidy; do not duplicate its checks here.
+    FastCheckFilter: Strict
+Index:
+  Background: Build
+InlayHints:
+  Enabled: false
+Hover:
+  ShowAKA: true
+Completion:
+  AllScopes: false
+Style:
+  FullyQualifiedNamespaces: []

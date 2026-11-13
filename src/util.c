@@ -1,5 +1,7 @@
-/*
- * util.c: heap and arena allocation, buffered output, error reporting.
+/**
+ * @file util.c
+ * @brief Heap and arena allocation, string building, buffered output, error
+ * reporting and a few small helpers used everywhere.
  */
 #include "shell.h"
 
@@ -17,12 +19,22 @@
 
 /* ---- heap ------------------------------------------------------------ */
 
-[[noreturn]] static void out_of_memory(void) {
+/**
+ * @brief Report that memory has run out and end the process.
+ *
+ * Uses write() directly: buffered output could itself need memory.
+ */
+static _Noreturn void out_of_memory(void) {
     static const char msg[] = "zash: out of memory\n";
     (void)!write(2, msg, sizeof msg - 1);
     _exit(2);
 }
 
+/**
+ * @brief Allocate memory; never returns NULL.
+ * @param n Bytes wanted (0 is treated as 1).
+ * @return The block.  The shell exits if memory is exhausted.
+ */
 void *xmalloc(size_t n) {
     void *p = malloc(n ? n : 1);
     if (!p)
@@ -30,6 +42,12 @@ void *xmalloc(size_t n) {
     return p;
 }
 
+/**
+ * @brief Resize a heap block; never returns NULL.
+ * @param p Block from xmalloc(), or NULL.
+ * @param n New size in bytes.
+ * @return The resized block.  The shell exits if memory is exhausted.
+ */
 void *xrealloc(void *p, size_t n) {
     p = realloc(p, n ? n : 1);
     if (!p)
@@ -37,6 +55,11 @@ void *xrealloc(void *p, size_t n) {
     return p;
 }
 
+/**
+ * @brief Copy a string to the heap.
+ * @param s NUL-terminated string.
+ * @return A copy the caller frees.
+ */
 char *xstrdup(const char *s) {
     size_t n = strlen(s) + 1;
     return memcpy(xmalloc(n), s, n);
@@ -44,13 +67,25 @@ char *xstrdup(const char *s) {
 
 /* ---- stack depth ----------------------------------------------------- */
 
+/**
+ * @brief Address of a local variable in main(): where the stack starts.
+ */
 uintptr_t stack_base;
+/**
+ * @brief How much stack recursion may use before stack_low() says stop.
+ */
 size_t stack_budget;
 
-/* Call early in main(): use at most half of the stack the system allows. */
+/**
+ * @brief Record where the stack starts and how much of it may be used.
+ *
+ * Call early in main().  The budget is half of the stack size the system
+ * allows (RLIMIT_STACK), capped at 32 MB, so that the "nested too deeply"
+ * error is raised long before the real limit.
+ */
 void stack_init(void) {
-    constexpr size_t fallback = (size_t)8 << 20;
-    constexpr size_t most = (size_t)64 << 20;
+    const size_t fallback = (size_t)8 << 20;
+    const size_t most = (size_t)64 << 20;
     struct rlimit rl;
     size_t limit = fallback;
     if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY &&
@@ -64,38 +99,63 @@ void stack_init(void) {
 
 /* ---- arenas ---------------------------------------------------------- */
 
-constexpr size_t ARENA_ALIGN = 8;
-constexpr size_t ARENA_CHUNK = 4096;
+/**
+ * @brief Alignment of every arena allocation.
+ */
+#define ARENA_ALIGN ((size_t)8)
+/**
+ * @brief Size of an ordinary arena chunk, header included.
+ */
+#define ARENA_CHUNK ((size_t)4096)
 
-struct arena_chunk {
+/**
+ * @brief Header of one block of arena memory; the usable bytes follow it.
+ */
+typedef struct arena_chunk {
     struct arena_chunk *prev;
     char *end;
-};
+} arena_chunk;
 
-struct arena scratch;
+/**
+ * @brief The scratch arena: per-command temporaries, used as a stack.
+ */
+arena scratch;
 
+/**
+ * @brief Round a size up to the arena alignment.
+ */
 static size_t align_up(size_t n) {
     return (n + ARENA_ALIGN - 1) & ~(size_t)(ARENA_ALIGN - 1);
 }
 
-/*
- * One released chunk is kept for reuse.  Without it, a loop whose body
- * happens to straddle a chunk boundary would malloc() and free() a chunk
- * on every iteration.
+/**
+ * @brief Release a chunk the arena no longer needs.
+ *
+ * One ordinary-sized chunk is kept in `a->spare` instead of being freed.
+ * Without it, a loop whose body happens to straddle a chunk boundary would
+ * malloc() and free() a chunk on every iteration.
+ *
+ * @param a The arena.
+ * @param c The chunk, already unlinked from the arena.
  */
-static void arena_drop_chunk(struct arena *a, struct arena_chunk *c) {
+static void arena_drop_chunk(arena *a, arena_chunk *c) {
     if (!a->spare && c->end - (char *)c == (ptrdiff_t)ARENA_CHUNK)
         a->spare = c;
     else
         free(c);
 }
 
-static void arena_add_chunk(struct arena *a, size_t need) {
-    size_t size = ARENA_CHUNK - sizeof(struct arena_chunk);
-    struct arena_chunk *c;
+/**
+ * @brief Start a new chunk with room for at least `need` bytes.
+ * @param a    The arena.
+ * @param need Bytes the caller is about to allocate.
+ */
+static void arena_add_chunk(arena *a, size_t need) {
+    size_t size = ARENA_CHUNK - sizeof(arena_chunk);
+    arena_chunk *c;
     if (need <= size && a->spare) {
         c = a->spare;
-        a->spare = nullptr;
+        a->spare = NULL;
     } else {
         if (size < need)
             size = need;
@@ -108,7 +168,18 @@ static void arena_add_chunk(struct arena *a, size_t need) {
     a->end = c->end;
 }
 
-void *arena_alloc(struct arena *a, size_t n) {
+/**
+ * @brief Allocate from an arena.
+ *
+ * This is a pointer bump in the common case.  Memory is not freed
+ * individually: it goes away with arena_release(), arena_reset() or
+ * arena_unref().
+ *
+ * @param a The arena.
+ * @param n Bytes wanted.
+ * @return Uninitialised memory aligned for any object.
+ */
+void *arena_alloc(arena *a, size_t n) {
     n = align_up(n);
     if ((size_t)(a->end - a->next) < n)
         arena_add_chunk(a, n);
@@ -117,8 +188,20 @@ void *arena_alloc(struct arena *a, size_t n) {
     return p;
 }
 
-/* Resize the most recent allocation in place when possible. */
-void *arena_grow(struct arena *a, void *p, size_t oldn, size_t newn) {
+/**
+ * @brief Resize an arena allocation.
+ *
+ * If `p` is the most recent allocation and the chunk has room, it grows in
+ * place; this is what makes appending to a strbuf cheap.  Otherwise a new
+ * block is allocated and the old contents copied.
+ *
+ * @param a    The arena.
+ * @param p    Existing block, or NULL.
+ * @param oldn Its size.
+ * @param newn Size wanted.
+ * @return The block, possibly moved.
+ */
+void *arena_grow(arena *a, void *p, size_t oldn, size_t newn) {
     size_t olda = align_up(oldn);
     size_t newa = align_up(newn);
     if (p && (char *)p + olda == a->next &&
@@ -132,35 +215,58 @@ void *arena_grow(struct arena *a, void *p, size_t oldn, size_t newn) {
     return q;
 }
 
-char *arena_strndup(struct arena *a, const char *s, size_t n) {
+/**
+ * @brief Copy `n` bytes of a string into an arena and NUL-terminate the copy.
+ * @param a The arena.
+ * @param s Source bytes.
+ * @param n How many to copy.
+ * @return The copy.
+ */
+char *arena_strndup(arena *a, const char *s, size_t n) {
     char *p = arena_alloc(a, n + 1);
     memcpy(p, s, n);
     p[n] = '\0';
     return p;
 }
 
-void arena_release(struct arena *a, struct arena_mark m) {
+/**
+ * @brief Free everything allocated since a mark was taken.
+ *
+ * This is how `scratch` works as a stack: take arena_mark(), allocate
+ * freely, release.
+ *
+ * @param a The arena.
+ * @param m A mark from arena_mark() on the same arena.
+ */
+void arena_release(arena *a, arena_marker m) {
     while (a->head != m.chunk) {
-        struct arena_chunk *c = a->head;
+        arena_chunk *c = a->head;
         a->head = c->prev;
         arena_drop_chunk(a, c);
     }
     a->next = m.next;
-    a->end = a->head ? a->head->end : nullptr;
+    a->end = a->head ? a->head->end : NULL;
 }
 
-struct arena *arena_new(void) {
-    struct arena *a = xmalloc(sizeof *a);
-    *a = (struct arena){.refs = 1};
+/**
+ * @brief Create an empty arena with one reference.
+ * @return The arena; drop it with arena_unref().
+ */
+arena *arena_new(void) {
+    arena *a = xmalloc(sizeof *a);
+    *a = (arena){.refs = 1};
     return a;
 }
 
-/* Empty the arena but keep its first chunk for reuse. */
-void arena_reset(struct arena *a) {
+/**
+ * @brief Empty an arena but keep its first chunk for reuse.
+ * @param a The arena.
+ */
+void arena_reset(arena *a) {
     if (!a->head)
         return;
     while (a->head->prev) {
-        struct arena_chunk *c = a->head;
+        arena_chunk *c = a->head;
         a->head = c->prev;
         arena_drop_chunk(a, c);
     }
@@ -168,18 +274,30 @@ void arena_reset(struct arena *a) {
     a->end = a->head->end;
 }
 
-void arena_unref(struct arena *a) {
+/**
+ * @brief Drop a reference to an arena and free it when none remain.
+ *
+ * Parse trees are reference counted this way: a function definition takes
+ * a reference to the arena that holds its body.
+ *
+ * @param a The arena.
+ */
+void arena_unref(arena *a) {
     if (--a->refs > 0)
         return;
-    arena_release(a, (struct arena_mark){nullptr, nullptr});
+    arena_release(a, (arena_marker){NULL, NULL});
     free(a->spare);
     free(a);
 }
 
 /* ---- string builder -------------------------------------------------- */
 
-/* Make room for `extra` more bytes plus a terminating NUL. */
-void sb_reserve(struct strbuf *b, size_t extra) {
+/**
+ * @brief Make room in a string builder.
+ * @param b     The builder.
+ * @param extra Bytes about to be appended; room for a NUL is added.
+ */
+void sb_reserve(strbuf *b, size_t extra) {
     size_t need = b->len + extra + 1;
     if (need <= b->cap)
         return;
@@ -190,27 +308,59 @@ void sb_reserve(struct strbuf *b, size_t extra) {
     b->cap = cap;
 }
 
-void sb_put(struct strbuf *b, const char *s, size_t n) {
+/**
+ * @brief Append bytes to a string builder.
+ * @param b The builder.
+ * @param s Bytes to append; may be NULL when `n` is 0.
+ * @param n How many.
+ */
+void sb_put(strbuf *b, const char *s, size_t n) {
     if (!n)
-        return; /* `s` may be null: memcpy(p, nullptr, 0) is undefined */
+        return; /* `s` may be null: memcpy(p, NULL, 0) is undefined */
     sb_reserve(b, n);
     memcpy(b->s + b->len, s, n);
     b->len += n;
 }
 
-void sb_puts(struct strbuf *b, const char *s) {
+/**
+ * @brief Append a NUL-terminated string to a string builder.
+ * @param b The builder.
+ * @param s The string.
+ */
+void sb_puts(strbuf *b, const char *s) {
     sb_put(b, s, strlen(s));
 }
 
 /* ---- output ---------------------------------------------------------- */
 
+/**
+ * @brief Buffer behind standard output.
+ */
 static char out1_buf[4096];
+/**
+ * @brief Buffer behind standard error (flushed after every message).
+ */
 static char out2_buf[512];
 
-struct output out1 = {out1_buf, 0, sizeof out1_buf, 1, 0};
-struct output out2 = {out2_buf, 0, sizeof out2_buf, 2, 0};
+/**
+ * @brief Where builtins write their output; normally descriptor 1.
+ */
+output out1 = {out1_buf, 0, sizeof out1_buf, 1, 0};
+/**
+ * @brief Where messages and prompts go; normally descriptor 2.
+ */
+output out2 = {out2_buf, 0, sizeof out2_buf, 2, 0};
 
-void out_flush(struct output *o) {
+/**
+ * @brief Write out whatever an output has buffered.
+ *
+ * A write error is remembered in `o->err` (the first one wins) rather than
+ * reported here; the caller decides whether it matters.  Does nothing for
+ * an in-memory output.
+ *
+ * @param o The output.
+ */
+void out_flush(output *o) {
     if (o->fd == OUT_MEM)
         return;
     const char *p = o->buf;
@@ -230,7 +380,18 @@ void out_flush(struct output *o) {
     }
 }
 
-void out_write(struct output *o, const char *s, size_t n) {
+/**
+ * @brief Append bytes to an output.
+ *
+ * For an in-memory output (`fd == OUT_MEM`) the heap buffer grows.  For a
+ * descriptor the bytes are buffered, and a block larger than the buffer is
+ * written directly.
+ *
+ * @param o The output.
+ * @param s Bytes to write.
+ * @param n How many.
+ */
+void out_write(output *o, const char *s, size_t n) {
     if (!n)
         return;
     if (o->fd == OUT_MEM) {
@@ -244,7 +405,7 @@ void out_write(struct output *o, const char *s, size_t n) {
     } else if (o->cap - o->len < n) {
         out_flush(o);
         if (n >= o->cap) { /* too big to buffer: write it straight out */
-            struct output direct = {(char *)s, n, n, o->fd, o->err};
+            output direct = {(char *)s, n, n, o->fd, o->err};
             out_flush(&direct);
             o->err = direct.err;
             return;
@@ -254,11 +415,22 @@ void out_write(struct output *o, const char *s, size_t n) {
     o->len += n;
 }
 
-void out_puts(struct output *o, const char *s) {
+/**
+ * @brief Append a NUL-terminated string to an output.
+ * @param o The output.
+ * @param s The string.
+ */
+void out_puts(output *o, const char *s) {
     out_write(o, s, strlen(s));
 }
 
-static void out_vprintf(struct output *o, const char *fmt, va_list ap) {
+/**
+ * @brief Formatted output to an output, `vprintf` style.
+ * @param o   The output.
+ * @param fmt printf() format.
+ * @param ap  Arguments.
+ */
+static void out_vprintf(output *o, const char *fmt, va_list ap) {
     char small[256];
     va_list ap2;
     va_copy(ap2, ap);
@@ -278,15 +450,28 @@ static void out_vprintf(struct output *o, const char *fmt, va_list ap) {
     va_end(ap2);
 }
 
-void out_printf(struct output *o, const char *fmt, ...) {
+/**
+ * @brief Formatted output to an output, `printf` style.
+ * @param o   The output.
+ * @param fmt printf() format.
+ */
+void out_printf(output *o, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     out_vprintf(o, fmt, ap);
     va_end(ap);
 }
 
-/* Write `s` so that the shell would read it back as one word. */
-void out_quote(struct output *o, const char *s) {
+/**
+ * @brief Write a string so that the shell would read it back as one word.
+ *
+ * Text made only of safe characters is written as is; anything else is
+ * wrapped in single quotes.
+ *
+ * @param o The output.
+ * @param s The string.
+ */
+void out_quote(output *o, const char *s) {
     const char *p = s;
     while (isalnum((unsigned char)*p) || (*p && strchr("_/.-+,:=@%", *p)))
         p++;
@@ -304,6 +489,12 @@ void out_quote(struct output *o, const char *s) {
     out_putc(o, '\'');
 }
 
+/**
+ * @brief Flush standard output and standard error.
+ *
+ * Called before anything that creates a process or replaces the shell, so
+ * that buffered text is not lost or written twice.
+ */
 void flush_all(void) {
     out_flush(&out1);
     out_flush(&out2);
@@ -311,10 +502,27 @@ void flush_all(void) {
 
 /* ---- errors ---------------------------------------------------------- */
 
-struct jmploc *exc_handler;
+/**
+ * @brief Where exc_raise() jumps to: the innermost active handler.
+ */
+jmploc *exc_handler;
+/**
+ * @brief The exception being propagated (EXC_ERROR or EXC_EXIT).
+ */
 int exc_code;
+/**
+ * @brief `$?`: exit status of the last command.
+ */
 int exitstatus;
 
+/**
+ * @brief Raise a shell exception.
+ *
+ * Control passes to the innermost handler installed in #exc_handler.  With
+ * no handler the shell exits.
+ *
+ * @param exc EXC_ERROR or EXC_EXIT.
+ */
 void exc_raise(int exc) {
     if (!exc_handler)
         exit_shell(exitstatus);
@@ -322,6 +530,12 @@ void exc_raise(int exc) {
     longjmp(exc_handler->buf, exc);
 }
 
+/**
+ * @brief Print a message on standard error, prefixed with the shell's name and,
+ * in a script, the current line number.
+ * @param fmt printf() format.
+ * @param ap  Arguments.
+ */
 static void vwarn(const char *fmt, va_list ap) {
     out_flush(&out1);
     out_puts(&out2, arg0 ? arg0 : "zash");
@@ -333,6 +547,13 @@ static void vwarn(const char *fmt, va_list ap) {
     out_flush(&out2);
 }
 
+/**
+ * @brief Report a problem and carry on.
+ *
+ * Regular builtins use this and return a non-zero status.
+ *
+ * @param fmt printf() format.
+ */
 void sh_warn(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -340,9 +561,13 @@ void sh_warn(const char *fmt, ...) {
     va_end(ap);
 }
 
-/*
- * Report an error that aborts the current command.  A non-interactive shell
- * exits; an interactive one returns to the prompt.
+/**
+ * @brief Report an error that aborts the current command.
+ *
+ * Sets `$?` to 2 and raises EXC_ERROR: a non-interactive shell exits, an
+ * interactive one returns to the prompt.
+ *
+ * @param fmt printf() format.
  */
 void sh_error(const char *fmt, ...) {
     va_list ap;
@@ -355,6 +580,11 @@ void sh_error(const char *fmt, ...) {
 
 /* ---- miscellany ------------------------------------------------------ */
 
+/**
+ * @brief Length of the variable name at the start of a string.
+ * @param s Text.
+ * @return Number of bytes that form a valid name; 0 if there is none.
+ */
 size_t name_len(const char *s) {
     const char *p = s;
     if (!isalpha((unsigned char)*p) && *p != '_')
@@ -364,11 +594,20 @@ size_t name_len(const char *s) {
     return (size_t)(p - s);
 }
 
+/**
+ * @brief Is the whole string a valid variable name?
+ */
 bool is_name(const char *s) {
     size_t n = name_len(s);
     return n && !s[n];
 }
 
+/**
+ * @brief Convert a decimal string to a number, strictly.
+ * @param s   Text; the whole of it must be a number.
+ * @param out Receives the value.
+ * @return false if `s` is not a number or does not fit.
+ */
 bool parse_long(const char *s, long *out) {
     char *end;
     errno = 0;
@@ -379,7 +618,16 @@ bool parse_long(const char *s, long *out) {
     return true;
 }
 
-/* snprintf("%jd") costs more than the arithmetic it reports. */
+/**
+ * @brief Format an integer in decimal.
+ *
+ * Hand-written because snprintf("%jd") costs more than the arithmetic
+ * whose result it prints, and the shell formats numbers constantly.
+ *
+ * @param v   The value.
+ * @param buf Work space; the digits are written at its end.
+ * @return Pointer to the first character, inside `buf`.
+ */
 char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
     char *p = buf + INT_BUFSZ - 1;
     uintmax_t u = v < 0 ? -(uintmax_t)v : (uintmax_t)v;

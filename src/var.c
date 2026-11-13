@@ -1,37 +1,74 @@
-/*
- * var.c: shell variables.
- *
- * Each variable is stored as one "name=value" string so that the
- * environment for a child is just an array of pointers into the table.
+/**
+ * @file var.c
+ * @brief Shell variables.
  */
 #include "var.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
-constexpr size_t VTAB_SIZE = 128;
+#include "expand.h"
 
-struct varsave {
+/**
+ * @brief Number of hash buckets for variables.
+ */
+#define VTAB_SIZE ((size_t)128)
+
+/**
+ * @brief The saved state of one variable, to be restored when a scope ends.
+ */
+typedef struct varsave {
     struct varsave *next;
-    struct var *v;
+    var *v;
     char *text;
     unsigned flags;
     int prev_depth;
-};
+} varsave;
 
-static struct var *vtab[VTAB_SIZE];
-static struct arena var_arena; /* struct var is never freed */
+/**
+ * @brief The variable hash table.
+ */
+static var *vtab[VTAB_SIZE];
+/**
+ * @brief Storage for `struct var`; variables are never freed, only emptied.
+ */
+static arena var_arena; /**< struct var is never freed */
+/**
+ * @brief The environment vector last built by var_environ().
+ */
 static char **env_cache;
+/**
+ * @brief Allocated slots in env_cache.
+ */
 static size_t env_cap;
+/**
+ * @brief An exported variable changed: env_cache must be rebuilt.
+ */
 static bool env_dirty = true;
 
-struct varscope *var_scope;
-struct shparam shellparam;
+/**
+ * @brief The innermost active scope, or NULL.
+ */
+varscope *var_scope;
+/**
+ * @brief The positional parameters.
+ */
+shparam shellparam;
+/**
+ * @brief Field-splitting class of every byte value, rebuilt when IFS changes.
+ */
 unsigned char ifs_class[256];
+/**
+ * @brief First character of IFS: the separator for `"$*"`.
+ */
 char ifs_first = ' ';
 
+/**
+ * @brief Hash a variable name to a bucket.
+ */
 static unsigned hash_name(const char *s, size_t n) {
     unsigned h = 5381;
     while (n--)
@@ -39,15 +76,24 @@ static unsigned hash_name(const char *s, size_t n) {
     return h % VTAB_SIZE;
 }
 
-static struct var *var_link(char *text, size_t nlen, unsigned flags) {
-    struct var *v = arena_alloc(&var_arena, sizeof *v);
-    *v = (struct var){.text = text, .nlen = nlen, .flags = flags};
-    struct var **bucket = &vtab[hash_name(text, nlen)];
+/**
+ * @brief Create a variable record and put it in the table.
+ * @param text  Its `name=value` string.
+ * @param nlen  Length of the name.
+ * @param flags Initial flags.
+ */
+static var *var_link(char *text, size_t nlen, unsigned flags) {
+    var *v = arena_alloc(&var_arena, sizeof *v);
+    *v = (var){.text = text, .nlen = nlen, .flags = flags};
+    var **bucket = &vtab[hash_name(text, nlen)];
     v->next = *bucket;
     *bucket = v;
     return v;
 }
 
+/**
+ * @brief Build a heap `name=value` string.
+ */
 static char *make_text(const char *name, size_t nlen, const char *value) {
     size_t vlen = strlen(value);
     char *t = xmalloc(nlen + vlen + 2);
@@ -57,38 +103,60 @@ static char *make_text(const char *name, size_t nlen, const char *value) {
     return t;
 }
 
-struct var *var_find(const char *name, size_t nlen, bool create) {
-    for (struct var *v = vtab[hash_name(name, nlen)]; v; v = v->next) {
+/**
+ * @brief Look up a variable.
+ * @param name   Name (not NUL-terminated).
+ * @param nlen   Its length.
+ * @param create Make an unset variable if there is none.
+ * @return The variable, or NULL.
+ */
+var *var_find(const char *name, size_t nlen, bool create) {
+    for (var *v = vtab[hash_name(name, nlen)]; v; v = v->next) {
         if (v->nlen == nlen && !memcmp(v->text, name, nlen))
             return v;
     }
     if (!create)
-        return nullptr;
+        return NULL;
     return var_link(make_text(name, nlen, ""), nlen, V_UNSET);
 }
 
+/**
+ * @brief Value of a variable.
+ * @param name Name (not NUL-terminated).
+ * @param nlen Its length.
+ * @return The value, or NULL if the variable is unset.
+ */
 const char *var_get_n(const char *name, size_t nlen) {
-    const struct var *v = var_find(name, nlen, false);
+    const var *v = var_find(name, nlen, false);
     if (!v || (v->flags & V_UNSET))
-        return nullptr;
+        return NULL;
     if (v->flags & V_DYNAMIC)
         return v->get();
     return v->text + nlen + 1;
 }
 
+/**
+ * @brief Value of a variable named by a NUL-terminated string.
+ */
 const char *var_get(const char *name) {
     return var_get_n(name, strlen(name));
 }
 
-static void var_changed(struct var *v, unsigned old_flags) {
+/**
+ * @brief Note that a variable changed: mark the environment stale if it is (or
+ * was) exported and run its hook.
+ */
+static void var_changed(var *v, unsigned old_flags) {
     if ((v->flags | old_flags) & V_EXPORT)
         env_dirty = true;
     if (v->hook)
-        v->hook((v->flags & V_UNSET) ? nullptr : v->text + v->nlen + 1);
+        v->hook((v->flags & V_UNSET) ? NULL : v->text + v->nlen + 1);
 }
 
-/* Replace a variable's text, freeing the old one if the table owns it. */
-static void var_replace(struct var *v, char *text, unsigned flags) {
+/**
+ * @brief Replace a variable's text, freeing the old one if the table owns it.
+ */
+static void var_replace(var *v, char *text, unsigned flags) {
     unsigned old = v->flags;
     if (!(old & V_NOFREE))
         free(v->text);
@@ -97,21 +165,48 @@ static void var_replace(struct var *v, char *text, unsigned flags) {
     var_changed(v, old);
 }
 
-void var_save(struct var *v, struct varscope *s) {
+/**
+ * @brief Record a variable's current state in a scope, once per scope.
+ *
+ * The save record takes over ownership of the old text.
+ */
+void var_save(var *v, varscope *s) {
     if (v->save_depth == s->depth)
         return;
-    struct varsave *r = xmalloc(sizeof *r);
-    *r = (struct varsave){s->saved, v, v->text, v->flags, v->save_depth};
+    varsave *r = xmalloc(sizeof *r);
+    *r = (varsave){s->saved, v, v->text, v->flags, v->save_depth};
     s->saved = r;
     v->flags |= V_NOFREE; /* the save record owns the old text now */
     v->save_depth = s->depth;
 }
 
+/**
+ * @brief Assign to a variable.
+ *
+ * Fails with an error for a read-only variable.  An integer variable gets
+ * the value of the expression; a dynamic one is handed the value.  While
+ * a capturing scope is active the old value is saved first.
+ *
+ * @param name  Name (not NUL-terminated).
+ * @param nlen  Its length.
+ * @param value New value.
+ * @param flags Flags to add (V_EXPORT, V_READONLY).
+ */
 void var_set_n(const char *name, size_t nlen, const char *value,
                unsigned flags) {
-    struct var *v = var_find(name, nlen, true);
-    if (v->flags & V_READONLY)
-        sh_error("%.*s: is read only", (int)nlen, name);
+    var *v = var_find(name, nlen, true);
+    char num[INT_BUFSZ];
+    /* One test covers every unusual kind of variable. */
+    if (v->flags & (V_READONLY | V_INTEGER | V_DYNAMIC)) {
+        if (v->flags & V_READONLY)
+            sh_error("%.*s: is read only", (int)nlen, name);
+        if ((v->flags & V_DYNAMIC) && v->set) {
+            v->set(value);
+            return;
+        }
+        if (v->flags & V_INTEGER)
+            value = fmt_int(arith_eval(value), num);
+    }
     if (var_scope && var_scope->capture)
         var_save(v, var_scope);
     unsigned keep = v->flags & ~(V_UNSET | V_NOFREE | V_DYNAMIC);
@@ -122,19 +217,29 @@ void var_set_n(const char *name, size_t nlen, const char *value,
     v->flags &= ~V_NOFREE;
 }
 
+/**
+ * @brief Assign to a variable named by a NUL-terminated string.
+ */
 void var_set(const char *name, const char *value, unsigned flags) {
     var_set_n(name, strlen(name), value, flags);
 }
 
+/**
+ * @brief Assign a number to a variable.
+ */
 void var_set_long(const char *name, long value) {
     char buf[32];
     snprintf(buf, sizeof buf, "%ld", value);
     var_set(name, buf, 0);
 }
 
+/**
+ * @brief Unset a variable.
+ * @return false if it is read-only.
+ */
 bool var_unset(const char *name) {
     size_t nlen = strlen(name);
-    struct var *v = var_find(name, nlen, false);
+    var *v = var_find(name, nlen, false);
     if (!v || (v->flags & V_UNSET && !(v->flags & V_EXPORT)))
         return true;
     if (v->flags & V_READONLY) {
@@ -149,8 +254,12 @@ bool var_unset(const char *name) {
     return true;
 }
 
+/**
+ * @brief Add attributes (export, read-only, integer) to a variable, creating it
+ * unset if necessary.
+ */
 void var_set_flags(const char *name, unsigned flags) {
-    struct var *v = var_find(name, strlen(name), true);
+    var *v = var_find(name, strlen(name), true);
     if (var_scope && var_scope->capture)
         var_save(v, var_scope);
     v->flags |= flags;
@@ -158,22 +267,64 @@ void var_set_flags(const char *name, unsigned flags) {
         env_dirty = true;
 }
 
+/**
+ * @brief Remove attributes from a variable (`typeset +x`, `typeset +i`).
+ * @param name  Variable name.
+ * @param flags V_EXPORT and/or V_INTEGER.
+ */
+void var_clear_flags(const char *name, unsigned flags) {
+    var *v = var_find(name, strlen(name), false);
+    if (!v)
+        return;
+    if (var_scope && var_scope->capture)
+        var_save(v, var_scope);
+    if (v->flags & flags & V_EXPORT)
+        env_dirty = true;
+    v->flags &= ~flags;
+}
+
+/**
+ * @brief Call a function for the name of every variable that is set.
+ * @param fn  Callback; receives a NUL-terminated copy of the name.
+ * @param arg Passed through to the callback.
+ */
+void var_each(void (*fn)(const char *name, void *arg), void *arg) {
+    for (size_t i = 0; i < VTAB_SIZE; i++) {
+        for (const var *v = vtab[i]; v; v = v->next) {
+            if (v->flags & V_UNSET)
+                continue;
+            arena_marker mark = arena_mark(&scratch);
+            fn(arena_strndup(&scratch, v->text, v->nlen), arg);
+            arena_release(&scratch, mark);
+        }
+    }
+}
+
 /* ---- scopes ---------------------------------------------------------- */
 
-void scope_push(struct varscope *s, bool capture, bool func) {
+/**
+ * @brief Enter a variable scope.
+ * @param s       Caller-provided scope record.
+ * @param capture Save every variable that changes while it is active.
+ * @param is_func It is the scope of a function call (target of `local`).
+ */
+void scope_push(varscope *s, bool capture, bool is_func) {
     s->prev = var_scope;
-    s->saved = nullptr;
+    s->saved = NULL;
     s->depth = var_scope ? var_scope->depth + 1 : 1;
     s->capture = capture;
-    s->func = func;
+    s->func = is_func;
     var_scope = s;
 }
 
+/**
+ * @brief Leave the innermost scope, restoring every variable it saved.
+ */
 void scope_pop(void) {
-    struct varscope *s = var_scope;
+    varscope *s = var_scope;
     while (s->saved) {
-        struct varsave *r = s->saved;
-        struct var *v = r->v;
+        varsave *r = s->saved;
+        var *v = r->v;
         unsigned old = v->flags;
         s->saved = r->next;
         if (v->text != r->text && !(v->flags & V_NOFREE))
@@ -187,14 +338,20 @@ void scope_pop(void) {
     var_scope = s->prev;
 }
 
-void scope_unwind(struct varscope *to) {
+/**
+ * @brief Pop scopes until `to` is innermost again (after an error).
+ */
+void scope_unwind(varscope *to) {
     while (var_scope != to)
         scope_pop();
 }
 
-/* Make `name` local to the innermost function call. */
+/**
+ * @brief Make a variable local to the innermost function call.
+ * @return false if no function is running.
+ */
 bool var_make_local(const char *name) {
-    struct varscope *s = var_scope;
+    varscope *s = var_scope;
     while (s && !s->func)
         s = s->prev;
     if (!s)
@@ -205,12 +362,18 @@ bool var_make_local(const char *name) {
 
 /* ---- environment ----------------------------------------------------- */
 
+/**
+ * @brief The environment for a child: every exported variable.
+ *
+ * The vector points straight at the variables' `name=value` strings and
+ * is rebuilt only after an exported variable has changed.
+ */
 char **var_environ(void) {
     if (!env_dirty)
         return env_cache;
     size_t n = 0;
     for (size_t i = 0; i < VTAB_SIZE; i++) {
-        for (struct var *v = vtab[i]; v; v = v->next) {
+        for (var *v = vtab[i]; v; v = v->next) {
             if ((v->flags & (V_EXPORT | V_UNSET)) != V_EXPORT)
                 continue;
             if (n + 1 >= env_cap) {
@@ -222,12 +385,18 @@ char **var_environ(void) {
     }
     if (!env_cache)
         env_cache = xmalloc(sizeof *env_cache);
-    env_cache[n] = nullptr;
+    env_cache[n] = NULL;
     env_dirty = false;
     return env_cache;
 }
 
-/* The environment plus `extra` "name=value" strings, which take priority. */
+/**
+ * @brief The environment plus extra `name=value` strings, which take priority
+ * (the assignments in `X=1 command`).
+ * @param extra  The extra strings.
+ * @param nextra How many.
+ * @return A vector in scratch memory.
+ */
 char **var_environ_with(char **extra, int nextra) {
     char **base = var_environ();
     size_t n = 0;
@@ -245,26 +414,30 @@ char **var_environ_with(char **extra, int nextra) {
         if (!shadowed)
             env[k++] = base[i];
     }
-    env[k] = nullptr;
+    env[k] = NULL;
     return env;
 }
 
+/**
+ * @brief qsort() comparison of two variables by their text.
+ */
 static int cmp_text(const void *a, const void *b) {
-    const struct var *const *va = a;
-    const struct var *const *vb = b;
+    const var *const *va = a;
+    const var *const *vb = b;
     return strcmp((*va)->text, (*vb)->text);
 }
 
-/*
- * Print variables that have `flag` (all set variables if flag is 0), one
- * per line, each preceded by `prefix`, in a form the shell can read back.
+/**
+ * @brief Print variables in a form the shell can read back.
+ * @param flag   Only variables with this flag; 0 for every set variable.
+ * @param prefix Printed before each (`export `, `readonly `, ...).
  */
 void var_print_all(unsigned flag, const char *prefix) {
     size_t n = 0;
     size_t cap = 64;
-    struct var **list = xmalloc(cap * sizeof *list);
+    var **list = xmalloc(cap * sizeof *list);
     for (size_t i = 0; i < VTAB_SIZE; i++) {
-        for (struct var *v = vtab[i]; v; v = v->next) {
+        for (var *v = vtab[i]; v; v = v->next) {
             if (flag ? !(v->flags & flag) : (v->flags & V_UNSET) != 0)
                 continue;
             if (n == cap)
@@ -274,7 +447,7 @@ void var_print_all(unsigned flag, const char *prefix) {
     }
     qsort(list, n, sizeof *list, cmp_text);
     for (size_t i = 0; i < n; i++) {
-        const struct var *v = list[i];
+        const var *v = list[i];
         out_puts(&out1, prefix);
         out_write(&out1, v->text, v->nlen);
         if (!(v->flags & V_UNSET)) {
@@ -290,6 +463,9 @@ void var_print_all(unsigned flag, const char *prefix) {
 
 /* ---- special variables ----------------------------------------------- */
 
+/**
+ * @brief IFS hook: rebuild the splitting table.
+ */
 static void ifs_changed(const char *value) {
     if (!value)
         value = " \t\n";
@@ -301,34 +477,96 @@ static void ifs_changed(const char *value) {
     ifs_first = value[0];
 }
 
+/**
+ * @brief Value of `$LINENO`.
+ */
 static const char *get_lineno(void) {
     static char buf[16];
     snprintf(buf, sizeof buf, "%d", cur_lineno);
     return buf;
 }
 
+/**
+ * @brief Value of `$PPID`.
+ */
 static const char *get_ppid(void) {
     static char buf[24];
     snprintf(buf, sizeof buf, "%ld", (long)getppid());
     return buf;
 }
 
+/**
+ * @brief State of the RANDOM generator.
+ */
+static unsigned random_state;
+/**
+ * @brief RANDOM has been seeded.
+ */
+static bool random_seeded;
+
+/** @brief Value of `$RANDOM`: a new number in 0..32767 on each read. */
+static const char *get_random(void) {
+    static char buf[INT_BUFSZ];
+    if (!random_seeded) {
+        random_state = (unsigned)time(NULL) ^ ((unsigned)getpid() << 8);
+        random_seeded = true;
+    }
+    random_state = random_state * 1103515245u + 12345u;
+    return fmt_int((random_state >> 16) & 0x7fff, buf);
+}
+
+/** @brief Assignment to `RANDOM` seeds the generator. */
+static void set_random(const char *value) {
+    random_state = (unsigned)strtoul(value, NULL, 10);
+    random_seeded = true;
+}
+
+/**
+ * @brief The moment SECONDS counts from.
+ */
+static time_t seconds_base;
+
+/** @brief Value of `$SECONDS`. */
+static const char *get_seconds(void) {
+    static char buf[INT_BUFSZ];
+    return fmt_int((intmax_t)(time(NULL) - seconds_base), buf);
+}
+
+/** @brief Assignment to `SECONDS` restarts the count from that value. */
+static void set_seconds(const char *value) {
+    seconds_base = time(NULL) - (time_t)strtol(value, NULL, 10);
+}
+
+/**
+ * @brief Give a variable a default value unless the environment supplied one.
+ */
 static void set_default(char *text) {
     size_t nlen = (size_t)(strchr(text, '=') - text);
     if (!var_find(text, nlen, false))
         var_link(text, nlen, V_NOFREE);
 }
 
+/**
+ * @brief Define a variable whose value is computed when it is read.
+ * @param text Static `NAME=` string.
+ * @param get  Function producing the value.
+ */
 static void set_dynamic(char *text, const char *(*get)(void)) {
     size_t nlen = strlen(text) - 1;
-    struct var *v = var_find(text, nlen, false);
+    var *v = var_find(text, nlen, false);
     if (!v)
         v = var_link(text, nlen, 0);
     v->flags |= V_NOFREE | V_DYNAMIC;
-    v->flags &= ~V_UNSET;
+    v->flags &= ~(V_UNSET | V_EXPORT);
     v->get = get;
 }
 
+/**
+ * @brief Set up the variable table from the environment and add the shell's own
+ * variables.
+ *
+ * Imported strings are used where they are; nothing is copied.
+ */
 void var_init(char **envp) {
     static char ifs[] = "IFS= \t\n";
     static char ps1[] = "PS1=$ ";
@@ -337,6 +575,8 @@ void var_init(char **envp) {
     static char optind1[] = "OPTIND=1";
     static char lineno[] = "LINENO=";
     static char ppid[] = "PPID=";
+    static char random[] = "RANDOM=";
+    static char seconds[] = "SECONDS=";
 
     /* Imported strings are used where they are; nothing is copied. */
     for (; envp && *envp; envp++) {
@@ -346,7 +586,7 @@ void var_init(char **envp) {
     }
 
     /* IFS is never taken from the environment. */
-    struct var *v = var_find("IFS", 3, false);
+    var *v = var_find("IFS", 3, false);
     if (v) {
         v->text = ifs;
         v->flags |= V_NOFREE;
@@ -354,7 +594,7 @@ void var_init(char **envp) {
         v = var_link(ifs, 3, V_NOFREE);
     }
     v->hook = ifs_changed;
-    ifs_changed(nullptr);
+    ifs_changed(NULL);
 
     set_default(ps1);
     set_default(ps2);
@@ -362,16 +602,27 @@ void var_init(char **envp) {
     set_default(optind1);
     set_dynamic(lineno, get_lineno);
     set_dynamic(ppid, get_ppid);
+    /* Computed when read, so they cost nothing until a script asks. */
+    seconds_base = time(NULL);
+    set_dynamic(random, get_random);
+    var_find("RANDOM", 6, false)->set = set_random;
+    set_dynamic(seconds, get_seconds);
+    var_find("SECONDS", 7, false)->set = set_seconds;
 }
 
 /* ---- positional parameters ------------------------------------------- */
 
-void params_free(struct shparam *sp) {
+/**
+ * @brief Free a heap copy of positional parameters.
+ */
+void params_free(shparam *sp) {
     free(sp->base);
-    sp->base = nullptr;
+    sp->base = NULL;
 }
 
-/* Replace the positional parameters with a private copy of argv[0..n). */
+/**
+ * @brief Replace the positional parameters with a private copy of argv[0..n).
+ */
 void params_set(char **argv, int n) {
     size_t bytes = ((size_t)n + 1) * sizeof(char *);
     size_t total = bytes;
@@ -384,7 +635,7 @@ void params_set(char **argv, int n) {
         p[i] = memcpy(s, argv[i], len);
         s += len;
     }
-    p[n] = nullptr;
+    p[n] = NULL;
     params_free(&shellparam);
-    shellparam = (struct shparam){n, p, p};
+    shellparam = (shparam){n, p, p};
 }

@@ -1,20 +1,24 @@
-/*
- * expand.h: word expansion, pattern matching, arithmetic.
+/**
+ * @file expand.h
+ * @brief Word expansion, pattern matching and arithmetic.
  */
 #ifndef ZASH_EXPAND_H
 #define ZASH_EXPAND_H
 
 #include "ast.h"
 
-enum : unsigned {
-    XS_TILDE = 1u << 0, /* expand a leading ~ */
+/**
+ * @brief Flags for expand_string().
+ */
+enum {
+    XS_TILDE = 1u << 0, /**< expand a leading ~ */
 };
 
 /* All results are allocated in `scratch`. */
-char **expand_words(const struct word *list, int *argc);
-char *expand_string(const struct wpart *parts, unsigned flags);
-char *expand_pattern(const struct wpart *parts);
-char *expand_assign(const struct word *w); /* "name=value" */
+char **expand_words(const word *list, int *argc);
+char *expand_string(const wpart *parts, unsigned flags);
+char *expand_pattern(const wpart *parts);
+char *expand_assign(const word *w); /* "name=value" */
 
 /* pattern.c */
 bool pat_match(const char *pat, const char *s, const char *send);

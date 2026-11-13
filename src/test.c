@@ -1,5 +1,6 @@
-/*
- * test.c: the test and [ builtins.
+/**
+ * @file test.c
+ * @brief The `test` and `[` builtins.
  */
 #include <errno.h>
 #include <inttypes.h>
@@ -10,19 +11,28 @@
 
 #include "exec.h"
 
-struct tst {
+/**
+ * @brief State of one `test` evaluation: the arguments and the read position.
+ */
+typedef struct test_state {
     char **argv;
     int pos;
     int argc;
     bool error;
-};
+} test_state;
 
-static bool parse_or(struct tst *t);
+static bool parse_or(test_state *t);
 
-static int remaining(const struct tst *t) {
+/**
+ * @brief Number of arguments not yet consumed.
+ */
+static int remaining(const test_state *t) {
     return t->argc - t->pos;
 }
 
+/**
+ * @brief Is this a binary operator of `test` (`=`, `-eq`, `-nt` ...)?
+ */
 static bool is_binary_op(const char *s) {
     static const char *const ops[] = {"=",   "==",  "!=",  "<",   ">",
                                       "-eq", "-ne", "-lt", "-le", "-gt",
@@ -34,12 +44,21 @@ static bool is_binary_op(const char *s) {
     return false;
 }
 
+/**
+ * @brief Is this a unary operator of `test` (`-f`, `-z` ...)?
+ */
 static bool is_unary_op(const char *s) {
     return s[0] == '-' && s[1] && !s[2] &&
            strchr("bcdefghkLnprsStuwxzOG", s[1]);
 }
 
-static intmax_t to_int(struct tst *t, const char *s) {
+/**
+ * @brief Convert an operand of a numeric comparison.
+ * @param t State; `error` is set if `s` is not an integer.
+ * @param s The operand.
+ * @return Its value.
+ */
+static intmax_t to_int(test_state *t, const char *s) {
     char *end;
     errno = 0;
     intmax_t v = strtoimax(s, &end, 10);
@@ -52,6 +71,11 @@ static intmax_t to_int(struct tst *t, const char *s) {
     return v;
 }
 
+/**
+ * @brief Evaluate a unary test such as `-f file` or `-n string`.
+ * @param op  The operator's letter.
+ * @param arg Its operand.
+ */
 static bool eval_unary(char op, const char *arg) {
     struct stat st;
     switch (op) {
@@ -109,7 +133,14 @@ static bool eval_unary(char op, const char *arg) {
     }
 }
 
-static bool eval_binary(struct tst *t, const char *a, const char *op,
+/**
+ * @brief Evaluate a binary test.
+ * @param t  State, for error reporting.
+ * @param a  Left operand.
+ * @param op The operator.
+ * @param b  Right operand.
+ */
+static bool eval_binary(test_state *t, const char *a, const char *op,
                         const char *b) {
     if (op[0] != '-') {
         int c = strcmp(a, b);
@@ -145,12 +176,19 @@ static bool eval_binary(struct tst *t, const char *a, const char *op,
     return x >= y;
 }
 
-/* Is the argument after the current one a binary operator with operands? */
-static bool binary_next(const struct tst *t) {
+/**
+ * @brief Is the argument after the current one a binary operator that has both
+ * of its operands?
+ */
+static bool binary_next(const test_state *t) {
     return remaining(t) >= 3 && is_binary_op(t->argv[t->pos + 1]);
 }
 
-static bool parse_primary(struct tst *t) {
+/**
+ * @brief Parse one primary: `( expr )`, a unary or binary test, or a bare
+ * string (true if not empty).
+ */
+static bool parse_primary(test_state *t) {
     if (remaining(t) == 0) {
         sh_warn("test: argument expected");
         t->error = true;
@@ -182,7 +220,10 @@ static bool parse_primary(struct tst *t) {
     return *a != '\0';
 }
 
-static bool parse_not(struct tst *t) {
+/**
+ * @brief Parse `! expr`.
+ */
+static bool parse_not(test_state *t) {
     if (remaining(t) >= 2 && !strcmp(t->argv[t->pos], "!") && !binary_next(t)) {
         t->pos++;
         return !parse_not(t);
@@ -190,7 +231,10 @@ static bool parse_not(struct tst *t) {
     return parse_primary(t);
 }
 
-static bool parse_and(struct tst *t) {
+/**
+ * @brief Parse `expr -a expr`.
+ */
+static bool parse_and(test_state *t) {
     bool v = parse_not(t);
     while (remaining(t) > 0 && !strcmp(t->argv[t->pos], "-a")) {
         t->pos++;
@@ -200,7 +244,10 @@ static bool parse_and(struct tst *t) {
     return v;
 }
 
-static bool parse_or(struct tst *t) {
+/**
+ * @brief Parse `expr -o expr`.
+ */
+static bool parse_or(test_state *t) {
     bool v = parse_and(t);
     while (remaining(t) > 0 && !strcmp(t->argv[t->pos], "-o")) {
         t->pos++;
@@ -210,6 +257,15 @@ static bool parse_or(struct tst *t) {
     return v;
 }
 
+/**
+ * @brief The `test` and `[` builtins.
+ *
+ * With up to four arguments the POSIX rules by argument count are
+ * followed exactly, so that operands that look like operators are not
+ * misread; longer expressions use the recursive parser.
+ *
+ * @return 0 if the expression is true, 1 if false, 2 on a syntax error.
+ */
 int builtin_test(int argc, char **argv) {
     if (!strcmp(argv[0], "[")) {
         if (argc < 2 || strcmp(argv[argc - 1], "]")) {
@@ -220,7 +276,7 @@ int builtin_test(int argc, char **argv) {
     }
     if (argc == 1)
         return 1;
-    struct tst t = {.argv = argv, .pos = 1, .argc = argc};
+    test_state t = {.argv = argv, .pos = 1, .argc = argc};
     bool v = parse_or(&t);
     if (!t.error && remaining(&t) > 0) {
         sh_warn("test: %s: unexpected operator", t.argv[t.pos]);

@@ -1,6 +1,7 @@
-/*
- * printf.c: the printf builtin and backslash-escape output shared with
- * echo.
+/**
+ * @file printf.c
+ * @brief The `printf` builtin and the backslash-escape writer shared with
+ * `echo` and `print`.
  */
 #include <ctype.h>
 #include <errno.h>
@@ -11,12 +12,19 @@
 
 #include "exec.h"
 
-/*
- * Write `s`, interpreting backslash escapes.  In echo style (echo, and
- * printf's %b) an octal escape is \0ooo and \c stops all output, in which
- * case false is returned.  In format style an octal escape is \ooo.
+/**
+ * @brief Write a string, interpreting backslash escapes.
+ *
+ * In echo style (`echo`, `print`, and printf's `%b`) an octal escape is
+ * `\0ooo` and `\c` stops all output.  In format style an octal escape is
+ * `\ooo`.
+ *
+ * @param o          The output.
+ * @param s          The string.
+ * @param echo_style Which rules apply.
+ * @return false if `\c` was seen: the caller prints nothing more.
  */
-bool out_escaped(struct output *o, const char *s, bool echo_style) {
+bool out_escaped(output *o, const char *s, bool echo_style) {
     for (; *s; s++) {
         if (*s != '\\') {
             out_putc(o, *s);
@@ -79,16 +87,28 @@ bool out_escaped(struct output *o, const char *s, bool echo_style) {
     return true;
 }
 
-struct pf {
+/**
+ * @brief State of one printf: the arguments not yet used and the exit status.
+ */
+typedef struct printf_state {
     char **args;
     int status;
-};
+} printf_state;
 
-static const char *next_arg(struct pf *pf) {
-    return *pf->args ? *pf->args++ : nullptr;
+/**
+ * @brief Take the next argument, or an empty string when they have run out.
+ */
+static const char *next_arg(printf_state *pf) {
+    return *pf->args ? *pf->args++ : NULL;
 }
 
-static intmax_t arg_int(struct pf *pf) {
+/**
+ * @brief Take the next argument as an integer.
+ *
+ * A leading quote means "the code of the next character".  A bad number is
+ * reported and makes the exit status 1, but printing continues.
+ */
+static intmax_t arg_int(printf_state *pf) {
     const char *s = next_arg(pf);
     if (!s)
         return 0;
@@ -106,7 +126,10 @@ static intmax_t arg_int(struct pf *pf) {
     return v;
 }
 
-static double arg_double(struct pf *pf) {
+/**
+ * @brief Take the next argument as a floating-point number.
+ */
+static double arg_double(printf_state *pf) {
     const char *s = next_arg(pf);
     if (!s)
         return 0;
@@ -121,8 +144,15 @@ static double arg_double(struct pf *pf) {
     return v;
 }
 
-/* Copy a run of digits, or the value of a "*" argument, into the spec. */
-static const char *copy_number(struct pf *pf, const char *f, char *spec,
+/**
+ * @brief Copy a width or precision into a conversion specification.
+ * @param pf   printf state (a `*` takes its value from the next argument).
+ * @param f    Position in the format.
+ * @param spec Specification being built.
+ * @param n    Receives the new length of `spec`.
+ * @return Position in the format after the number.
+ */
+static const char *copy_number(printf_state *pf, const char *f, char *spec,
                                size_t *n) {
     if (*f == '*') {
         *n += (size_t)snprintf(spec + *n, 16, "%d", (int)arg_int(pf));
@@ -137,11 +167,14 @@ static const char *copy_number(struct pf *pf, const char *f, char *spec,
     return f;
 }
 
-/*
- * Handle one conversion.  `f` points after the '%'.  Returns the position
- * of the conversion character, or nullptr to stop (error, or \c in %b).
+/**
+ * @brief Handle one conversion.
+ * @param pf printf state.
+ * @param f  Points just after the `%`.
+ * @return Position of the conversion character, or NULL to stop (an
+ *         error, or `\c` in a `%b` argument).
  */
-static const char *convert(struct pf *pf, const char *f) {
+static const char *convert(printf_state *pf, const char *f) {
     char spec[64];
     size_t n = 0;
     int nflags = 0;
@@ -200,7 +233,7 @@ static const char *convert(struct pf *pf, const char *f) {
     }
     case 'b': {
         const char *s = next_arg(pf);
-        struct output mem = {.fd = OUT_MEM};
+        output mem = {.fd = OUT_MEM};
         bool more = out_escaped(&mem, s ? s : "", true);
         out_putc(&mem, '\0');
         spec[n++] = 's';
@@ -208,17 +241,25 @@ static const char *convert(struct pf *pf, const char *f) {
         out_printf(&out1, spec, mem.buf);
         free(mem.buf);
         if (!more)
-            return nullptr;
+            return NULL;
         break;
     }
     default:
         sh_warn("printf: %%%c: invalid directive", *f ? *f : ' ');
         pf->status = 1;
-        return nullptr;
+        return NULL;
     }
     return f;
 }
 
+/**
+ * @brief The `printf` builtin.
+ *
+ * The format is reused until the arguments are exhausted, as POSIX
+ * requires.
+ *
+ * @return 0, or 1 if an argument could not be converted.
+ */
 int builtin_printf(int argc, char **argv) {
     int i = 1;
     if (i < argc && !strcmp(argv[i], "--"))
@@ -228,7 +269,7 @@ int builtin_printf(int argc, char **argv) {
         return 2;
     }
     const char *fmt = argv[i];
-    struct pf pf = {.args = argv + i + 1};
+    printf_state pf = {.args = argv + i + 1};
 
     /* The format is reused until the arguments run out. */
     for (;;) {

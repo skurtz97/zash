@@ -1,9 +1,15 @@
-/*
- * arith.c: $(( )) evaluation.
+/**
+ * @file arith.c
+ * @brief Arithmetic evaluation for `$(( ))`, `(( ))` and `let`.
  *
- * A precedence-climbing evaluator over intmax_t with the C operators POSIX
- * requires, plus ++ and --.  Signed overflow wraps (the arithmetic is done
- * unsigned), so no expression has undefined behaviour.
+ * A precedence-climbing evaluator over `intmax_t` with the C operators
+ * POSIX requires, plus `++`, `--` and the comma operator.  Signed overflow
+ * wraps (the arithmetic is done unsigned), so no expression has undefined
+ * behaviour.
+ *
+ * This is on the hot path of every loop counter, so the scanner avoids the
+ * locale-aware <ctype.h> calls and string comparisons: operators are
+ * recognised by switching on their first character.
  */
 #include <ctype.h>
 #include <errno.h>
@@ -15,30 +21,41 @@
 #include "expand.h"
 #include "var.h"
 
-struct arith {
+/**
+ * @brief State of one evaluation.
+ */
+typedef struct arith {
     const char *p;
     const char *expr;
-    int noeval; /* >0 while skipping the untaken side of ?: && || */
-};
+    int noeval; /**< >0 while skipping the untaken side of ?: && || */
+} arith;
 
-static intmax_t parse_assign(struct arith *a);
+static intmax_t parse_assign(arith *a);
 
-[[noreturn]] static void arith_error(const struct arith *a, const char *msg) {
+/**
+ * @brief Abort the evaluation with an error message that quotes the expression.
+ * @param a   Evaluation state.
+ * @param msg What is wrong.
+ */
+static _Noreturn void arith_error(const arith *a, const char *msg) {
     sh_error("arithmetic: %s: \"%s\"", msg, a->expr);
 }
 
-/*
- * This is on the hot path of every loop counter, so the scanner avoids
- * the locale-aware <ctype.h> calls and string comparisons: operators are
- * recognised by switching on their first character.
+/**
+ * @brief Advance past blanks and newlines.
  */
-static void skip_space(struct arith *a) {
+static void skip_space(arith *a) {
     while (*a->p == ' ' || *a->p == '\t' || *a->p == '\n')
         a->p++;
 }
 
-/* Consume the one-character token `c` if it is next. */
-static bool eat(struct arith *a, char c) {
+/**
+ * @brief Consume the one-character token `c` if it is next.
+ * @param a Evaluation state.
+ * @param c The character.
+ * @return true if it was there.
+ */
+static bool eat(arith *a, char c) {
     skip_space(a);
     if (*a->p != c)
         return false;
@@ -46,8 +63,19 @@ static bool eat(struct arith *a, char c) {
     return true;
 }
 
-static intmax_t var_value(const struct arith *a, const char *name,
-                          size_t nlen) {
+/**
+ * @brief Numeric value of a variable used in an expression.
+ *
+ * An unset or empty variable is 0.  A short run of decimal digits, the
+ * usual case, is converted here; anything else (hex, octal, a sign) goes
+ * through strtoimax().
+ *
+ * @param a    Evaluation state, for error reports.
+ * @param name Variable name (not NUL-terminated).
+ * @param nlen Its length.
+ * @return The value.
+ */
+static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
     const char *s = var_get_n(name, nlen);
     if (!s || !*s)
         return 0;
@@ -70,27 +98,46 @@ static intmax_t var_value(const struct arith *a, const char *name,
     return v;
 }
 
-static void assign(const struct arith *a, const char *name, size_t nlen,
-                   intmax_t v) {
+/**
+ * @brief Store a result in a variable, unless evaluation is switched off.
+ * @param a    Evaluation state.
+ * @param name Variable name.
+ * @param nlen Its length.
+ * @param v    The value.
+ */
+static void assign(const arith *a, const char *name, size_t nlen, intmax_t v) {
     if (a->noeval)
         return;
     char buf[INT_BUFSZ];
     var_set_n(name, nlen, fmt_int(v, buf), 0);
 }
 
+/**
+ * @brief Add with two's-complement wrap-around instead of undefined overflow.
+ */
 static intmax_t wrap_add(intmax_t x, intmax_t y) {
     return (intmax_t)((uintmax_t)x + (uintmax_t)y);
 }
 
+/**
+ * @brief Subtract with wrap-around.
+ */
 static intmax_t wrap_sub(intmax_t x, intmax_t y) {
     return (intmax_t)((uintmax_t)x - (uintmax_t)y);
 }
 
+/**
+ * @brief Multiply with wrap-around.
+ */
 static intmax_t wrap_mul(intmax_t x, intmax_t y) {
     return (intmax_t)((uintmax_t)x * (uintmax_t)y);
 }
 
-enum binop : unsigned char {
+/**
+ * @brief The binary operators, in no particular order (precedence comes from
+ * scan_binop()).
+ */
+typedef enum binop {
     OP_MUL,
     OP_DIV,
     OP_MOD,
@@ -109,10 +156,22 @@ enum binop : unsigned char {
     OP_BOR,
     OP_LAND,
     OP_LOR
-};
+} binop;
 
-static intmax_t apply(const struct arith *a, enum binop op, intmax_t x,
-                      intmax_t y) {
+/**
+ * @brief Apply a binary operator to two values.
+ *
+ * Division by zero is an error, except in a branch that is not being
+ * evaluated.  `INTMAX_MIN / -1`, which would trap, is given its wrapped
+ * result.
+ *
+ * @param a  Evaluation state.
+ * @param op The operator.
+ * @param x  Left operand.
+ * @param y  Right operand.
+ * @return The result.
+ */
+static intmax_t apply(const arith *a, binop op, intmax_t x, intmax_t y) {
     switch (op) {
     case OP_MUL:
         return wrap_mul(x, y);
@@ -157,10 +216,14 @@ static intmax_t apply(const struct arith *a, enum binop op, intmax_t x,
     case OP_LOR:
         return x || y;
     }
-    unreachable();
+    UNREACHABLE();
 }
 
-static intmax_t parse_primary(struct arith *a) {
+/**
+ * @brief Parse a number, a variable, or a parenthesised expression.
+ * @return Its value.
+ */
+static intmax_t parse_primary(arith *a) {
     skip_space(a);
     const char *p = a->p;
     if (*p == '(') {
@@ -205,7 +268,12 @@ static intmax_t parse_primary(struct arith *a) {
     return v;
 }
 
-static intmax_t parse_unary(struct arith *a) {
+/**
+ * @brief Parse unary `+ - ! ~`, prefix and postfix `++` and `--`, then a
+ * primary.
+ * @return Its value.
+ */
+static intmax_t parse_unary(arith *a) {
     skip_space(a);
     const char *p = a->p;
     if ((p[0] == '+' || p[0] == '-') && p[1] == p[0] &&
@@ -240,11 +308,14 @@ static intmax_t parse_unary(struct arith *a) {
     }
 }
 
-/*
- * Recognise the binary operator at `p`.  Returns its length (0 if there
- * is none) and sets *op and *prec; a higher precedence binds tighter.
+/**
+ * @brief Recognise the binary operator at `p`.
+ * @param p    Text.
+ * @param op   Receives the operator.
+ * @param prec Receives its precedence; a higher value binds tighter.
+ * @return The operator's length in characters, or 0 if there is none.
  */
-static int scan_binop(const char *p, enum binop *op, int *prec) {
+static int scan_binop(const char *p, binop *op, int *prec) {
     char c1 = p[1];
     switch (p[0]) {
     case '|':
@@ -292,11 +363,21 @@ static int scan_binop(const char *p, enum binop *op, int *prec) {
     }
 }
 
-static intmax_t parse_binary(struct arith *a, int min_prec) {
+/**
+ * @brief Parse a chain of binary operators by precedence climbing.
+ *
+ * `&&` and `||` do not evaluate their right-hand side when the left
+ * decides the result (`noeval` is raised while it is parsed).
+ *
+ * @param a        Evaluation state.
+ * @param min_prec Only operators at least this strong are consumed.
+ * @return The value.
+ */
+static intmax_t parse_binary(arith *a, int min_prec) {
     intmax_t lhs = parse_unary(a);
     for (;;) {
         skip_space(a);
-        enum binop op;
+        binop op;
         int prec;
         int len = scan_binop(a->p, &op, &prec);
         if (!len || prec < min_prec)
@@ -313,7 +394,11 @@ static intmax_t parse_binary(struct arith *a, int min_prec) {
     }
 }
 
-static intmax_t parse_ternary(struct arith *a) {
+/**
+ * @brief Parse `cond ? a : b`; only the chosen branch is evaluated.
+ * @return The value.
+ */
+static intmax_t parse_ternary(arith *a) {
     intmax_t cond = parse_binary(a, 1);
     if (!eat(a, '?'))
         return cond;
@@ -328,7 +413,12 @@ static intmax_t parse_ternary(struct arith *a) {
     return cond ? yes : no;
 }
 
-static intmax_t parse_assign(struct arith *a) {
+/**
+ * @brief Parse an assignment (`=` or `op=`) or fall through to the ternary
+ * level.
+ * @return The value assigned or computed.
+ */
+static intmax_t parse_assign(arith *a) {
     skip_space(a);
     const char *name = a->p;
     size_t nlen = name_len(name);
@@ -343,7 +433,7 @@ static intmax_t parse_assign(struct arith *a) {
             return v;
         }
         /* "op=": any binary operator but the comparisons and && ||. */
-        enum binop op;
+        binop op;
         int prec;
         int len = scan_binop(a->p, &op, &prec);
         if (len && a->p[len] == '=' && prec != 6 && prec != 7 &&
@@ -359,8 +449,14 @@ static intmax_t parse_assign(struct arith *a) {
     return parse_ternary(a);
 }
 
+/**
+ * @brief Evaluate an arithmetic expression.
+ *
+ * @param expr The expression text, already expanded.
+ * @return Its value.  A syntax error or division by zero raises EXC_ERROR.
+ */
 intmax_t arith_eval(const char *expr) {
-    struct arith a = {.p = expr, .expr = expr};
+    arith a = {.p = expr, .expr = expr};
     skip_space(&a);
     if (!*a.p)
         return 0;

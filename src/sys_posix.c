@@ -1,5 +1,6 @@
-/*
- * sys_posix.c: platform layer for Linux and other POSIX systems, built on
+/**
+ * @file sys_posix.c
+ * @brief Platform layer for Linux and other POSIX systems, built on
  * posix_spawn().
  */
 #define _GNU_SOURCE /* pipe2() */
@@ -12,10 +13,42 @@
 #include "sys.h"
 
 /*
- * Translate an fd map into file actions.  The map is "parallel" (every
- * entry names a descriptor as it is in the parent) but file actions run
- * one after another in the child, so a source that an earlier action
- * overwrites is first copied to a scratch descriptor.
+ * glibc 2.35 added a file action that hands the terminal to the child's
+ * process group.  Without it the parent does the hand-over after the
+ * fact (see sys_spawn_gives_tty()).
+ */
+#if defined(__GLIBC__) && defined(__GLIBC_PREREQ)
+#if __GLIBC_PREREQ(2, 35)
+#define HAVE_SPAWN_TCSETPGRP 1
+#endif
+#endif
+#ifndef HAVE_SPAWN_TCSETPGRP
+#define HAVE_SPAWN_TCSETPGRP 0
+#endif
+
+/**
+ * @brief Can sys_spawn() itself make the child's group the terminal's
+ *        foreground group?
+ *
+ * When it cannot, the shell does so from the parent just after the spawn
+ * and then sends SIGCONT, in case the child touched the terminal first
+ * and was stopped.
+ */
+bool sys_spawn_gives_tty(void) {
+    return HAVE_SPAWN_TCSETPGRP;
+}
+
+/**
+ * @brief Translate an fd map into posix_spawn file actions.
+ *
+ * The map is "parallel" (every entry names a descriptor as it is in the
+ * parent) but file actions run one after another in the child, so a
+ * source that an earlier action overwrites is first copied to a scratch
+ * descriptor.
+ *
+ * @param fa  File actions to add to.
+ * @param map Child descriptor i is to be the parent's map[i].
+ * @return 0, or an errno value.
  */
 static int add_fd_actions(posix_spawn_file_actions_t *fa, const int *map) {
     int scratch_fd[SYS_NFD];
@@ -58,7 +91,13 @@ static int add_fd_actions(posix_spawn_file_actions_t *fa, const int *map) {
     return 0;
 }
 
-pid_t sys_spawn(const struct spawn_req *rq) {
+/**
+ * @brief Create a process running a program.
+ * @param rq What to run and how its descriptors, signals and process
+ *           group are to be set up.
+ * @return The child's pid, or -1 with errno set.
+ */
+pid_t sys_spawn(const spawn_req *rq) {
     posix_spawn_file_actions_t fa;
     posix_spawnattr_t attr;
     bool need_fa = false;
@@ -67,9 +106,23 @@ pid_t sys_spawn(const struct spawn_req *rq) {
 
     for (int i = 0; i < SYS_NFD && !need_fa; i++)
         need_fa = rq->fdmap[i] != i;
+#if HAVE_SPAWN_TCSETPGRP
+    if (rq->tty_fd >= 0)
+        need_fa = true;
+#endif
 
     if (need_fa) {
         rc = posix_spawn_file_actions_init(&fa);
+#if HAVE_SPAWN_TCSETPGRP
+        /*
+         * Runs in the child after it has joined its process group and
+         * while every signal is still blocked, so the child owns the
+         * terminal before its first instruction and cannot be stopped by
+         * SIGTTOU for asking.
+         */
+        if (!rc && rq->tty_fd >= 0)
+            rc = posix_spawn_file_actions_addtcsetpgrp_np(&fa, rq->tty_fd);
+#endif
         if (!rc)
             rc = add_fd_actions(&fa, rq->fdmap);
         if (rc) {
@@ -77,16 +130,25 @@ pid_t sys_spawn(const struct spawn_req *rq) {
             return -1;
         }
     }
-    if (rq->sigdfl) {
+    bool need_attr = rq->sigdfl || rq->pgroup >= 0;
+    if (need_attr) {
+        short flags = 0;
         posix_spawnattr_init(&attr);
-        posix_spawnattr_setsigdefault(&attr, rq->sigdfl);
-        posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF);
+        if (rq->sigdfl) {
+            posix_spawnattr_setsigdefault(&attr, rq->sigdfl);
+            flags |= POSIX_SPAWN_SETSIGDEF;
+        }
+        if (rq->pgroup >= 0) {
+            posix_spawnattr_setpgroup(&attr, rq->pgroup);
+            flags |= POSIX_SPAWN_SETPGROUP;
+        }
+        posix_spawnattr_setflags(&attr, flags);
     }
-    rc = posix_spawn(&pid, rq->path, need_fa ? &fa : nullptr,
-                     rq->sigdfl ? &attr : nullptr, rq->argv, rq->envp);
+    rc = posix_spawn(&pid, rq->path, need_fa ? &fa : NULL,
+                     need_attr ? &attr : NULL, rq->argv, rq->envp);
     if (need_fa)
         posix_spawn_file_actions_destroy(&fa);
-    if (rq->sigdfl)
+    if (need_attr)
         posix_spawnattr_destroy(&attr);
     if (rc) {
         errno = rc;
@@ -95,9 +157,10 @@ pid_t sys_spawn(const struct spawn_req *rq) {
     return pid;
 }
 
-/*
- * Both ends are moved above the script's descriptors (0..SYS_NFD-1): a
- * pipe the shell holds must never be mistaken for, or collide with, a
+/**
+ * @brief Create a pipe with both ends close-on-exec and above descriptor 9.
+ *
+ * A pipe the shell holds must never be mistaken for, or collide with, a
  * descriptor the script names in a redirection.
  */
 int sys_pipe(int fd[2]) {
@@ -120,14 +183,26 @@ int sys_pipe(int fd[2]) {
     return 0;
 }
 
+/**
+ * @brief Duplicate a descriptor to the lowest free number >= `min`,
+ * close-on-exec.
+ */
 int sys_dupfd(int fd, int min) {
     return fcntl(fd, F_DUPFD_CLOEXEC, min);
 }
 
+/**
+ * @brief open() with close-on-exec.
+ */
 int sys_open(const char *path, int flags, mode_t mode) {
     return open(path, flags | O_CLOEXEC, mode);
 }
 
+/**
+ * @brief Platform start-up.
+ * @return Mask of descriptors 0..9 that are open (posix_spawn inherits by
+ *         default, so here the mask is never consulted).
+ */
 unsigned sys_init(void) {
     /* posix_spawn inherits by default, so the mask is never consulted. */
     return (1u << SYS_NFD) - 1;

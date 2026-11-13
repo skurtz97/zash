@@ -18,7 +18,7 @@
 #   make format / tidy
 
 CC       = clang
-CSTD     = -std=c23
+CSTD     = -std=c11
 WARN     = -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
            -Wconversion -Wno-sign-conversion
 OPT      = -O2
@@ -37,19 +37,31 @@ ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_ALL_SOURCE -D_OPEN_SYS_FILE_EXT=1
 PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin
 
-HDRS = src/ast.h src/exec.h src/expand.h src/parser.h src/shell.h src/sys.h \
-       src/var.h
-COMMON = src/arith.c src/builtin.c src/exec.c src/expand.c src/input.c \
-         src/main.c src/parser.c src/pattern.c src/printf.c src/redir.c \
-         src/test.c src/trap.c src/util.c src/var.c
-OBJS = src/arith.o src/builtin.o src/exec.o src/expand.o src/input.o \
-       src/main.o src/parser.o src/pattern.o src/printf.o src/redir.o \
-       src/test.o src/trap.o src/util.o src/var.o src/sys_$(SYS).o
+# The line editor: "builtin" (no dependencies) or "libedit"
+# (make EDIT=libedit LDLIBS=-ledit).
+CLANG_FORMAT = clang-format
+CLANG_TIDY   = clang-tidy
+
+EDIT   = builtin
+LDLIBS =
+
+HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h \
+       src/parser.h src/shell.h src/sys.h src/var.h
+COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
+         src/complete.c src/exec.c src/expand.c src/history.c src/input.c \
+         src/interact.c src/jobs.c src/main.c src/parser.c src/pattern.c \
+         src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
+         src/util.c src/var.c src/edit_$(EDIT).c
+OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
+       src/complete.o src/exec.o src/expand.o src/history.o src/input.o \
+       src/interact.o src/jobs.o src/main.o src/parser.o src/pattern.o \
+       src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
+       src/util.o src/var.o src/edit_$(EDIT).o src/sys_$(SYS).o
 
 all: zash
 
 zash: $(OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
 
 .c.o:
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
@@ -58,15 +70,16 @@ $(OBJS): $(HDRS)
 
 # Variant builds are one compile-and-link each: no second object tree.
 zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
+	    $(LDLIBS)
 
 zos-ascii: $(COMMON) src/sys_zos.c $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o zash \
-	    $(COMMON) src/sys_zos.c
+	    $(COMMON) src/sys_zos.c $(LDLIBS)
 
 zos-ebcdic: $(COMMON) src/sys_zos.c $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ebcdic -o zash \
-	    $(COMMON) src/sys_zos.c
+	    $(COMMON) src/sys_zos.c $(LDLIBS)
 
 check: zash
 	sh tests/run.sh ./zash
@@ -75,10 +88,11 @@ asan: zash-asan
 	ASAN_OPTIONS=detect_leaks=0 sh tests/run.sh ./zash-asan
 
 # Valgrind emulates posix_spawn() with fork+exec and so cannot hand an exec
-# failure back to the caller; the one test of that is left out.
+# failure back to the caller, and it does not let a program lower its own
+# descriptor limit; the two tests that need those are left out.
 valgrind: zash
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no" \
-	ZASH_TEST_SKIP="posix/execfail" sh tests/run.sh ./zash
+	ZASH_TEST_SKIP="posix/execfail zash/ulimit" sh tests/run.sh ./zash
 
 # z/OS: behaviour only (no sanitizers or Valgrind there), against the
 # ./zash that zos-ascii or zos-ebcdic built.
@@ -97,10 +111,13 @@ compdb:
 	done; printf '\n]\n'; } > compile_commands.json
 
 format:
-	clang-format -i src/*.c src/*.h
+	$(CLANG_FORMAT) -i src/*.c src/*.h
+
+doc:
+	doxygen Doxyfile
 
 tidy: compdb
-	clang-tidy src/*.c
+	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c
 
 install: zash
 	mkdir -p $(DESTDIR)$(BINDIR)
@@ -108,6 +125,7 @@ install: zash
 
 clean:
 	rm -f zash zash-asan src/*.o compile_commands.json
+	rm -rf doc
 
-.PHONY: all check asan valgrind bench compdb format tidy install clean \
+.PHONY: all check asan valgrind bench compdb format tidy doc install clean \
         zos-ascii zos-ebcdic zos-check
