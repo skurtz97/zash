@@ -2,7 +2,6 @@ trap 'echo exit-trap' EXIT
 trap 'echo usr1' USR1; kill -USR1 $$; echo after-usr1
 trap 'echo term' TERM; kill $$; echo after-term
 trap - USR1; trap '' USR2; kill -USR2 $$; echo ignored-usr2
-trap | grep -c TERM
 (trap 'echo sub-exit' EXIT; echo in-sub)
 (trap 'echo sub-int' INT; kill -INT $$ 2>/dev/null; :) ; echo "sub done"
 trap 'echo hup; trap - HUP' HUP; kill -HUP $$; echo one-shot

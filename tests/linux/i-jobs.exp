@@ -1,0 +1,48 @@
+$ sleep 30
+^Z
+[1] + Stopped                sleep 30
+$ jobs
+[1] + Stopped                sleep 30
+$ bg
+[1] sleep 30 &
+$ jobs
+[1] + Running                sleep 30
+$ fg
+sleep 30
+^C
+$ echo after=$?
+after=130
+$ sleep 0.2 &
+[1] PID
+$ 
+[1] + Done                   sleep 0.2
+$ cat | wc -l
+a
+b
+2
+$ sleep 31 | sleep 32
+^Z
+[1] + Stopped                sleep 31 | sleep 32
+$ sleep 33 &
+[2] PID
+$ jobs
+[1] - Stopped                sleep 31 | sleep 32
+[2] + Running                sleep 33
+$ kill %1 %2
+$ wait
+$ jobs
+$ sleep 30; echo not-run
+^C
+$ echo st=$?
+st=130
+$ (sleep 34)
+^Z
+[1] + Stopped                ( sleep 34 )
+$ exit
+SHELL: there are stopped jobs
+$ kill %1; wait
+$ set +m; sleep 0.1 & wait; echo no-monitor
+[1] PID
+no-monitor
+$ exit
+[status 0]

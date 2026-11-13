@@ -16,6 +16,8 @@ esac
 TSH=$shell
 export TSH
 here=$(cd "$(dirname "$0")" && pwd)
+TESTS=$here
+export TESTS
 work=${TMPDIR:-/tmp}/zash-regen.$$
 trap 'rm -rf "$work"' EXIT
 [ "$group" = proc ] && ZASH_PROCSTAT=1 && export ZASH_PROCSTAT

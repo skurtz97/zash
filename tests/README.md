@@ -35,3 +35,19 @@ Conventions:
 After changing behaviour on purpose, regenerate the affected group and
 read the diff before committing it: an `.exp` file is a claim about what
 is correct.
+
+## Skipping
+
+A test that cannot run on the system exits with status 77 and is counted
+as skipped, not failed.
+
+## Interactive tests
+
+`tests/linux/i-*.sh` run the shell on a pseudo-terminal with
+`tests/tools/ptydrive.py` (python3). The driver types a script of `send`,
+`wait` and `expect` steps and prints what the terminal showed, with
+control sequences removed and each redrawn row reduced to its final
+state. `$TESTS` is the path of this directory.
+
+These tests cover the built-in editor (emacs and vi modes), completion,
+history and `fc`, prompts, and job control. They do not run on z/OS.

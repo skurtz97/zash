@@ -1,0 +1,28 @@
+$ ls onefile 
+onefile
+$ cat sub/inner.txt 
+$ ls with\ space 
+'with space'
+$ echo aa
+aa1  aa2
+$ echo aa1
+aa1
+$ zz-mytool 
+ran-mytool
+$ myfunc_long() { echo in-func; }
+$ myfunc_long 
+in-func
+$ alias myalias_x='echo in-alias'
+$ myalias_x 
+in-alias
+$ unalias myalias_x
+$ echo $ZTVAR_LONGNAME 
+val
+$ echo x | zz-mytool 
+ran-mytool
+$ ls "with space"
+'with space'
+$ echo nomatch
+nomatch
+$ exit
+[status 0]

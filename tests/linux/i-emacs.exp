@@ -1,0 +1,21 @@
+$ echo Xone  two
+Xone two
+$ echo ab
+ab
+$ echo yank echo kill word 
+yank echo kill word
+$ echo abcde
+abcde
+$ echo aa XXbb
+aa XXbb
+$ echo ba
+ba
+$ echo 'a^Ib' | tr '\t' T
+aTb
+$ 23456789012345678901234567890123456789012345678901234567890123456789 | wc -c
+101
+$ 
+$ echo st=$?
+st=130
+$ 
+[status 0]

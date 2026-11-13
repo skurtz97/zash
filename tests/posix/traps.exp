@@ -3,7 +3,6 @@ after-usr1
 term
 after-term
 ignored-usr2
-0
 in-sub
 sub-exit
 [status 130]

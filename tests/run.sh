@@ -17,6 +17,10 @@
 # This runner checks behaviour only.  The sanitizer and Valgrind runs are
 # separate make targets (asan, valgrind) and exist only on Linux.
 #
+# $TSH is the shell under test and $TESTS this directory.  A test that
+# cannot run on this system exits with status 77 and is counted as skipped
+# (the interactive tests need python3 for a pseudo-terminal).
+#
 # Each test runs in an empty scratch directory.  Its stdout and stderr,
 # followed by "[status N]", must equal the .exp file.  ZASH_TEST_WRAP may
 # name a wrapper such as valgrind, and ZASH_TEST_SKIP a list of test names
@@ -37,6 +41,8 @@ esac
 TSH=$shell
 export TSH
 here=$(cd "$(dirname "$0")" && pwd)
+TESTS=$here
+export TESTS
 work=${TMPDIR:-/tmp}/zash-test.$$
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM
@@ -56,6 +62,7 @@ fi
 
 pass=0
 fail=0
+skip=0
 for t in "$here"/posix/*.sh "$here"/zash/*.sh "$here"/proc/*.sh \
     "$here/$platform"/*.sh; do
     [ -f "$t" ] || continue
@@ -84,6 +91,12 @@ for t in "$here"/posix/*.sh "$here"/zash/*.sh "$here"/proc/*.sh \
         $ZASH_TEST_WRAP "$shell" "$t" </dev/null >"$work/out" 2>&1
         echo "[status $?]" >>"$work/out"
     )
+    # A test that cannot run here (no pseudo-terminal driver) exits 77.
+    if [ "$(tail -n 1 "$work/out")" = "[status 77]" ]; then
+        skip=$((skip + 1))
+        [ "$verbose" = 1 ] && echo "skip $name"
+        continue
+    fi
     # Error messages name the shell and script; make them comparable.
     sed -e "s|$t|SCRIPT|g" -e "s|$shell|SHELL|g" "$work/out" >"$work/got"
     if cmp -s "$work/got" "${t%.sh}.exp"; then
@@ -99,5 +112,5 @@ if [ "$fail" -gt 0 ]; then
     echo "$fail failed, $pass passed" >&2
     exit 1
 fi
-[ "$verbose" = 1 ] && echo "$pass passed"
+[ "$verbose" = 1 ] && echo "$pass passed, $skip skipped"
 exit 0

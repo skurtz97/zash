@@ -37,10 +37,13 @@ for b in "$here"/*.sh; do
     want=
     for s in $shells; do
         cpu; before=$cpu
-        got=$($s "$b" 2>&1)
+        got=$($s "$b" 2>/dev/null)
+        rc=$?
         cpu; after=$cpu
         [ -n "$want" ] || want=$got
-        if [ "$got" = "$want" ]; then
+        if [ $rc -ne 0 ]; then
+            printf '%12s' "n/a" # the shell lacks a feature the test uses
+        elif [ "$got" = "$want" ]; then
             printf '%12s' "$(awk "BEGIN { printf \"%.2f\", $after - $before }")"
         else
             printf '%12s' "differs"

@@ -1,0 +1,27 @@
+$ echo BYE world
+BYE world
+$ echo BYE world
+BYE world
+$ echo one three
+one three
+$ echo 
+
+$ echo echo Xabc!
+echo Xabc!
+$ echo 1Q
+1Q
+$ echo a ba 
+a ba
+$ echo undo me
+undo me
+$ echo UPPER
+UPPER
+$ echo BYE world
+BYE world
+$ ech count
+SHELL: ech: not found
+$ #echo comment
+$ echo done
+done
+$ exit
+[status 0]
