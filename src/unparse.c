@@ -252,6 +252,13 @@ static void put_node(strbuf *sb, const node *n) {
         sb_puts(sb, "! ");
         put_node(sb, n->u.body);
         break;
+    case N_TIME:
+        sb_puts(sb, n->u.time.posix ? "time -p" : "time");
+        if (n->u.time.body) {
+            sb_putc(sb, ' ');
+            put_node(sb, n->u.time.body);
+        }
+        break;
     case N_BG:
         put_node(sb, n->u.body);
         sb_puts(sb, " &");

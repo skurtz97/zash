@@ -310,6 +310,9 @@ static const limit limits[] = {
 #ifdef RLIMIT_AS
     {'v', RLIMIT_AS, "virtual memory", "kbytes", 1024},
 #endif
+#ifdef RLIMIT_MEMLIMIT /* z/OS: storage above the 2 GB bar (MEMLIMIT) */
+    {'M', RLIMIT_MEMLIMIT, "memory above the bar", "mbytes", 1048576},
+#endif
 };
 
 /**

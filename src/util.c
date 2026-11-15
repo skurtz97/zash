@@ -536,8 +536,35 @@ void exc_raise(int exc) {
  * @param fmt printf() format.
  * @param ap  Arguments.
  */
-static void vwarn(const char *fmt, va_list ap) {
+/**
+ * @brief Derive a message number from a message's format string.
+ *
+ * `set -o msgid` puts an identifier such as `ZSH4711E` in front of every
+ * diagnostic, which is what automation and SYSLOG filters on z/OS key
+ * on.  The number is a hash of the format string, so no table has to be
+ * kept in step with the messages; it changes only if the wording does.
+ * Characters are hashed by their position in the portable character set
+ * (not by code point), so ASCII and EBCDIC builds give the same number.
+ *
+ * @param fmt The printf() format of the message.
+ * @return A number from 1000 to 9999.
+ */
+static unsigned message_number(const char *fmt) {
+    static const char alphabet[] =
+        " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`"
+        "abcdefghijklmnopqrstuvwxyz{|}~";
+    unsigned h = 2166136261u;
+    for (; *fmt; fmt++) {
+        const char *at = strchr(alphabet, *fmt);
+        h = (h ^ (at ? (unsigned)(at - alphabet) + 1 : 0)) * 16777619u;
+    }
+    return 1000 + h % 9000;
+}
+
+static void vwarn(const char *fmt, va_list ap, char severity) {
     out_flush(&out1);
+    if (opt.msgid)
+        out_printf(&out2, "ZSH%u%c ", message_number(fmt), severity);
     out_puts(&out2, arg0 ? arg0 : "zash");
     if (!opt.interactive && cur_lineno > 0)
         out_printf(&out2, ": line %d", cur_lineno);
@@ -557,7 +584,7 @@ static void vwarn(const char *fmt, va_list ap) {
 void sh_warn(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vwarn(fmt, ap);
+    vwarn(fmt, ap, 'W');
     va_end(ap);
 }
 
@@ -572,7 +599,7 @@ void sh_warn(const char *fmt, ...) {
 void sh_error(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vwarn(fmt, ap);
+    vwarn(fmt, ap, 'E');
     va_end(ap);
     exitstatus = 2;
     exc_raise(EXC_ERROR);

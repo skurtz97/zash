@@ -5,3 +5,7 @@ compile_commands.json
 tests/out/
 doc/
 cov/
+/fuzz-mvsfmt
+fuzz/corpus/
+crash-*
+/zash-mvslint

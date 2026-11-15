@@ -1,7 +1,25 @@
-t ISO8859-1 T=on
-ISO8859-1
--
-2
+-- default
+plain: build default
+-- _TAG_REDIR_OUT
+t self T=on
+b self T=off
+after: build default
+t IBM-037 T=on
+t IBM-1047
+-- _TAG_REDIR_ERR
+t T=on
+-- exported reaches a child shell
+b self T=off
+-- _TAG_REDIR_IN
 hello
-chtag failure seen
+68656c6c6f0a
+-- pipeline stage tagged by _TAG_REDIR_OUT
+through
+-- here-document read by an EBCDIC tool
+here doc text
+-- scripts in the other character set
+from-1047
+from-819
+from-819
+untagged-1047
 [status 0]

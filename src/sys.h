@@ -8,6 +8,7 @@
 
 #include <signal.h>
 
+#include "mvsfmt.h"
 #include "shell.h"
 
 /**
@@ -51,5 +52,86 @@ int sys_open(const char *path, int flags, mode_t mode);
 
 /* Returns the mask of descriptors 0..SYS_NFD-1 open at startup. */
 unsigned sys_init(void);
+
+/**
+ * @brief 1 when built for z/OS (file tags, MVS services), else 0.
+ *
+ * A compile-time constant, so that on other systems the calls guarded by
+ * it are removed entirely.
+ */
+#if defined(__MVS__) || defined(ZASH_LINT_MVS) /* lint: make zos-lint */
+#define SYS_MVS 1
+#else
+#define SYS_MVS 0
+#endif
+
+/* ---- file tags and automatic conversion (z/OS) ------------------------ */
+
+/**
+ * @brief What a `_TAG_REDIR_*` variable asks for.
+ */
+typedef enum tag_mode {
+    TAG_UNSET, /**< variable not set: the default behaviour */
+    TAG_TXT,   /**< treat or tag as text */
+    TAG_BIN    /**< treat or tag as binary */
+} tag_mode;
+
+/**
+ * @brief Which standard stream a redirection is for.
+ */
+typedef enum tag_stream { TAG_IN, TAG_OUT, TAG_ERR } tag_stream;
+
+/**
+ * @brief The cached values of `_TAG_REDIR_IN`, `_OUT` and `_ERR`,
+ *        indexed by tag_stream.  Maintained by variable hooks, so the
+ *        redirection code tests a byte and never searches the environment.
+ */
+extern tag_mode tag_redir[3];
+
+tag_mode tag_value(const char *v);
+
+/**
+ * @brief Does this platform have file tags at all?
+ *
+ * False on Linux, where the calls below do nothing and are never made.
+ */
+bool sys_has_tags(void);
+
+void sys_redir_tag(int fd, tag_stream stream, tag_mode mode, bool created);
+void sys_tmp_tag(int fd);
+void sys_input_cvt(int fd);
+
+/**
+ * @brief A file's tag, as `tag` and `chtag -p` show it.
+ */
+typedef struct sys_tag {
+    int ccsid;        /**< 0: untagged; 65535: binary */
+    bool text;        /**< the text flag */
+    char codeset[32]; /**< name of the CCSID, or "" */
+} sys_tag;
+
+int sys_tag_get(const char *path, sys_tag *tag);
+int sys_tag_set(const char *path, const char *codeset, int text);
+
+/* ---- MVS services (z/OS) --------------------------------------------- */
+
+/**
+ * @brief Facts about the system, for the ZOS_* variables and the prompt.
+ */
+typedef enum sys_info_kind {
+    SI_SYSNAME, /**< system (LPAR) name */
+    SI_SYSPLEX, /**< sysplex name */
+    SI_RELEASE, /**< z/OS version and release, "03.02" */
+    SI_ASID,    /**< address space ID of the shell, 4 hex digits */
+    SI_JOBNAME  /**< job name of the shell's address space */
+} sys_info_kind;
+
+const char *sys_info(sys_info_kind kind);
+
+bool sys_has_catalog(void);
+bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg);
+bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg);
+bool sys_dd_names(mvs_name_fn *fn, void *arg);
+int sys_dynalloc(const char *request, char *msg, size_t msglen);
 
 #endif

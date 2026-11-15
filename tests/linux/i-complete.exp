@@ -20,7 +20,7 @@ $ echo $ZTVAR_LONGNAME
 val
 $ echo x | zz-mytool 
 ran-mytool
-$ ls "with space"
+$ ls "with space" 
 'with space'
 $ echo nomatch
 nomatch

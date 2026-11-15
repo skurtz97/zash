@@ -1,0 +1,40 @@
+-- time keyword
+real N.N
+user N.N
+sys N.N
+real	NmN.Ns
+user	NmN.Ns  (shell N.Ns, children N.Ns)
+sys	NmN.Ns  (shell N.Ns, children N.Ns)
+real N.N
+user N.N
+sys N.N
+status 0
+status 1
+negated 0
+out
+real N.N
+user N.N
+sys N.N
+time as a word: 1 time
+real N.N
+user N.N
+sys N.N
+-- set -o jobnames
+none
+_BPX_JOBNAME=ENV
+_BPX_JOBNAME=ENV
+_BPX_JOBNAME=MINE
+0
+-- set -o shareas (foreground commands only)
+_BPX_SHAREAS=YES
+0
+cmdsub/pipe: 0
+_BPX_SHAREAS=NO
+jobnames     off
+shareas      off
+msgid        off
+-- set -o msgid
+ZSH1230W
+ZSH9252E
+cd: /nonexistent/dir: No such file or directory
+[status 0]

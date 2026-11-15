@@ -141,7 +141,8 @@ typedef enum node_kind {
     N_CASE,
     N_FUNC,
     N_ARITH, /**< (( expression )) */
-    N_COND   /**< [[ expression ]] */
+    N_COND,  /**< [[ expression ]] */
+    N_TIME   /**< time pipeline */
 } node_kind;
 
 /**
@@ -214,8 +215,12 @@ typedef struct node {
             struct node *right;
         } bin;             /**< N_AND, N_OR, N_SEQ */
         struct node *body; /**< N_NOT, N_BG, N_SUBSHELL, N_GROUP */
-        wpart *arith;      /**< N_ARITH: one P_ARITH part */
-        cond *cond;        /**< N_COND: the expression */
+        struct {
+            struct node *body; /**< the pipeline, or NULL for none */
+            bool posix;        /**< `-p`: the POSIX output format */
+        } time;                /**< N_TIME */
+        wpart *arith;          /**< N_ARITH: one P_ARITH part */
+        cond *cond;            /**< N_COND: the expression */
         struct {
             struct node *cond;
             struct node *then_part;

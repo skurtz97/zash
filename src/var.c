@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include "expand.h"
+#include "sys.h"
 
 /**
  * @brief Number of hash buckets for variables.
@@ -540,6 +541,76 @@ static void set_seconds(const char *value) {
 /**
  * @brief Give a variable a default value unless the environment supplied one.
  */
+/**
+ * @brief Decode the value of a `_TAG_REDIR_*` variable.
+ */
+tag_mode tag_value(const char *v) {
+    if (v && !strcmp(v, "TXT"))
+        return TAG_TXT;
+    if (v && !strcmp(v, "BIN"))
+        return TAG_BIN;
+    return TAG_UNSET;
+}
+
+/** @brief `_TAG_REDIR_IN` hook: cache the setting for redir.c. */
+static void tag_in_changed(const char *v) {
+    tag_redir[TAG_IN] = tag_value(v);
+}
+
+/** @brief `_TAG_REDIR_OUT` hook. */
+static void tag_out_changed(const char *v) {
+    tag_redir[TAG_OUT] = tag_value(v);
+}
+
+/** @brief `_TAG_REDIR_ERR` hook. */
+static void tag_err_changed(const char *v) {
+    tag_redir[TAG_ERR] = tag_value(v);
+}
+
+/**
+ * @brief Attach a hook to a variable and run it for the current value
+ *        (which may have come from the environment).
+ */
+static void watch(const char *name, void (*hook)(const char *value)) {
+    var *v = var_find(name, strlen(name), true);
+    v->hook = hook;
+    hook((v->flags & V_UNSET) ? NULL : v->text + v->nlen + 1);
+}
+
+/**
+ * @brief A system fact for a ZOS_* variable; never NULL (a dynamic
+ *        variable's getter must return a string).
+ */
+static const char *zos_info(sys_info_kind kind) {
+    const char *s = sys_info(kind);
+    return s ? s : "";
+}
+
+/** @brief Value of `$ZOS_SYSNAME`: the system (LPAR) name. */
+static const char *get_zos_sysname(void) {
+    return zos_info(SI_SYSNAME);
+}
+
+/** @brief Value of `$ZOS_SYSPLEX`: the sysplex name. */
+static const char *get_zos_sysplex(void) {
+    return zos_info(SI_SYSPLEX);
+}
+
+/** @brief Value of `$ZOS_RELEASE`: version and release, "03.02.00". */
+static const char *get_zos_release(void) {
+    return zos_info(SI_RELEASE);
+}
+
+/** @brief Value of `$ZOS_ASID`: the shell's address space ID, in hex. */
+static const char *get_zos_asid(void) {
+    return zos_info(SI_ASID);
+}
+
+/** @brief Value of `$ZOS_JOBNAME`: the shell's job name. */
+static const char *get_zos_jobname(void) {
+    return zos_info(SI_JOBNAME);
+}
+
 static void set_default(char *text) {
     size_t nlen = (size_t)(strchr(text, '=') - text);
     if (!var_find(text, nlen, false))
@@ -608,6 +679,22 @@ void var_init(char **envp) {
     var_find("RANDOM", 6, false)->set = set_random;
     set_dynamic(seconds, get_seconds);
     var_find("SECONDS", 7, false)->set = set_seconds;
+    if (SYS_MVS) {
+        static char sysname[] = "ZOS_SYSNAME=";
+        static char sysplex[] = "ZOS_SYSPLEX=";
+        static char release[] = "ZOS_RELEASE=";
+        static char asid[] = "ZOS_ASID=";
+        static char jobname[] = "ZOS_JOBNAME=";
+        /* Read from control blocks only when a script asks. */
+        set_dynamic(sysname, get_zos_sysname);
+        set_dynamic(sysplex, get_zos_sysplex);
+        set_dynamic(release, get_zos_release);
+        set_dynamic(asid, get_zos_asid);
+        set_dynamic(jobname, get_zos_jobname);
+        watch("_TAG_REDIR_IN", tag_in_changed);
+        watch("_TAG_REDIR_OUT", tag_out_changed);
+        watch("_TAG_REDIR_ERR", tag_err_changed);
+    }
 }
 
 /* ---- positional parameters ------------------------------------------- */

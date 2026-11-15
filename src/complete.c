@@ -8,13 +8,25 @@
  * - a word beginning with `$` completes to a variable name;
  * - the first word of a command, if it has no `/`, completes to an
  *   alias, function, builtin or a program found in `PATH`;
+ * - a word beginning with `//` completes to an MVS name, on z/OS (or
+ *   with a test catalog elsewhere; see sys_posix.c):
+ *   - `//'HLQ.PART` and `"//'HLQ.PART` complete one qualifier at a time
+ *     from the catalog (Catalog Search Interface), so `//'SYS1.MA`
+ *     offers `//'SYS1.MACLIB'` and `//'SYS1.MACROS.` (more below it);
+ *   - `//NAME` does the same relative to the user's high-level
+ *     qualifier, as the z/OS C library resolves it;
+ *   - `//'DSN(MEM` and `//NAME(MEM` complete a member of a PDS;
+ *   - `//DD:NA` completes an allocated DD name;
  * - anything else completes to a file name; a directory candidate ends
  *   in `/` so that the next Tab continues inside it.
  *
  * Candidates are whole replacements for the word, without shell quoting;
  * the editor adds backslashes when it inserts one.
  */
+#include <ctype.h>
 #include <dirent.h>
+#include <pwd.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -22,6 +34,7 @@
 
 #include "exec.h"
 #include "interact.h"
+#include "sys.h"
 
 /** @brief A growing list of candidate strings. */
 typedef struct candidates {
@@ -150,6 +163,178 @@ static void add_commands(candidates *c, const char *prefix) {
     }
 }
 
+/* ---- MVS names ---------------------------------------------------------- */
+
+/** @brief Most candidates one MVS listing may add (bounds memory). */
+#define MVS_MAX_CANDIDATES 20000
+
+/**
+ * @brief Context for collecting MVS names (see mvs_add()).
+ */
+typedef struct mvs_ctx {
+    candidates *c;
+    const char *head;   /**< prepended to each candidate: "//'" or "//" */
+    const char *strip;  /**< removed from the front of each name: the
+                             user's HLQ for a relative name, else "" */
+    const char *prefix; /**< what the name (after strip) must start with */
+    size_t plen;
+    const char *tail; /**< appended to a final candidate: "'" or "" */
+    bool collapse;    /**< cut catalog names after the next qualifier */
+    bool member;      /**< names are members: "DSN(" is in head */
+} mvs_ctx;
+
+/**
+ * @brief Callback for the MVS listings: add one candidate.
+ *
+ * A catalog name longer than the next qualifier after the typed prefix
+ * becomes that qualifier followed by `.`, so completion goes one level
+ * at a time, as with directories; an alias (type X) is a level too.
+ */
+static void mvs_add(const char *name, char type, void *arg) {
+    mvs_ctx *x = arg;
+    if (x->c->count >= MVS_MAX_CANDIDATES)
+        return;
+    size_t slen = strlen(x->strip);
+    if (strncmp(name, x->strip, slen))
+        return;
+    name += slen;
+    if (!has_prefix(name, x->prefix, x->plen))
+        return;
+    char buf[MVS_DSN_MAX + 3];
+    size_t n = strlen(name);
+    bool more = type == 'X';
+    if (x->collapse) {
+        const char *dot = strchr(name + x->plen, '.');
+        if (dot) {
+            n = (size_t)(dot - name);
+            more = true;
+        }
+    }
+    if (n > MVS_DSN_MAX)
+        return;
+    memcpy(buf, name, n);
+    if (more) {
+        buf[n++] = '.';
+    } else if (x->member) {
+        buf[n++] = ')';
+    }
+    buf[n] = '\0';
+    strbuf sb;
+    arena_marker mark = arena_mark(&scratch);
+    sb_init(&sb, &scratch);
+    sb_puts(&sb, x->head);
+    sb_puts(&sb, buf);
+    if (!more)
+        sb_puts(&sb, x->tail);
+    add(x->c, "", sb_cstr(&sb));
+    arena_release(&scratch, mark);
+}
+
+/**
+ * @brief The user's high-level qualifier for relative data set names.
+ * @return The user name in upper case, or "" if unknown; scratch memory.
+ */
+static const char *user_hlq(void) {
+    const struct passwd *pw = getpwuid(geteuid());
+    const char *name = pw ? pw->pw_name : "";
+    char *s = arena_strndup(&scratch, name, strlen(name));
+    for (char *p = s; *p; p++)
+        *p = (char)toupper((unsigned char)*p);
+    return s;
+}
+
+/**
+ * @brief Complete an MVS name: the typed word starts with `//`.
+ *
+ * Everything typed is folded to upper case before searching, as MVS
+ * names are; the candidates replace the word whole.
+ *
+ * @param c     Receives the candidates.
+ * @param typed The word with its shell quoting removed.
+ * @return false if there is no catalog to ask (not z/OS, no test
+ *         catalog), so that the word completes as a file name instead.
+ */
+static bool add_mvs(candidates *c, const char *typed) {
+    if (!sys_has_catalog())
+        return false;
+    char up[128];
+    size_t len = strlen(typed);
+    if (len < 2) /* the caller checked for "//"; keep the contract visible */
+        return false;
+    if (len >= sizeof up)
+        return true; /* too long to be a name: no candidates */
+    for (size_t i = 0; i <= len; i++)
+        up[i] = (char)toupper((unsigned char)typed[i]);
+    const char *p = up + 2;
+    mvs_ctx x = {.c = c, .strip = "", .tail = ""};
+    if (!strncmp(p, "DD:", 3)) {
+        x.head = arena_strndup(&scratch, typed, 5);
+        x.prefix = p + 3;
+        x.plen = strlen(x.prefix);
+        (void)sys_dd_names(mvs_add, &x);
+        return true;
+    }
+    bool absolute = *p == '\'';
+    if (absolute) {
+        p++;
+        x.tail = "'";
+    }
+    const char *paren = strchr(p, '(');
+    if (paren) {
+        /* A member: list the PDS directory. */
+        const char *dsn = arena_strndup(&scratch, p, (size_t)(paren - p));
+        if (!absolute) {
+            strbuf sb;
+            sb_init(&sb, &scratch);
+            sb_puts(&sb, user_hlq());
+            sb_putc(&sb, '.');
+            sb_puts(&sb, dsn);
+            dsn = sb_cstr(&sb);
+        }
+        if (!mvs_dsn_ok(dsn))
+            return true;
+        x.head = arena_strndup(&scratch, up, (size_t)(paren + 1 - up));
+        x.prefix = paren + 1;
+        x.plen = strlen(x.prefix);
+        x.member = true;
+        (void)sys_pds_members(dsn, mvs_add, &x);
+        return true;
+    }
+    /*
+     * A data set name, one qualifier at a time.  Two searches: names
+     * that end in the qualifier being typed, and names below it.  At the
+     * first qualifier the second is one level only (`P*.*`): `P*.**`
+     * there could mean every data set on the system.
+     */
+    x.head = absolute ? "//'" : "//";
+    x.collapse = true;
+    strbuf base;
+    sb_init(&base, &scratch);
+    if (!absolute) {
+        const char *hlq = user_hlq();
+        if (!*hlq)
+            return true;
+        sb_puts(&base, hlq);
+        sb_putc(&base, '.');
+        x.strip = arena_strndup(&scratch, base.s, base.len);
+    }
+    sb_puts(&base, p);
+    if (base.len > MVS_DSN_MAX)
+        return true;
+    const char *search = arena_strndup(&scratch, base.s, base.len);
+    x.prefix = p;
+    x.plen = strlen(p);
+    bool first = !strchr(search, '.');
+    char f1[MVS_DSN_MAX + 8];
+    char f2[MVS_DSN_MAX + 8];
+    snprintf(f1, sizeof f1, "%s*", search);
+    snprintf(f2, sizeof f2, "%s*.%s", search, first ? "*" : "**");
+    /* A failed search just contributes nothing: Tab rings the bell. */
+    (void)sys_catalog_list(f1, mvs_add, &x);
+    (void)sys_catalog_list(f2, mvs_add, &x);
+    return true;
+}
+
 /**
  * @brief Find the candidates for the word that ends at the cursor.
  *
@@ -215,7 +400,12 @@ void complete_line(const char *line, size_t cursor, completion *out) {
 
     candidates c = {0};
     const char *slash = strrchr(w, '/');
-    if (w[0] == '$' && !slash) {
+    /* Inside a quote only if it opened the word: "//'SYS1.MA, not //'SY. */
+    bool mvs = w[0] == '/' && w[1] == '/' && (!quote || word_quoted) &&
+               quote != '\'' && add_mvs(&c, w);
+    if (mvs) {
+        /* candidates added */
+    } else if (w[0] == '$' && !slash) {
         name_ctx x = {&c, w + 1, strlen(w + 1), "$"};
         var_each(add_name, &x);
     } else if (command && !slash && w[0] != '~') {
@@ -247,7 +437,8 @@ void complete_line(const char *line, size_t cursor, completion *out) {
         }
         c.count = k;
     }
-    *out = (completion){c.list, c.count, start, word_quoted};
+    *out = (completion){
+        c.list, c.count, start, word_quoted, word_quoted ? quote : 0, mvs};
     arena_release(&scratch, mark);
 }
 

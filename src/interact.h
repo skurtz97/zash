@@ -46,6 +46,9 @@ typedef struct completion {
     int count;    /**< Number of candidates. */
     size_t start; /**< Offset in the line where the word begins. */
     bool quoted;  /**< The word began inside quotes: insert text as is. */
+    char quote;   /**< That quote character, to close a final candidate. */
+    bool mvs;     /**< Data set candidates: a final candidate is one that
+                       does not end in `.` or `(`. */
 } completion;
 
 void complete_line(const char *line, size_t cursor, completion *c);

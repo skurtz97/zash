@@ -30,10 +30,11 @@ send unal\tmyalias_x\r
 # variables
 send echo $ZTVAR_L\t\r
 expect val
-# after a pipe is command position again; inside quotes no escaping
+# after a pipe is command position again; inside quotes no escaping, and
+# a lone candidate closes the quote
 send echo x | zz-my\t\r
 expect ran-mytool
-send ls "wi\t"\r
+send ls "wi\t\r
 expect with space
 # nothing matches: bell, line unchanged
 send echo nomatch\t\r

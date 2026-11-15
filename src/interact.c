@@ -19,6 +19,7 @@
 #include "exec.h"
 #include "expand.h"
 #include "interact.h"
+#include "sys.h"
 
 /** @brief Size of the block read from a terminal without the editor. */
 #define TTY_BUFSZ ((size_t)4096)
@@ -48,6 +49,7 @@ static void put_protected(strbuf *sb, const char *s) {
  * | `\w`   | working directory, with `$HOME` shown as `~`         |
  * | `\W`   | last component of the working directory              |
  * | `\$`   | `#` for the superuser, otherwise `$`                 |
+ * | `\S`   | z/OS system name (elsewhere the short host name)     |
  * | `\n`   | a newline                                            |
  * | `\e`   | the escape character (for colour sequences)          |
  * | `\\`   | a backslash                                          |
@@ -113,6 +115,18 @@ static char *prompt_escapes(const char *raw) {
         case 'n':
             sb_putc(&sb, '\n');
             break;
+        case 'S': { /* z/OS system name; elsewhere the short host name */
+            const char *sys = SYS_MVS ? sys_info(SI_SYSNAME) : NULL;
+            if (!sys) {
+                if (gethostname(host, sizeof host) < 0)
+                    host[0] = '\0';
+                host[sizeof host - 1] = '\0';
+                host[strcspn(host, ".")] = '\0';
+                sys = host;
+            }
+            put_protected(&sb, sys);
+            break;
+        }
         case 'e':
             sb_putc(&sb, CH_ESC);
             break;

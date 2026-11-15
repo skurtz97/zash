@@ -11,11 +11,21 @@
  * z/OS C/C++ Runtime Library Reference.  Lines marked VERIFY need checking
  * on a real system.
  */
+#include <_Ccsid.h>
+#include <_Nascii.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <spawn.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/utsname.h>
 #include <unistd.h>
 
+#include "charset.h"
 #include "sys.h"
 
 /**
@@ -70,6 +80,513 @@ bool sys_spawn_gives_tty(void) {
     return true;
 }
 
+/* ---- helpers ---------------------------------------------------------- */
+
+/** @brief CCSID of this program's own text: 819 if built ASCII, else 1047. */
+#define PROGRAM_CCSID (ZASH_ASCII ? 819 : 1047)
+/** @brief CCSID that marks a file as binary. */
+#define CCSID_BINARY 65535
+
+/**
+ * @brief Follow a 31-bit pointer stored in low or below-the-bar storage.
+ * @param addr Address of the fullword.
+ * @return The address it holds, with the AMODE bit removed.
+ */
+static const unsigned char *ptr31(uintptr_t addr) {
+    uint32_t v;
+    memcpy(&v, (const void *)addr, sizeof v);
+    return (const unsigned char *)(uintptr_t)(v & 0x7fffffffu);
+}
+
+/* ---- file tags and automatic conversion ------------------------------- */
+
+/**
+ * @brief Cached `_TAG_REDIR_IN`, `_OUT`, `_ERR`; see sys.h.
+ */
+tag_mode tag_redir[3];
+
+/**
+ * @brief Does this platform have file tags?  Yes.
+ */
+bool sys_has_tags(void) {
+    return true;
+}
+
+/**
+ * @brief Set a deferred tag: the CCSID is filled in by the system from
+ *        the program that does the first write.
+ * @param fd   An untagged file or pipe.
+ * @param text Whether to set the text flag.
+ */
+static void tag_deferred(int fd, bool text) {
+    struct file_tag t;
+    memset(&t, 0, sizeof t);
+    t.ft_ccsid = 0;
+    t.ft_txtflag = text;
+    t.ft_deferred = 1;
+    fcntl(fd, F_SETTAG, &t);
+}
+
+/**
+ * @brief Tag a descriptor with a definite CCSID, as text.
+ */
+static void tag_text(int fd, int ccsid) {
+    struct file_tag t;
+    memset(&t, 0, sizeof t);
+    t.ft_ccsid = (unsigned short)ccsid;
+    t.ft_txtflag = 1;
+    fcntl(fd, F_SETTAG, &t);
+}
+
+/**
+ * @brief Apply tagging or conversion control to a file a redirection has
+ *        just opened.
+ *
+ * This is what the `_TAG_REDIR_IN`, `_TAG_REDIR_OUT` and `_TAG_REDIR_ERR`
+ * variables of the z/OS shell do (z/OS UNIX Command Reference, `sh`,
+ * "Shell variables for automatic conversion"):
+ *
+ * - **Input, TXT:** the file is treated as text in its tagged CCSID
+ *   (conversion is switched on for the descriptor).  No effect on an
+ *   untagged file.
+ * - **Input, BIN:** conversion is switched off for the descriptor.
+ * - **Output or error, TXT or BIN:** an untagged, empty target gets a
+ *   deferred tag: text flag on or off, CCSID that of the program that
+ *   first writes to it.  A file that is already tagged is left alone.
+ *
+ * With the variable unset an EBCDIC build does nothing, exactly like
+ * `/bin/sh`.  An ASCII build tags new output as deferred text, because
+ * otherwise everything an ASCII shell or tool writes through `>` would
+ * be untagged ISO8859-1 that EBCDIC tools misread.  (An EBCDIC tool
+ * writing through the same redirection tags the file IBM-1047: the tag
+ * follows the writer.)
+ *
+ * The settings live on the open file, so they hold for a spawned child
+ * as well as for a builtin.
+ *
+ * VERIFY: that a deferred tag is applied by a writer that has automatic
+ * conversion off, and that SETCVTON with pccsid 0 follows the reading
+ * program's CCSID after spawn().
+ *
+ * @param fd      The descriptor just opened.
+ * @param stream  Which standard stream it will become.
+ * @param mode    Value of that stream's `_TAG_REDIR_*` variable.
+ * @param created The redirection creates or truncates (`>`, `>|`, `>>`).
+ */
+void sys_redir_tag(int fd, tag_stream stream, tag_mode mode, bool created) {
+    struct stat st;
+    if (stream == TAG_IN) {
+        if (mode == TAG_UNSET || fstat(fd, &st) < 0)
+            return;
+        struct f_cnvrt cv;
+        memset(&cv, 0, sizeof cv);
+        if (mode == TAG_BIN) {
+            cv.cvtcmd = SETCVTOFF;
+        } else {
+            if (st.st_tag.ft_ccsid == 0 || st.st_tag.ft_ccsid == CCSID_BINARY)
+                return;
+            cv.cvtcmd = SETCVTON;
+            cv.fccsid = (short)st.st_tag.ft_ccsid;
+        }
+        fcntl(fd, F_CONTROL_CVT, &cv);
+        return;
+    }
+    if (mode == TAG_UNSET) {
+        if (!ZASH_ASCII)
+            return;
+        mode = TAG_TXT;
+    }
+    if (!created || fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0)
+        return;
+    if (S_ISREG(st.st_mode) ? st.st_size != 0 : !S_ISFIFO(st.st_mode))
+        return; /* existing untagged data, or a device: leave it alone */
+    tag_deferred(fd, mode == TAG_TXT);
+}
+
+/**
+ * @brief Tag a pipe the shell has just created.
+ *
+ * - `_TAG_REDIR_OUT` set: the pipe gets a deferred tag in that mode, so
+ *   the output of each command writing to a pipeline is tagged with the
+ *   writer's CCSID (documented `/bin/sh` behaviour).
+ * - Otherwise, in an ASCII build with `set -o pipetag` (the default
+ *   there): the pipe is tagged IBM-1047 text.  ASCII programs, zash
+ *   included, then have their writes converted to EBCDIC and their reads
+ *   converted back, and EBCDIC programs see EBCDIC.  Without this an
+ *   EBCDIC reader would get the ASCII bytes of an ASCII writer.
+ *   `set +o pipetag` turns it off, for pipelines that carry binary data
+ *   from an EBCDIC program to an ASCII one.
+ * - EBCDIC build, variable unset: nothing, as `/bin/sh`.
+ *
+ * @param fd Both ends of the pipe.
+ */
+static void pipe_tag(int fd[2]) {
+    if (tag_redir[TAG_OUT] != TAG_UNSET)
+        tag_deferred(fd[1], tag_redir[TAG_OUT] == TAG_TXT);
+    else if (ZASH_ASCII && opt.pipetag)
+        tag_text(fd[1], 1047);
+}
+
+/**
+ * @brief Tag a temporary file that will carry a here-document.
+ *
+ * In an ASCII build the file is tagged IBM-1047 text before the shell
+ * writes to it, so the text is EBCDIC on disk and any reader gets its own
+ * character set.  Nothing to do in an EBCDIC build.
+ */
+void sys_tmp_tag(int fd) {
+    if (ZASH_ASCII)
+        tag_text(fd, 1047);
+}
+
+/**
+ * @brief Guess the character set of untagged text from its first block.
+ *
+ * A newline is 0x15 in EBCDIC and 0x0A in ASCII, and neither code is
+ * common in the other character set's text.
+ *
+ * @return 1047, 819, or 0 if there is no telling.
+ */
+static int sniff_ccsid(int fd) {
+    unsigned char buf[512];
+    ssize_t n = pread(fd, buf, sizeof buf, 0);
+    int nl_e = 0;
+    int nl_a = 0;
+    for (ssize_t i = 0; i < n; i++) {
+        nl_e += buf[i] == 0x15;
+        nl_a += buf[i] == 0x0a;
+    }
+    if (nl_e && !nl_a)
+        return 1047;
+    if (nl_a && !nl_e)
+        return 819;
+    return 0;
+}
+
+/**
+ * @brief Make a script (or `.` file, profile, `ENV` file) readable
+ *        whatever character set it is in.
+ *
+ * - Tagged as text in a CCSID other than the program's: conversion is
+ *   switched on for the descriptor.
+ * - Untagged regular file: the first block is examined; if it is plainly
+ *   in the other character set (an IBM-1047 script under an ASCII build,
+ *   or an ISO8859-1 script under an EBCDIC build) it is converted.
+ * - Otherwise the bytes are read as they are.
+ *
+ * One fstat() per script, plus one pread() for an untagged one.  Both
+ * conversions are single-byte, so file offsets are unchanged and the
+ * shell's lseek() on a shared stdin stays correct.
+ *
+ * VERIFY: SETCVTON with an explicit fccsid on an untagged file.
+ */
+void sys_input_cvt(int fd) {
+    struct stat st;
+    if (fstat(fd, &st) < 0)
+        return;
+    int ccsid = st.st_tag.ft_ccsid;
+    if (ccsid == CCSID_BINARY || (ccsid && !st.st_tag.ft_txtflag))
+        return;
+    if (!ccsid && S_ISREG(st.st_mode))
+        ccsid = sniff_ccsid(fd);
+    if (!ccsid || ccsid == PROGRAM_CCSID)
+        return;
+    struct f_cnvrt cv;
+    memset(&cv, 0, sizeof cv);
+    cv.cvtcmd = SETCVTON;
+    cv.pccsid = PROGRAM_CCSID;
+    cv.fccsid = (short)ccsid;
+    fcntl(fd, F_CONTROL_CVT, &cv);
+}
+
+/**
+ * @brief Read a file's tag.
+ * @param path The file.
+ * @param tag  Receives the CCSID, text flag and code set name.
+ * @return 0, or -1 with errno set.
+ */
+int sys_tag_get(const char *path, sys_tag *tag) {
+    struct stat st;
+    if (stat(path, &st) < 0)
+        return -1;
+    tag->ccsid = st.st_tag.ft_ccsid;
+    tag->text = st.st_tag.ft_txtflag;
+    tag->codeset[0] = '\0';
+    if (tag->ccsid && tag->ccsid != CCSID_BINARY) {
+        char name[_CSNAME_LEN_MAX + 1] = "";
+        if (__toCSName((__ccsid_t)tag->ccsid, name) == 0)
+            snprintf(tag->codeset, sizeof tag->codeset, "%s", name);
+    }
+    return 0;
+}
+
+/**
+ * @brief Change a file's tag.
+ * @param path    The file.
+ * @param codeset A code set name or CCSID number; NULL removes the tag;
+ *                "BINARY" tags the file as binary.
+ * @param text    1 text, 0 not text, -1 keep the current flag.
+ * @return 0, or -1 with errno set (EINVAL for an unknown code set).
+ */
+int sys_tag_set(const char *path, const char *codeset, int text) {
+    attrib_t attr;
+    struct stat st;
+    memset(&attr, 0, sizeof attr);
+    attr.att_filetagchg = 1;
+    if (stat(path, &st) < 0)
+        return -1;
+    attr.att_filetag = st.st_tag;
+    if (!codeset) {
+        attr.att_filetag.ft_ccsid = 0;
+        attr.att_filetag.ft_txtflag = 0;
+    } else if (!strcmp(codeset, "BINARY")) {
+        attr.att_filetag.ft_ccsid = CCSID_BINARY;
+        attr.att_filetag.ft_txtflag = 0;
+    } else if (*codeset) {
+        char *end;
+        long n = strtol(codeset, &end, 10);
+        if (*end || n <= 0 || n > 65535) {
+            char name[_CSNAME_LEN_MAX + 1];
+            snprintf(name, sizeof name, "%s", codeset);
+            n = __toCcsid(name);
+            if (n <= 0) {
+                errno = EINVAL;
+                return -1;
+            }
+        }
+        attr.att_filetag.ft_ccsid = (unsigned short)n;
+    }
+    if (text >= 0 && codeset && strcmp(codeset, "BINARY"))
+        attr.att_filetag.ft_txtflag = text != 0;
+    return __chattr((char *)path, &attr, sizeof attr);
+}
+
+/* ---- system facts ------------------------------------------------------ */
+
+/**
+ * @brief Facts about the system, read from MVS control blocks.
+ *
+ * | Kind       | Source                                              |
+ * |------------|-----------------------------------------------------|
+ * | SI_SYSNAME | CVTSNAME (CVT + X'154')                             |
+ * | SI_SYSPLEX | ECVTSPLX (ECVT + 8; ECVT from CVT + X'8C')          |
+ * | SI_RELEASE | __osname(): version "." release                     |
+ * | SI_ASID    | ASCBASID (ASCB + X'24'; ASCB from PSAAOLD, X'224')  |
+ * | SI_JOBNAME | ASCBJBNI (+X'AC') or, if zero, ASCBJBNS (+X'B0')    |
+ *
+ * These fields are part of the programming interface and have been at
+ * these offsets for decades, but the code has not been run: VERIFY.
+ *
+ * @param kind Which fact.
+ * @return A string in static storage (overwritten by the next call).
+ */
+const char *sys_info(sys_info_kind kind) {
+    static char buf[32];
+    const unsigned char *cvt = ptr31(0x10);
+    const unsigned char *ascb = ptr31(0x224);
+    switch (kind) {
+    case SI_SYSNAME:
+        mvs_name(cvt + 0x154, 8, buf);
+        break;
+    case SI_SYSPLEX:
+        mvs_name(ptr31((uintptr_t)(cvt + 0x8c)) + 8, 8, buf);
+        break;
+    case SI_RELEASE: {
+        struct utsname u;
+        if (__osname(&u) < 0)
+            return "";
+        snprintf(buf, sizeof buf, "%.8s.%.8s", u.version, u.release);
+        break;
+    }
+    case SI_ASID:
+        snprintf(buf, sizeof buf, "%04X",
+                 (unsigned)(ascb[0x24] << 8 | ascb[0x25]));
+        break;
+    case SI_JOBNAME: {
+        const unsigned char *name = ptr31((uintptr_t)(ascb + 0xac));
+        if (!name)
+            name = ptr31((uintptr_t)(ascb + 0xb0));
+        if (!name)
+            return "";
+        mvs_name(name, 8, buf);
+        break;
+    }
+    }
+    return buf;
+}
+
+/* ---- the catalog ------------------------------------------------------- */
+
+/*
+ * IGGCSI00 is AMODE 31 and takes a standard three-word parameter list.
+ * zash is AMODE 64, so the call goes through zos_csi.s, which switches
+ * addressing mode around a LINK.  Everything the routine or the glue
+ * touches is in one csi_block allocated below the bar; the glue keeps
+ * the caller's registers there too, so it depends on nothing about the
+ * caller's save area or stack.
+ */
+#pragma linkage(ZASHCSI, OS)
+int ZASHCSI(void *block);
+
+/** @brief Size of the CSI return work area (IBM recommends 64000). */
+#define CSI_WORK 64000
+
+/**
+ * @brief Below-the-bar storage for CSI calls; layout shared with
+ *        zos_csi.s (the offsets are checked below).
+ */
+typedef struct csi_block {
+    uint32_t parm[3];                   /**< +0: A(reason), A(field),
+                                             A(work) with the VL bit */
+    uint32_t save[18];                  /**< +12: save area for IGGCSI00 */
+    unsigned char reason[4];            /**< +84 */
+    uint64_t regs[16];                  /**< +88: caller's R14-R13 */
+    int32_t rc;                         /**< +216: R15 from IGGCSI00 */
+    unsigned char field[CSI_FIELD_LEN]; /**< +220: selection criteria */
+    unsigned char work[CSI_WORK];       /**< return work area */
+} csi_block;
+
+_Static_assert(offsetof(csi_block, save) == 12, "zos_csi.s SAVE");
+_Static_assert(offsetof(csi_block, reason) == 84, "zos_csi.s REASON");
+_Static_assert(offsetof(csi_block, regs) == 88, "zos_csi.s REGS");
+_Static_assert(offsetof(csi_block, rc) == 216, "zos_csi.s RC");
+
+/**
+ * @brief One IGGCSI00 call (a csi_call_fn).
+ *
+ * The parameter list is rebuilt each time: IGGCSI00 is entitled to
+ * assume nothing else in the block survives a call.
+ */
+static int csi_call(csi_area *a, void *ctx) {
+    csi_block *b = ctx;
+    (void)a;
+    b->parm[0] = (uint32_t)(uintptr_t)b->reason;
+    b->parm[1] = (uint32_t)(uintptr_t)b->field;
+    b->parm[2] = (uint32_t)(uintptr_t)b->work | 0x80000000u;
+    return ZASHCSI(b);
+}
+
+/**
+ * @brief Is there a catalog to complete data set names from?  Always.
+ */
+bool sys_has_catalog(void) {
+    return true;
+}
+
+/**
+ * @brief List cataloged names that match a CSI filter key.
+ *
+ * The block (64 KB) is allocated for the call and freed after it:
+ * completion is interactive and rare, and below-the-bar storage is the
+ * scarce kind.
+ *
+ * VERIFY: not yet run.
+ *
+ * @return false if the catalog could not be searched.
+ */
+bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
+    csi_block *b = __malloc31(sizeof *b);
+    if (!b)
+        return false;
+    csi_area a = {b->reason, b->field, b->work, CSI_WORK};
+    bool ok = csi_search(filter, &a, csi_call, b, fn, arg);
+    __free31(b);
+    return ok;
+}
+
+/**
+ * @brief List the members of a partitioned data set.
+ *
+ * The directory is read as 256-byte blocks through the C library and
+ * decoded with pds_parse_block().
+ *
+ * VERIFY: that fopen() of a PDS or PDSE without a member name, with
+ * `recfm=u,blksize=256`, delivers the directory blocks (it does for a
+ * PDS under BSAM; a PDSE directory is simulated).
+ *
+ * @param dsn Data set name, without quotes.
+ */
+bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
+    char path[64];
+    if (strlen(dsn) > MVS_DSN_MAX)
+        return false;
+    snprintf(path, sizeof path, "//'%s'", dsn);
+    FILE *f = fopen(path, "rb,recfm=u,blksize=256");
+    if (!f)
+        return false;
+    unsigned char blk[PDS_DIRBLK];
+    bool end = false;
+    bool ok = true;
+    while (ok && !end && fread(blk, 1, sizeof blk, f) == sizeof blk)
+        ok = pds_parse_block(blk, fn, arg, &end);
+    fclose(f);
+    return ok && end;
+}
+
+/** @brief Most bytes of TIOT entries read (the TIOT is at most 64 KB). */
+#define TIOT_MAX 65536
+
+/**
+ * @brief List the DD names allocated to this address space.
+ *
+ * TCB from PSATOLD (X'21C'), TIOT from TCBTIO (TCB + X'0C'), entries
+ * from TIOT + 24, decoded by tiot_parse().
+ *
+ * VERIFY: not yet run.
+ */
+bool sys_dd_names(mvs_name_fn *fn, void *arg) {
+    const unsigned char *tcb = ptr31(0x21c);
+    const unsigned char *tiot = tcb ? ptr31((uintptr_t)(tcb + 0xc)) : NULL;
+    if (!tiot)
+        return false;
+    return tiot_parse(tiot + 24, TIOT_MAX, fn, arg);
+}
+
+/* ---- dynamic allocation ------------------------------------------------ */
+
+typedef int bpxwdyn_fn(char *);
+#pragma linkage(bpxwdyn_fn, OS)
+
+/**
+ * @brief Issue a BPXWDYN request, such as `alloc dd(in) da(x.y) shr`.
+ *
+ * BPXWDY2 is the entry point that takes one NUL-terminated string.  DD
+ * names allocated this way belong to the address space, so a command
+ * spawned with `_BPX_SHAREAS=YES` can open them as `//DD:NAME`.
+ *
+ * VERIFY: calling BPXWDY2 from an AMODE 64 program through fetch(); it
+ * may need the same kind of glue as the catalog search.
+ *
+ * @param request The request text.
+ * @param msg     Receives an explanation on failure.
+ * @param msglen  Size of `msg`.
+ * @return BPXWDYN's return code (0 is success), or -1 if it could not be
+ *         called.
+ */
+int sys_dynalloc(const char *request, char *msg, size_t msglen) {
+    static bpxwdyn_fn *bpxwdyn;
+    if (!bpxwdyn)
+        bpxwdyn = (bpxwdyn_fn *)(void (*)(void))fetch("BPXWDY2 ");
+    if (!bpxwdyn) {
+        snprintf(msg, msglen, "cannot load BPXWDYN");
+        return -1;
+    }
+    size_t len = strlen(request);
+    char *text = __malloc31(len + 1);
+    if (!text) {
+        snprintf(msg, msglen, "out of storage below the bar");
+        return -1;
+    }
+    memcpy(text, request, len + 1);
+    mvs_to_ebcdic(text, len);
+    int rc = bpxwdyn(text);
+    __free31(text);
+    if (rc)
+        snprintf(msg, msglen, "BPXWDYN return code %d (X'%08X')", rc,
+                 (unsigned)rc);
+    return rc;
+}
+
 /* VERIFY: whether pipe2(), O_CLOEXEC and F_DUPFD_CLOEXEC exist on the
  * target release; the fallbacks below cost one extra fcntl() each. */
 
@@ -104,6 +621,7 @@ int sys_pipe(int fd[2]) {
         close(fd[i]);
         fd[i] = high;
     }
+    pipe_tag(fd);
     return 0;
 }
 
@@ -144,6 +662,17 @@ int sys_open(const char *path, int flags, mode_t mode) {
  */
 unsigned sys_init(void) {
     unsigned mask = 0;
+    /*
+     * An ASCII build converts to and from tagged files and pipes itself;
+     * it must not depend on the user having set _BPXK_AUTOCVT.  An EBCDIC
+     * build leaves the process setting alone, like /bin/sh.
+     * VERIFY: __ae_autoconvert_state() and its constants (<_Nascii.h>).
+     */
+    if (ZASH_ASCII) {
+        if (__ae_autoconvert_state(_CVTSTATE_QUERY) == _CVTSTATE_OFF)
+            __ae_autoconvert_state(_CVTSTATE_ON);
+        opt.pipetag = true;
+    }
     for (int i = 0; i < SYS_NFD; i++) {
         if (fcntl(i, F_GETFD) != -1)
             mask |= 1u << i;

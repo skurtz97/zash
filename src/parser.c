@@ -57,6 +57,7 @@ typedef enum keyword {
     KW_RBRACE,
     KW_BANG,
     KW_FUNCTION,
+    KW_TIME,
     KW_DLBRACKET, /**< [[ */
     KW_DRBRACKET  /**< ]] */
 } keyword;
@@ -792,6 +793,7 @@ static keyword keyword_lookup(const char *s) {
         {"}", KW_RBRACE},
         {"!", KW_BANG},
         {"function", KW_FUNCTION},
+        {"time", KW_TIME},
         {"[[", KW_DLBRACKET},
         {"]]", KW_DRBRACKET},
     };
@@ -1891,6 +1893,27 @@ static node *parse_pipeline(void) {
     bool negate = false;
     while (accept_kw(KW_BANG))
         negate = !negate;
+    if (accept_kw(KW_TIME)) {
+        /*
+         * `time [-p] pipeline`: a keyword, as in ksh, so that it times
+         * builtins, functions and whole pipelines without a process.
+         */
+        node *t = new_node(N_TIME);
+        if (peek() == T_WORD && tok.kw == KW_NONE && tok.bare &&
+            tok.word->plain && !strcmp(tok.word->plain, "-p")) {
+            consume();
+            t->u.time.posix = true;
+            peek();
+        }
+        if (command_start() || peek_kw(KW_BANG))
+            t->u.time.body = parse_pipeline();
+        if (negate) {
+            node *not = new_node(N_NOT);
+            not->u.body = t;
+            t = not;
+        }
+        return t;
+    }
     if (!command_start())
         unexpected();
     node *n = parse_command_node();

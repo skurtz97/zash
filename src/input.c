@@ -10,6 +10,7 @@
 #include "exec.h"
 #include "interact.h"
 #include "parser.h"
+#include "sys.h"
 #include "var.h"
 
 /**
@@ -43,6 +44,12 @@ void input_push_fd(int fd, bool is_stdin) {
     *in = (input_src){.prev = input, .fd = fd, .lineno = 1};
     in->buf = xmalloc(INPUT_BUFSZ);
     in->p = in->end = in->buf;
+    /*
+     * z/OS: read a script in whatever character set it is in.  Not for
+     * stdin, whose conversion state the commands being run would share.
+     */
+    if (SYS_MVS && !is_stdin)
+        sys_input_cvt(fd);
     if (is_stdin) {
         if (lseek(fd, 0, SEEK_CUR) != (off_t)-1)
             in->seekable = true;

@@ -596,6 +596,17 @@ static void list_candidates(const completion *c) {
 }
 
 /**
+ * @brief Does a lone candidate ending in `last` finish the word?
+ *
+ * Not if it is a directory (`/`), or for data set names a qualifier
+ * with more below it (`.`) or a PDS awaiting a member (`(`): the next
+ * Tab continues from there.
+ */
+static bool is_final(const completion *c, char last) {
+    return last != '/' && !(c->mvs && (last == '.' || last == '('));
+}
+
+/**
  * @brief Complete the word before the cursor (the Tab key).
  *
  * One candidate is inserted whole, followed by a space (or nothing after
@@ -630,8 +641,11 @@ static void complete(void) {
     if (c.count == 1 || common > typed) {
         remove_range(c.start, ed.pos, false);
         insert_escaped(c.list[0], common, c.quoted);
-        if (c.count == 1 && common && c.list[0][common - 1] != '/' && !c.quoted)
+        if (c.count == 1 && common && is_final(&c, c.list[0][common - 1])) {
+            if (c.quote)
+                insert(&c.quote, 1);
             insert(" ", 1);
+        }
     } else {
         list_candidates(&c);
     }

@@ -113,6 +113,8 @@ static int heredoc_open(const redir *r) {
     if (fd < 0)
         return -1;
     unlink(path);
+    if (SYS_MVS)
+        sys_tmp_tag(fd);
     if (!write_all(fd, text, len) || lseek(fd, 0, SEEK_SET) < 0) {
         close(fd);
         return -1;
@@ -157,6 +159,31 @@ static int open_file(const redir *r, const char *path) {
 }
 
 /**
+ * @brief Apply file tagging and conversion control to a redirection's
+ *        newly opened file (z/OS; see sys_redir_tag()).
+ *
+ * `_TAG_REDIR_IN` governs `<` on descriptor 0, `_TAG_REDIR_OUT` output
+ * to descriptor 1 and `_TAG_REDIR_ERR` output to descriptor 2, as in the
+ * z/OS shell.  Output to other descriptors gets the build's default
+ * treatment only.
+ *
+ * @param r  The redirection.
+ * @param fd The descriptor it opened.
+ */
+static void redir_tag(const redir *r, int fd) {
+    bool input = r->op == R_IN;
+    bool created = r->op == R_OUT || r->op == R_CLOBBER || r->op == R_APPEND;
+    if (input) {
+        if (r->fd == 0)
+            sys_redir_tag(fd, TAG_IN, tag_redir[TAG_IN], false);
+        return;
+    }
+    tag_stream stream = r->fd == 2 ? TAG_ERR : TAG_OUT;
+    tag_mode mode = r->fd == 1 || r->fd == 2 ? tag_redir[stream] : TAG_UNSET;
+    sys_redir_tag(fd, stream, mode, created);
+}
+
+/**
  * @brief Work out what a redirection refers to, reporting any error.
  * @param r   The redirection.
  * @param fdp Receives a descriptor for RK_FD and RK_DUP.
@@ -189,6 +216,8 @@ static resolved resolve(const redir *r, int *fdp) {
                 strerror(errno));
         return RK_ERROR;
     }
+    if (SYS_MVS)
+        redir_tag(r, *fdp);
     return RK_FD;
 }
 

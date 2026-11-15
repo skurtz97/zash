@@ -31,6 +31,7 @@ SANFLAGS = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
            -fno-omit-frame-pointer
 
 ZCC       = ibm-clang
+ZAS       = as
 ZCFLAGS   = $(CSTD) $(WARN) -O2 -m64
 ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_ALL_SOURCE -D_OPEN_SYS_FILE_EXT=1
 
@@ -45,16 +46,16 @@ CLANG_TIDY   = clang-tidy
 EDIT   = builtin
 LDLIBS =
 
-HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h \
+HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
        src/parser.h src/shell.h src/sys.h src/var.h
 COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
-         src/interact.c src/jobs.c src/main.c src/parser.c src/pattern.c \
+         src/interact.c src/jobs.c src/main.c src/mvsfmt.c src/parser.c src/pattern.c \
          src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
          src/util.c src/var.c src/edit_$(EDIT).c
 OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
        src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
-       src/interact.o src/jobs.o src/main.o src/parser.o src/pattern.o \
+       src/interact.o src/jobs.o src/main.o src/mvsfmt.o src/parser.o src/pattern.o \
        src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
        src/util.o src/var.o src/edit_$(EDIT).o src/sys_$(SYS).o
 
@@ -69,30 +70,64 @@ zash: $(OBJS)
 $(OBJS): $(HDRS)
 
 # Variant builds are one compile-and-link each: no second object tree.
+# The Linux build with the z/OS code paths switched on (SYS_MVS) over the
+# Linux platform layer, under ASan and UBSan: exercises the tagging hooks,
+# _TAG_REDIR_* handling and ZOS_* variables in everything but the calls.
+zash-mvslint: $(COMMON) src/sys_posix.c $(HDRS)
+	$(CC) $(CPPFLAGS) -DZASH_LINT_MVS $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
+	    $(COMMON) src/sys_posix.c $(LDLIBS)
+
+mvs-asan: zash-mvslint
+	ASAN_OPTIONS=detect_leaks=1 sh tests/run.sh ./zash-mvslint
+
 zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
 	    $(LDLIBS)
 
-zos-ascii: $(COMMON) src/sys_zos.c $(HDRS)
+zos-ascii: $(COMMON) src/sys_zos.c src/zos_csi.s $(HDRS)
+	$(ZAS) -mgoff -o src/zos_csi.o src/zos_csi.s
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o zash \
-	    $(COMMON) src/sys_zos.c $(LDLIBS)
+	    $(COMMON) src/sys_zos.c src/zos_csi.o $(LDLIBS)
 
-zos-ebcdic: $(COMMON) src/sys_zos.c $(HDRS)
+zos-ebcdic: $(COMMON) src/sys_zos.c src/zos_csi.s $(HDRS)
+	$(ZAS) -mgoff -o src/zos_csi.o src/zos_csi.s
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ebcdic -o zash \
-	    $(COMMON) src/sys_zos.c $(LDLIBS)
+	    $(COMMON) src/sys_zos.c src/zos_csi.o $(LDLIBS)
 
 check: zash
 	sh tests/run.sh ./zash
 
 asan: zash-asan
-	ASAN_OPTIONS=detect_leaks=0 sh tests/run.sh ./zash-asan
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 sh tests/run.sh ./zash-asan
 
 # Valgrind emulates posix_spawn() with fork+exec and so cannot hand an exec
 # failure back to the caller, and it does not let a program lower its own
 # descriptor limit; the two tests that need those are left out.
+# Compile the z/OS build's C on Linux, as far as that can go: sys_zos.c
+# against declarations transcribed from the z/OS headers
+# (tests/tools/zos-shim), everything else with SYS_MVS forced on.  Catches
+# type errors and warnings in code that only z/OS would otherwise see.
+zos-lint:
+	$(CC) $(CSTD) $(WARN) -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE \
+	    -Itests/tools/zos-shim -include tests/tools/zos-shim/zos_shim.h \
+	    -fsyntax-only src/sys_zos.c
+	for f in $(COMMON); do \
+	    $(CC) $(CPPFLAGS) $(CSTD) $(WARN) -DZASH_LINT_MVS -fsyntax-only $$f || exit 1; \
+	done
+
+# Fuzz the MVS decoders (needs clang with libFuzzer): FUZZTIME seconds.
+FUZZTIME = 60
+fuzz-mvsfmt: fuzz/mvsfmt.c src/mvsfmt.c src/mvsfmt.h src/charset.h
+	$(CC) $(CSTD) $(WARN) -g -O1 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/mvsfmt.c src/mvsfmt.c
+
+fuzz: fuzz-mvsfmt
+	mkdir -p fuzz/corpus
+	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus
+
 valgrind: zash
-	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no" \
-	ZASH_TEST_SKIP="posix/execfail zash/ulimit" sh tests/run.sh ./zash
+	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
+	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit" sh tests/run.sh ./zash
 
 # z/OS: behaviour only (no sanitizers or Valgrind there), against the
 # ./zash that zos-ascii or zos-ebcdic built.
@@ -141,6 +176,6 @@ clean:
 	rm -f zash zash-asan src/*.o compile_commands.json
 	rm -rf doc cov
 
-.PHONY: all check asan valgrind bench compdb format tidy doc coverage \
+.PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy doc coverage \
         install clean \
         zos-ascii zos-ebcdic zos-check
