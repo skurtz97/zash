@@ -1,0 +1,7 @@
+no file: 2
+bad option: 2
+-t without -c: 2
+-c without code set: 2
+alloc alone: 2
+free alone: 2
+[status 0]

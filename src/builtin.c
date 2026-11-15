@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "sys.h"
 #include "expand.h"
 #include "parser.h"
 
@@ -1028,6 +1029,12 @@ static int b_times(int argc, char **argv) {
 /* ---- the table ------------------------------------------------------- */
 
 const builtin builtins[] = {
+#if SYS_MVS
+    /* z/OS only: `free` in particular must not hide procps on Linux. */
+    {"alloc", builtin_alloc, 0},
+    {"free", builtin_free, 0},
+    {"tag", builtin_tag, 0},
+#endif
     {".", b_dot, BI_SPECIAL},
     {":", b_true, BI_SPECIAL},
     {"[", builtin_test, BI_PURE},

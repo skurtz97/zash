@@ -18,6 +18,7 @@
 
 #include "exec.h"
 #include "expand.h"
+#include "sys.h"
 
 /* ---- print ----------------------------------------------------------- */
 
@@ -425,4 +426,149 @@ int builtin_ulimit(int argc, char **argv) {
         return 1;
     }
     return 0;
+}
+
+/* ---- z/OS builtins: tag, alloc, free ---------------------------------- */
+
+/**
+ * @brief Print one file's tag in `chtag -p` style.
+ *
+ * Four fields: `t` (text), `b` (binary), `m` (mixed: a CCSID without the
+ * text flag) or `-` (untagged); the code set, `binary` or `untagged`;
+ * `T=on` or `T=off`; the file name.
+ *
+ * @return 0, or 1 if the file cannot be examined.
+ */
+static int tag_print(const char *path) {
+    sys_tag t;
+    if (sys_tag_get(path, &t) < 0) {
+        sh_warn("tag: %s: %s", path, strerror(errno));
+        return 1;
+    }
+    char kind = t.ccsid == 0       ? '-'
+                : t.ccsid == 65535 ? 'b'
+                : t.text           ? 't'
+                                   : 'm';
+    const char *cs = t.ccsid == 0       ? "untagged"
+                     : t.ccsid == 65535 ? "binary"
+                     : t.codeset[0]     ? t.codeset
+                                        : "?";
+    if (!t.codeset[0] && t.ccsid && t.ccsid != 65535)
+        out_printf(&out1, "%c %-14d T=%s  %s\n", kind, t.ccsid,
+                   t.text ? "on " : "off", path);
+    else
+        out_printf(&out1, "%c %-14s T=%s  %s\n", kind, cs,
+                   t.text ? "on " : "off", path);
+    return 0;
+}
+
+/**
+ * @brief The `tag` builtin: show or change file tags without spawning
+ *        `chtag` (z/OS only).
+ *
+ *     tag [-p] file...                  show, as chtag -p
+ *     tag -t -c codeset file...         tag as text in codeset
+ *     tag -m -c codeset file...         tag mixed (codeset, text flag off)
+ *     tag -b file...                    tag as binary
+ *     tag -r file...                    remove the tag
+ *
+ * @return 0; 1 if any file failed; 2 for wrong usage.
+ */
+int builtin_tag(int argc, char **argv) {
+    char mode = 'p';
+    const char *codeset = NULL;
+    int i = 1;
+    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
+        if (!strcmp(argv[i], "--")) {
+            i++;
+            break;
+        }
+        for (const char *p = argv[i] + 1; *p; p++) {
+            if (strchr("ptmbr", *p)) {
+                mode = *p;
+            } else if (*p == 'c') {
+                codeset = p[1] ? p + 1 : (i + 1 < argc ? argv[++i] : NULL);
+                if (!codeset) {
+                    sh_warn("tag: -c: code set required");
+                    return 2;
+                }
+                break;
+            } else {
+                sh_warn("tag: -%c: bad option", *p);
+                return 2;
+            }
+        }
+    }
+    if (i == argc || ((mode == 't' || mode == 'm') && !codeset)) {
+        sh_warn("usage: tag [-p | -t -c codeset | -m -c codeset | -b | -r] "
+                "file...");
+        return 2;
+    }
+    int status = 0;
+    for (; i < argc; i++) {
+        if (mode == 'p') {
+            status |= tag_print(argv[i]);
+            continue;
+        }
+        int rc = mode == 'r'   ? sys_tag_set(argv[i], NULL, 0)
+                 : mode == 'b' ? sys_tag_set(argv[i], "BINARY", 0)
+                               : sys_tag_set(argv[i], codeset, mode == 't');
+        if (rc < 0) {
+            sh_warn("tag: %s: %s", argv[i],
+                    errno == EINVAL ? "unknown code set" : strerror(errno));
+            status = 1;
+        }
+    }
+    return status;
+}
+
+/**
+ * @brief Run one BPXWDYN request built from a keyword and the arguments.
+ * @param verb  "alloc" or "free".
+ * @param argc  Argument count.
+ * @param argv  Arguments; argv[1..] are the request's keywords.
+ * @return 0, or 1 if BPXWDYN failed (its message is printed).
+ */
+static int dynalloc(const char *verb, int argc, char **argv) {
+    if (argc < 2) {
+        sh_warn("usage: %s keyword...  (BPXWDYN syntax, e.g. %s)", verb,
+                verb[0] == 'a' ? "alloc dd(in) da('sys1.maclib') shr"
+                               : "free dd(in)");
+        return 2;
+    }
+    strbuf sb;
+    arena_marker mark = arena_mark(&scratch);
+    sb_init(&sb, &scratch);
+    sb_puts(&sb, verb);
+    for (int i = 1; i < argc; i++) {
+        sb_putc(&sb, ' ');
+        sb_puts(&sb, argv[i]);
+    }
+    char msg[128];
+    int rc = sys_dynalloc(sb_cstr(&sb), msg, sizeof msg);
+    arena_release(&scratch, mark);
+    if (rc) {
+        sh_warn("%s: %s", verb, msg);
+        return 1;
+    }
+    return 0;
+}
+
+/**
+ * @brief The `alloc` builtin: dynamic allocation through BPXWDYN, so a
+ *        DD exists in the shell's address space (z/OS only).
+ *
+ * `alloc dd(sysut1) da('my.data') shr msg(2)`.  A DD allocated here is
+ * visible to commands that run in the same address space: builtins, and
+ * external commands only with `_BPX_SHAREAS=YES` (`set -o shareas`).
+ */
+int builtin_alloc(int argc, char **argv) {
+    return dynalloc("alloc", argc, argv);
+}
+
+/**
+ * @brief The `free` builtin: release a dynamic allocation (z/OS only).
+ */
+int builtin_free(int argc, char **argv) {
+    return dynalloc("free", argc, argv);
 }

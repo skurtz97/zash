@@ -1,0 +1,11 @@
+t IBM-1047 T=on f
+m ISO8859-1 T=off
+b binary T=off
+- untagged T=off
+unknown code set: 1
+missing file: 1
+t ISO8859-1
+alloc: 0
+free: 0
+free again: 1
+[status 0]

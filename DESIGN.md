@@ -539,6 +539,15 @@ work-area header offsets (`CSIUSDLN` at +8, entries from +14); that
 
 A variable the user exported or put on the command is never overridden.
 
+Builtins that exist only in z/OS builds (so that `free` does not hide
+procps elsewhere):
+
+| Builtin | |
+|---|---|
+| `tag [-p] file...` | show tags in `chtag -p` form without spawning `chtag` |
+| `tag -t\|-m -c codeset`, `tag -b`, `tag -r` | set text, mixed or binary tags, or remove them (`__chattr()`) |
+| `alloc keyword...`, `free keyword...` | BPXWDYN requests (`alloc 'dd(in)' "da('x.y')" shr`); the DD belongs to the shell's address space, so commands see it only when they share it (`set -o shareas`) |
+
 ### Checking z/OS code off z/OS
 
 z/OS has dbx but no ASan, UBSan or Valgrind, so as much of the z/OS code
