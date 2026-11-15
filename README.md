@@ -16,10 +16,10 @@ CPU time is billed, and every `fork()` copies an address space.
 
 zash is for shops that care about that:
 
-- **Low-MSU shops and anyone watching script CPU time.** The shell avoids
-  creating processes wherever the language allows, and when it must create
-  one it prefers `spawn()` so `_BPX_SHAREAS` can keep the child in the same
-  address space.
+- **Low-MSU shops and anyone watching script CPU time.** The shell does its
+  work in-process wherever the language allows. When a process is needed it
+  uses `spawn()`, so `_BPX_SHAREAS` can keep the child in the same address
+  space.
 - **Shops that want a modern `/bin/sh`, not a different language.** Scripts
   written for zash are POSIX `sh` scripts. They run under the existing
   `/bin/sh`, dash, FreeBSD sh and bash.
@@ -54,9 +54,9 @@ Think "the dash of z/OS", but more usable interactively than dash.
 - bash or ksh93 extensions: arrays, process substitution,
   `${var//a/b}`, brace expansion, coprocesses. (`[[ ]]` is planned.)
 - Being buildable with the legacy z/OS XL C/C++ compiler (`xlc`).
-- Portability to every UNIX. Linux is supported because that is where
-  most development and all sanitizer testing happens; other POSIX systems
-  will probably work but are not a target.
+- Portability to every UNIX. Linux is supported: most development and all
+  sanitizer testing happens there. Other POSIX systems will probably work,
+  but are not a target.
 
 ## Toolchain
 
@@ -97,7 +97,7 @@ compile-and-link commands over the source list.
 
 ## Testing
 
-Testing is a first-class part of the project, not an afterthought:
+The project is tested at several levels:
 
 - **Behavioural tests** for every feature, as shell scripts with expected
   output. Portable tests are also run under dash and the results compared,
@@ -105,9 +105,9 @@ Testing is a first-class part of the project, not an afterthought:
 - **AddressSanitizer and UndefinedBehaviorSanitizer** builds run the whole
   suite on Linux.
 - **Valgrind** runs the whole suite on Linux, including leak checking.
-- **Process accounting tests** assert that a construct creates exactly the
-  processes it is supposed to (for example, that `$(echo x)` creates
-  none), so a performance regression fails the suite.
+- **Process accounting tests** assert the exact process count of a
+  construct (for example, `$(echo x)` creates none), so a performance
+  regression fails the suite.
 - **Interactive tests** drive the shell through a pseudo-terminal: editor
   keys in both modes, completion, history, prompts and job control. They
   need python3 and are skipped without it.
@@ -120,11 +120,10 @@ Testing is a first-class part of the project, not an afterthought:
 
 See [tests/README.md](tests/README.md) for the layout.
 
-Most memory and undefined-behaviour bugs are not platform specific: a
-use-after-free that Valgrind finds on Linux is the same bug on z/OS, where
-Valgrind does not exist. Keeping nearly all of the shell portable, with
-the z/OS-specific code confined to one small file, is what makes the
-Linux tooling worth so much.
+Memory and undefined-behaviour bugs are rarely platform specific: a
+use-after-free Valgrind finds on Linux is the same bug on z/OS, which has
+no Valgrind. The shell stays portable, with the z/OS-specific code in one
+small file. That is what makes the Linux tooling useful.
 
 ## Status
 

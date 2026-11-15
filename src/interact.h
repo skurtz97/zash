@@ -51,6 +51,7 @@ typedef struct completion {
                        does not end in `.` or `(`. */
 } completion;
 
+const char *expand_quietly(const char *raw, bool escapes);
 void complete_line(const char *line, size_t cursor, completion *c);
 void complete_free(completion *c);
 

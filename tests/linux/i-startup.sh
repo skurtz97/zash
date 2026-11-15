@@ -1,9 +1,9 @@
-# Interactive: login profiles, ENV, and prompt escapes.
+# Interactive: login profiles, ENV (parameter-expanded), and prompt escapes.
 command -v python3 >/dev/null 2>&1 || exit 77
 mkdir home
 printf 'echo "profile read"\nPROFILE_VAR=yes\nPS1="$ "\n' >home/.profile
 printf 'echo "env file read"\nalias ll="echo aliased"\n' >home/envfile
-HOME=$PWD/home ENV=$PWD/home/envfile PS1='$ ' HISTFILE='' USER=tester \
+HOME=$PWD/home ENV='$HOME/envfile' PS1='$ ' HISTFILE='' USER=tester \
     python3 "$TESTS/tools/ptydrive.py" "$TSH" -l <<'END'
 expect env file read
 send echo "var=$PROFILE_VAR"\r

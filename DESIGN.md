@@ -1,7 +1,7 @@
 # zash design
 
-This is the reference for how zash is built and why. It describes
-decisions, not a wish list: where something is planned but not built, or
+This is the reference for how zash is built and why. It records
+decisions, not a wish list. Where something is planned but not built, or
 written but not yet verified on z/OS, it says so.
 
 ## Contents
@@ -35,18 +35,17 @@ written but not yet verified on z/OS, it says so.
 
 ## What zash is
 
-A replacement for the z/OS `/bin/sh`, modelled on FreeBSD's `sh`: a POSIX
-shell from the Almquist family that is small, quick at scripts, and has
-enough interactive support to be a login shell. The intended users are
-shops with tight MSU budgets, or that simply care how much CPU their shell
-scripts burn, and that do not want to move every UNIX user to bash or zsh,
-which are slow scripting shells and pull scripts away from portable `sh`.
+A replacement for the z/OS `/bin/sh`, modelled on FreeBSD's `sh`: a small,
+quick POSIX shell of the Almquist family, with enough interactive support
+to serve as a login shell. The intended users are shops with tight MSU
+budgets, or shops that care how much CPU their scripts burn and do not
+want to move every UNIX user to bash or zsh.
 
 zash is new code. FreeBSD sh and dash are the models for behaviour and
 for the overall shape (a tree-walking evaluator, a stack allocator,
 buffered builtin output), but the internals differ where z/OS makes the
-classic ash choices expensive or unsafe, chiefly process creation and
-character encoding.
+classic ash choices expensive or unsafe. The two main cases are process
+creation and character encoding.
 
 ## Language level
 
@@ -193,7 +192,7 @@ The same capture scope wraps argument expansion for any command the
 parent prepares on behalf of a child (pipeline stages, `&`, `$( )`).
 
 While a builtin writes into a pipe in-process, `SIGPIPE` is ignored and a
-failed write just ends the builtin, as it would end a subshell.
+failed write ends the builtin, as it would end a subshell.
 
 **The shell must never block on its own pipe.** A builtin writing into a
 pipe in-process is only safe if something else is draining it:
@@ -216,12 +215,13 @@ collide with, or be mistaken for, a descriptor the script names.
 
 ### `_BPX_SHAREAS`
 
-zash does not invent a policy. The variable is read by `spawn()` from the
-environment passed to the child, so `export _BPX_SHAREAS=YES` in
-`/etc/profile` behaves exactly as it does with `/bin/sh`, and a one-off
-`_BPX_SHAREAS=NO daemon &` works through ordinary assignment syntax.
-zash's job is to make sure that as many children as possible are created
-by `spawn()`, so the setting actually applies to them.
+zash does not invent a policy. `spawn()` reads the variable from the
+child's environment, so `export _BPX_SHAREAS=YES` in `/etc/profile`
+behaves as it does with `/bin/sh`. A one-off `_BPX_SHAREAS=NO daemon &`
+works through ordinary assignment syntax.
+
+zash's job is to create as many children as possible with `spawn()`, so
+the setting applies to them.
 
 The same holds for `STEPLIB` and `_BPX_SPAWN_SCRIPT`.
 
@@ -247,9 +247,9 @@ never assumes either:
   parts (literal, parameter, command substitution, arithmetic), each
   flagged quoted or not. There are no reserved byte values.
 - **No arithmetic on letters.** `a`..`z` are not contiguous in EBCDIC.
-  Character tests go through `<ctype.h>`, and bracket ranges such as
-  `[a-z]` are evaluated by alphabet position when both ends are letters
-  of the same case (or both digits), by code point otherwise.
+  Character tests go through `<ctype.h>`. Bracket ranges such as
+  `[a-z]` are matched by alphabet position when both ends are letters of
+  the same case (or both digits), and by code point otherwise.
 - **No tables sorted by hand.** Lookup tables are hashed, not binary
   searched in source order, because collation differs.
 - **Character literals only.** Never a numeric code for a character.
@@ -267,12 +267,11 @@ never assumes either:
   redefined or unset and no call is in progress.
 - **Heap**: long-lived things only: variables, the command table, traps.
 
-Each arena keeps one released chunk for reuse, so a loop body that
-straddles a chunk boundary does not `malloc()` and `free()` on every
-iteration.
+Each arena keeps one released chunk for reuse, so a loop body crossing a
+chunk boundary does not `malloc()` and `free()` on every iteration.
 
 Recursion depth (functions, `eval`, `.`, nested commands and expansions)
-is bounded by the stack actually in use, measured from a frame address
+is bounded by the stack in use, measured from a frame address
 taken in `main()` against half of `RLIMIT_STACK`, not by a count: frame
 sizes differ too much between platforms and build types for a count to
 mean anything. Running out produces "nested too deeply", not a crash.
@@ -280,7 +279,7 @@ mean anything. Running out produces "nested too deeply", not a crash.
 ## Parsing
 
 A hand-written lexer and recursive-descent parser produce the tree in
-`ast.h`. Points worth knowing:
+`ast.h`. Notes:
 
 - Words are parsed into parts once, at parse time. A word that is a plain
   literal is flagged so that expansion is a pointer copy.
@@ -328,7 +327,7 @@ and above and are close-on-exec.
 ## Variables
 
 A hash table of `name=value` strings, so building `envp` is a matter of
-collecting pointers; the array is cached and rebuilt only when an
+collecting pointers. The array is cached and rebuilt only when an
 exported variable changes. Variables inherited from the environment are
 referenced in place, not copied.
 
@@ -342,12 +341,12 @@ list of saved variable states that is replayed when the scope is popped.
 
 Errors that abort a command (`sh_error`) raise an exception with
 `setjmp`/`longjmp`. `break`, `continue` and `return` do *not* use
-`longjmp`; they set a flag that the evaluator's loops check, which keeps
-the common paths free of `setjmp`.
+`longjmp`; they set a flag that the evaluator's loops check, keeping the
+common paths free of `setjmp`.
 
 Code that holds state across a possible exception (pushed redirections,
-variable scopes, input sources) registers it on a global stack, and
-whoever catches the exception unwinds those stacks to where they were.
+variable scopes, input sources) registers it on a global stack. Whoever
+catches the exception unwinds those stacks to where they were.
 A non-interactive shell exits on such errors, as POSIX requires.
 
 Signal handlers only set flags. Nothing is ever `longjmp`ed out of a
@@ -430,8 +429,8 @@ Decisions and reasons:
 - **Hooks, not lookups.** `_TAG_REDIR_*` are watched by variable hooks
   (as `PATH` and `IFS` are), so a redirection tests a cached byte. A
   prefix on an external command (`_TAG_REDIR_OUT=TXT cmd >f`) never
-  becomes a shell variable, so `run_external()` scans the command's own
-  assignments, but only when there are any.
+  becomes a shell variable. `run_external()` therefore scans the
+  command's own assignments, and only when there are any.
 - **Pipeline stages.** A prefix on a stage tags that stage's pipe end:
   `_TAG_REDIR_OUT=TXT a | b` tags `a`'s output, as documented for
   `/bin/sh`.
@@ -440,9 +439,9 @@ Decisions and reasons:
   shell still produces a correctly tagged IBM-1047 file.
 - **Pipes in ASCII builds are IBM-1047.** If they were tagged 819 (as
   zoslib does) an EBCDIC reader would see ASCII. Tagged 1047, ASCII
-  writers are converted on write and ASCII readers on read; between two
-  ASCII programs that is two conversions per byte, which
-  `set +o pipetag` avoids when no EBCDIC program is involved.
+  writers are converted on write and ASCII readers on read. Between two
+  ASCII programs that costs two conversions per byte; `set +o pipetag`
+  avoids it when no EBCDIC program is involved.
 - **Sniffing.** Single-byte CCSIDs only, so file offsets are unchanged
   and the `lseek()` that keeps a shared stdin correct still works.
   Standard input is never converted: its conversion state is shared
@@ -517,9 +516,9 @@ X'40') and user catalog connectors (type `U`) are skipped; an alias
 **PDS directories** are read with `fopen("//'DSN'", "rb,recfm=u,blksize=256")`
 and decoded block by block; **DD names** come from walking the TIOT
 (PSATOLD, TCBTIO, entries from +24). All three decoders are in
-`mvsfmt.c`, portable C over byte buffers with every length checked
-before use and big-endian fields read a byte at a time, so they run (and
-are fuzzed) on Linux.
+`mvsfmt.c`: portable C over byte buffers, every length checked before
+use, big-endian fields read a byte at a time. They run (and are fuzzed)
+on Linux.
 
 VERIFY on z/OS: the glue as a whole (assembly, OS-linkage parameter list
 format under `-m64`, RMODE 31 placement inside the program object); the
@@ -550,8 +549,8 @@ procps elsewhere):
 
 ### Checking z/OS code off z/OS
 
-z/OS has dbx but no ASan, UBSan or Valgrind, so as much of the z/OS code
-as possible is made to run, or at least compile, on Linux:
+z/OS has dbx but no ASan, UBSan or Valgrind. As much of the z/OS code as
+possible is therefore made to run, or at least compile, on Linux:
 
 - `make zos-lint`: `sys_zos.c` compiled with all warnings against
   `tests/tools/zos-shim/zos_shim.h` (declarations transcribed from the
@@ -681,9 +680,9 @@ Rules:
 
 Features beyond POSIX `sh`, taken from FreeBSD `sh` and the Korn shell.
 The z/OS `/bin/sh` is described by IBM as based on the KornShell and
-conforming to POSIX 1003.2-1992, so scripts written for it use `print`,
+conforming to POSIX 1003.2-1992. Scripts written for it use `print`,
 `whence`, `typeset`, `alias` and `function name { }`; the Korn items are
-chosen to keep those scripts running.
+here to keep those scripts running.
 
 ### The performance rule
 
@@ -704,7 +703,7 @@ nothing measurable. Concretely:
   benchmarks before and after the whole extension and interactive work
   differ by about 0.1% (loop, strings, functions, read loop). One real
   regression was found this way and fixed: more builtins meant longer
-  hash chains in the command table, so entries now store their hash and
+  hash chains in the command table. Entries now store their hash and
   compare it before the name.
 
 ### Implemented
@@ -776,8 +775,8 @@ interactive shell?"
 
 ## Job control
 
-Job control is on when `set -m` is, which is the default for an
-interactive shell on a terminal (`jobs.c`).
+Job control is on when `set -m` is; for an interactive shell on a
+terminal that is the default (`jobs.c`).
 
 - Without it, nothing changes: a foreground child is one `waitpid()`,
   and no process group or job record exists for it. Background children
@@ -800,8 +799,8 @@ interactive shell on a terminal (`jobs.c`).
 - `^C` reaches only the foreground job. When a job dies of `SIGINT` the
   shell abandons the rest of the command line, as it would without job
   control.
-- Job listings need command text, which the shell does not keep; it is
-  rebuilt from the tree by `unparse.c` when a job is recorded.
+- Job listings need command text, which the shell does not keep.
+  `unparse.c` rebuilds it from the tree when a job is recorded.
 
 ## Roadmap
 
@@ -832,4 +831,4 @@ interactive shell on a terminal (`jobs.c`).
   `r`)? At present nothing is predefined, so the alias table stays empty
   unless the user fills it.
 - `a | b &` and `{ a; } | b` still fork where a spawn-only plan exists;
-  worth doing once z/OS measurements say how much a fork really costs.
+  worth doing once z/OS measurements say how much a fork costs.

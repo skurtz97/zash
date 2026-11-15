@@ -331,8 +331,9 @@ static void read_profiles(void) {
     const char *home = var_get("HOME");
     if (home) {
         char path[PATH_MAX];
-        snprintf(path, sizeof path, "%s/.profile", home);
-        source_file(path);
+        int n = snprintf(path, sizeof path, "%s/.profile", home);
+        if (n > 0 && (size_t)n < sizeof path) /* truncated: another file */
+            source_file(path);
     }
 }
 
@@ -395,10 +396,20 @@ int main(int argc, char **argv) {
         interact_init();
     if (opt_login)
         read_profiles();
-    if (opt.interactive) {
+    /*
+     * POSIX: ENV is parameter-expanded, and is not used when the real
+     * and effective user or group IDs differ (a set-ID shell must not
+     * run a file the invoking user chose).
+     */
+    if (opt.interactive && getuid() == geteuid() && getgid() == getegid()) {
         const char *env = var_get("ENV");
-        if (env && *env)
-            source_file(env);
+        if (env && *env) {
+            arena_marker mark = arena_mark(&scratch);
+            const char *path = expand_quietly(env, false);
+            if (*path)
+                source_file(path);
+            arena_release(&scratch, mark);
+        }
     }
 
     if (command) {

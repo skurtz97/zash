@@ -164,7 +164,21 @@ static const char *prompt_text(int which) {
         return "";
     if (!strpbrk(raw, "$`\\"))
         return raw; /* nothing to expand: the usual "$ " */
+    return expand_quietly(raw, true);
+}
 
+/**
+ * @brief Expand text as a double-quoted word, with errors contained.
+ *
+ * Used for prompts and for `ENV`.  An expansion error (`${x?}`, a bad
+ * substitution) prints its message and the text is used unexpanded; it
+ * never unwinds into the caller, and `$?` is preserved.
+ *
+ * @param raw     The text.
+ * @param escapes Process prompt backslash escapes first.
+ * @return The expansion, in scratch memory, or `raw` on error.
+ */
+const char *expand_quietly(const char *raw, bool escapes) {
     _Alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
     jmploc jl;
     jmploc *prev = exc_handler;
@@ -177,7 +191,7 @@ static const char *prompt_text(int which) {
     unwind_save(&u);
     if (setjmp(jl.buf) == 0) {
         exc_handler = &jl;
-        const char *text = prompt_escapes(raw);
+        const char *text = escapes ? prompt_escapes(raw) : raw;
         result = expand_string(parse_text_parts(pa, text, strlen(text)), 0);
     } else {
         unwind_restore(&u);
