@@ -32,6 +32,16 @@
 #endif
 
 /**
+ * @brief Keep a function out of line (a cold path that would otherwise
+ *        be inlined into, and pessimise, a hot one).
+ */
+#if defined(__GNUC__)
+#define NOINLINE __attribute__((noinline))
+#else
+#define NOINLINE
+#endif
+
+/**
  * @brief Mark a deliberate fall into the next `case`.
  */
 #if defined(__GNUC__)
@@ -287,6 +297,11 @@ typedef struct options {
     bool verbose;     /**< -v */
     bool xtrace;      /**< -x */
     bool pipefail;    /**< -o pipefail */
+    bool jobnames;    /**< -o jobnames: _BPX_JOBNAME per command (z/OS) */
+    bool shareas;     /**< -o shareas: foreground commands share the
+                           shell's address space (z/OS) */
+    bool msgid;       /**< -o msgid: message IDs on diagnostics */
+    bool pipetag;     /**< -o pipetag: tag pipes IBM-1047 (z/OS, ASCII) */
     bool notify;      /**< -b (accepted; jobs are reported at the prompt) */
     bool trackall;    /**< -h (accepted; command paths are always hashed) */
     bool ignoreeof;   /**< -o ignoreeof: ^D does not leave the shell */

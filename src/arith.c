@@ -64,6 +64,44 @@ static bool eat(arith *a, char c) {
 }
 
 /**
+ * @brief The slow path of var_value(): a value that is not a number is
+ *        evaluated as an expression, as ksh and bash do, so that after
+ *        `r=x; x=7` `$((r))` is 7.
+ *
+ * Kept out of var_value() because the setjmp() here would otherwise
+ * stop the compiler optimising the common, numeric case (measured: 12M
+ * more instructions in bench/loop.sh).  A cycle such as `a=b; b=a` is
+ * stopped by the depth limit.
+ *
+ * @param a     Evaluation state, for error reports.
+ * @param s     The variable's value.
+ * @param range strtoimax() reported overflow.
+ * @return The value of the expression.
+ */
+static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
+                                        bool range) {
+    static int depth;
+    if (range || depth >= 16)
+        arith_error(a, range ? "number out of range"
+                             : "expression recursion too deep");
+    if (a->noeval)
+        return 0;
+    depth++;
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    if (setjmp(jl.buf)) {
+        exc_handler = prev;
+        depth = 0;
+        exc_raise(exc_code);
+    }
+    exc_handler = &jl;
+    intmax_t v = arith_eval(s);
+    exc_handler = prev;
+    depth--;
+    return v;
+}
+
+/**
  * @brief Numeric value of a variable used in an expression.
  *
  * An unset or empty variable is 0.  A short run of decimal digits, the
@@ -93,31 +131,8 @@ static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
     intmax_t v = strtoimax(s, &end, 0);
     while (isspace((unsigned char)*end))
         end++;
-    if (*end || errno) {
-        /*
-         * Not a number: evaluate the value as an expression, as ksh and
-         * bash do, so that after "r=x; x=7" $((r)) is 7.  A cycle such as
-         * "a=b; b=a" is stopped by the depth limit.
-         */
-        static int depth;
-        if (errno || depth >= 16)
-            arith_error(a, errno ? "number out of range"
-                                 : "expression recursion too deep");
-        if (a->noeval)
-            return 0;
-        depth++;
-        struct jmploc jl;
-        struct jmploc *prev = exc_handler;
-        if (setjmp(jl.buf)) {
-            exc_handler = prev;
-            depth = 0;
-            exc_raise(exc_code);
-        }
-        exc_handler = &jl;
-        v = arith_eval(s);
-        exc_handler = prev;
-        depth--;
-    }
+    if (*end || errno)
+        v = var_value_expr(a, s, errno != 0);
     return v;
 }
 
@@ -339,6 +354,8 @@ static intmax_t parse_unary(arith *a) {
  * @return The operator's length in characters, or 0 if there is none.
  */
 static int scan_binop(const char *p, binop *op, int *prec) {
+    if (!p[0])
+        return 0; /* at the end: p[1] is past the string */
     char c1 = p[1];
     switch (p[0]) {
     case '|':
@@ -422,18 +439,18 @@ static intmax_t parse_binary(arith *a, int min_prec) {
  * @return The value.
  */
 static intmax_t parse_ternary(arith *a) {
-    intmax_t cond = parse_binary(a, 1);
+    intmax_t test = parse_binary(a, 1);
     if (!eat(a, '?'))
-        return cond;
-    a->noeval += !cond;
+        return test;
+    a->noeval += !test;
     intmax_t yes = parse_assign(a);
-    a->noeval -= !cond;
+    a->noeval -= !test;
     if (!eat(a, ':'))
         arith_error(a, "missing ':'");
-    a->noeval += cond != 0;
+    a->noeval += test != 0;
     intmax_t no = parse_ternary(a);
-    a->noeval -= cond != 0;
-    return cond ? yes : no;
+    a->noeval -= test != 0;
+    return test ? yes : no;
 }
 
 /**
