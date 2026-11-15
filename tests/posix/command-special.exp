@@ -1,0 +1,10 @@
+eval syntax: 2
+dot missing: 2
+dot syntax: 2
+eval arith: 2
+return through command eval: 3
+after break
+survived 20
+in cmdsub 2
+exit still exits: 4
+[status 2]

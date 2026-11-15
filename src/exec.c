@@ -751,6 +751,47 @@ static int finish_builtin(int status) {
 }
 
 /**
+ * @brief Run a special builtin reached through `command`.
+ *
+ * `command` takes away the special properties, and one of them is that
+ * an error in a special builtin exits a non-interactive shell.  So an
+ * error raised inside it (a syntax error in `command eval`, a missing
+ * file or syntax error in `command .`, an arithmetic error) is caught
+ * here and becomes the builtin's status, as in dash, bash and ksh93.
+ * `exit` still exits.  Only this rare path pays for the setjmp().
+ *
+ * @param bi The builtin.
+ * @param sc The command.
+ * @return Its status, or that of the error.
+ */
+static int run_special_guarded(const builtin *bi, simple_cmd *sc) {
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    unwind u;
+    unwind_save(&u);
+    arena_marker mark = arena_mark(&scratch);
+    int saved_loop = loop_depth;
+    int saved_dot = dot_depth;
+    int saved_func = func_depth;
+    if (setjmp(jl.buf)) {
+        exc_handler = prev;
+        if (exc_code == EXC_EXIT)
+            exc_raise(EXC_EXIT);
+        unwind_restore(&u);
+        arena_release(&scratch, mark);
+        loop_depth = saved_loop;
+        dot_depth = saved_dot;
+        func_depth = saved_func;
+        skip_kind = SKIP_NONE;
+        return exitstatus ? exitstatus : 2;
+    }
+    exc_handler = &jl;
+    int status = bi->fn(sc->argc, sc->argv);
+    exc_handler = prev;
+    return status;
+}
+
+/**
  * @brief Run a builtin with its assignments and redirections.
  *
  * Assignments before a special builtin persist; before a regular builtin
@@ -778,7 +819,9 @@ static int run_builtin(simple_cmd *sc) {
         }
         status = 2;
     } else {
-        status = finish_builtin(bi->fn(sc->argc, sc->argv));
+        status = finish_builtin(sc->via_command && (bi->flags & BI_SPECIAL)
+                                    ? run_special_guarded(bi, sc)
+                                    : bi->fn(sc->argc, sc->argv));
         if (n->redirs)
             redir_pop(bi->fn == builtin_exec);
     }
@@ -1470,13 +1513,13 @@ static int eval_loop(node *n, unsigned flags) {
     int status = 0;
     loop_depth++;
     for (;;) {
-        int cond = eval_node(n->u.loop.cond, EV_TESTED);
+        int test = eval_node(n->u.loop.cond, EV_TESTED);
         if (skip_kind != SKIP_NONE) {
             if (loop_should_stop())
                 break;
             continue;
         }
-        if ((cond == 0) != (n->kind == N_WHILE))
+        if ((test == 0) != (n->kind == N_WHILE))
             break;
         status = eval_node(n->u.loop.body, flags & EV_TESTED);
         if (loop_should_stop())
@@ -1711,12 +1754,27 @@ int run_input(unsigned flags) {
         arena_unref(pa);
         sh_error("eval nested too deeply");
     }
+    if (!recover) {
+        /*
+         * An error or exit unwinding through here drops this level's
+         * parse arena; without this it leaks once per error that an
+         * outer handler (command, a subshell, the prompt) catches.
+         * One setjmp() per eval, `.` or script, not per command.
+         */
+        if (setjmp(jl.buf)) {
+            exc_handler = prev;
+            arena_unref(pa);
+            exc_raise(exc_code);
+        }
+        exc_handler = &jl;
+    }
     for (;;) {
         if (recover) {
             if (setjmp(jl.buf)) {
                 /* An error at the prompt: tidy up and prompt again. */
                 if (exc_code == EXC_EXIT) {
                     exc_handler = prev;
+                    arena_unref(pa);
                     exc_raise(EXC_EXIT);
                 }
                 unwind_restore(&u);
