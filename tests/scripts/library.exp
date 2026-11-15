@@ -1,0 +1,14 @@
+yes
+hello, world
+5
+no #! line: run by the shell, args: a b
+status 6
+has #!: x
+no #! line: run by the shell, args: c
+via PATH 6
+missing . file: 2
+exec in cmdsub
+exec redirection only in subshell
+replaced
+exit takes $?: 3
+[status 0]

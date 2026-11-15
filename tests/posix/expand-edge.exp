@@ -1,0 +1,43 @@
+<a b><><c>
+<a><b><c>
+<a b  c>
+<xa b><><cy>
+<a b><><c>
+<a b><><c>
+<>[none]
+<x>
+<>
+a:b:c
+a:b:c
+ab
+<lead><trail>
+<a><><b>
+<a><b><><c>
+<*><*>
+def def  []
+[] def alt []
+assigned assigned
+nope: custom message
+status=2
+cabc c abca a 6
+b b a
+sh /usr/local/bin
+2 3
+2
+$a $a
+nested deeper
+inner
+a$b a\$b a$b
+~nosuchuser123 HOME/x
+HOME
+a:HOME:b
+33 20
+sub
+assigned
+2
+2
+0
+1
+1
+10 10 11
+[status 0]

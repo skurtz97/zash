@@ -1,0 +1,21 @@
+hello
+[exit 0]
+a b
+a b
+a b
+[exit 0]
+verbose=2 count=2 words=1
+x
+x
+[exit 0]
+[exit 0]
+saved
+saved
+usage: tool [-v] [-n count] [-o file] word...
+[exit 2]
+tool: bad count: abc
+[exit 2]
+[exit 2]
+-n
+[exit 0]
+[status 0]

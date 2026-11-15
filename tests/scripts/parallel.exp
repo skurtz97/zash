@@ -1,0 +1,8 @@
+failures: 4
+worker 1 done
+worker 2 done
+worker 3 done
+worker 4 done
+wait $!: 9
+1 2 3 
+[status 0]

@@ -1,0 +1,32 @@
+0022
+u=rwx,g=rx,o=rx
+0027
+0227
+0205
+0777
+bad umask fails
+hash=0
+hash missing=1
+echo
+status=127
+via-command
+via-p
+type is a shell builtin
+eval 2
+empty eval=0
+a
+b
+3
+overshift=2
+4
+nounset=2
+1
+auto=exported
+readonly=2
+1
+unset missing=0
+shown
+1
+0
+2
+[status 0]

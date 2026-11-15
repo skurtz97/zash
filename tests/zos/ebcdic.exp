@@ -1,0 +1,12 @@
+ABC
+ab
+gap is not in [a-z]
+gap is not alpha
+j in [i-k]
+r in [a-z]
+a sorts before A
+Z sorts before 0
+a b A B 1
+193 129 240
+EBCDIC build
+[status 0]

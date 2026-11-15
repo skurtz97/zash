@@ -1,0 +1,51 @@
+-e f
+-e d
+-e link
+-e fifo
+-e /dev/null
+-f f
+-f link
+-d d
+-h link
+-h dangling
+-L link
+-L dangling
+-p fifo
+-s d
+-c /dev/null
+nonempty
+same-file
+different
+newer
+older
+not-newer
+tty=1
+tty99=1
+empty=1
+nullstr=1
+bang=0
+not-null=0
+one-arg-op=0
+eqeqeq=0
+paren-str=0
+bang-eq=0
+op-eq=0
+and=0
+or=0
+not=0
+paren=0
+group=0
+not-group=1
+prec=0
+neg=0
+leading-zero=0
+ne=0
+zn=0
+no-bracket=2
+bad-int=2
+junk=2
+no-close=2
+lone-f=0
+bad-op=2
+test-empty=1
+[status 0]

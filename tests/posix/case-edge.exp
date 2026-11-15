@@ -1,0 +1,25 @@
+<abc> a-c
+<a.c> a-c
+<a c> a-c
+<> empty
+<x> other
+<*> star
+<ABC> upper
+<1> digit
+paren-pattern
+empty body status=0
+no match status=0
+alternation
+var-pattern
+quoted-var-literal
+literal-match
+multi
+line
+cmdsub-subject
+status from body=1
+star-matches-empty
+negation
+dash-in-bracket
+bracket-in-bracket
+first
+[status 0]

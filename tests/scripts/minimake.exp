@@ -1,0 +1,12 @@
+building a.o
+building b.o
+building prog
+a.o is up to date
+b.o is up to date
+prog is up to date
+a.o is up to date
+building b.o
+building prog
+a
+b2
+[status 0]

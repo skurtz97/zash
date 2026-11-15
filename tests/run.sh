@@ -5,6 +5,8 @@
 #
 # tests/posix/*.sh  behaviour every POSIX shell agrees on; the .exp files
 #                   were produced by a reference shell (see tests/regen.sh)
+# tests/scripts/*.sh  integration: realistic scripts that combine many
+#                   features; expected output from the reference shell
 # tests/zash/*.sh   behaviour specific to zash
 # tests/proc/*.sh   process accounting: how many spawns and forks a script
 #                   costs (the last line of .exp is the expected count)
@@ -63,8 +65,8 @@ fi
 pass=0
 fail=0
 skip=0
-for t in "$here"/posix/*.sh "$here"/zash/*.sh "$here"/proc/*.sh \
-    "$here/$platform"/*.sh; do
+for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
+    "$here"/proc/*.sh "$here/$platform"/*.sh; do
     [ -f "$t" ] || continue
     case $t in
     *.ascii.sh) [ "$ascii" = 1 ] || continue ;;

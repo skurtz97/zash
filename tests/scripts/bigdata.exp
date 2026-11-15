@@ -1,0 +1,13 @@
+50000
+pipeline intact
+command substitution intact
+sum: 3750075000
+read loop: 
+70000 bytes: 70000
+through tr: 70000
+100000
+851859
+stderr discarded: a
+2999
+2000
+[status 0]

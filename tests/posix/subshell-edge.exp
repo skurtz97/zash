@@ -1,0 +1,23 @@
+in 2
+out 1
+group 3
+status=7
+/
+cwd restored
+body
+sub-exit
+2
+0
+f
+f
+0077
+0022
+nested
+out
+pipe status=0
+deep
+4
+(false) failed
+2
+1
+[status 0]

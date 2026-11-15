@@ -1,0 +1,8 @@
+or-list ok
+if-cond ok
+while-cond ok
+negated ok
+and-list ok
+in function after false
+not-reached
+[status 1]

@@ -1,0 +1,37 @@
+one
+two
+one
+two
+to3
+one
+two
+err
+out
+err
+sub-err
+sub-out
+via5
+bad fd=2
+missing=2
+noclobber=2
+forced
+data
+empty-created
+captured
+FN ERR
+fn err
+fn out
+1
+2
+<one>
+<two>
+in-if
+in-case
+six
+dup-close
+heredoc with another redirection
+9
+1
+stdin at eof read=1
+created
+[status 0]

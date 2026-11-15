@@ -1,0 +1,29 @@
+# printf: conversions, widths, escapes and errors.
+printf '%5.2f|%-8.3e|%g|%G\n' 3.14159 31415.9 0.0001 1e20
+printf '%*d|%-*d|%.*f\n' 6 42 6 42 2 2.71828
+printf '%c%c%c\n' abc "" z | od -An -c | tr -s ' '
+printf '%5c|%-5c|\n' x y
+printf '%x %X %o %u %i\n' 255 255 8 42 -7
+printf '%#x %#o %+d % d %05d\n' 255 8 5 5 42
+printf '%d %d\n' "'A" '"B'
+printf '%s\n' "a\tb"
+printf '%b\n' 'a\tb\0101'
+printf 'a\rb\vc\fd\ae\\f\n' | tr '\r\v\f\a' 'RVFA'
+printf '%b|' 'stop\chere' more; echo
+printf '%s %s\n' one two three
+printf '%d\n' 12abc 2>/dev/null; echo "partial=$?"
+printf '%d\n' abc 2>/dev/null; echo "nan=$?"
+printf '%f\n' xyz 2>/dev/null; echo "nanf=$?"
+printf '%d\n' 0x1f 010 -0
+printf '%.3s|%10.4s|\n' abcdef abcdef
+printf '%s\n' -n
+printf -- '--\n'
+printf '\101\102\n'
+printf 'no newline'; echo
+printf '%d %s\n' 1 a 2 b 3
+printf '%d\n' 9223372036854775807 -9223372036854775808
+printf '%s|%d|%c|\n'
+printf "%s\n" "$(printf '%s' 'trailing
+
+
+')x"

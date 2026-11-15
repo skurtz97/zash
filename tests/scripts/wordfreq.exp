@@ -1,0 +1,8 @@
+words: 19
+the      4 ####
+fox      3 ###
+quick    3 ###
+dog      2 ##
+a        1 #
+longest: quick (5)
+[status 0]

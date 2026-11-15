@@ -1,0 +1,22 @@
+allocate pds: 0
+allocate seq: 0
+cp file to member: 0
+cp member to file: 0
+line one
+line two
+from a variable
+pipe to member: 0
+PIPED A
+PIPED B
+PIPED C
+HLQ is the owner
+42 is computed by the shell
+lines in variable: 2
+5000 records to seq: 0
+5000
+record 05000
+4
+missing member fails
+tso failure status
+redirection from a data set name: 2
+[status 0]

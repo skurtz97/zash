@@ -1,0 +1,16 @@
+profile read
+env file read
+$ echo "var=$PROFILE_VAR"
+var=yes
+$ ll
+aliased
+$ PS1='[\u] '
+[tester] cd; PS1='\W:\x> '
+home:\x> PS1='a\\b> '
+a\b> PS1='multi\nline> '
+multi
+line> PS1='$ '
+$ echo done
+done
+$ exit
+[status 0]

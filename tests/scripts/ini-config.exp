@@ -1,0 +1,11 @@
+set cfg_server_host
+set cfg_server_port
+set cfg_server_name
+set cfg_paths_root
+set cfg_paths_logs
+url: http://example.org:8080/
+name: My Server
+logs: ${root}/logs
+unprivileged port
+5
+[status 0]

@@ -1,0 +1,28 @@
+args=0 1=
+args=1 1=a
+args=2 1=a b
+bare return keeps $?=1
+return after false=1
+3
+2
+1
+inner-defined
+changed
+q1
+p1
+func-edge.sh
+1 2 3
+2 3
+unset self
+gone
+redefined
+in k
+subshell body
+m=4
+1
+0
+3628800
+cnt=3 status=7
+1
+after
+[status 0]

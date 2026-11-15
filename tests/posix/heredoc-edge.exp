@@ -1,0 +1,21 @@
+plain val bq sub $x \ ` "q" 'q'
+quoted $x `echo bq` \$x
+spaces in delimiter $x
+tabs stripped val
+two tabs
+first
+second
+PIPED VAL
+in function arg
+after empty
+line with continuation
+read: one
+read: two
+to file
+backslash-quoted $x
+in cmdsub val
+3 va
+in if
+EOFnot the end
+ EOF
+[status 0]

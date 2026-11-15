@@ -1,0 +1,21 @@
+<a><b c>
+<a b c>
+<lead trail>
+<  lead trail  >
+<a b><c>
+<a\><b c>
+<contnued>
+status=1 <no newline>
+empty status=1 <>
+<a><b><c>
+<a><><c>
+<a><b:c:d>
+<a><b><>
+two
+three
+badname=2
+first/second
+a-b
+lines=3
+y x
+[status 0]
