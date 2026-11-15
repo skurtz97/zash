@@ -20,6 +20,10 @@ written but not yet verified on z/OS, it says so.
 12. [Signals and traps](#signals-and-traps)
 13. [Builtins](#builtins)
 14. [The z/OS layer](#the-zos-layer)
+    - [File tags and automatic conversion](#file-tags-and-automatic-conversion)
+    - [MVS names: completion and the catalog](#mvs-names-completion-and-the-catalog)
+    - [Per-command z/OS options](#per-command-zos-options)
+    - [Checking z/OS code off z/OS](#checking-zos-code-off-zos)
 15. [HLASM](#hlasm)
 16. [Testing](#testing)
 17. [Deliberate differences from other shells](#deliberate-differences-from-other-shells)
@@ -221,9 +225,9 @@ by `spawn()`, so the setting actually applies to them.
 
 The same holds for `STEPLIB` and `_BPX_SPAWN_SCRIPT`.
 
-Whether zash should apply a default of its own (for example, never
-sharing the address space with background jobs) is an
-[open question](#open-questions).
+zash applies no default of its own. `set -o shareas` is the opt-in: it
+adds `_BPX_SHAREAS=YES` for foreground commands only (see
+[Per-command z/OS options](#per-command-zos-options)).
 
 ### Accounting
 
@@ -375,11 +379,21 @@ and backslash escapes are always interpreted.
 
 ## The z/OS layer
 
-`sys_zos.c` is the only file that knows about z/OS. It provides:
+`sys_zos.c` is the only C file that knows about z/OS; `zos_csi.s` is its
+one piece of assembler. It provides:
 
 - `sys_spawn()`: `spawn()` with `fd_map` taken from the fd plan and a
   `struct inheritance` for signal defaults and process group.
 - `sys_pipe()`, `sys_dupfd()`, `sys_open()`: close-on-exec variants.
+- File tags and conversion (below).
+- System facts from control blocks, the catalog, PDS directories, the
+  TIOT and BPXWDYN (below).
+
+`sys_posix.c` has the same interface. Its tagging calls are no-ops, and
+its MVS calls work against a stand-in catalog file so the code above
+them can be tested (see [Checking z/OS code off z/OS](#checking-zos-code-off-zos)).
+Code outside `sys_*.c` tests `SYS_MVS`, a compile-time 0 or 1, so the
+Linux build compiles the z/OS-only branches away entirely.
 
 It has **not been compiled or run on z/OS yet**. It is written from IBM's
 documentation; places that need confirming on a real system are marked
@@ -389,11 +403,164 @@ documentation; places that need confirming on a real system are marked
   handles `ENOEXEC` itself either way;
 - `spawn()` entry point and argument conversion in ASCII-mode builds;
 - availability of `pipe2()`, `O_CLOEXEC`, `F_DUPFD_CLOEXEC`;
-- file tagging and auto-conversion for scripts and redirections in ASCII
-  builds (not implemented yet).
+- everything in the subsections below.
 
-z/OS-specific builtins and features (MVS data set access, `tso`, tagging
-controls) come after the core is verified there.
+### File tags and automatic conversion
+
+The z/OS shell's rules (z/OS UNIX Command Reference, `sh`, "Shell
+variables for automatic conversion") are followed, and an ASCII build
+adds what it needs to work beside EBCDIC programs.
+
+| Situation | EBCDIC build | ASCII build |
+|---|---|---|
+| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | nothing (as `/bin/sh`) | deferred text tag: CCSID of the first writer |
+| `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN`, untagged empty target on fd 1 / 2 | deferred tag, text flag on / off | same |
+| target already tagged, or has data, or is a device | left alone | left alone |
+| `_TAG_REDIR_IN=TXT`, tagged input on fd 0 | `F_CONTROL_CVT` `SETCVTON` from the tag | same |
+| `_TAG_REDIR_IN=BIN` | `SETCVTOFF` | same |
+| pipe, `_TAG_REDIR_OUT` set | deferred tag on the write end | same |
+| pipe, variable unset | nothing | tagged IBM-1047 text (`set +o pipetag` to stop) |
+| here-document temp file | nothing | tagged IBM-1047 text |
+| script, `.` file, profile, `ENV` tagged in the other CCSID | conversion on for the descriptor | same |
+| untagged script | first 512 bytes sniffed (0x15 vs 0x0A newlines) | same |
+| process start | autoconvert left as the user set it | autoconvert switched on if off |
+
+Decisions and reasons:
+
+- **Hooks, not lookups.** `_TAG_REDIR_*` are watched by variable hooks
+  (as `PATH` and `IFS` are), so a redirection tests a cached byte. A
+  prefix on an external command (`_TAG_REDIR_OUT=TXT cmd >f`) never
+  becomes a shell variable, so `run_external()` scans the command's own
+  assignments, but only when there are any.
+- **Pipeline stages.** A prefix on a stage tags that stage's pipe end:
+  `_TAG_REDIR_OUT=TXT a | b` tags `a`'s output, as documented for
+  `/bin/sh`.
+- **The tag follows the writer.** A deferred tag takes the CCSID of the
+  first program that writes, so an EBCDIC tool behind `>` in an ASCII
+  shell still produces a correctly tagged IBM-1047 file.
+- **Pipes in ASCII builds are IBM-1047.** If they were tagged 819 (as
+  zoslib does) an EBCDIC reader would see ASCII. Tagged 1047, ASCII
+  writers are converted on write and ASCII readers on read; between two
+  ASCII programs that is two conversions per byte, which
+  `set +o pipetag` avoids when no EBCDIC program is involved.
+- **Sniffing.** Single-byte CCSIDs only, so file offsets are unchanged
+  and the `lseek()` that keeps a shared stdin correct still works.
+  Standard input is never converted: its conversion state is shared
+  with the commands the shell runs.
+- **Recommendation.** For a `/bin/sh` replacement, build EBCDIC: 1047
+  scripts need no conversion at all. Build ASCII for zopen environments.
+
+Cost: one `fstat()`/`fcntl()` per redirection, here-document or script,
+never per byte in the shell. With the variables unset an EBCDIC build
+does nothing; Linux compiles it all out. The kernel's conversion CPU is
+paid only where tag and program CCSID differ, as with `/bin/sh`.
+`bench/tagging.sh` measures it on z/OS against `/bin/sh` and bash.
+
+VERIFY on z/OS: that a deferred tag is applied by a writer with
+autoconversion off; `SETCVTON` with `pccsid` 0 after `spawn()`;
+`SETCVTON` with an explicit `fccsid` on an untagged file;
+`__ae_autoconvert_state()` and its constants; `__chattr()` for
+`sys_tag_set()`.
+
+### MVS names: completion and the catalog
+
+Tab after a word starting `//` completes MVS names:
+
+| Typed | Completes to | Source |
+|---|---|---|
+| `"//'SYS1.MA` or `//\'SYS1.MA` | `//'SYS1.MACLIB'`, `//'SYS1.MACROS.` | catalog |
+| `//NAME` | relative to the user's HLQ, as the C library resolves it | catalog |
+| `"//'SYS1.MACLIB(GE` | `//'SYS1.MACLIB(GETMAIN)'` | PDS directory |
+| `//DD:SYSP` | `//DD:SYSPRINT` | TIOT |
+
+Names complete one qualifier at a time, like directories: a candidate
+with more below it ends in `.` and takes another Tab. A lone final
+candidate inside `"` gets the closing quote and a space; outside quotes
+the editor adds the backslashes the shell needs (`\'`, `\(`). Input is
+folded to upper case.
+
+Two catalog searches per Tab: `PREFIX*` (names ending in the qualifier
+being typed) and `PREFIX*.**` (names below it). At the first qualifier
+the second is `PREFIX*.*`, because `PREFIX*.**` there could mean every
+data set on the system. Filter keys are validated before the catalog is
+asked (`csi_filter_ok()`): 1-44 characters, qualifiers of 1-8, legal
+characters, and a first qualifier that is not all wildcard.
+
+**The Catalog Search Interface.** IGGCSI00 is AMODE 31 and takes three
+addresses: reason area, selection criteria, work area. zash is AMODE 64,
+so `zos_csi.s` (ZASHCSI) switches mode around a `LINK`. Everything it
+touches is one `csi_block` from `__malloc31()`, allocated per Tab and
+freed after it (64 KB of below-the-bar storage is not worth holding):
+
+| Offset | Field | |
+|---|---|---|
+| +0 | parameter list | A(reason), A(criteria), A(work) with the VL bit |
+| +12 | 72-byte save area | for IGGCSI00 |
+| +84 | reason area | |
+| +88 | 16 doublewords | the caller's R14-R13 |
+| +216 | return code | |
+| +220 | selection criteria | 162 bytes |
+| +382 | work area | 64,000 bytes, as IBM recommends |
+
+The glue keeps the caller's registers in the block rather than in a save
+area reached through R13, because under XPLINK-64 OS linkage the caller's
+R13 is not an OS save area. The offsets are checked by `_Static_assert`.
+
+The request asks for one field, `VOLSER`, as IBM's samples do. That
+makes every data entry's layout certain (`CSITOTLN`, reserved, one
+length, the data) rather than depending on how zero fields are
+returned. Halfword lengths. The search resumes while `CSIRESUM` is `Y`,
+up to 64 calls. Catalog entries (type `0`), entries in error (flag
+X'40') and user catalog connectors (type `U`) are skipped; an alias
+(type `X`) completes as a qualifier.
+
+**PDS directories** are read with `fopen("//'DSN'", "rb,recfm=u,blksize=256")`
+and decoded block by block; **DD names** come from walking the TIOT
+(PSATOLD, TCBTIO, entries from +24). All three decoders are in
+`mvsfmt.c`, portable C over byte buffers with every length checked
+before use and big-endian fields read a byte at a time, so they run (and
+are fuzzed) on Linux.
+
+VERIFY on z/OS: the glue as a whole (assembly, OS-linkage parameter list
+format under `-m64`, RMODE 31 placement inside the program object); the
+work-area header offsets (`CSIUSDLN` at +8, entries from +14); that
+`fopen()` delivers PDSE directories in PDS format; the TIOT walk.
+
+### Per-command z/OS options
+
+| Option or feature | What it does | Cost when off |
+|---|---|---|
+| `set -o jobnames` | `_BPX_JOBNAME=` the command name (upper case, 8 valid characters) for each external command, so SDSF, SMF 30 and WLM see `CC` or `MAKE` rather than `USERID3`. Needs READ to `BPX.JOBNAME` | two byte tests per external command |
+| `set -o shareas` | `_BPX_SHAREAS=YES` for foreground commands only: background jobs and pipeline stages keep their own address spaces | same two tests |
+| `set -o msgid` | `ZSHnnnnE`/`ZSHnnnnW` in front of every diagnostic. The number is a hash of the message's format string over the portable character set, so it is the same in both builds and stable while the wording is | one byte test per message |
+| `time [-p] pipeline` | a keyword (times builtins, functions, whole pipelines, no process); reports shell and children CPU separately | none |
+| `ulimit -M` | MEMLIMIT (`RLIMIT_MEMLIMIT`), in MB | none |
+| `ZOS_SYSNAME`, `ZOS_SYSPLEX`, `ZOS_RELEASE`, `ZOS_ASID`, `ZOS_JOBNAME`; prompt `\S` | read from CVT, ECVT, ASCB when expanded | none: dynamic variables are computed only when read |
+
+A variable the user exported or put on the command is never overridden.
+
+### Checking z/OS code off z/OS
+
+z/OS has dbx but no ASan, UBSan or Valgrind, so as much of the z/OS code
+as possible is made to run, or at least compile, on Linux:
+
+- `make zos-lint`: `sys_zos.c` compiled with all warnings against
+  `tests/tools/zos-shim/zos_shim.h` (declarations transcribed from the
+  z/OS headers), and every other file with the MVS branches forced on.
+- `make mvs-asan`: the whole suite under ASan/UBSan with the MVS
+  branches on over the Linux platform layer: tagging hooks,
+  `_TAG_REDIR_*` prefixes, `ZOS_*` variables.
+- **Stand-in catalog.** With `ZASH_TEST_CATALOG` naming a file,
+  `sys_posix.c` builds real IGGCSI00 work areas (EBCDIC, small, so the
+  resume protocol runs), PDS directory blocks (members split across
+  blocks, varying user data) and TIOT entries, and the completion code
+  decodes them with the z/OS build's decoders.
+  `tests/linux/i-dscomplete.sh` drives it through a pseudo-terminal.
+- `make fuzz`: libFuzzer with ASan/UBSan on the three decoders and the
+  filter-key checks.
+
+What none of this covers: the real control blocks, the real IGGCSI00,
+the glue, the tagging system calls. Those are the `VERIFY` items.
 
 ## HLASM
 
@@ -412,7 +579,9 @@ Policy:
    cannot drift.
 4. The choice is made at build time; the default build is pure C.
 
-No HLASM exists yet.
+The one piece of HLASM so far is not a speed-up but a necessity:
+`zos_csi.s`, the AMODE switch for calling IGGCSI00 (see
+[MVS names](#mvs-names-completion-and-the-catalog)).
 
 ## Testing
 
@@ -426,8 +595,11 @@ Tests are written with the code, not after it.
 | `tests/linux/`, `tests/zos/` | platform-specific behaviour (`/dev/full`; `spawn()`, BPX variables, address spaces) | one platform each |
 | `tests/linux/i-*.sh`: the interactive shell driven through a pseudo-terminal | editor keys, completion, history, prompts, job control | Linux (needs python3; skipped without it) |
 | `make asan`: the suite under ASan + UBSan | memory errors, undefined behaviour | Linux |
-| `make valgrind`: the suite under Valgrind | uninitialised reads, invalid frees | Linux |
-| Parser fuzzing and randomised arithmetic against bash (ad hoc so far) | crashes on malformed input, evaluator disagreements | Linux |
+| `make valgrind`: the suite under Valgrind, leak checking on | uninitialised reads, invalid frees, definite leaks | Linux |
+| `make asan` also runs LeakSanitizer | leaks, including memory lost when an error unwinds | Linux |
+| `make mvs-asan`, `make zos-lint`, `make fuzz` | the z/OS code paths; see [Checking z/OS code off z/OS](#checking-zos-code-off-zos) | Linux |
+| differential runs against dash, bash, ksh93 and mksh | disagreements on POSIX and ksh behaviour (`tests/posix/` expectations come from dash) | Linux |
+| `clang-tidy` (`make tidy`), `gcc -fanalyzer`, clang static analyzer | defects without a test | Linux |
 
 `make zos-check` is the z/OS entry point: the same runner, functionality
 only. There is no ASan, UBSan or Valgrind on z/OS, and the target does not
@@ -543,14 +715,15 @@ nothing measurable. Concretely:
 | `setvar name value` | FreeBSD | assignment by name without `eval` |
 | `ulimit` | FreeBSD, XSI | resources present on the platform |
 | `chdir`, `trap -p` | FreeBSD | |
+| `[[ ]]` | ksh | own parser and evaluator (`cond.c`); about 27% fewer instructions than `[ ]` |
+| `time [-p]` | ksh, POSIX | keyword; shell and children CPU split |
+| `command` on special builtins | POSIX | errors inside become the status instead of exiting, as in dash, bash and ksh93 |
 | `set -o` `notify trackall nolog ignoreeof emacs vi` | both | the first three are accepted and have no effect |
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
 | `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
 
 ### Deferred or declined
 
-- **`[[ ]]`.** Common in ksh scripts; needs a second expression parser.
-  Next on the list.
 - **Indexed arrays.** Variables hold one string; arrays touch `var.c`
   and `expand.c` on the hot path. Only if real scripts need them, and
   measured first.
@@ -631,15 +804,18 @@ interactive shell on a terminal (`jobs.c`).
    resolve every `VERIFY` in `sys_zos.c` and `charset.h`, run the suite,
    try the editor on a real terminal, benchmark against `/bin/sh` with
    and without `_BPX_SHAREAS`.
-4. **`[[ ]]`**, then whatever real z/OS scripts turn out to need.
-5. **z/OS features**: file tagging and auto-conversion, MVS data sets,
-   `tso`, z/OS-specific builtins.
+4. **`[[ ]]`** (done), then whatever real z/OS scripts turn out to need.
+5. **z/OS features**: file tagging and auto-conversion, data set
+   completion, `time`, job names, message IDs, `ZOS_*` (written, VERIFY
+   on z/OS); `tag` and `alloc`/`free` builtins, MVS data set
+   redirection, `tso` (to do).
 6. **Tuning**: profile on z/OS; HLASM where it is justified.
 
 ## Open questions
 
-- Should zash apply any `_BPX_SHAREAS` default of its own, such as
-  excluding background jobs, or stay a pure pass-through like `/bin/sh`?
+- Should `set -o shareas` become the default once measured on z/OS?
+  (It is opt-in now and never applies to background jobs or pipeline
+  stages.)
 - Is `read` from a pipe worth optimising beyond one byte per `read()`?
 - Should a vi-mode user get `v` (edit the line in `$EDITOR`) and `.`
   (repeat)? They are the two commonly used vi keys still missing.
