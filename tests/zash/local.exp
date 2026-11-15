@@ -1,0 +1,18 @@
+in [unset]
+g sees changed
+by-g
+global
+2
+global
+1 2 
+0 1 2 3 
+local outside function 1
+[unset]
+global
+exp
+[not exported]
+a b
+a b
+ok
+a b c
+[status 0]

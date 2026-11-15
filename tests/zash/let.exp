@@ -1,0 +1,30 @@
+12
+13 26
+let 0: 1
+let 1: 0
+no args: 2
+x > 10
+not x < 10
+14
+15
+((0)): 1
+((5)): 0
+i=0
+i=1
+i=2
+three
+9
+1
+expanded
+braced
+redir: 1
+nested
+subshells
+b
+spaced
+and
+st=1
+3
+tested: no exit
+still-here
+[status 0]

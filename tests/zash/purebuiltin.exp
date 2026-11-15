@@ -1,0 +1,24 @@
+13 1 [unset]
+6 1
+a 7
+pwd-ok
+echo is a shell builtin
+0
+test status 1
+false status 1
+[no-newline]
+3
+nested
+err
+[out]
+to-stderr
+[]
+to-3
+[]
+3
+5000
+SCRIPT: line 19: nope: errmsg
+err status 2
+still running
+[0] 1
+[status 0]

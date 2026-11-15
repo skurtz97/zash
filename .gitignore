@@ -1,5 +1,5 @@
-zash
-zash-asan
+/zash
+/zash-asan
 *.o
 compile_commands.json
 tests/out/

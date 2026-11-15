@@ -1,0 +1,18 @@
+one two
+no-newline
+esc	ape
+-
+raw\tape
+raw -n is text-n
+-r
+to-stderr
+also
+to-three
+SCRIPT: line 12: print: -u: bad file descriptor
+status=2
+status=2
+stop
+[sub]
+b
+
+[status 0]

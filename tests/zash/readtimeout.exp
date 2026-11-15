@@ -1,0 +1,8 @@
+ready: 0 [line]
+eof: 1
+timeout: 142 []
+missing: 2
+bad: 2
+a
+a|b c
+[status 0]

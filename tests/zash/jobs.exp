@@ -1,0 +1,18 @@
+[1] - Running sleep 0.3
+[2] + Running sleep 0.4
+2
+pid of %1
+wait %1: 0
+wait %2: 0
+0
+status via %: 9
+killed: 143
+by name
+by substring: 143
+%9: no such job
+unknown job: 127
+jobs %9: 1
+no job control
+no job control
+wait all: 0
+[status 0]

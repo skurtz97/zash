@@ -1,0 +1,11 @@
+[a b; echo injected]
+[$(echo no) `echo no` $HOME]
+value
+[]
+status=2
+status=2
+status=2
+ro status=2 r=1
+inner
+outer
+[status 0]

@@ -1,0 +1,17 @@
+echo
+f
+alias al='echo x'
+if
+echo is a shell builtin
+f is a shell function
+al is an alias for echo x
+if is a shell keyword
+1
+1
+1
+status=1
+status=127
+SCRIPT: line 11: no-such-command-zz: not found
+status=127
+status=2
+[status 0]

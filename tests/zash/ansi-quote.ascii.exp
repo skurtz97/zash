@@ -1,0 +1,15 @@
+tab[	] nl[
+] bs[\] sq['] dq["]
+octAB hexCD
+5
+1
+[a]
+onetwothreefour
+$'not special in double quotes'
+1
+2
+2
+X
+unknown \q stays
+$'not special in a here-document'
+[status 0]

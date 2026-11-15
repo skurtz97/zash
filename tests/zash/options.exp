@@ -1,0 +1,13 @@
+notify ok
+trackall ok
+ignoreeof ok
+nolog ok
+emacs ok
+vi ok
+emacs        off
+vi           on
+emacs        on
+vi           off
+letters
+monitor toggles
+[status 2]

@@ -1,0 +1,10 @@
+[line1
+line2]
+line1 line2
+line1
+line2
+SCRIPT: line 6: cannot open nonexistent: No such file or directory
+s=1
+big
+288893
+[status 0]

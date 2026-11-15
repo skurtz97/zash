@@ -1,0 +1,31 @@
+hello there
+hi='echo hello'
+hi='echo hello'
+SCRIPT: line 6: alias: nothere: not found
+status=1
+E: x
+y
+2
+hello again
+quoted=127
+quoted=127
+1
+2
+a
+b
+hi
+later-1
+later-2
+hi is an alias for echo hello
+alias hi='echo hello'
+0
+SCRIPT: line 36: unalias: nope: not found
+status=1
+SCRIPT: line 37: alias: bad name=x: bad alias name
+status=1
+m1
+m2
+after-empty
+from-eval
+hello sub
+[status 0]
