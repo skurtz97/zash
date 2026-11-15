@@ -93,8 +93,31 @@ static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
     intmax_t v = strtoimax(s, &end, 0);
     while (isspace((unsigned char)*end))
         end++;
-    if (*end || errno)
-        arith_error(a, "variable is not a number");
+    if (*end || errno) {
+        /*
+         * Not a number: evaluate the value as an expression, as ksh and
+         * bash do, so that after "r=x; x=7" $((r)) is 7.  A cycle such as
+         * "a=b; b=a" is stopped by the depth limit.
+         */
+        static int depth;
+        if (errno || depth >= 16)
+            arith_error(a, errno ? "number out of range"
+                                 : "expression recursion too deep");
+        if (a->noeval)
+            return 0;
+        depth++;
+        struct jmploc jl;
+        struct jmploc *prev = exc_handler;
+        if (setjmp(jl.buf)) {
+            exc_handler = prev;
+            depth = 0;
+            exc_raise(exc_code);
+        }
+        exc_handler = &jl;
+        v = arith_eval(s);
+        exc_handler = prev;
+        depth--;
+    }
     return v;
 }
 

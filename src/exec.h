@@ -232,6 +232,9 @@ int builtin_kill(int argc, char **argv);
 /* ---- builtins in their own files ------------------------------------- */
 
 int builtin_test(int argc, char **argv);
+bool test_unary(char op, const char *arg);
+bool test_files(const char *a, char op, const char *b);
+int eval_cond(const cond *c);
 int builtin_printf(int argc, char **argv);
 int builtin_command(int argc, char **argv);
 int builtin_exec(int argc, char **argv);

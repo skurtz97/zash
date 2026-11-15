@@ -15,6 +15,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "charset.h"
 #include "exec.h"
 #include "expand.h"
 #include "interact.h"
@@ -47,6 +48,8 @@ static void put_protected(strbuf *sb, const char *s) {
  * | `\w`   | working directory, with `$HOME` shown as `~`         |
  * | `\W`   | last component of the working directory              |
  * | `\$`   | `#` for the superuser, otherwise `$`                 |
+ * | `\n`   | a newline                                            |
+ * | `\e`   | the escape character (for colour sequences)          |
  * | `\\`   | a backslash                                          |
  *
  * Other backslashes are left alone.  The result is still to be expanded
@@ -106,6 +109,12 @@ static char *prompt_escapes(const char *raw) {
             break;
         case '$':
             sb_puts(&sb, geteuid() == 0 ? "#" : "\\$");
+            break;
+        case 'n':
+            sb_putc(&sb, '\n');
+            break;
+        case 'e':
+            sb_putc(&sb, CH_ESC);
             break;
         case '\\':
             sb_puts(&sb, "\\\\");

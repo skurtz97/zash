@@ -141,6 +141,19 @@ bool option_set_name(const char *name, bool on) {
 }
 
 /**
+ * @brief Is a shell option on?  (`[[ -o name ]]`.)
+ * @param name The option's long name.
+ * @return 1 if it is on, 0 if off, -1 if there is no such option.
+ */
+int option_is_set(const char *name) {
+    for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
+        if (!strcmp(option_table[i].name, name))
+            return *option_table[i].value;
+    }
+    return -1;
+}
+
+/**
  * @brief Print every option (`set -o`), or as commands that restore them
  * (`set +o`).
  */

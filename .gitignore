@@ -4,3 +4,4 @@ zash-asan
 compile_commands.json
 tests/out/
 doc/
+cov/

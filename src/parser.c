@@ -56,7 +56,9 @@ typedef enum keyword {
     KW_LBRACE,
     KW_RBRACE,
     KW_BANG,
-    KW_FUNCTION
+    KW_FUNCTION,
+    KW_DLBRACKET, /**< [[ */
+    KW_DRBRACKET  /**< ]] */
 } keyword;
 
 /**
@@ -106,6 +108,12 @@ static heredoc *here_head;
 /**
  * @brief Where the next pending here-document is linked.
  */
+/**
+ * @brief The lexer is inside `[[ ]]`, where `<` and `>` are comparison
+ * operators, not redirections.
+ */
+static bool in_cond;
+
 static heredoc **here_tail = &here_head;
 
 /**
@@ -123,6 +131,7 @@ static node *parse_substring(const char *s, size_t len);
  * error).
  */
 void parser_reset(void) {
+    in_cond = false;
     tok_pushed = false;
     here_head = NULL;
     here_tail = &here_head;
@@ -783,6 +792,8 @@ static keyword keyword_lookup(const char *s) {
         {"}", KW_RBRACE},
         {"!", KW_BANG},
         {"function", KW_FUNCTION},
+        {"[[", KW_DLBRACKET},
+        {"]]", KW_DRBRACKET},
     };
     for (size_t i = 0; i < ARRAY_LEN(table); i++) {
         if (s[0] == table[i].name[0] && !strcmp(s, table[i].name))
@@ -849,7 +860,7 @@ static void read_word(int escaped) {
     bool single_lit = p && !p->next && p->kind == P_LIT;
 
     /* A lone digit directly before < or > is a file descriptor number. */
-    if (single_lit && !p->quoted && p->u.lit.len == 1 &&
+    if (!in_cond && single_lit && !p->quoted && p->u.lit.len == 1 &&
         isdigit((unsigned char)p->u.lit.s[0])) {
         int c = pgetc();
         if (c == '<' || c == '>') {
@@ -961,6 +972,21 @@ static void lex_token(void) {
         return;
     case '<':
     case '>':
+        if (in_cond) { /* a comparison: an operator word */
+            static const char lt[] = "<";
+            static const char gt[] = ">";
+            wpart *p = pnew(sizeof *p);
+            p->kind = P_LIT;
+            p->u.lit.s = c == '<' ? lt : gt;
+            p->u.lit.len = 1;
+            word *w = pnew(sizeof *w);
+            w->parts = p;
+            w->plain = p->u.lit.s;
+            tok.t = T_WORD;
+            tok.word = w;
+            tok.bare = true;
+            return;
+        }
         read_redir_op(c, -1);
         return;
     default:
@@ -1421,6 +1447,237 @@ static node *parse_case(void) {
     return n;
 }
 
+/* ---- [[ expression ]] ------------------------------------------------ */
+
+/**
+ * @brief The text of the current token if it is one unquoted literal.
+ *
+ * Inside `[[ ]]` only an unquoted word can be an operator: `[[ "-f" ]]`
+ * tests the string `-f`.
+ *
+ * @return The text, or NULL.
+ */
+static const char *cond_bare(void) {
+    return tok.t == T_WORD && tok.bare ? tok.word->parts->u.lit.s : NULL;
+}
+
+/**
+ * @brief Is the current token the closing `]]`?
+ */
+static bool cond_at_end(void) {
+    return tok.t == T_WORD && tok.kw == KW_DRBRACKET;
+}
+
+/**
+ * @brief Is `s` a unary operator of `[[ ]]`?
+ *
+ * The file and string tests of `test`, plus `-a file` (exists),
+ * `-o option` (shell option is on) and `-v name` (variable is set).
+ *
+ * @return The operator's letter, or 0.
+ */
+static char cond_unary_op(const char *s) {
+    if (!s || s[0] != '-' || !s[1] || s[2])
+        return 0;
+    return strchr("abcdefghknoprstuvwxzGLOS", s[1]) ? s[1] : 0;
+}
+
+/**
+ * @brief Is `s` a binary operator of `[[ ]]`?
+ * @param s  Candidate text, or NULL.
+ * @param op Receives the operator.
+ */
+static bool cond_binary_op(const char *s, cond_op *op) {
+    static const struct {
+        const char *name;
+        cond_op op;
+    } ops[] = {
+        {"=", CO_MATCH},   {"==", CO_MATCH},  {"!=", CO_NOMATCH},
+        {"=~", CO_REGEX},  {"<", CO_LESS},    {">", CO_GREATER},
+        {"-eq", CO_EQ},    {"-ne", CO_NE},    {"-lt", CO_LT},
+        {"-le", CO_LE},    {"-gt", CO_GT},    {"-ge", CO_GE},
+        {"-nt", CO_NEWER}, {"-ot", CO_OLDER}, {"-ef", CO_SAMEFILE},
+    };
+    if (!s)
+        return false;
+    for (size_t i = 0; i < ARRAY_LEN(ops); i++) {
+        if (!strcmp(s, ops[i].name)) {
+            *op = ops[i].op;
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * @brief Allocate a `[[ ]]` expression node.
+ */
+static cond *cond_new(cond_kind kind) {
+    cond *c = pnew(sizeof *c);
+    c->kind = kind;
+    return c;
+}
+
+/**
+ * @brief Take the current token as an operand word.
+ *
+ * `]]`, `&&`, `||` and parentheses cannot be operands.
+ */
+static word *cond_operand(void) {
+    peek();
+    if (tok.t != T_WORD || cond_at_end())
+        unexpected();
+    word *w = tok.word;
+    consume();
+    return w;
+}
+
+static cond *parse_cond_or(void);
+
+/**
+ * @brief Parse a primary: `( expr )`, a unary test, a binary test, or a
+ *        lone word.
+ */
+static cond *parse_cond_primary(void) {
+    if (stack_low())
+        syntax_error("expression nested too deeply");
+    peek();
+    if (tok.t == T_LP) {
+        consume();
+        cond *c = parse_cond_or();
+        if (peek() != T_RP)
+            unexpected();
+        consume();
+        return c;
+    }
+    if (tok.t != T_WORD || cond_at_end())
+        unexpected();
+    char uop = cond_unary_op(cond_bare());
+    if (uop) {
+        word *opw = tok.word;
+        consume();
+        peek();
+        /* "-f" alone, or followed by an operator, is a string. */
+        cond_op dummy;
+        if (tok.t == T_WORD && !cond_at_end() &&
+            !cond_binary_op(cond_bare(), &dummy)) {
+            cond *c = cond_new(CN_UNARY);
+            c->uop = uop;
+            c->a = cond_operand();
+            return c;
+        }
+        tok_pushed = true; /* the token after it is still current */
+        if (tok.t == T_WORD && !cond_at_end()) {
+            /* "-f == x": the operator word is the left operand. */
+            cond_binary_op(cond_bare(), &dummy);
+            consume();
+            cond *c = cond_new(CN_BINARY);
+            c->op = dummy;
+            c->a = opw;
+            c->b = cond_operand();
+            return c;
+        }
+        cond *c = cond_new(CN_STRING);
+        c->a = opw;
+        return c;
+    }
+    word *a = tok.word;
+    consume();
+    peek();
+    cond_op op;
+    if (cond_binary_op(cond_bare(), &op)) {
+        consume();
+        cond *c = cond_new(CN_BINARY);
+        c->op = op;
+        c->a = a;
+        c->b = cond_operand();
+        return c;
+    }
+    cond *c = cond_new(CN_STRING);
+    c->a = a;
+    return c;
+}
+
+/**
+ * @brief Parse `! expr`.
+ */
+static cond *parse_cond_not(void) {
+    peek();
+    if (tok.t == T_WORD && tok.kw == KW_BANG && tok.bare) {
+        consume();
+        cond *c = cond_new(CN_NOT);
+        c->left = parse_cond_not();
+        return c;
+    }
+    return parse_cond_primary();
+}
+
+/**
+ * @brief Parse `expr && expr`.
+ */
+static cond *parse_cond_and(void) {
+    cond *left = parse_cond_not();
+    while (peek() == T_AND) {
+        consume();
+        skip_newlines();
+        cond *c = cond_new(CN_AND);
+        c->left = left;
+        c->right = parse_cond_not();
+        left = c;
+    }
+    return left;
+}
+
+/**
+ * @brief Parse `expr || expr`.
+ */
+static cond *parse_cond_or(void) {
+    cond *left = parse_cond_and();
+    while (peek() == T_OR) {
+        consume();
+        skip_newlines();
+        cond *c = cond_new(CN_OR);
+        c->left = left;
+        c->right = parse_cond_and();
+        left = c;
+    }
+    return left;
+}
+
+/**
+ * @brief Parse `[[ expression ]]` (the Korn shell conditional command);
+ *        the `[[` has been peeked.
+ *
+ * Inside the brackets the usual command syntax is suspended: `&&`, `||`,
+ * `!` and parentheses build the expression, `<` and `>` compare strings,
+ * and words are neither split nor globbed.  Precedence, highest first:
+ * `!`, `&&`, `||`.
+ *
+ * Patterns and regular expressions are read as ordinary words, so a
+ * regular expression that contains `(`, `)` or `|` must be quoted or
+ * come from a variable: `re='^(a|b)$'; [[ $x =~ $re ]]`.
+ *
+ * @return An N_COND node.
+ */
+static node *parse_cond_command(void) {
+    consume();
+    node *n = new_node(N_COND);
+    bool saved = in_cond;
+    in_cond = true;
+    skip_newlines();
+    peek();
+    if (cond_at_end())
+        syntax_error("empty [[ ]]");
+    n->u.cond = parse_cond_or();
+    skip_newlines();
+    peek();
+    in_cond = saved;
+    if (!cond_at_end())
+        unexpected();
+    consume();
+    return n;
+}
+
 /**
  * @brief Parse `function name { ...; }` (the Korn shell spelling).
  *
@@ -1608,6 +1865,9 @@ static node *parse_command_node(void) {
             break;
         case KW_FUNCTION:
             return parse_function_kw();
+        case KW_DLBRACKET:
+            n = parse_cond_command();
+            break;
         case KW_LBRACE:
             n = new_node(N_GROUP);
             n->u.body = parse_clist();

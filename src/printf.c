@@ -222,6 +222,8 @@ static const char *convert(printf_state *pf, const char *f) {
         spec[n] = '\0';
         if (s && *s)
             out_printf(&out1, spec, *s);
+        else /* "%c" of an empty or missing argument is a NUL (dash, bash) */
+            out_write(&out1, "", 1);
         break;
     }
     case 's': {

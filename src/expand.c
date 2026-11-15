@@ -554,7 +554,10 @@ static void expand_param(expansion *x, const param *pm, bool quoted) {
     case PS_QUESTION:
         if (missing) {
             const char *msg = pm->arg ? expand_string(pm->arg, 0) : "";
-            sh_error("%s: %s", pm->name, *msg ? msg : "parameter not set");
+            sh_error("%s: %s", pm->name,
+                     *msg        ? msg
+                     : pm->colon ? "parameter null or not set"
+                                 : "parameter not set");
         }
         break;
     default:

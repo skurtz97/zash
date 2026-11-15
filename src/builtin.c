@@ -789,9 +789,9 @@ static int b_pwd(int argc, char **argv) {
  */
 static bool is_keyword(const char *s) {
     static const char *const words[] = {
-        "if",   "then", "else", "elif",  "fi",       "do",
-        "done", "case", "esac", "while", "until",    "for",
-        "in",   "{",    "}",    "!",     "function",
+        "if",   "then", "else",     "elif",  "fi",  "do", "done",
+        "case", "esac", "while",    "until", "for", "in", "{",
+        "}",    "!",    "function", "[[",    "]]",
     };
     for (size_t i = 0; i < ARRAY_LEN(words); i++) {
         if (!strcmp(s, words[i]))

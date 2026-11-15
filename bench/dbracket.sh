@@ -1,0 +1,10 @@
+# [[ ]] in a loop (the same work as with [ ], see testloop.sh).
+# Shells without [[ ]] (dash) are reported as n/a.
+(eval '[[ a ]]') 2>/dev/null || exit 3
+i=0
+n=0
+while [[ $i -lt 100000 ]]; do
+    if [[ $i != 7 && -n $i ]]; then n=$((n + 1)); fi
+    i=$((i + 1))
+done
+echo $n

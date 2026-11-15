@@ -42,7 +42,7 @@ static void put_lit(strbuf *sb, const char *s, size_t len, bool quoted) {
     sb_putc(sb, '\'');
 }
 
-static void put_parts(strbuf *sb, const wpart *p);
+static void put_parts(strbuf *sb, const wpart *p, bool raw);
 
 /**
  * @brief Append a parameter expansion, e.g. `$x` or `${x:-word}`.
@@ -68,27 +68,32 @@ static void put_param(strbuf *sb, const param *pm) {
         if (pm->colon)
             sb_putc(sb, ':');
         sb_puts(sb, ops[pm->op]);
-        put_parts(sb, pm->arg);
+        put_parts(sb, pm->arg, false);
     }
     sb_putc(sb, '}');
 }
 
 /**
  * @brief Append the parts of one word.
- * @param sb Destination.
- * @param p  First part, or NULL.
+ * @param sb  Destination.
+ * @param p   First part, or NULL.
+ * @param raw The parts are an arithmetic expression: literal text is
+ *            written as is (it was never shell-quoted).
  */
-static void put_parts(strbuf *sb, const wpart *p) {
+static void put_parts(strbuf *sb, const wpart *p, bool raw) {
     for (; p; p = p->next) {
         switch (p->kind) {
         case P_LIT:
-            put_lit(sb, p->u.lit.s, p->u.lit.len, p->quoted);
+            if (raw)
+                sb_put(sb, p->u.lit.s, p->u.lit.len);
+            else
+                put_lit(sb, p->u.lit.s, p->u.lit.len, p->quoted);
             break;
         case P_PARAM:
-            if (p->quoted)
+            if (p->quoted && !raw)
                 sb_putc(sb, '"');
             put_param(sb, p->u.param);
-            if (p->quoted)
+            if (p->quoted && !raw)
                 sb_putc(sb, '"');
             break;
         case P_CMDSUB:
@@ -99,7 +104,7 @@ static void put_parts(strbuf *sb, const wpart *p) {
             break;
         case P_ARITH:
             sb_puts(sb, "$((");
-            put_parts(sb, p->u.arith);
+            put_parts(sb, p->u.arith, true);
             sb_puts(sb, "))");
             break;
         }
@@ -122,7 +127,7 @@ static bool put_words(strbuf *sb, const word *w, bool first) {
         if (w->plain && !w->parts->quoted)
             sb_puts(sb, w->plain);
         else
-            put_parts(sb, w->parts);
+            put_parts(sb, w->parts, false);
     }
     return first;
 }
@@ -151,7 +156,7 @@ static void put_redirs(strbuf *sb, const redir *r) {
         if (r->op == R_HERE)
             sb_puts(sb, "...");
         else
-            put_parts(sb, r->target->parts);
+            put_parts(sb, r->target->parts, false);
     }
 }
 
@@ -165,6 +170,51 @@ static void put_body(strbuf *sb, const node *n) {
         put_node(sb, n);
     else
         sb_putc(sb, ':');
+}
+
+/**
+ * @brief Append a `[[ ]]` expression.
+ * @param sb Destination.
+ * @param c  The expression.
+ */
+static void put_cond(strbuf *sb, const cond *c) {
+    static const char *const ops[] = {
+        [CO_MATCH] = "==",  [CO_NOMATCH] = "!=",   [CO_REGEX] = "=~",
+        [CO_LESS] = "<",    [CO_GREATER] = ">",    [CO_EQ] = "-eq",
+        [CO_NE] = "-ne",    [CO_LT] = "-lt",       [CO_LE] = "-le",
+        [CO_GT] = "-gt",    [CO_GE] = "-ge",       [CO_NEWER] = "-nt",
+        [CO_OLDER] = "-ot", [CO_SAMEFILE] = "-ef",
+    };
+    switch (c->kind) {
+    case CN_AND:
+    case CN_OR:
+        sb_puts(sb, "( ");
+        put_cond(sb, c->left);
+        sb_puts(sb, c->kind == CN_AND ? " && " : " || ");
+        put_cond(sb, c->right);
+        sb_puts(sb, " )");
+        break;
+    case CN_NOT:
+        sb_puts(sb, "! ");
+        put_cond(sb, c->left);
+        break;
+    case CN_UNARY:
+        sb_putc(sb, '-');
+        sb_putc(sb, c->uop);
+        sb_putc(sb, ' ');
+        put_parts(sb, c->a->parts, false);
+        break;
+    case CN_BINARY:
+        put_parts(sb, c->a->parts, false);
+        sb_putc(sb, ' ');
+        sb_puts(sb, ops[c->op]);
+        sb_putc(sb, ' ');
+        put_parts(sb, c->b->parts, false);
+        break;
+    case CN_STRING:
+        put_parts(sb, c->a->parts, false);
+        break;
+    }
 }
 
 /**
@@ -248,11 +298,11 @@ static void put_node(strbuf *sb, const node *n) {
         break;
     case N_CASE:
         sb_puts(sb, "case ");
-        put_parts(sb, n->u.case_.subject->parts);
+        put_parts(sb, n->u.case_.subject->parts, false);
         sb_puts(sb, " in ");
         for (const caseitem *it = n->u.case_.items; it; it = it->next) {
             for (const word *w = it->patterns; w; w = w->next) {
-                put_parts(sb, w->parts);
+                put_parts(sb, w->parts, false);
                 sb_puts(sb, w->next ? "|" : ") ");
             }
             put_body(sb, it->body);
@@ -265,9 +315,14 @@ static void put_node(strbuf *sb, const node *n) {
         sb_puts(sb, "() ");
         put_node(sb, n->u.func.body);
         break;
+    case N_COND:
+        sb_puts(sb, "[[ ");
+        put_cond(sb, n->u.cond);
+        sb_puts(sb, " ]]");
+        break;
     case N_ARITH:
         sb_puts(sb, "((");
-        put_parts(sb, n->u.arith->u.arith);
+        put_parts(sb, n->u.arith->u.arith, true);
         sb_puts(sb, "))");
         break;
     }

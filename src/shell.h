@@ -50,6 +50,22 @@
 #endif
 
 /**
+ * @brief Write out coverage counters; a no-op in a normal build.
+ *
+ * The shell leaves through _exit() and execve(), which skip the atexit
+ * handler that normally saves coverage data, so a coverage build
+ * (`make coverage`) saves it explicitly at those points.
+ */
+#ifdef ZASH_COVERAGE
+#include <unistd.h> /* declare the real _exit() before it is wrapped */
+void __gcov_dump(void);
+#define COVERAGE_FLUSH() __gcov_dump()
+#define _exit(code) (__gcov_dump(), (_exit)(code))
+#else
+#define COVERAGE_FLUSH() ((void)0)
+#endif
+
+/**
  * @brief Number of elements in an array.
  */
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
@@ -286,6 +302,7 @@ extern options opt;
 
 bool option_set_letter(int letter, bool on);
 bool option_set_name(const char *name, bool on);
+int option_is_set(const char *name);
 void options_print(bool as_commands);
 const char *option_letters(void);
 int parse_set_options(int argc, char **argv, bool *set_params);

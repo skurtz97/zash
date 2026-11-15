@@ -446,6 +446,7 @@ static int exec_error(const char *name, int err) {
 static _Noreturn void exec_path(const char *path, char **argv, char **envp) {
     flush_all();
     trap_reset_child();
+    COVERAGE_FLUSH();
     execve(path, argv, envp);
     if (errno == ENOEXEC) {
         char **nv = script_argv(path, argv);
@@ -1544,6 +1545,9 @@ static int eval_subshell(node *n, unsigned flags) {
         trap_reset_child(); /* already the last thing this shell does */
         in_subshell = true;
     }
+    /* `( false; echo x ) || y`: errexit is ignored inside, too. */
+    if (flags & EV_TESTED)
+        opt.errexit = false;
     redirsave rs;
     if (n->redirs && !redir_push(n->redirs, &rs))
         exit_shell(1);
@@ -1646,6 +1650,18 @@ int eval_node(node *n, unsigned flags) {
         break;
     case N_FUNC:
         func_define(n->u.func.name, n->u.func.body, n->u.func.arena);
+        break;
+    case N_COND:
+        cur_lineno = n->lineno;
+        if (opt.xtrace) {
+            char *text = node_text(n);
+            out_printf(&out2, "%s%s\n", var_get("PS4") ? var_get("PS4") : "+ ",
+                       text);
+            out_flush(&out2);
+            free(text);
+        }
+        status = eval_cond(n->u.cond);
+        leaf = true;
         break;
     case N_ARITH:
         /* (( expr )): true when the value is not zero. */

@@ -76,7 +76,7 @@ static intmax_t to_int(test_state *t, const char *s) {
  * @param op  The operator's letter.
  * @param arg Its operand.
  */
-static bool eval_unary(char op, const char *arg) {
+bool test_unary(char op, const char *arg) {
     struct stat st;
     switch (op) {
     case 'n':
@@ -134,6 +134,27 @@ static bool eval_unary(char op, const char *arg) {
 }
 
 /**
+ * @brief Compare two files: `-nt`, `-ot` or `-ef`.
+ *
+ * As in POSIX.1-2024, an existing file is newer than a missing one.
+ *
+ * @param a  First file.
+ * @param op `n` (newer than), `o` (older than) or `e` (same file).
+ * @param b  Second file.
+ */
+bool test_files(const char *a, char op, const char *b) {
+    struct stat sa;
+    struct stat sb;
+    bool ha = stat(a, &sa) == 0;
+    bool hb = stat(b, &sb) == 0;
+    if (op == 'e')
+        return ha && hb && sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
+    if (op == 'n')
+        return ha && (!hb || sa.st_mtime > sb.st_mtime);
+    return hb && (!ha || sa.st_mtime < sb.st_mtime);
+}
+
+/**
  * @brief Evaluate a binary test.
  * @param t  State, for error reporting.
  * @param a  Left operand.
@@ -150,17 +171,8 @@ static bool eval_binary(test_state *t, const char *a, const char *op,
             return c != 0;
         return op[0] == '<' ? c < 0 : c > 0;
     }
-    if (!strcmp(op, "-nt") || !strcmp(op, "-ot") || !strcmp(op, "-ef")) {
-        struct stat sa;
-        struct stat sb;
-        bool ha = stat(a, &sa) == 0;
-        bool hb = stat(b, &sb) == 0;
-        if (op[1] == 'e')
-            return ha && hb && sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
-        if (op[1] == 'n')
-            return ha && (!hb || sa.st_mtime > sb.st_mtime);
-        return hb && (!ha || sa.st_mtime < sb.st_mtime);
-    }
+    if (!strcmp(op, "-nt") || !strcmp(op, "-ot") || !strcmp(op, "-ef"))
+        return test_files(a, op[1], b);
     intmax_t x = to_int(t, a);
     intmax_t y = to_int(t, b);
     if (!strcmp(op, "-eq"))
@@ -214,7 +226,7 @@ static bool parse_primary(test_state *t) {
     }
     if (is_unary_op(a) && remaining(t) >= 2) {
         t->pos += 2;
-        return eval_unary(a[1], t->argv[t->pos - 1]);
+        return test_unary(a[1], t->argv[t->pos - 1]);
     }
     t->pos++;
     return *a != '\0';

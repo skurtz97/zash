@@ -140,8 +140,58 @@ typedef enum node_kind {
     N_FOR,
     N_CASE,
     N_FUNC,
-    N_ARITH /**< (( expression )) */
+    N_ARITH, /**< (( expression )) */
+    N_COND   /**< [[ expression ]] */
 } node_kind;
+
+/**
+ * @brief Kinds of node in a `[[ ]]` expression.
+ */
+typedef enum cond_kind {
+    CN_AND,    /**< left && right */
+    CN_OR,     /**< left || right */
+    CN_NOT,    /**< ! left */
+    CN_UNARY,  /**< -op a */
+    CN_BINARY, /**< a op b */
+    CN_STRING  /**< a: true if not empty */
+} cond_kind;
+
+/**
+ * @brief Binary operators of `[[ ]]`.
+ */
+typedef enum cond_op {
+    CO_MATCH,   /**< `=`, `==`: a matches the pattern b */
+    CO_NOMATCH, /**< `!=`: a does not match the pattern b */
+    CO_REGEX,   /**< `=~`: a matches the extended regular expression b */
+    CO_LESS,    /**< `<`: a sorts before b */
+    CO_GREATER, /**< `>`: a sorts after b */
+    CO_EQ,      /**< `-eq` (operands are arithmetic expressions) */
+    CO_NE,      /**< `-ne` */
+    CO_LT,      /**< `-lt` */
+    CO_LE,      /**< `-le` */
+    CO_GT,      /**< `-gt` */
+    CO_GE,      /**< `-ge` */
+    CO_NEWER,   /**< `-nt` */
+    CO_OLDER,   /**< `-ot` */
+    CO_SAMEFILE /**< `-ef` */
+} cond_op;
+
+/**
+ * @brief One node of a `[[ ]]` expression.
+ *
+ * The operands are words that have not been expanded: they are expanded
+ * when the expression is evaluated, without field splitting or pathname
+ * expansion, and only as far as `&&` and `||` require.
+ */
+typedef struct cond {
+    cond_kind kind;
+    cond_op op;         /**< CN_BINARY: the operator */
+    char uop;           /**< CN_UNARY: the operator's letter */
+    struct cond *left;  /**< CN_AND, CN_OR, CN_NOT */
+    struct cond *right; /**< CN_AND, CN_OR */
+    word *a;            /**< CN_UNARY, CN_BINARY, CN_STRING */
+    word *b;            /**< CN_BINARY */
+} cond;
 
 /**
  * @brief A command.
@@ -165,6 +215,7 @@ typedef struct node {
         } bin;             /**< N_AND, N_OR, N_SEQ */
         struct node *body; /**< N_NOT, N_BG, N_SUBSHELL, N_GROUP */
         wpart *arith;      /**< N_ARITH: one P_ARITH part */
+        cond *cond;        /**< N_COND: the expression */
         struct {
             struct node *cond;
             struct node *then_part;

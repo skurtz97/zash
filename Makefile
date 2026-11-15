@@ -48,12 +48,12 @@ LDLIBS =
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h \
        src/parser.h src/shell.h src/sys.h src/var.h
 COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
-         src/complete.c src/exec.c src/expand.c src/history.c src/input.c \
+         src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
          src/interact.c src/jobs.c src/main.c src/parser.c src/pattern.c \
          src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
          src/util.c src/var.c src/edit_$(EDIT).c
 OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
-       src/complete.o src/exec.o src/expand.o src/history.o src/input.o \
+       src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
        src/interact.o src/jobs.o src/main.o src/parser.o src/pattern.o \
        src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
        src/util.o src/var.o src/edit_$(EDIT).o src/sys_$(SYS).o
@@ -113,6 +113,20 @@ compdb:
 format:
 	$(CLANG_FORMAT) -i src/*.c src/*.h
 
+# Line coverage of the test suite, with GCC and gcov.  One compile command;
+# the counters land in cov/.  Prints a per-file summary; `gcov` leaves the
+# annotated sources in cov/*.gcov.
+coverage:
+	rm -rf cov && mkdir cov
+	gcc $(CPPFLAGS) $(CSTD) -O0 --coverage -DZASH_COVERAGE -o cov/zash \
+	    $(COMMON) src/sys_posix.c $(LDLIBS)
+	-sh tests/run.sh cov/zash
+	gcov -o cov cov/zash-*.gcda >cov/gcov.log 2>&1; mv ./*.gcov cov/; \
+	cd cov && \
+	awk '/^File .src\//{f=$$2} /^Lines executed/ && f {split($$2,a,":"); \
+	    printf "%-24s %7s of %s\n", f, a[2], $$4; f=""}' gcov.log | tr -d "'"; \
+	tail -n 1 gcov.log
+
 doc:
 	doxygen Doxyfile
 
@@ -125,7 +139,8 @@ install: zash
 
 clean:
 	rm -f zash zash-asan src/*.o compile_commands.json
-	rm -rf doc
+	rm -rf doc cov
 
-.PHONY: all check asan valgrind bench compdb format tidy doc install clean \
+.PHONY: all check asan valgrind bench compdb format tidy doc coverage \
+        install clean \
         zos-ascii zos-ebcdic zos-check
