@@ -1,0 +1,38 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "zash: interactive",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/zash-debug",
+      "args": ["-i"],
+      "cwd": "${workspaceFolder}",
+      "terminal": "integrated",
+      "preLaunchTask": "zash-debug",
+      "preRunCommands": [
+        "process handle SIGINT SIGTSTP SIGTTIN SIGTTOU -s false -n false -p true"
+      ]
+    },
+    {
+      "name": "zash: run script",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/zash-debug",
+      "args": ["${file}"],
+      "cwd": "${workspaceFolder}",
+      "terminal": "integrated",
+      "preLaunchTask": "zash-debug"
+    },
+    {
+      "name": "zash: attach",
+      "type": "lldb",
+      "request": "attach",
+      "program": "${workspaceFolder}/zash-debug",
+      "pid": "${command:pickProcess}",
+      "postRunCommands": [
+        "process handle SIGINT SIGTSTP SIGTTIN SIGTTOU -s false -n false -p true"
+      ]
+    }
+  ]
+}

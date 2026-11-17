@@ -43,6 +43,12 @@ BINDIR = $(PREFIX)/bin
 CLANG_FORMAT = clang-format
 CLANG_TIDY   = clang-tidy
 
+LLDB = lldb
+DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer 
+ARGS =
+PID =
+
+
 EDIT   = builtin
 LDLIBS =
 
@@ -63,6 +69,23 @@ all: zash
 
 zash: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
+
+
+# Debug build: unoptimised, full debug info, separate binary.
+zash-debug: $(COMMON) src/sys_posix.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(DBGFLAGS) -o $@ $(COMMON) src/sys_posix.c \
+	    $(LDLIBS)
+
+# make debug ARGS='-c "echo hi"'
+debug: zash-debug
+	$(LLDB) -- ./zash-debug $(ARGS)
+
+
+# make attach PID=12345
+attach:
+	@if [ -z "$(PID)" ]; then echo 'usage: make attach PID=pid' >&2; exit 2; fi
+	$(LLDB) -p $(PID)
+
 
 .c.o:
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
