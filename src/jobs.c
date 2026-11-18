@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "shell.h"
 
 /** @brief One process of a job. */
 typedef struct proc {

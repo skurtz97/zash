@@ -337,6 +337,61 @@ static void read_profiles(void) {
     }
 }
 
+
+/**
+ * @brief Print the command-line synopsis.
+ *
+ * The option letters come from option_table, so the synopsis cannot fall
+ * out of step with what the shell accepts.
+ *
+ * @param o    Where to write it.
+ * @param full Also list the `-o` option names (for `--help`).
+ */
+static void usage_print(output *o, bool full) {
+    /* Every table letter but s, plus l; sorted.  c and s get their own
+       synopsis lines. */
+    char letters[ARRAY_LEN(option_table) + 2];
+    size_t n = 0;
+    for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
+        if (option_table[i].letter && option_table[i].letter != 's')
+            letters[n++] = option_table[i].letter;
+    }
+    letters[n++] = 'l';
+    for (size_t i = 1; i < n; i++) { /* insertion sort, ~15 letters */
+        char c = letters[i];
+        size_t j = i;
+        for (; j > 0 && letters[j - 1] > c; j--)
+            letters[j] = letters[j - 1];
+        letters[j] = c;
+    }
+    letters[n] = '\0';
+
+    const char *name = arg0 ? arg0 : "zash";
+    out_printf(o, "usage: %s [-+%s] [-+o option]... [script [arg...]]\n",
+               name, letters);
+    out_printf(o,
+               "       %s [-+%s] [-+o option]... -c command [name [arg...]]\n",
+               name, letters);
+    out_printf(o, "       %s [-+%s] [-+o option]... -s [arg...]\n", name,
+               letters);
+    if (!full)
+        return;
+    out_puts(o, "options:");
+    size_t col = 8;
+    for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
+        size_t len = strlen(option_table[i].name);
+        if (col + 1 + len > 72) {
+            out_puts(o, "\n       ");
+            col = 7;
+        }
+        out_putc(o, ' ');
+        out_puts(o, option_table[i].name);
+        col += 1 + len;
+    }
+    out_putc(o, '\n');
+}
+
+
 /**
  * @brief Start the shell.
  *
@@ -347,6 +402,7 @@ int main(int argc, char **argv) {
     jmploc jl;
     const char *volatile script = NULL;
     const char *volatile command = NULL;
+    volatile bool in_args = false; /* read after longjmp: must be volatile */
     bool ignored = false;
 
     stack_init();
@@ -363,10 +419,20 @@ int main(int argc, char **argv) {
     exec_init();
     fd_open_mask = sys_init();
 
-    if (setjmp(jl.buf))
+    if (setjmp(jl.buf)) {
+        if (in_args) /* the error was in the command line */
+            usage_print(&out2, false);
         exit_shell(exitstatus);
+    }
     exc_handler = &jl;
 
+    /* Only as the first argument, so that it cannot be an operand. */
+    if (argc > 1 && !strcmp(argv[1], "--help")) {
+        usage_print(&out1, true);
+        exit_shell(0);
+    }
+
+    in_args = true;
     startup = true;
     int i = parse_set_options(argc, argv, &ignored);
     startup = false;
@@ -381,6 +447,7 @@ int main(int argc, char **argv) {
         script = argv[i++];
         arg0 = script;
     }
+    in_args = false;
     shellparam = (shparam){argc - i, argv + i, NULL};
 
     if (!command && !script) {

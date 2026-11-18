@@ -40,26 +40,29 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/types.h>
 #include <termios.h>
 #include <unistd.h>
 
 #include "charset.h"
 #include "exec.h"
 #include "interact.h"
+#include "shell.h"
+#include "var.h"
 
 /** @brief Keys that are not single bytes. */
 enum {
     K_EOF = -1,  /**< End of input. */
     K_INTR = -2, /**< The read was interrupted by a signal. */
     K_UP = 0x100,
-    K_DOWN,
-    K_LEFT,
-    K_RIGHT,
-    K_HOME,
-    K_END,
-    K_DELETE,
-    K_WORD_LEFT,
-    K_WORD_RIGHT,
+    K_DOWN = 257,
+    K_LEFT = 258,
+    K_RIGHT = 259,
+    K_HOME = 260,
+    K_END = 261,
+    K_DELETE = 262,
+    K_WORD_LEFT = 263,
+    K_WORD_RIGHT = 264,
     K_META = 0x1000, /**< Added to a byte: ESC followed by that byte. */
 };
 

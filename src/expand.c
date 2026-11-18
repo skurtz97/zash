@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "exec.h"
+#include "shell.h"
 #include "var.h"
 
 /**

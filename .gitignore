@@ -9,3 +9,4 @@ cov/
 fuzz/corpus/
 crash-*
 /zash-mvslint
+zash-debug
