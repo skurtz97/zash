@@ -10,6 +10,12 @@ tag nosuchfile 2>/dev/null; echo "missing file: $?"
 # agrees with chtag
 tag -t -c ISO8859-1 f
 chtag -p f | awk '{ print $1, $2 }'
+# BPXWDYN is a system load module; without it alloc and free have no way
+# to build the SVC 99 request.  That is the system's business, not the
+# shell's, so the rest is skipped rather than recorded as a failure.
+alloc 'dd(zashcheck)' "da('sys1.maclib(getmain)')" shr 'msg(2)' 2>&1 |
+    grep -q 'cannot load BPXWDYN' && exit 77
+free 'dd(zashcheck)' >/dev/null 2>&1
 # alloc and free (the DD lives in the shell's address space)
 alloc 'dd(zashin)' "da('sys1.maclib(getmain)')" shr 'msg(2)'; echo "alloc: $?"
 free 'dd(zashin)'; echo "free: $?"

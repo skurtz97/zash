@@ -69,14 +69,12 @@ echo "5000 records to seq: $?"
 cp -T "//'$seq'" /dev/fd/1 | wc -l | tr -d ' '
 cp -T "//'$seq'" /dev/fd/1 | tail -n 1
 
-# 7. The members are there (LISTDS output is upper case).  LISTDS is an
-#    authorized command where RACF profiles TSO commands, and then it
-#    does not run at all; that is the system's business, not the shell's.
-members=$(tso -t "LISTDS '$pds' MEMBERS" 2>&1)
-case $members in
-*FOMF0139I*) echo "members: LISTDS not authorized" ;;
-*) printf '%s\n' "$members" | grep -c -E '^ +(MEM1|MEM2|PIPED|HERE) *$' ;;
-esac
+# 7. The members are there.  LISTDS is an authorized command where RACF
+#    profiles TSO commands and then does not run at all, so copy each
+#    member out instead of asking the catalog.
+for m in MEM1 MEM2 PIPED HERE; do
+    cp -T "//'$pds($m)'" "got-$m" 2>/dev/null && echo "$m"
+done | wc -l | tr -d ' '
 
 # 8. Failures come back as non-zero statuses.
 cp -T "//'$pds(NOSUCH)'" x 2>/dev/null
