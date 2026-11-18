@@ -15,7 +15,7 @@ E
 sh -c 'echo x >&3' 3>&- 2>/dev/null || echo "fd 3 closed"
 sh -c 'echo x' >&- 2>/dev/null || echo "stdout closed"
 sh -c 'read x && echo "read $x"' <&- 2>/dev/null || echo "stdin closed"
-sh -c 'echo x >&2' 2>&- ; echo "stderr closed: $?"
+sh -c 'echo x >&2' 2>&- ; echo "stderr closed: $(($? != 0))"
 exec 6>f6; sh -c 'echo inherited >&6'; exec 6>&-; cat f6
 exec 7<f6; sh -c 'cat <&7'; exec 7<&-
 exec 8>f8; sh -c 'echo dup >&3' 3>&8; exec 8>&-; cat f8

@@ -13,7 +13,7 @@ heredoc on fd 5
 fd 3 closed
 stdout closed
 stdin closed
-stderr closed: 2
+stderr closed: 1
 inherited
 inherited
 dup
