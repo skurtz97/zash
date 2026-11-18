@@ -74,6 +74,11 @@ drop=
 if [ "$platform" = zos ]; then
     drop='/^CEE5[0-9][0-9][0-9]S The signal SIG.* was received\.$/d;/EDC[0-9][0-9][0-9][0-9]I /{s/EDC[0-9][0-9][0-9][0-9]I //;s/\.$//;}'
 fi
+# Tests whose .exp records what GNU od printed on Linux.  On z/OS the GNU
+# tools are ASCII programs and the shell writes IBM-1047 into the pipe, so
+# those bytes reach od as octal escapes -- even /bin/sh cannot produce the
+# recorded text, and the character set cannot be fixed from the shell side.
+zos_skip="posix/printf-ext zash/ash-differences"
 # IBM cmp and diff give up on output holding NUL bytes, which posix/printf-ext
 # produces on purpose.
 cmpcmd=$(command -v gcmp || echo cmp)
@@ -102,6 +107,15 @@ for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
     esac
     case " $ZASH_TEST_SKIP " in
     *" $name "*) continue ;;
+    esac
+    case " $zos_skip " in
+    *" $name "*)
+        if [ "$platform" = zos ]; then
+            skip=$((skip + 1))
+            [ "$verbose" = 1 ] && echo "skip $name (character set)"
+            continue
+        fi
+        ;;
     esac
     dir=$work/d
     rm -rf "$dir"
