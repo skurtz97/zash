@@ -10,6 +10,7 @@
 # means a failure can be repeated by hand.
 command -v chtag >/dev/null 2>&1 || exit 77
 
+echo text >of   # so every branch below has a file to look at
 seed=12345
 crashes=0
 i=0
