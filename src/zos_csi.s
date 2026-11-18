@@ -14,7 +14,7 @@
 *   +216  return code from IGGCSI00
 *
 * Entry (OS linkage from 64-bit C, no stack):
-*   R1  -> parameter list of doublewords; the first is the block address
+*   R1  -> parameter list of doublewords; first is the block address
 *   R14 =  return address (64-bit), R15 = entry address
 * Exit:
 *   R15 =  IGGCSI00's return code, sign-extended
