@@ -3,10 +3,10 @@
  * @brief The built-in line editor.
  *
  * A small editor with the emacs and vi modes of bash and the BSD shells,
- * and with bash's default key bindings in emacs mode.  It needs nothing but a terminal that understands a handful of
- * ANSI control sequences (carriage return, "erase to end of line",
- * "cursor right N", "clear screen"), so it has no terminfo or curses
- * dependency, which matters on z/OS.
+ * and with bash's default key bindings in emacs mode.  It needs nothing but a
+ * terminal that understands a handful of ANSI control sequences (carriage
+ * return, "erase to end of line", "cursor right N", "clear screen"), so it has
+ * no terminfo or curses dependency, which matters on z/OS.
  *
  * ## Display
  *
