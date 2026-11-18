@@ -9,7 +9,8 @@
  * so those are defined here, once per character set.
  *
  * The ASCII values are exact.  The EBCDIC values are the IBM-1047 control
- * codes and have not yet been checked on a z/OS terminal (VERIFY).
+ * codes, each one checked against the code page (iconv name `IBM-1047`),
+ * and the EBCDIC build has been run on a z/OS terminal.
  */
 #ifndef ZASH_CHARSET_H
 #define ZASH_CHARSET_H

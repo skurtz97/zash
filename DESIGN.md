@@ -394,15 +394,23 @@ them can be tested (see [Checking z/OS code off z/OS](#checking-zos-code-off-zos
 Code outside `sys_*.c` tests `SYS_MVS`, a compile-time 0 or 1, so the
 Linux build compiles the z/OS-only branches away entirely.
 
-It has **not been compiled or run on z/OS yet**. It is written from IBM's
-documentation; places that need confirming on a real system are marked
-`VERIFY` in the source. Known items:
+It **compiles and runs on z/OS**.  `make zos-ascii` and `make zos-ebcdic`
+build it with ibm-clang for both character sets, `tests/zos/*` drive spawn,
+pipes, the environment handed to `spawn()`, tagging, TSO and the MVS
+decoders there, and `make zos-heapcheck` runs the whole suite under LE
+`HEAPCHK` and `HEAPZONES` — the nearest thing z/OS has to ASan.  What no
+test reaches is still marked `VERIFY` in the source:
 
-- whether `spawn()` handles `#!` without `_BPX_SPAWN_SCRIPT=YES`; zash
-  handles `ENOEXEC` itself either way;
-- `spawn()` entry point and argument conversion in ASCII-mode builds;
-- availability of `pipe2()`, `O_CLOEXEC`, `F_DUPFD_CLOEXEC`;
-- everything in the subsections below.
+- IGGCSI00 through `zos_csi.s`: the glue assembles and links (AMBLIST
+  shows CSECT `ZASHCSI`, AMODE 64, inside the program object) but no test
+  completes a real catalog name;
+- the tagging system calls: a deferred tag applied by a writer with
+  autoconversion off, `SETCVTON` with `pccsid` 0 after `spawn()`, an
+  explicit `fccsid` on an untagged file, `__ae_autoconvert_state()`,
+  `__chattr()`;
+- the control-block offsets behind `sysinfo`, `\S` and the job name, and
+  the TIOT walk;
+- PDSE directories as `fopen()` delivers them.
 
 ### File tags and automatic conversion
 
@@ -520,10 +528,12 @@ and decoded block by block; **DD names** come from walking the TIOT
 use, big-endian fields read a byte at a time. They run (and are fuzzed)
 on Linux.
 
-VERIFY on z/OS: the glue as a whole (assembly, OS-linkage parameter list
-format under `-m64`, RMODE 31 placement inside the program object); the
-work-area header offsets (`CSIUSDLN` at +8, entries from +14); that
-`fopen()` delivers PDSE directories in PDS format; the TIOT walk.
+VERIFY on z/OS: the run against a real catalog — the OS-linkage
+parameter list format under `-m64`, RMODE 31 placement, and the
+work-area header offsets (`CSIUSDLN` at +8, entries from +14). The glue
+itself does assemble and link into the program object (AMBLIST lists
+CSECT `ZASHCSI`). Also `fopen()` delivering PDSE directories in PDS
+format, and the TIOT walk.
 
 ### Per-command z/OS options
 
@@ -811,9 +821,9 @@ terminal that is the default (`jobs.c`).
 3. **First z/OS build** (done): compiles with Open XL in both character
    modes, the suite passes under the LE heap checker, and the benchmarks
    are faster than every shell there but ksh88, which zash matches on
-   external commands (see the tables in README). Still open: the editor
-   on a real terminal, the remaining `VERIFY` notes in `sys_zos.c`, and
-   the benchmarks under `_BPX_SHAREAS=` other than the default.
+   external commands (see the tables in README). Still open: the
+   remaining `VERIFY` notes in `sys_zos.c` and the benchmarks under
+   `_BPX_SHAREAS=` other than the default.
 4. **`[[ ]]`** (done), then whatever real z/OS scripts turn out to need.
 5. **z/OS features**: file tagging and auto-conversion, data set
    completion, `time`, job names, message IDs, `ZOS_*` (written, VERIFY

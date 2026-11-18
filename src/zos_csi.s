@@ -31,8 +31,9 @@
 *
 * Assemble:  as -mgoff -o src/zos_csi.o src/zos_csi.s
 *
-* VERIFY: written from the linkage conventions; not yet assembled or
-* run.  Check the R1 parameter list format the compiler builds for
+* Assembled and linked into the program object: AMBLIST lists CSECT
+* ZASHCSI.  The VERIFY is about running it against a real catalog.
+* Check the R1 parameter list format the compiler builds for
 * OS linkage under -m64 (doubleword entries, by value), and that the
 * CSECT is loaded below 2 GB (RMODE 31) inside the program object.
 ***********************************************************************
