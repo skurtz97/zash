@@ -10,6 +10,20 @@ $ echo aa XXbb
 aa XXbb
 $ echo ba
 ba
+$ echo HELLO
+HELLO
+$ echo hello
+hello
+$ echo Hello
+Hello
+$ echo bb aa
+bb aa
+$ echo alpha beta
+alpha beta
+$ echo beta
+beta
+$ echo xy
+xy
 $ echo 'a^Ib' | tr '\t' T
 aTb
 $ 23456789012345678901234567890123456789012345678901234567890123456789 | wc -c

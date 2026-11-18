@@ -18,6 +18,22 @@ send echo aa bb cc\x1bb\x1bbXX\x1bf\x1bd\r
 expect aa XXbb
 send echo ab\x14\r
 expect ba
+# bash's word keys: meta-u, meta-l, meta-c, meta-t
+send echo hello\x01\x06\x06\x06\x06\x06\x1bu\r
+expect HELLO
+send echo HELLO\x01\x06\x06\x06\x06\x06\x1bl\r
+expect hello
+send echo HELLO\x01\x06\x06\x06\x06\x06\x1bc\r
+expect Hello
+send echo aa bb\x01\x06\x06\x06\x06\x06\x06\x06\x1bt\r
+expect bb aa
+# meta-. takes the last word of the previous line; meta-\\ closes blanks
+send echo alpha beta\r
+expect alpha beta
+send echo \x1b.\r
+expect echo beta
+send echo x   y\x1b[4D\x1b\\\r
+expect xy
 # ^V inserts the next key literally
 send echo 'a\x16\tb' | tr '\\t' T\r
 expect aTb
