@@ -63,8 +63,7 @@ RC       EQU   216                 IGGCSI00 return code
          BR    R14
 
 ***********************************************************************
-* Register equates, at the bottom as HLASM sources are written: the code
-* above says R1, R13, R15 so a reader does not have to decode 1, 13, 15.
+* Register equates
 ***********************************************************************
 R0       EQU   0
 R1       EQU   1

@@ -398,7 +398,7 @@ It **compiles and runs on z/OS**.  `make zos-ascii` and `make zos-ebcdic`
 build it with ibm-clang for both character sets, `tests/zos/*` drive spawn,
 pipes, the environment handed to `spawn()`, tagging, TSO and the MVS
 decoders there, and `make zos-heapcheck` runs the whole suite under LE
-`HEAPCHK` and `HEAPZONES` — the nearest thing z/OS has to ASan.  What no
+`HEAPCHK` and `HEAPZONES`, the nearest thing z/OS has to ASan.  What no
 test reaches is still marked `VERIFY` in the source:
 
 - IGGCSI00 through `zos_csi.s`: the glue assembles and links (AMBLIST
@@ -528,7 +528,7 @@ and decoded block by block; **DD names** come from walking the TIOT
 use, big-endian fields read a byte at a time. They run (and are fuzzed)
 on Linux.
 
-VERIFY on z/OS: the run against a real catalog — the OS-linkage
+VERIFY on z/OS: the run against a real catalog: the OS-linkage
 parameter list format under `-m64`, RMODE 31 placement, and the
 work-area header offsets (`CSIUSDLN` at +8, entries from +14). The glue
 itself does assemble and link into the program object (AMBLIST lists
