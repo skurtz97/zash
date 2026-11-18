@@ -139,10 +139,14 @@ static void put32(unsigned char *p, uint32_t v) {
  * | 154    | 8   | CSIFLDNM | field names                             |
  */
 #define CSIFILTK 0
+#define CSIDTYPS 132
 #define CSIRESUM 149
 #define CSIS1CAT 150
 #define CSINUMEN 152
 #define CSIFLDNM 154
+
+/* Return work area, the first field of it (see csi_parse()). */
+#define CSIREQLN 4
 
 /*
  * Return work area: CSIUSRLN +0 (4, set by the caller), CSIREQLN +4,
@@ -228,6 +232,13 @@ void csi_build(unsigned char *field, const char *filter) {
      * not something a Tab key should do (Managing Catalogs, CSICATNM).
      */
     field[CSIS1CAT] = EB_Y;
+    /*
+     * Entry types: non-VSAM, generation data group and data set, cluster,
+     * alternate index, VSAM path.  Blank would add user catalog connectors
+     * and aliases, which are not data set names.
+     */
+    memcpy(field + CSIDTYPS, "ABCGHR  ", 8);
+    mvs_to_ebcdic((char *)field + CSIDTYPS, 8);
     field[CSINUMEN] = 0;
     field[CSINUMEN + 1] = 1;
     memcpy(field + CSIFLDNM, "VOLSER  ", 8);
@@ -312,6 +323,10 @@ bool csi_search(const char *filter, csi_area *a, csi_call_fn *call, void *ctx,
         put32(a->work, a->worklen);
         put32(a->work + CSIUSDLN, 0);
         if (call(a, ctx) > 4)
+            return false;
+        /* The next entry may not fit: Managing Catalogs says to check this
+         * before resuming rather than pass the same area back. */
+        if (be32(a->work + CSIREQLN) > a->worklen)
             return false;
         if (!csi_parse(a->work, a->worklen, fn, arg))
             return false;

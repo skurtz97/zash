@@ -181,6 +181,23 @@ typedef struct mvs_ctx {
 } mvs_ctx;
 
 /**
+ * @brief Is this a high-level qualifier (A-Z, 0-9, @ # $ -)?
+ * @param p   Its first character (already folded to upper case).
+ * @param len Its length.
+ */
+static bool hlq_ok(const char *p, size_t len) {
+    if (len == 0 || len > 8)
+        return false;
+    for (size_t i = 0; i < len; i++) {
+        char c = p[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '@' ||
+              c == '#' || c == '$' || c == '-'))
+            return false;
+    }
+    return true;
+}
+
+/**
  * @brief Callback for the MVS listings: add one candidate.
  *
  * A catalog name longer than the next qualifier after the typed prefix
@@ -278,20 +295,27 @@ static bool add_mvs(candidates *c, const char *typed) {
         return true;
     }
     /*
-     * A data set name, one qualifier at a time.  Two searches: names
-     * that end in the qualifier being typed, and names below it.  At the
-     * first qualifier the second is one level only (`P*.*`): `P*.**`
-     * there could mean every data set on the system.
+     * A data set name, one qualifier at a time.  Two searches: names that
+     * end in the qualifier being typed, and names below it.
+     *
+     * Nothing is searched until a high-level qualifier is complete: `SYS1.`
+     * and no less.  The filter we would build otherwise starts with a
+     * generic qualifier (`SYS*`), and Catalog Management resolves aliases
+     * with the first qualifier, which the manual warns can select several
+     * catalogs at once -- not something a Tab key should ask of the
+     * catalog address space.
      */
+    const char *dot = strchr(p, '.');
+    if (!dot || !hlq_ok(p, (size_t)(dot - p)))
+        return true;
     x.head = "//'";
     x.collapse = true;
     x.prefix = p;
     x.plen = strlen(p);
-    bool first = !strchr(p, '.');
     char f1[MVS_DSN_MAX + 8];
     char f2[MVS_DSN_MAX + 8];
     snprintf(f1, sizeof f1, "%s*", p);
-    snprintf(f2, sizeof f2, "%s*.%s", p, first ? "*" : "**");
+    snprintf(f2, sizeof f2, "%s*.**", p);
     /* A failed search just contributes nothing: Tab rings the bell.  Once
      * the first has filled the list the second is pointless, and every
      * search costs a 64 KB block below the bar. */

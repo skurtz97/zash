@@ -155,6 +155,21 @@ static size_t term_cols(void) {
     return v && parse_long(v, &n) && n > 0 ? (size_t)n : 80;
 }
 
+/**
+ * @brief Height of the terminal.
+ * @return Rows, or 24 if the terminal will not say.
+ */
+static size_t term_rows(void) {
+#ifdef TIOCGWINSZ
+    struct winsize ws;
+    if (ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0)
+        return ws.ws_row;
+#endif
+    long n;
+    const char *v = var_get("LINES");
+    return v && parse_long(v, &n) && n > 0 ? (size_t)n : 24;
+}
+
 /* ---- buffered terminal output ---------------------------------------- */
 
 /**
@@ -737,8 +752,15 @@ static void list_candidates(const completion *c) {
     size_t per_row = cols / (widest + 2);
     if (!per_row)
         per_row = 1;
+    /* One screen: the rows left after the line being edited and the one
+     * that says what was left out.  A list longer than that is a wall to
+     * scroll past, which is what a tab key should not produce. */
+    size_t rows = term_rows() > 2 ? term_rows() - 2 : 1;
+    size_t room = per_row * rows;
+    int shown = c->count > (int)room ? (int)room : c->count;
+    if (shown > (int)per_row)
+        shown -= shown % (int)per_row; /* whole rows only */
     ob_puts("\n");
-    int shown = c->count > 200 ? 200 : c->count;
     for (int i = 0; i < shown; i++) {
         const char *base = candidate_base(c->list[i]);
         ob_puts(base);
@@ -750,8 +772,11 @@ static void list_candidates(const completion *c) {
                 ob_putc(' ');
         }
     }
-    if (shown < c->count)
-        ob_puts("...\n");
+    if (shown < c->count) {
+        char more[48];
+        snprintf(more, sizeof more, "... and %d more\n", c->count - shown);
+        ob_puts(more);
+    }
     ob_flush();
 }
 

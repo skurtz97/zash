@@ -28,35 +28,41 @@ PS1='$ ' ENV='' HISTFILE='' ZASH_TEST_CATALOG=$PWD/catalog \
 # quoted absolute name: one qualifier at a time, lower case folded
 send echo "//'sys1.mac\t\t
 expect MACROS.
-send \x15
+send \x03
 send echo "//'SYS1.MACL\t\r
 expect //'SYS1.MACLIB'
 # a qualifier with more below it ends in "." and takes another Tab
 send echo "//'SYS1.MACR\tO\t\r
 expect //'SYS1.MACROS.OLD'
-# first qualifier: aliases and HLQs
-send echo "//'SY\t\t
-expect PARMLIB
-send \x15
+# a high-level qualifier on its own is not searched at all: a filter like
+# SYS* would have Catalog Management resolve aliases across catalogs
+send echo "//'SY\t\tZ\r
+expect //'SYZ
+send \x03
 # members of a PDS, quoted and closed
 send echo "//'SYS1.MACLIB(GE\t\r
 expect //'SYS1.MACLIB(GETMAIN)'
 send echo "//'SYS1.MACLIB(\t\t
 expect IEFJFCB
-send \x15
+send \x03
 # escaped instead of double-quoted: the editor adds the backslashes
 send echo //\\'SYS1.PARM\t\r
 expect //'SYS1.PARMLIB'
-# many entries: resume across work areas, members across blocks
-send echo "//'BIG.DATA.SET14\t\t
-expect SET149
-send \x15
+# many entries: resume across work areas (the list is cut to one screen,
+# so the proof is that the 149th entry is still completable)
+send echo "//'BIG.DATA.SET1\t\t
+expect ... and
+send \x03
+send echo "//'BIG.DATA.SET149\t\r
+expect //'BIG.DATA.SET149'
 send echo "//'BIG.PDS(M150\t\r
 expect //'BIG.PDS(M150)'
 # DD names
 send echo //DD:SYSP\t\r
 expect //DD:SYSPRINT
-# no match: bell, line unchanged
-send echo "//'NOSUCH.\t"\r
-expect //'NOSUCH.
+# no match: bell, nothing inserted
+send echo "//'NOSUCH.\t\tZ\r
+expect //'NOSUCH.Z
+send \x03
+send exit\r
 END
