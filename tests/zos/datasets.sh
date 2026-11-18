@@ -25,10 +25,10 @@ cleanup() {
 trap cleanup EXIT
 
 # Allocate a PDS of 80-byte records and a sequential data set.
-tso -t "ALLOCATE DATASET('$pds') NEW CATALOG TRACKS SPACE(5,5) DIR(10) RECFM(F,B) LRECL(80) BLKSIZE(3120) DSORG(PO)" >/dev/null
+tso -t "ALLOCATE DATASET('$pds') NEW CATALOG TRACKS SPACE(5,5) DIR(10) RECFM(F,B) LRECL(80) BLKSIZE(3120) DSORG(PO)" >/dev/null 2>&1
 echo "allocate pds: $?"
 tso -t "FREE DATASET('$pds')" >/dev/null 2>&1
-tso -t "ALLOCATE DATASET('$seq') NEW CATALOG TRACKS SPACE(5,5) RECFM(V,B) LRECL(255) BLKSIZE(3120) DSORG(PS)" >/dev/null
+tso -t "ALLOCATE DATASET('$seq') NEW CATALOG TRACKS SPACE(5,5) RECFM(V,B) LRECL(255) BLKSIZE(3120) DSORG(PS)" >/dev/null 2>&1
 echo "allocate seq: $?"
 tso -t "FREE DATASET('$seq')" >/dev/null 2>&1
 
@@ -69,8 +69,14 @@ echo "5000 records to seq: $?"
 cp -T "//'$seq'" /dev/fd/1 | wc -l | tr -d ' '
 cp -T "//'$seq'" /dev/fd/1 | tail -n 1
 
-# 7. The members are there (LISTDS output is upper case).
-tso -t "LISTDS '$pds' MEMBERS" | grep -c -E '^ +(MEM1|MEM2|PIPED|HERE) *$'
+# 7. The members are there (LISTDS output is upper case).  LISTDS is an
+#    authorized command where RACF profiles TSO commands, and then it
+#    does not run at all; that is the system's business, not the shell's.
+members=$(tso -t "LISTDS '$pds' MEMBERS" 2>&1)
+case $members in
+*FOMF0139I*) echo "members: LISTDS not authorized" ;;
+*) printf '%s\n' "$members" | grep -c -E '^ +(MEM1|MEM2|PIPED|HERE) *$' ;;
+esac
 
 # 8. Failures come back as non-zero statuses.
 cp -T "//'$pds(NOSUCH)'" x 2>/dev/null
