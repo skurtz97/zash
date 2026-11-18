@@ -10,18 +10,18 @@ exec 2>&-
 /bin/sh -c 'echo "stderr closed in parent ok"'
 /bin/sh -c 'echo piped' | /bin/cat
 x=$(/bin/sh -c 'echo captured'); echo "$x"
-# The shell duplicates the terminal above its own descriptors, so a script
-# that keeps many files open must still get a controlling terminal: the
-# spawn map has to reach past them.
+# A script's descriptors are 0..9 (src/sys.h:15); the shell's own live
+# above them.  Fill the script's range and spawn: the terminal is
+# duplicated above it, and must still reach the child.
 mkdir -p many
 i=3
-while [ $i -le 40 ]; do
+while [ $i -le 9 ]; do
     eval "exec $i>many/f$i"
     i=$((i + 1))
 done
-/bin/sh -c 'echo "many descriptors ok"'
+/bin/sh -c 'echo "script descriptors ok"'
 i=3
-while [ $i -le 40 ]; do
+while [ $i -le 9 ]; do
     eval "exec $i>&-"
     i=$((i + 1))
 done
