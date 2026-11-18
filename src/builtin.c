@@ -403,9 +403,9 @@ static int b_read(int argc, char **argv) {
      * input; a terminal still waits, because only it can make poll() block.
      */
     struct stat st;
-    bool always_ready = fstat(0, &st) == 0 &&
-                        (S_ISREG(st.st_mode) ||
-                         (S_ISCHR(st.st_mode) && !isatty(0)));
+    bool always_ready =
+        fstat(0, &st) == 0 &&
+        (S_ISREG(st.st_mode) || (S_ISCHR(st.st_mode) && !isatty(0)));
     bool eof = false;
     bool backslash = false;
     char buf[512];
