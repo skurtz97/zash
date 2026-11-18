@@ -11,7 +11,6 @@
 -L link
 -L dangling
 -p fifo
--s d
 -c /dev/null
 nonempty
 same-file

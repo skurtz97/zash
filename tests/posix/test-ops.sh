@@ -2,6 +2,9 @@
 : >f; mkdir d; ln -s f link; ln -s nowhere dangling; mkfifo fifo
 for op in -e -f -d -h -L -p -s -b -c -S; do
     for file in f d link dangling fifo /dev/null nope; do
+        # A directory's size is 0 on z/OS, and POSIX leaves the size of one
+        # to the system, so -s is only tested on files.
+        case $op/$file in -s/d) continue ;; esac
         [ $op $file ] && printf '%s %s\n' "$op" "$file"
     done
 done
