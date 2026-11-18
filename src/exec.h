@@ -27,6 +27,7 @@ enum {
 enum {
     RI_TOP = 1u << 0,       /**< the main loop: recover from errors if a tty */
     RI_EXEC_LAST = 1u << 1, /**< the last command may replace the shell */
+    RI_RECOVER = 1u << 2,   /**< a startup file: recover, but no prompt */
 };
 
 /**

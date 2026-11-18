@@ -1980,7 +1980,7 @@ int run_input(unsigned flags) {
     jmploc *prev = exc_handler;
     unwind u;
     int saved_loop = loop_depth;
-    bool recover = (flags & RI_TOP) && opt.interactive;
+    bool recover = ((flags & RI_TOP) && opt.interactive) || (flags & RI_RECOVER);
 
     unwind_save(&u);
     if (stack_low()) {
@@ -2020,7 +2020,8 @@ int run_input(unsigned flags) {
                 job_launching = NULL;
             }
             exc_handler = &jl;
-            prompt_state = 1;
+            if (flags & RI_TOP)
+                prompt_state = 1;
         }
         bool eof = false;
         node *n = parse_command(pa, &eof);

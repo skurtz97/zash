@@ -315,13 +315,20 @@ static int open_script(const char *path) {
 
 /**
  * @brief Run the commands in a file, if it exists (profile and ENV files).
+ *
+ * A failure in a startup file is reported and the shell carries on: these
+ * files are only read by an interactive shell, and an interactive shell
+ * does not exit for a command that fails (a `.kshrc` full of another
+ * shell's builtins must not lock the user out).  `exit` in the file still
+ * exits; parsing errors do not produce a prompt line, because there is
+ * no interactive input here.
  */
 static void source_file(const char *path) {
     int fd = open_script(path);
     if (fd < 0)
         return;
     input_push_fd(fd, false);
-    run_input(0);
+    run_input(RI_RECOVER);
     input_pop();
 }
 

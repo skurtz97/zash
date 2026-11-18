@@ -1,0 +1,6 @@
+after-env
+$ echo alive
+alive
+$ exit
+from-exit-file
+[status 0]
