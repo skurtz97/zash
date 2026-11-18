@@ -51,10 +51,10 @@ void input_push_fd(int fd, bool is_stdin) {
     if (SYS_MVS && !is_stdin)
         sys_input_cvt(fd);
     if (is_stdin) {
-        if (lseek(fd, 0, SEEK_CUR) != (off_t)-1)
+        if (isatty(fd))
+            in->tty = true; /* first: a z/OS terminal also answers lseek() */
+        else if (lseek(fd, 0, SEEK_CUR) != (off_t)-1)
             in->seekable = true;
-        else if (isatty(fd))
-            in->tty = true;
         else
             in->bytewise = true;
     }
