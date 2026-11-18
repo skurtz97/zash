@@ -106,6 +106,8 @@ attach:
 
 
 # z/OS debug build: same sources, -O0 -g3, no inlining.
+zos-debug: zash-dbg
+
 zash-dbg: $(COMMON) src/sys_zos.c src/zos_csi.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZDBGFLAGS) -fzos-le-char-mode=ascii \
 	    -o $@ $(COMMON) src/sys_zos.c src/zos_csi.o $(LDLIBS)
@@ -133,7 +135,7 @@ zos-dump: zash-dbg
 # and of the HLASM routine's object module.  amblist reads the control
 # statement on stdin and needs a leading blank; the output is long, so it
 # goes to a file.
-zos-amblist: zos-ascii zos_csi.o
+zos-amblist: zos-ascii src/zos_csi.o
 	echo ' $(AMBLIST_STMT)' | amblist ./zash > zash.amblist
 	echo ' LISTOBJ' | amblist src/zos_csi.o > zos_csi.amblist
 
