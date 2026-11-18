@@ -21,7 +21,6 @@
 
 #include "exec.h"
 #include "sys.h"
-#include "expand.h"
 #include "parser.h"
 
 /* ---- trivial ones ---------------------------------------------------- */
@@ -397,6 +396,16 @@ static int b_read(int argc, char **argv) {
     sb_init(&line, &scratch);
     sb_init(&esc, &scratch);
     bool seekable = lseek(0, 0, SEEK_CUR) != (off_t)-1;
+    /*
+     * A descriptor that cannot block is read without waiting for poll().
+     * z/OS never reports /dev/null as readable, so `read -t 1 v </dev/null`
+     * waited out the second and returned 128+SIGALRM instead of end of
+     * input; a terminal still waits, because only it can make poll() block.
+     */
+    struct stat st;
+    bool always_ready = fstat(0, &st) == 0 &&
+                        (S_ISREG(st.st_mode) ||
+                         (S_ISCHR(st.st_mode) && !isatty(0)));
     bool eof = false;
     bool backslash = false;
     char buf[512];
@@ -411,7 +420,9 @@ static int b_read(int argc, char **argv) {
                 long ms = (long)(deadline.tv_sec - now.tv_sec) * 1000 +
                           (long)(deadline.tv_usec - now.tv_usec) / 1000;
                 struct pollfd pfd = {.fd = 0, .events = POLLIN};
-                int ready = ms > 0 ? poll(&pfd, 1, (int)ms) : 0;
+                int ready = 1;
+                if (!always_ready)
+                    ready = ms > 0 ? poll(&pfd, 1, (int)ms) : 0;
                 if (ready == 0)
                     return 128 + SIGALRM;
                 if (ready < 0 && errno == EINTR) {
