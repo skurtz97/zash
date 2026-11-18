@@ -7,8 +7,17 @@
 #
 # The generator is inline and not a function: a function called in $( )
 # runs in a subshell and would never advance the seed.  A fixed seed
-# means a failure can be repeated by hand.
+# means a failure can be repeated by hand.  The arithmetic stays inside
+# 32 bits so that /bin/sh (ksh) runs this too without warning about an
+# overflow.
 command -v chtag >/dev/null 2>&1 || exit 77
+
+# The nearest thing z/OS has to ASan: a check zone after every heap
+# element and a heap check on each request, both above the 2 GB bar as
+# well as below.  An overlay abends the shell (U4042) and prints CEE3716I,
+# either of which the loop below counts as a crash.
+_CEE_RUNOPTS='HEAPZONES(0,ABEND,32,ABEND) HEAPCHK(ON)'
+export _CEE_RUNOPTS
 
 echo text >of   # so every branch below has a file to look at
 seed=12345
@@ -16,9 +25,9 @@ crashes=0
 i=0
 while [ $i -lt 200 ]; do
     i=$((i + 1))
-    seed=$(((seed * 1103515245 + 12345) % 2147483648))
+    seed=$(((seed * 75 + 74) % 65537))
     n=$((seed % 12))
-    seed=$(((seed * 1103515245 + 12345) % 2147483648))
+    seed=$(((seed * 75 + 74) % 65537))
     k=$((seed % 9999))
     case $n in
     0) echo text >of ;;

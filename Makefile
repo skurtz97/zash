@@ -15,6 +15,7 @@
 #   make zos-ascii        z/OS build, ASCII program (IBM Open XL C/C++)
 #   make zos-ebcdic       z/OS build, EBCDIC program
 #   make zos-check        z/OS: run the functional tests (no sanitizers)
+#   make zos-heapcheck    z/OS: the same tests under LE heap checking
 #   make format / tidy
 
 CC       = clang
@@ -132,6 +133,14 @@ zos-ebcdic: $(COMMON) src/sys_zos.c src/zos_csi.o $(HDRS)
 
 check: zash
 	sh tests/run.sh ./zash
+
+# z/OS has no ASan, but Language Environment can put a check zone after
+# every heap element and validate the heap on every request, which turns
+# an overlay into a U4042 abend.  Meant for a run on the real system:
+#   make zos-heapcheck
+zos-heapcheck:
+	_CEE_RUNOPTS='HEAPZONES(0,ABEND,32,ABEND) HEAPCHK(ON)' \
+	    sh tests/run.sh ./zash
 
 asan: zash-asan
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 sh tests/run.sh ./zash-asan
