@@ -25,7 +25,6 @@
  */
 #include <ctype.h>
 #include <dirent.h>
-#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -260,6 +259,8 @@ static bool add_mvs(candidates *c, const char *typed) {
     if (*p != '\'')
         return true;
     p++;
+    if (strlen(p) > MVS_DSN_MAX)
+        return true; /* too long for a name: no candidates */
     x.tail = "'";
     const char *paren = strchr(p, '(');
     if (paren) {
