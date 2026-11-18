@@ -2,14 +2,14 @@
 plain: build default
 -- _TAG_REDIR_OUT
 t self T=on
-b self T=off
+m self T=off
 after: build default
 t IBM-037 T=on
 t IBM-1047
 -- _TAG_REDIR_ERR
 t T=on
 -- exported reaches a child shell
-b self T=off
+m self T=off
 -- _TAG_REDIR_IN
 hello
 68656c6c6f0a

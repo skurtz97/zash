@@ -13,7 +13,7 @@ grep -c 'TIME-' out
 
 # In a pipeline, in command substitution, and in the background.
 tso -t "TIME" 2>/dev/null | grep -c 'TIME-'
-t=$(tso -t "TIME"); case $t in *TIME-*) echo "command substitution" ;; esac
+t=$(tso -t "TIME" 2>/dev/null); case $t in *TIME-*) echo "command substitution" ;; esac
 tso -t "TIME" >bg 2>&1 &
 wait $!; echo "background: $?"
 
