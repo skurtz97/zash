@@ -44,21 +44,42 @@ SAVE     EQU   12                  save area for IGGCSI00
 REGS     EQU   88                  caller's R14..R13
 RC       EQU   216                 IGGCSI00 return code
          SYSSTATE AMODE64=YES
-         LG    1,0(,1)             R1 = block (below the bar)
-         STMG  14,13,REGS(1)       save R14,R15,R0..R13 in the block
-         LA    13,SAVE(,1)         save area for IGGCSI00
+         LG    R1,0(,R1)           R1 = block (below the bar)
+         STMG  R14,R13,REGS(R1)    save R14,R15,R0..R13 in the block
+         LA    R13,SAVE(,R1)       save area for IGGCSI00
 *                                  R1 -> parameter list at block+0
          SAM31
          SYSSTATE AMODE64=NO
          LINK  EP=IGGCSI00
          SYSSTATE AMODE64=YES
          SAM64
-         LLGTR 13,13               R13 low half restored by IGGCSI00
-         ST    15,RC-SAVE(,13)     keep the return code
-         LGR   15,13
-         AGHI  15,-SAVE            R15 = block
-         LG    14,REGS(,15)        caller's R14
-         LMG   0,13,REGS+16(15)    caller's R0..R13
-         LGF   15,RC(,15)          return code, sign-extended
-         BR    14
+         LLGTR R13,R13             R13 low half restored by IGGCSI00
+         ST    R15,RC-SAVE(,R13)   keep the return code
+         LGR   R15,R13
+         AGHI  R15,-SAVE           R15 = block
+         LG    R14,REGS(,R15)      caller's R14
+         LMG   R0,R13,REGS+16(R15) caller's R0..R13
+         LGF   R15,RC(,R15)        return code, sign-extended
+         BR    R14
+
+***********************************************************************
+* Register equates, at the bottom as HLASM sources are written: the code
+* above says R1, R13, R15 so a reader does not have to decode 1, 13, 15.
+***********************************************************************
+R0       EQU   0
+R1       EQU   1
+R2       EQU   2
+R3       EQU   3
+R4       EQU   4
+R5       EQU   5
+R6       EQU   6
+R7       EQU   7
+R8       EQU   8
+R9       EQU   9
+R10      EQU   10
+R11      EQU   11
+R12      EQU   12
+R13      EQU   13
+R14      EQU   14
+R15      EQU   15
          END   ZASHCSI
