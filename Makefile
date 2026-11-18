@@ -16,7 +16,7 @@
 #   make compdb           write compile_commands.json for clangd
 #   make zos-ascii        z/OS build, ASCII program (IBM Open XL C/C++)
 #   make zos-ebcdic       z/OS build, EBCDIC program
-#   make zos-check        z/OS: run the functional tests (no sanitizers)
+#   make zos-check        z/OS: the functional tests, then the EBCDIC ones
 #   make zos-heapcheck    z/OS: the same tests under LE heap checking
 #   make zos-debug        z/OS debug build ./zash-dbg (dbx wants -g)
 #   make zos-dbx          z/OS: run ./zash-dbg under dbx
@@ -231,8 +231,9 @@ valgrind: zash
 
 # z/OS: behaviour only (no sanitizers or Valgrind there), against the
 # ./zash that zos-ascii or zos-ebcdic built.
-zos-check:
+zos-check: zos-ascii zos-ebcdic
 	sh tests/run.sh ./zash
+	sh tests/run.sh ./zash-ebcdic zos/ebcdic
 
 bench: zash
 	sh bench/run.sh $$(pwd)/zash

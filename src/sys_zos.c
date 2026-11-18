@@ -83,12 +83,20 @@ const char *sys_strsignal(int sig) {
 }
 
 /**
+ * @brief Descriptors the spawn map can carry (see sys_spawn()).
+ *
+ * The shell's own descriptors start at SYS_NFD, so a script that keeps a
+ * few files open pushes the terminal's duplicate up; 64 leaves room.
+ */
+#define SPAWN_FD_MAP 64
+
+/**
  * @brief Create a process running a program, with z/OS spawn().
  * @param rq What to run and how to set it up.
  * @return The child's pid, or -1 with errno set.
  */
 pid_t sys_spawn(const spawn_req *rq) {
-    int fd_map[SYS_NFD + 16];
+    int fd_map[SPAWN_FD_MAP];
     const int map_max = (int)(sizeof fd_map / sizeof fd_map[0]);
     int fd_count = 1; /* 0 would mean "inherit everything" */
     struct inheritance inh = {0};
@@ -123,8 +131,8 @@ pid_t sys_spawn(const spawn_req *rq) {
      * and spawn() fails the command with EDC5113I.  Carrying it in the map
      * keeps it open in the child for exactly that call.
      *
-     * shortcut: a shell holding more than SYS_NFD+16 descriptors loses job
-     * control for its commands; widen the map if that ever matters.
+     * shortcut: a shell holding a descriptor at or above SPAWN_FD_MAP loses
+     * job control for its commands; widen the map if that ever matters.
      */
     if (rq->tty_fd >= 0 && rq->tty_fd < map_max) {
         while (fd_count <= rq->tty_fd)
