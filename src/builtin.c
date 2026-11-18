@@ -757,8 +757,8 @@ static int b_cd(int argc, char **argv) {
     char buf[PATH_MAX];
     if (physical && getcwd(buf, sizeof buf))
         target = buf;
-    var_set("OLDPWD", old, 0);
-    var_set("PWD", target, 0);
+    var_set("OLDPWD", old, V_EXPORT);
+    var_set("PWD", target, V_EXPORT);
     free(curdir);
     curdir = xstrdup(target);
     if (print)
