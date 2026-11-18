@@ -19,6 +19,11 @@ expect lines
 send PS1='${nosuch?bad} '\r
 send echo survived\r
 expect survived
+# bash's \[ \] mark text that does not move the cursor; they are
+# dropped, so the prompt is the visible part only.
+send PS1='\\[\\W\\]: '\r
+send echo markers\r
+expect d: echo markers
 send PS1='$ '\r
 send set -o ignoreeof\r
 send \x04

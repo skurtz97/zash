@@ -22,6 +22,7 @@
 #include "exec.h"
 #include "sys.h"
 #include "parser.h"
+#include "interact.h"
 
 /* ---- trivial ones ---------------------------------------------------- */
 
@@ -904,6 +905,32 @@ static int b_type(int argc, char **argv) {
 }
 
 /**
+ * @brief The `bind` builtin: `bind [-l] ['keys'=action ...]`.
+ *
+ * The notation is the BSD shells' (`bind '^[[A'=up-history`); the
+ * defaults stay bash's.  Macros (`-m`) are not supported.
+ */
+static int b_bind(int argc, char **argv) {
+    bool list = false;
+    int status = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-l") == 0) {
+            list = true;
+            continue;
+        }
+        if (strcmp(argv[i], "-m") == 0) {
+            sh_warn("bind: -m: macros are not supported");
+            return 1;
+        }
+        if (edit_bind(argv[i]) < 0)
+            status = 1;
+    }
+    if (list)
+        edit_bind_list();
+    return status;
+}
+
+/**
  * @brief The `hash` builtin: `hash [-r] [name...]`.
  */
 static int b_hash(int argc, char **argv) {
@@ -1051,6 +1078,7 @@ const builtin builtins[] = {
     {"[", builtin_test, BI_PURE},
     {"alias", builtin_alias, 0},
     {"bg", builtin_bg, 0},
+    {"bind", b_bind, 0},
     {"break", b_break, BI_SPECIAL},
     {"cd", b_cd, 0},
     {"chdir", b_cd, 0},

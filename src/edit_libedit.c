@@ -26,6 +26,7 @@
 
 #include "exec.h"
 #include "interact.h"
+#include "shell.h"
 
 /**
  * @brief The libedit editor, created on first use.
@@ -109,4 +110,13 @@ char *edit_readline(const char *prompt, size_t *len) {
         }
         return NULL;
     }
+}
+
+int edit_bind(const char *spec) {
+    sh_warn("bind: %s: this editor reads its bindings from ~/.editrc", spec);
+    return -1;
+}
+
+void edit_bind_list(void) {
+    sh_warn("bind: -l: this editor reads its bindings from ~/.editrc");
 }

@@ -12,7 +12,10 @@ SHELL: nosuch: bad
 ${nosuch?bad} echo survived
 survived
 SHELL: nosuch: bad
-${nosuch?bad} PS1='$ '
+${nosuch?bad} PS1='\[\W\]: '
+d: echo markers
+markers
+d: PS1='$ '
 $ set -o ignoreeof
 $ 
 SHELL: use "exit" to leave the shell

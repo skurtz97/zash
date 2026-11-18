@@ -1,0 +1,18 @@
+$ bind -l | grep -c up-history
+1
+$ bind '^['=accept-line
+$ echo BOUND
+BOUND
+$ bind '^[[2~'=up-history
+$ echo AAA
+AAA
+$ echo AAA
+AAA
+$ bind '^[[2~'=nosuch
+SHELL: bind: nosuch: no such editing command
+$ bind -m '^X'=macro
+SHELL: bind: -m: macros are not supported
+$ echo STILL-OK
+STILL-OK
+$ exit
+[status 0]

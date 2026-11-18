@@ -37,6 +37,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <poll.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -440,6 +441,140 @@ static bool show_history(int index) {
     return true;
 }
 
+/* ---- bindings -------------------------------------------------------- */
+
+/** @brief The longest key sequence `bind` accepts. */
+#define BIND_SEQ_MAX 8
+/** @brief How many bindings there is room for. */
+#define BIND_MAX 24
+
+/** @brief One key sequence and the code of the action it runs. */
+typedef struct binding {
+    char seq[BIND_SEQ_MAX];
+    unsigned char len;
+    int key;
+} binding;
+
+static binding binds[BIND_MAX];
+static int nbind;
+
+/** @brief The actions `bind` can name, and the code each one runs. */
+static const struct {
+    const char *name;
+    int key;
+} bind_actions[] = {
+    {"accept-line", '\r'},
+    {"backward-char", CH_CTRL_B},
+    {"backward-word", K_WORD_LEFT},
+    {"beginning-of-line", CH_CTRL_A},
+    {"clear-screen", CH_CTRL_L},
+    {"complete", '\t'},
+    {"delete-char-backward", CH_CTRL_H},
+    {"delete-char-forward", CH_CTRL_D},
+    {"delete-word-backward", CH_CTRL_W},
+    {"delete-word-forward", K_META + 'd'},
+    {"down-history", CH_CTRL_N},
+    {"end-of-line", CH_CTRL_E},
+    {"forward-char", CH_CTRL_F},
+    {"forward-word", K_WORD_RIGHT},
+    {"kill-to-end-of-line", CH_CTRL_K},
+    {"kill-to-start-of-line", CH_CTRL_U},
+    {"transpose-chars", CH_CTRL_T},
+    {"up-history", CH_CTRL_P},
+    {"yank", CH_CTRL_Y},
+};
+
+/**
+ * @brief The action a `bind` line gave this key sequence, or `k` itself.
+ *
+ * The defaults are the ones bash has; a binding only takes over for the
+ * sequences it names.
+ */
+static int bind_key(int k, const char *seq, size_t n) {
+    for (int i = 0; i < nbind; i++)
+        if (binds[i].len == n && memcmp(binds[i].seq, seq, n) == 0)
+            return binds[i].key;
+    return k;
+}
+
+/**
+ * @brief Turn the key notation of a `bind` line into bytes.
+ *
+ * `^X` is a control key, `^[` is Escape and `^?` is Delete; anything else
+ * stands for itself.  The `& 0x3f` that makes `^A` into 0x01 also works on
+ * an EBCDIC letter, where 'A' is 0xC1.
+ *
+ * @return 0, or -1 if the notation does not fit BIND_SEQ_MAX bytes.
+ */
+static int bind_keys(const char *s, size_t len, char *out, size_t *outlen) {
+    size_t n = 0;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '^' && i + 1 < len) {
+            unsigned char d = (unsigned char)s[++i];
+            if (d == '[')
+                c = CH_ESC;
+            else if (d == '?')
+                c = CH_DEL;
+            else
+                c = (unsigned char)(d & 0x3f);
+        }
+        if (n == BIND_SEQ_MAX)
+            return -1;
+        out[n++] = (char)c;
+    }
+    if (n == 0)
+        return -1;
+    *outlen = n;
+    return 0;
+}
+
+int edit_bind(const char *spec) {
+    const char *eq = strchr(spec, '=');
+    if (eq == NULL) {
+        sh_warn("bind: %s: expected keys=action", spec);
+        return -1;
+    }
+    char keys[BIND_SEQ_MAX];
+    size_t nk = 0;
+    if (bind_keys(spec, (size_t)(eq - spec), keys, &nk) < 0) {
+        sh_warn("bind: %.*s: that is not a key sequence", (int)(eq - spec),
+                spec);
+        return -1;
+    }
+    size_t nact = sizeof bind_actions / sizeof bind_actions[0];
+    int key = -1;
+    for (size_t i = 0; i < nact; i++)
+        if (strcmp(eq + 1, bind_actions[i].name) == 0) {
+            key = bind_actions[i].key;
+            break;
+        }
+    if (key < 0) {
+        sh_warn("bind: %s: no such editing command", eq + 1);
+        return -1;
+    }
+    for (int i = 0; i < nbind; i++)
+        if (binds[i].len == nk && memcmp(binds[i].seq, keys, nk) == 0) {
+            binds[i].key = key;
+            return 0;
+        }
+    if (nbind == BIND_MAX) {
+        sh_warn("bind: no room for another binding");
+        return -1;
+    }
+    memcpy(binds[nbind].seq, keys, nk);
+    binds[nbind].len = (unsigned char)nk;
+    binds[nbind].key = key;
+    nbind++;
+    return 0;
+}
+
+void edit_bind_list(void) {
+    for (size_t i = 0; i < sizeof bind_actions / sizeof bind_actions[0]; i++)
+        printf("%s\n", bind_actions[i].name);
+    fflush(stdout);
+}
+
 /* ---- reading keys ---------------------------------------------------- */
 
 /**
@@ -470,20 +605,26 @@ static int read_key(void) {
         return k;
     }
     int c = read_byte();
-    if (c != CH_ESC)
+    if (c < 0)
         return c;
+    char seq[BIND_SEQ_MAX];
+    size_t n = 0;
+    seq[n++] = (char)c;
+    if (c != CH_ESC)
+        return bind_key(c, seq, n);
     struct pollfd pfd = {.fd = 0, .events = POLLIN};
     if (poll(&pfd, 1, 50) <= 0)
-        return CH_ESC;
+        return bind_key(CH_ESC, seq, n);
     c = read_byte();
     if (c < 0)
         return c;
+    seq[n++] = (char)c;
     if (c != '[' && c != 'O') {
         if (opt.vi) { /* vi has no meta keys: ESC, then a command */
             ed.unread = c;
             return CH_ESC;
         }
-        return K_META + c;
+        return bind_key(K_META + c, seq, n);
     }
 
     int args[2] = {0, 0};
@@ -492,6 +633,8 @@ static int read_key(void) {
         c = read_byte();
         if (c < 0)
             return c;
+        if (n < BIND_SEQ_MAX)
+            seq[n++] = (char)c;
         if (isdigit(c)) {
             args[np] = args[np] * 10 + (c - '0');
         } else if (c == ';') {
@@ -502,35 +645,49 @@ static int read_key(void) {
         }
     }
     bool ctrl = args[1] == 5 || args[1] == 3; /* Ctrl- or Alt-arrow */
+    int k;
     switch (c) {
     case 'A':
-        return K_UP;
+        k = K_UP;
+        break;
     case 'B':
-        return K_DOWN;
+        k = K_DOWN;
+        break;
     case 'C':
-        return ctrl ? K_WORD_RIGHT : K_RIGHT;
+        k = ctrl ? K_WORD_RIGHT : K_RIGHT;
+        break;
     case 'D':
-        return ctrl ? K_WORD_LEFT : K_LEFT;
+        k = ctrl ? K_WORD_LEFT : K_LEFT;
+        break;
     case 'H':
-        return K_HOME;
+        k = K_HOME;
+        break;
     case 'F':
-        return K_END;
+        k = K_END;
+        break;
     case '~':
         switch (args[0]) {
         case 1:
         case 7:
-            return K_HOME;
+            k = K_HOME;
+            break;
         case 4:
         case 8:
-            return K_END;
+            k = K_END;
+            break;
         case 3:
-            return K_DELETE;
+            k = K_DELETE;
+            break;
         default:
-            return 0;
+            k = 0;
+            break;
         }
+        break;
     default:
-        return 0; /* a key the editor has no use for */
+        k = 0; /* a key the editor has no use for */
+        break;
     }
+    return bind_key(k, seq, n);
 }
 
 /* ---- completion ------------------------------------------------------ */

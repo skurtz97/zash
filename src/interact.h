@@ -38,6 +38,14 @@ void hist_save(void);
 bool edit_usable(void);
 char *edit_readline(const char *prompt, size_t *len);
 
+/*
+ * `bind`, in the notation of the BSD shells: edit_bind() records one
+ * "keys=action" word, reporting the problem itself and returning -1;
+ * edit_bind_list() prints the action names, one per line.
+ */
+int edit_bind(const char *spec);
+void edit_bind_list(void);
+
 /* ---- complete.c ------------------------------------------------------ */
 
 /** @brief The result of asking what could complete a word. */

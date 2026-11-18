@@ -130,6 +130,10 @@ static char *prompt_escapes(const char *raw) {
         case 'e':
             sb_putc(&sb, CH_ESC);
             break;
+        case '[': /* bash's "this part is not printed" markers: the width
+                   * rule already skips control sequences, so drop them */
+        case ']':
+            break;
         case '\\':
             sb_puts(&sb, "\\\\");
             break;

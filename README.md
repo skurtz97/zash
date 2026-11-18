@@ -38,8 +38,10 @@ Think "the dash of z/OS", but more usable interactively than dash.
    all for builtins, even in pipelines and command substitutions.
 3. **Interactive comfort that is free for scripts**: job control, tab
    completion for files and commands, history, emacs- and vi-style
-   editing. A built-in editor is the default; libedit is a compile-time
-   alternative. Neither is initialised by a non-interactive shell.
+   editing. The keys are bash's, and `bind '^[[H'=beginning-of-line`
+   moves one in the BSD shells' notation. A built-in editor is the
+   default; libedit is a compile-time alternative. Neither is
+   initialised by a non-interactive shell.
 4. **The Korn shell features z/OS scripts actually use**: `print`,
    `whence`, `typeset`, `function name { }`, `(( ))`, `let`, aliases;
    accepted only where they cost other scripts nothing.
