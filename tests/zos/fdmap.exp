@@ -5,4 +5,6 @@ to9
 stderr closed in parent ok
 piped
 captured
+script descriptors ok
+and closed again
 [status 0]
