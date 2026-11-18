@@ -114,10 +114,13 @@ zash-dbg: $(COMMON) src/sys_zos.c src/zos_csi.o $(HDRS)
 
 # make zos-dbx ARGS='-c "echo hi"'
 #
-# Subcommands worth knowing: stop at file:line, where, print, dump,
-# catch SIGNAL, and multproc on|parent|child to follow a fork or spawn.
-# A dump taken by the system is read with `make zos-dump DUMP=file`
-# (dbx reads SVC and SYSMDUMP dumps, not SYSUDUMP or CEEDUMP).
+# Subcommands worth knowing: `st in main` to stop in a function, where,
+# next, print, dump, catch SIGNAL, and multproc on|parent|child to follow
+# a fork or spawn.  Break by function or address here: with ibm-clang's
+# debug info dbx reports `st at "file":line` as source not found, though
+# next and where do report file and line.  A dump taken by the system is
+# read with `make zos-dump DUMP=file` (dbx reads SVC and SYSMDUMP dumps,
+# not SYSUDUMP or CEEDUMP).
 zos-dbx: zash-dbg
 	$(DBX) ./zash-dbg $(ARGS)
 

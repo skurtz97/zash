@@ -125,7 +125,10 @@ The project is tested at several levels:
 - **A debugger** is `lldb` on Linux (`make debug`, `make attach`) and
   `dbx` on z/OS (`make zos-debug`, `make zos-dbx`); `make zos-amblist`
   maps the CSECTs of the program object when a module-level question
-  comes up. The tests use nothing beyond POSIX utilities
+  comes up. Break by function (`st in main`) or by address; on a build
+  from ibm-clang, `st at "file":line` does not resolve the source, while
+  `next` and `where` report file and line correctly. The tests use
+  nothing beyond POSIX utilities
   (`awk`, `sed`, `tr`, `wc`, `sort`), and the few that depend on ASCII
   code points are skipped automatically for an EBCDIC build.
 
