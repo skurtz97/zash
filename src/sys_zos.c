@@ -483,13 +483,21 @@ const char *sys_info(sys_info_kind kind) {
     static char buf[32];
     const unsigned char *cvt = ptr31(0x10);
     const unsigned char *ascb = ptr31(0x224);
+    /* Both are always there under TSO and batch, but a bad address here
+     * would be an S0C4 in the most visible place a shell has. */
+    if (!cvt || !ascb)
+        return "";
     switch (kind) {
     case SI_SYSNAME:
         mvs_name(cvt + 0x154, 8, buf);
         break;
-    case SI_SYSPLEX:
-        mvs_name(ptr31((uintptr_t)(cvt + 0x8c)) + 8, 8, buf);
+    case SI_SYSPLEX: {
+        const unsigned char *ecvt = ptr31((uintptr_t)(cvt + 0x8c));
+        if (!ecvt)
+            return "";
+        mvs_name(ecvt + 8, 8, buf);
         break;
+    }
     case SI_RELEASE: {
         struct utsname u;
         if (__osname(&u) < 0)
