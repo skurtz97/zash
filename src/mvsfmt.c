@@ -140,6 +140,7 @@ static void put32(unsigned char *p, uint32_t v) {
  */
 #define CSIFILTK 0
 #define CSIRESUM 149
+#define CSIS1CAT 150
 #define CSINUMEN 152
 #define CSIFLDNM 154
 
@@ -219,6 +220,14 @@ void csi_build(unsigned char *field, const char *filter) {
     size_t len = strlen(filter);
     memcpy(field + CSIFILTK, filter, len);
     mvs_to_ebcdic((char *)field + CSIFILTK, len);
+    /*
+     * CSIS1CAT: search one catalog.  The filter's first qualifier is the
+     * high-level qualifier, and "caution should be exercised in using high-
+     * level qualifiers that contain generic filters because multiple catalogs
+     * can be searched" -- every alias it matches, plus the master, which is
+     * not something a Tab key should do (Managing Catalogs, CSICATNM).
+     */
+    field[CSIS1CAT] = EB_Y;
     field[CSINUMEN] = 0;
     field[CSINUMEN + 1] = 1;
     memcpy(field + CSIFLDNM, "VOLSER  ", 8);
@@ -269,8 +278,16 @@ bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
     return true;
 }
 
-/** @brief Most IGGCSI00 calls for one search (resumes included). */
-#define CSI_MAX_CALLS 64
+/**
+ * @brief Most IGGCSI00 calls for one search (resumes included).
+ *
+ * One call fills the 64000-byte work area with roughly 1100 entries (about
+ * 58 bytes each for a name and its VOLSER), and a screen holds tens.  The
+ * only caller is Tab completion, so two calls is already more names than
+ * anyone can look at -- and a broad filter on a big catalog is the one way
+ * this feature can put real work on catalog management.
+ */
+#define CSI_MAX_CALLS 2
 
 /**
  * @brief Search the catalog: build the criteria, call, decode, and

@@ -133,6 +133,13 @@ for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
         $ZASH_TEST_WRAP "$shell" "$t" </dev/null >"$work/out" 2>&1
         echo "[status $?]" >>"$work/out"
     )
+    # An EBCDIC build's transcript is EBCDIC: convert before comparing, so
+    # the .ebcdic.exp files can be ordinary text.
+    if [ "$ZASH_EXP_SUFFIX" = ".ebcdic" ] &&
+        iconv -f IBM-1047 -t ISO8859-1 "$work/out" >"$work/conv" 2>/dev/null
+    then
+        mv "$work/conv" "$work/out"
+    fi
     # A test that cannot run here (no pseudo-terminal driver) exits 77.
     if [ "$(tail -n 1 "$work/out")" = "[status 77]" ]; then
         skip=$((skip + 1))
@@ -141,13 +148,19 @@ for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
     fi
     # Error messages name the shell and script; make them comparable.
     sed -e "s|$t|SCRIPT|g" -e "s|$shell|SHELL|g" -e "$drop" "$work/out" >"$work/got"
-    if "$cmpcmd" -s "$work/got" "${t%.sh}.exp"; then
+    exp="${t%.sh}.exp"
+    # A test whose answer depends on the shell's character set can record
+    # one per mode: tests/zos/ebcdic.ebcdic.exp, named by the caller.
+    if [ -n "$ZASH_EXP_SUFFIX" ] && [ -f "${t%.sh}$ZASH_EXP_SUFFIX.exp" ]; then
+        exp="${t%.sh}$ZASH_EXP_SUFFIX.exp"
+    fi
+    if "$cmpcmd" -s "$work/got" "$exp"; then
         pass=$((pass + 1))
         [ "$verbose" = 1 ] && echo "ok   $name"
     else
         fail=$((fail + 1))
         echo "FAIL $name" >&2
-        "$diffcmd" "${t%.sh}.exp" "$work/got" | sed 's/^/    /' >&2
+        "$diffcmd" "$exp" "$work/got" | sed 's/^/    /' >&2
     fi
 done
 if [ "$fail" -gt 0 ]; then

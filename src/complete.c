@@ -259,6 +259,8 @@ static bool add_mvs(candidates *c, const char *typed) {
     if (*p != '\'')
         return true;
     p++;
+    if (*p == '\0')
+        return true; /* nothing typed: every name in the catalog matches */
     if (strlen(p) > MVS_DSN_MAX)
         return true; /* too long for a name: no candidates */
     x.tail = "'";
