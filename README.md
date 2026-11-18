@@ -62,8 +62,8 @@ Think "the dash of z/OS", but more usable interactively than dash.
 
 | Platform | Compiler | Standard |
 |---|---|---|
-| Linux | Clang (GCC also builds it cleanly) | `-std=c11` |
-| z/OS | IBM Open XL C/C++ (`ibm-clang`) | `-std=c11` |
+| Linux | Clang (GCC also builds it cleanly) | `-std=c17` |
+| z/OS | IBM Open XL C/C++ (`ibm-clang`) | `-std=c17` |
 
 The code is plain C11; the few attributes it uses are behind macros. See
 [DESIGN.md](DESIGN.md#language-level) for the language level and the
@@ -76,7 +76,7 @@ version, which remains the reference and is what Linux builds use.
 ## Building
 
 ```sh
-make                 # Linux, clang, -std=c11
+make                 # Linux, clang, -std=c17
 make EDIT=libedit LDLIBS=-ledit   # use libedit, not the built-in editor
 make check           # run the test suite
 make asan            # build zash-asan (ASan + UBSan) and run the tests
@@ -88,6 +88,10 @@ make format tidy doc # clang-format, clang-tidy, Doxygen
 make zos-ascii       # z/OS, ibm-clang, ASCII mode (zopen convention)
 make zos-ebcdic      # z/OS, ibm-clang, EBCDIC (IBM-1047) mode
 make zos-check       # z/OS: functional tests only, no sanitizers
+make zos-heapcheck   # z/OS: the same tests with LE heap check zones on
+make zos-debug       # z/OS: unoptimised ./zash-dbg for dbx
+make zos-dbx         # z/OS: run ./zash-dbg under dbx
+make zos-amblist     # z/OS: CSECT map of the program object
 ```
 
 Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The Makefile is one
@@ -113,8 +117,15 @@ The project is tested at several levels:
   need python3 and are skipped without it.
 - **On z/OS** `make zos-check` runs the same behavioural and
   process-accounting tests, plus a z/OS-only group (`tests/zos/`), in
-  either character mode. It checks functionality only: there is no ASan,
-  UBSan or Valgrind there. The tests use nothing beyond POSIX utilities
+  either character mode. There is no ASan, UBSan or Valgrind there, but
+  Language Environment can put a check zone after every heap element and
+  validate the heap on every request, which turns an overlay into a
+  U4042 abend: `make zos-heapcheck` runs the whole suite that way, and
+  `tests/zos/fuzz.sh` runs its own cases under it.
+- **A debugger** is `lldb` on Linux (`make debug`, `make attach`) and
+  `dbx` on z/OS (`make zos-debug`, `make zos-dbx`); `make zos-amblist`
+  maps the CSECTs of the program object when a module-level question
+  comes up. The tests use nothing beyond POSIX utilities
   (`awk`, `sed`, `tr`, `wc`, `sort`), and the few that depend on ASCII
   code points are skipped automatically for an EBCDIC build.
 

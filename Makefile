@@ -16,6 +16,9 @@
 #   make zos-ebcdic       z/OS build, EBCDIC program
 #   make zos-check        z/OS: run the functional tests (no sanitizers)
 #   make zos-heapcheck    z/OS: the same tests under LE heap checking
+#   make zos-debug        z/OS debug build ./zash-dbg (dbx wants -g)
+#   make zos-dbx          z/OS: run ./zash-dbg under dbx
+#   make zos-amblist      z/OS: map the program object's CSECTs with AMBLIST
 #   make format / tidy
 
 CC       = clang
@@ -50,8 +53,15 @@ CLANG_TIDY   = clang-tidy
 
 LLDB = lldb
 DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer 
+# dbx is what z/OS has; lldb and gdb are not there.
+DBX ?= dbx
+# dbx needs -g and read/write load; no optimisation or inlining.
+ZDBGFLAGS ?= -O0 -g3 -m64 -fno-omit-frame-pointer
 ARGS =
 PID =
+DUMP ?=
+# LISTLOAD|LISTIDR|LISTOBJ, see mvs-diagnosis-tools-and-aids for the syntax
+AMBLIST_STMT ?= LISTLOAD OUTPUT=BOTH
 
 
 EDIT   = builtin
@@ -90,6 +100,39 @@ debug: zash-debug
 attach:
 	@if [ -z "$(PID)" ]; then echo 'usage: make attach PID=pid' >&2; exit 2; fi
 	$(LLDB) -p $(PID)
+
+
+# z/OS debug build: same sources, -O0 -g3, no inlining.
+zash-dbg: $(COMMON) src/sys_zos.c src/zos_csi.o $(HDRS)
+	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZDBGFLAGS) -fzos-le-char-mode=ascii \
+	    -o $@ $(COMMON) src/sys_zos.c src/zos_csi.o $(LDLIBS)
+
+# make zos-dbx ARGS='-c "echo hi"'
+#
+# Subcommands worth knowing: stop at file:line, where, print, dump,
+# catch SIGNAL, and multproc on|parent|child to follow a fork or spawn.
+# A dump taken by the system is read with `make zos-dump DUMP=file`
+# (dbx reads SVC and SYSMDUMP dumps, not SYSUDUMP or CEEDUMP).
+zos-dbx: zash-dbg
+	$(DBX) ./zash-dbg $(ARGS)
+
+# make zos-attach PID=12345
+zos-attach: zash-dbg
+	@if [ -z "$(PID)" ]; then echo 'usage: make zos-attach PID=pid' >&2; exit 2; fi
+	$(DBX) -a $(PID) ./zash-dbg
+
+# make zos-dump DUMP=/tmp/sysmdu
+zos-dump: zash-dbg
+	@if [ -z "$(DUMP)" ]; then echo 'usage: make zos-dump DUMP=file' >&2; exit 2; fi
+	$(DBX) -C $(DUMP) ./zash-dbg
+
+# Map the CSECTs, AMODE/RMODE and entry points of the built program object,
+# and of the HLASM routine's object module.  amblist reads the control
+# statement on stdin and needs a leading blank; the output is long, so it
+# goes to a file.
+zos-amblist: zos-ascii zos_csi.o
+	echo ' $(AMBLIST_STMT)' | amblist ./zash > zash.amblist
+	echo ' LISTOBJ' | amblist src/zos_csi.o > zos_csi.amblist
 
 
 # HLASM reads its source as EBCDIC records split at X'15'; the file in git
@@ -218,9 +261,11 @@ install: zash
 	cp zash $(DESTDIR)$(BINDIR)/zash
 
 clean:
-	rm -f zash zash-asan src/*.o compile_commands.json
+	rm -f zash zash-asan zash-dbg zash-mvslint src/*.o compile_commands.json
+	rm -f zash.amblist zos_csi.amblist
 	rm -rf doc cov
 
-.PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy doc coverage \
-        install clean \
-        zos-ascii zos-ebcdic zos-check
+.PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy doc \
+        coverage install clean \
+        zos-ascii zos-ebcdic zos-check zos-heapcheck zos-debug zos-dbx \
+        zos-attach zos-dump zos-amblist

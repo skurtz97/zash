@@ -49,11 +49,11 @@ creation and character encoding.
 
 ## Language level
 
-- **C11**, compiled with `-std=c11` and no compiler extensions beyond a
+- **C17**, compiled with `-std=c17` and no compiler extensions beyond a
   few attributes that are wrapped in macros. C23 was tried first and
   dropped: it cannot be relied on for the z/OS toolchain.
 - **Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS.** The tree
-  also builds cleanly with GCC (`-std=c11 -pedantic -Wall -Wextra`),
+  also builds cleanly with GCC (`-std=c17 -pedantic -Wall -Wextra`),
   which is checked from time to time to keep the code honest. The legacy
   z/OS XL C/C++ (`xlc`) is not a target.
 - What the code uses from C11 and C99: `_Noreturn`, `_Static_assert`,
