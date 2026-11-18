@@ -808,10 +808,12 @@ terminal that is the default (`jobs.c`).
 2. **Extensions, job control and the interactive layer** (done on Linux,
    tested there under ASan/UBSan; interactive tests need a
    pseudo-terminal).
-3. **First z/OS build**: compile with Open XL in both character modes,
-   resolve every `VERIFY` in `sys_zos.c` and `charset.h`, run the suite,
-   try the editor on a real terminal, benchmark against `/bin/sh` with
-   and without `_BPX_SHAREAS`.
+3. **First z/OS build** (done): compiles with Open XL in both character
+   modes, the suite passes under the LE heap checker, and the benchmarks
+   are faster than every shell there but ksh88, which zash matches on
+   external commands (see the tables in README). Still open: the editor
+   on a real terminal, the remaining `VERIFY` notes in `sys_zos.c`, and
+   the benchmarks under `_BPX_SHAREAS=` other than the default.
 4. **`[[ ]]`** (done), then whatever real z/OS scripts turn out to need.
 5. **z/OS features**: file tagging and auto-conversion, data set
    completion, `time`, job names, message IDs, `ZOS_*` (written, VERIFY

@@ -81,7 +81,7 @@ make EDIT=libedit LDLIBS=-ledit   # use libedit, not the built-in editor
 make check           # run the test suite
 make asan            # build zash-asan (ASan + UBSan) and run the tests
 make valgrind        # run the tests under Valgrind
-make bench           # CPU time against dash, bash, ksh (or /bin/sh)
+make bench           # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
 make compdb          # write compile_commands.json for clangd
 make format tidy doc # clang-format, clang-tidy, Doxygen
 
@@ -145,33 +145,64 @@ On Linux the shell is feature-complete for its first release: the
 scripting core, the FreeBSD and Korn extensions, job control, and the
 interactive layer (built-in editor with emacs and vi modes, completion,
 history, `fc`; libedit optional). It builds warning-free with Clang and
-GCC as C11 and passes its suite plain, under ASan/UBSan, and under
+GCC as C17 and passes its suite plain, under ASan/UBSan, and under
 Valgrind.
 
-**Nothing has been compiled or run on z/OS yet.** `sys_zos.c`, the EBCDIC
-control codes in `charset.h` and `tests/zos/` are written from
-documentation. That build is the next milestone; see
+On z/OS it builds in both character modes with Open XL, passes its suite
+(including the `zos/` group, run under the LE heap checker) and debugs
+with `dbx`; `make zos-debug`, `zos-dbx`, `zos-heapcheck` and
+`zos-amblist` are the entry points. Data set redirection and `tso` are
+the parts still written from documentation; see
 [DESIGN.md](DESIGN.md#roadmap).
 
 CPU seconds (user+sys, children included) on Linux x86-64, `make bench`.
 Timings vary by a few hundredths between runs, and the two
 process-creation rows by more:
 
-| benchmark | zash | dash | bash |
-| --- | --- | --- | --- |
-| `$(builtin)` x 40000 | 0.02 | 7.80 | 13.44 |
-| function calls | 0.03 | 0.08 | 0.25 |
-| arithmetic loop | 0.08 | 0.20 | 0.56 |
-| `(( ))`, `let`, integer variables | 0.11 | n/a | 0.72 |
-| small pipelines and `$(a \| b)` | 1.66 | 2.58 | 3.55 |
-| `while read` over a file | 0.05 | 0.38 | 0.30 |
-| 2000 external commands | 1.46 | 1.42 | 1.97 |
-| parameter expansion and `case` | 0.15 | 0.18 | 0.74 |
+| benchmark | zash | dash | bash | ksh | oksh |
+| --- | --- | --- | --- | --- | --- |
+| `$(builtin)` x 40000 | 0.01 | 13.08 | 29.48 | 0.10 | 40.03 |
+| function calls | 0.02 | 0.07 | 0.24 | 0.12 | 0.12 |
+| arithmetic loop | 0.08 | 0.18 | 0.53 | 0.26 | 0.32 |
+| `(( ))`, `let`, integer variables | 0.08 | n/a | 0.55 | 0.22 | 0.32 |
+| small pipelines and `$(a \| b)` | 2.34 | 3.78 | 5.24 | 1.54 | 3.72 |
+| `while read` over a file | 0.05 | 0.07 | 0.23 | 0.11 | 0.10 |
+| 2000 external commands | 0.56 | 0.53 | 0.85 | 0.58 | 0.80 |
+| parameter expansion and `case` | 0.11 | 0.19 | 0.51 | 0.39 | 0.35 |
+| `[ ]` tests in a loop | 0.05 | 0.16 | 0.43 | 0.17 | 0.22 |
 
 Running an external command costs zash about what it costs dash on
-Linux, where `fork()` is cheap. On z/OS, where it is not, the
-process-creation rows should favour zash by much more. That is still to
-be measured.
+Linux, where `fork()` is cheap. On z/OS it is not, and that is where the
+gap opens. The same benchmarks on z/OS (ASCII build), run
+as `sh bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. `/bin/sh` here is
+IBM's port of **ksh88**, not ksh93 (its usage string is
+`sh [-abCefhikKLmnprtuvx]`, and it rejects `${.sh.version}`):
+
+| benchmark | zash | /bin/sh | bash | zsh | oksh |
+| --- | --- | --- | --- | --- | --- |
+| `$(builtin)` x 40000 | 0.04 | 19.26 | 277.70 | 229.02 | port bug |
+| function calls | 0.08 | 0.67 | 1.14 | 0.61 | 0.52 |
+| arithmetic loop | 0.20 | 1.55 | 2.12 | 0.98 | 1.35 |
+| `(( ))`, `let`, integer variables | 0.18 | n/a | 2.27 | 0.82 | 1.30 |
+| small pipelines and `$(a \| b)` | 0.73 | 1.65 | 34.57 | 28.07 | port bug |
+| `while read` over a file | 0.31 | 0.91 | 0.83 | 3.29 | port bug |
+| 2000 external commands | 0.54 | 0.52 | 14.28 | 11.68 | 10.20 |
+| parameter expansion and `case` | 0.27 | 3.02 | 1.81 | 0.98 | 1.11 |
+| `[ ]` tests in a loop | 0.13 | 1.40 | 1.96 | 1.08 | 0.94 |
+| file tagging and auto-conversion | 0.40 | 1.01 | 8.47 | 7.21 | n/a |
+
+The gap is process creation: every command substitution and pipeline
+stage costs a full z/OS spawn there, from 14 s (bash, 2000 commands) to
+277 s (bash, 40000 substitutions). zash does those substitutions and
+`print`/`echo` pipeline stages in-shell, so its rows stay near ksh88's,
+which is what z/OS shops already pay. Plain external commands cost
+zash what they cost `/bin/sh` (0.54 against 0.52), so nothing was traded
+away for the rest.
+
+The `port bug` entries are the third-party `oksh` port's, not zash's:
+on there `echo hi | cat` prints two bytes of garbage, so those rows
+measure nothing and the run reports a differing result. n/a means the
+shell lacks the feature the benchmark uses.
 
 ## License
 
