@@ -1,0 +1,8 @@
+#!/bin/sh
+# The tests' expected output was recorded with GNU tools.  z/OS ships
+# IBM versions first on PATH; the zopen package has GNU ones under a g
+# prefix.  Use those, and fall back to the system tool when there is no
+# GNU copy.  Copied under each name the tests need (see run.sh).
+tool=${0##*/}
+command -v "g$tool" >/dev/null 2>&1 && exec "g$tool" "$@"
+exec "/bin/$tool" "$@"

@@ -55,6 +55,18 @@ Linux) platform=linux ;;
 OS/390) platform=zos ;;
 *) platform=none ;;
 esac
+# The .exp files were recorded with GNU tools.  z/OS puts its own versions
+# first on PATH, so give the tests the GNU ones where they differ.
+if [ "$platform" = zos ]; then
+    PATH=$here/tools/zos-gnu:$PATH
+    export PATH
+fi
+# z/OS also adds to stderr what Linux never prints: the LE banner for every
+# process killed by a signal, and EDC message ids inside strerror() text.
+drop=
+if [ "$platform" = zos ]; then
+    drop='/^CEE5[0-9][0-9][0-9]S The signal SIG.* was received\.$/d;s/EDC[0-9][0-9][0-9][0-9]I //g'
+fi
 # "\101" is "A" only if the shell was built for ASCII.
 if [ "$("$shell" -c "printf '\\101'")" = A ]; then
     ascii=1
@@ -100,7 +112,7 @@ for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
         continue
     fi
     # Error messages name the shell and script; make them comparable.
-    sed -e "s|$t|SCRIPT|g" -e "s|$shell|SHELL|g" "$work/out" >"$work/got"
+    sed -e "s|$t|SCRIPT|g" -e "s|$shell|SHELL|g" -e "$drop" "$work/out" >"$work/got"
     if cmp -s "$work/got" "${t%.sh}.exp"; then
         pass=$((pass + 1))
         [ "$verbose" = 1 ] && echo "ok   $name"
