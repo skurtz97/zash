@@ -395,7 +395,8 @@ Code outside `sys_*.c` tests `SYS_MVS`, a compile-time 0 or 1, so the
 Linux build compiles the z/OS-only branches away entirely.
 
 It **compiles and runs on z/OS**.  `make zos-ascii` and `make zos-ebcdic`
-build it with ibm-clang for both character sets, `tests/zos/*` drive spawn,
+build it with ibm-clang for both character sets (ASCII is `./zash`, the
+build zopen uses; EBCDIC is `./zash-ebcdic`), `tests/zos/*` drive spawn,
 pipes, the environment handed to `spawn()`, tagging, TSO and the MVS
 decoders there, and `make zos-heapcheck` runs the whole suite under LE
 `HEAPCHK` and `HEAPZONES`, the nearest thing z/OS has to ASan.  What no

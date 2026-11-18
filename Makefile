@@ -174,12 +174,16 @@ zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
 	    $(LDLIBS)
 
+# z/OS: ASCII is the build zopen uses, and the one ./zash is.  EBCDIC
+# goes to its own name so the two never overwrite each other: make would
+# otherwise call a rebuild of the other mode "up to date" and leave the
+# old one in place.
 zos-ascii: $(COMMON) src/sys_zos.c src/zos_csi.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o zash \
 	    $(COMMON) src/sys_zos.c src/zos_csi.o $(LDLIBS)
 
 zos-ebcdic: $(COMMON) src/sys_zos.c src/zos_csi.o $(HDRS)
-	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ebcdic -o zash \
+	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ebcdic -o zash-ebcdic \
 	    $(COMMON) src/sys_zos.c src/zos_csi.o $(LDLIBS)
 
 check: zash

@@ -88,7 +88,7 @@ make compdb          # write compile_commands.json for clangd
 make format tidy doc # clang-format, clang-tidy, Doxygen
 
 make zos-ascii       # z/OS, ibm-clang, ASCII mode (zopen convention)
-make zos-ebcdic      # z/OS, ibm-clang, EBCDIC (IBM-1047) mode
+make zos-ebcdic      # the same in EBCDIC (IBM-1047), as zash-ebcdic
 make zos-check       # z/OS: functional tests only, no sanitizers
 make zos-heapcheck   # z/OS: the same tests with LE heap check zones on
 make zos-debug       # z/OS: unoptimised ./zash-dbg for dbx
