@@ -1,3 +1,5 @@
+# shellcheck disable=SC2283
+# ^ cleaner lints this makefile as shell; `NAME = value` is make syntax.
 .POSIX:
 .SUFFIXES:
 .SUFFIXES: .c .o
@@ -53,15 +55,16 @@ CLANG_TIDY   = clang-tidy
 
 LLDB = lldb
 DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer 
-# dbx is what z/OS has; lldb and gdb are not there.
-DBX ?= dbx
+# dbx is what z/OS has; lldb and gdb are not there.  (`NAME = value` is
+# make syntax, as everywhere else in this file; z/OS make rejects `?=`.)
+DBX = dbx
 # dbx needs -g and read/write load; no optimisation or inlining.
-ZDBGFLAGS ?= -O0 -g3 -m64 -fno-omit-frame-pointer
+ZDBGFLAGS = -O0 -g3 -m64 -fno-omit-frame-pointer
 ARGS =
 PID =
-DUMP ?=
+DUMP =
 # LISTLOAD|LISTIDR|LISTOBJ, see mvs-diagnosis-tools-and-aids for the syntax
-AMBLIST_STMT ?= LISTLOAD OUTPUT=BOTH
+AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 
 
 EDIT   = builtin
