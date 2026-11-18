@@ -10,3 +10,4 @@ fuzz/corpus/
 crash-*
 /zash-mvslint
 zash-debug
+__pycache__/
