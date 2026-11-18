@@ -18,7 +18,7 @@
 #   make format / tidy
 
 CC       = clang
-CSTD     = -std=c11
+CSTD     = -std=c17
 WARN     = -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
            -Wconversion -Wno-sign-conversion
 OPT      = -O2
