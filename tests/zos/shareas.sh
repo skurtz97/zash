@@ -1,15 +1,24 @@
 # z/OS: with _BPX_SHAREAS=YES a spawned child shares the shell's address
 # space; with NO it gets its own.  xasid is the ps(1) address space id.
-# ps cannot write to a pipe the shell made two spawns up (issue #1), so
-# each child writes its address space id to a file and the shell reads it.
-asid() { "$@" >asid.out 2>/dev/null; tr -d ' ' <asid.out; }
-me=$(ps -o xasid= -p $$ | tr -d ' ')
+# Look at a live /bin/sleep rather than asking /bin/sh to run ps: /bin/sh
+# has the sticky bit on z/OS, and spawn() is required to give such a file
+# its own address space regardless of _BPX_SHAREAS.
+asid_of() { ps -o xasid= -p "$1" | tr -d ' '; }
+me=$(asid_of $$)
 _BPX_SHAREAS=YES; export _BPX_SHAREAS
-child=$(asid /bin/sh -c 'ps -o xasid= -p $$')
-[ "$child" = "$me" ] && echo "YES: same address space" || echo "YES: different ($me $child)"
+/bin/sleep 1 & child=$!
+shared=$(asid_of "$child")
+wait "$child"
+[ "$shared" = "$me" ] && echo "YES: same address space" || echo "YES: different ($me $shared)"
 _BPX_SHAREAS=NO
-child=$(asid /bin/sh -c 'ps -o xasid= -p $$')
-[ "$child" != "$me" ] && echo "NO: own address space" || echo "NO: shared"
+/bin/sleep 1 & child=$!
+own=$(asid_of "$child")
+wait "$child"
+[ "$own" != "$me" ] && echo "NO: own address space" || echo "NO: shared"
 # A subshell is a fork(): always its own address space.
-child=$( (ps -o xasid= -p $(/bin/sh -c 'echo $PPID') >asid.out 2>/dev/null); tr -d ' ' <asid.out )
+child=$(
+    /bin/sleep 1 & p=$!
+    asid_of "$p"
+    wait "$p"
+)
 [ "$child" != "$me" ] && echo "fork: own address space" || echo "fork: shared"
