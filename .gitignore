@@ -9,5 +9,10 @@ cov/
 fuzz/corpus/
 crash-*
 /zash-mvslint
-zash-debug
+/zash-dbg
+/zash-debug
+/zash-ebcdic
+/zash-ebcdic-dbg
+/zash.amblist
+/zos_csi.amblist
 __pycache__/
