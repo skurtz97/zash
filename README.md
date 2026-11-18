@@ -61,7 +61,7 @@ Think "the dash of z/OS", but more usable interactively than dash.
 ## Toolchain
 
 | Platform | Compiler | Standard |
-|---|---|---|
+| --- | --- | --- |
 | Linux | Clang (GCC also builds it cleanly) | `-std=c17` |
 | z/OS | IBM Open XL C/C++ (`ibm-clang`) | `-std=c17` |
 
@@ -94,10 +94,10 @@ make zos-dbx         # z/OS: run ./zash-dbg under dbx
 make zos-amblist     # z/OS: CSECT map of the program object
 ```
 
-Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The Makefile is one
-flat, plain `.POSIX` makefile: it works with any `make` and never invokes
-make recursively. Variant builds (sanitizers, the z/OS modes) are single
-compile-and-link commands over the source list.
+Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The
+Makefile is one flat, plain `.POSIX` makefile: it works with any `make`
+and never invokes make recursively. Variant builds (sanitizers, the
+z/OS modes) are single compile-and-link commands over the source list.
 
 ## Testing
 
@@ -158,7 +158,7 @@ Timings vary by a few hundredths between runs, and the two
 process-creation rows by more:
 
 | benchmark | zash | dash | bash |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `$(builtin)` x 40000 | 0.02 | 7.80 | 13.44 |
 | function calls | 0.03 | 0.08 | 0.25 |
 | arithmetic loop | 0.08 | 0.20 | 0.56 |
