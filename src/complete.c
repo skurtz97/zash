@@ -290,9 +290,12 @@ static bool add_mvs(candidates *c, const char *typed) {
     char f2[MVS_DSN_MAX + 8];
     snprintf(f1, sizeof f1, "%s*", p);
     snprintf(f2, sizeof f2, "%s*.%s", p, first ? "*" : "**");
-    /* A failed search just contributes nothing: Tab rings the bell. */
+    /* A failed search just contributes nothing: Tab rings the bell.  Once
+     * the first has filled the list the second is pointless, and every
+     * search costs a 64 KB block below the bar. */
     (void)sys_catalog_list(f1, mvs_add, &x);
-    (void)sys_catalog_list(f2, mvs_add, &x);
+    if (x.c->count < MVS_MAX_CANDIDATES)
+        (void)sys_catalog_list(f2, mvs_add, &x);
     return true;
 }
 

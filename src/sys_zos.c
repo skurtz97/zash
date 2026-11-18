@@ -581,6 +581,7 @@ _Static_assert(offsetof(csi_block, save) == 12, "zos_csi.s SAVE");
 _Static_assert(offsetof(csi_block, reason) == 84, "zos_csi.s REASON");
 _Static_assert(offsetof(csi_block, regs) == 88, "zos_csi.s REGS");
 _Static_assert(offsetof(csi_block, rc) == 216, "zos_csi.s RC");
+_Static_assert(sizeof(csi_block) <= 64 * 1024 + 512, "below-the-bar block");
 
 /**
  * @brief One IGGCSI00 call (a csi_call_fn).
@@ -604,23 +605,29 @@ bool sys_has_catalog(void) {
     return true;
 }
 
+/** @brief True while a search holds the one below-the-bar block. */
+static bool csi_in_flight;
+
 /**
  * @brief List cataloged names that match a CSI filter key.
  *
- * The block (64 KB) is allocated for the call and freed after it:
- * completion is interactive and rare, and below-the-bar storage is the
- * scarce kind.
- *
- * VERIFY: not yet run.
+ * One 64 KB block, allocated for the call and freed before it returns:
+ * completion issues a search per Tab, and below-the-bar storage is the
+ * scarce kind.  A nested search is refused rather than given a second
+ * block, so the shell never holds more than one.
  *
  * @return false if the catalog could not be searched.
  */
 bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
+    if (csi_in_flight)
+        return false;
     csi_block *b = __malloc31(sizeof *b);
     if (!b)
         return false;
     csi_area a = {b->reason, b->field, b->work, CSI_WORK};
+    csi_in_flight = true;
     bool ok = csi_search(filter, &a, csi_call, b, fn, arg);
+    csi_in_flight = false;
     free(b);
     return ok;
 }
