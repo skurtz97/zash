@@ -544,7 +544,7 @@ bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
         return false;
     csi_area a = {b->reason, b->field, b->work, CSI_WORK};
     bool ok = csi_search(filter, &a, csi_call, b, fn, arg);
-    __free31(b);
+    free(b);
     return ok;
 }
 
@@ -634,7 +634,7 @@ int sys_dynalloc(const char *request, char *msg, size_t msglen) {
     memcpy(text, request, len + 1);
     mvs_to_ebcdic(text, len);
     int rc = bpxwdyn(text);
-    __free31(text);
+    free(text);
     if (rc)
         snprintf(msg, msglen, "BPXWDYN return code %d (X'%08X')", rc,
                  (unsigned)rc);
