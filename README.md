@@ -204,6 +204,26 @@ on there `echo hi | cat` prints two bytes of garbage, so those rows
 measure nothing and the run reports a differing result. n/a means the
 shell lacks the feature the benchmark uses.
 
+## Roadmap
+
+Linux is feature-complete for the first release (see [Status](#status)).
+On z/OS, in order:
+
+1. **Manual pages**: `zash(1)` and a page per builtin group, installed by
+   `make install`, kept beside the code they document.
+2. **The editor on a real terminal**: interactive tests on a 3270-style
+   terminal, in both character modes.
+3. **`_BPX_SHAREAS`**: the benchmark rows above re-run under
+   `_BPX_SHAREAS=YES`, `NO` and `REUSE`.
+4. **The remaining `VERIFY` notes**: `sys_zos.c`, `charset.h`, the EBCDIC
+   `$'\cX'` codes and the data set paths, each checked on hardware and
+   the note removed.
+5. **z/OS conveniences**: `tag`, `alloc`/`free` and `tso` builtins, MVS
+   data set redirection, job names, message IDs.
+
+[DESIGN.md](DESIGN.md#roadmap) has the longer version, including why each
+item is where it is.
+
 ## License
 
 BSD 2-Clause. See [LICENSE](LICENSE).
