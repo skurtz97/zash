@@ -53,6 +53,9 @@ int sys_open(const char *path, int flags, mode_t mode);
 /* Returns the mask of descriptors 0..SYS_NFD-1 open at startup. */
 unsigned sys_init(void);
 
+/* Description of a signal, as strsignal() (which z/OS lacks). */
+const char *sys_strsignal(int sig);
+
 /**
  * @brief 1 when built for z/OS (file tags, MVS services), else 0.
  *

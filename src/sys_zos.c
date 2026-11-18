@@ -24,9 +24,63 @@
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <unistd.h>
+#include <signal.h>
 
 #include "charset.h"
 #include "sys.h"
+
+/**
+ * @brief Describe a signal.
+ *
+ * The z/OS C library has no strsignal(), so the common signals are
+ * described here in glibc's words, which is what dash prints and what the
+ * tests expect.
+ *
+ * @return Static text; for an unlisted signal, a buffer overwritten by the
+ *         next such call.
+ */
+const char *sys_strsignal(int sig) {
+    static const struct {
+        int sig;
+        const char *text;
+    } table[] = {
+        {SIGHUP, "Hangup"},
+        {SIGINT, "Interrupt"},
+        {SIGQUIT, "Quit"},
+        {SIGILL, "Illegal instruction"},
+        {SIGTRAP, "Trace/breakpoint trap"},
+        {SIGABRT, "Aborted"},
+        {SIGBUS, "Bus error"},
+        {SIGFPE, "Floating point exception"},
+        {SIGKILL, "Killed"},
+        {SIGUSR1, "User defined signal 1"},
+        {SIGSEGV, "Segmentation fault"},
+        {SIGUSR2, "User defined signal 2"},
+        {SIGPIPE, "Broken pipe"},
+        {SIGALRM, "Alarm clock"},
+        {SIGTERM, "Terminated"},
+        {SIGCHLD, "Child exited"},
+        {SIGCONT, "Continued"},
+        {SIGSTOP, "Stopped (signal)"},
+        {SIGTSTP, "Stopped"},
+        {SIGTTIN, "Stopped (tty input)"},
+        {SIGTTOU, "Stopped (tty output)"},
+        {SIGURG, "Urgent I/O condition"},
+        {SIGXCPU, "CPU time limit exceeded"},
+        {SIGXFSZ, "File size limit exceeded"},
+        {SIGVTALRM, "Virtual timer expired"},
+        {SIGPROF, "Profiling timer expired"},
+        {SIGPOLL, "I/O possible"},
+        {SIGSYS, "Bad system call"},
+    };
+    for (size_t i = 0; i < sizeof table / sizeof table[0]; i++) {
+        if (table[i].sig == sig)
+            return table[i].text;
+    }
+    static char other[sizeof "Signal -2147483648"];
+    snprintf(other, sizeof other, "Signal %d", sig);
+    return other;
+}
 
 /**
  * @brief Create a process running a program, with z/OS spawn().

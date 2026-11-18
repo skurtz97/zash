@@ -27,6 +27,12 @@
 #include "parser.h"
 #include "sys.h"
 
+/* POSIX may leave PIPE_BUF undefined when the limit varies by file (z/OS
+   does); _POSIX_PIPE_BUF is the guaranteed minimum. */
+#ifndef PIPE_BUF
+#define PIPE_BUF _POSIX_PIPE_BUF
+#endif
+
 /**
  * @brief A `break`, `continue` or `return` is in progress.
  */
@@ -287,7 +293,8 @@ static char **zos_environ(char **envp, const char *name, bool foreground) {
         const char *base = strrchr(name, '/');
         base = base ? base + 1 : name;
         char *text = arena_alloc(&scratch, sizeof "_BPX_JOBNAME=" + 8);
-        char *p = stpcpy(text, "_BPX_JOBNAME=");
+        memcpy(text, "_BPX_JOBNAME=", sizeof "_BPX_JOBNAME=" - 1);
+        char *p = text + sizeof "_BPX_JOBNAME=" - 1; /* no stpcpy on z/OS */
         char *start = p;
         for (; *base && p - start < 8; base++) {
             char c = (char)toupper((unsigned char)*base);

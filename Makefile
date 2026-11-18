@@ -33,7 +33,11 @@ SANFLAGS = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 ZCC       = ibm-clang
 ZAS       = as
 ZCFLAGS   = $(CSTD) $(WARN) -O2 -m64
-ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_ALL_SOURCE -D_OPEN_SYS_FILE_EXT=1
+
+# _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
+# (_XOPEN_SOURCE 700 is not accepted).  _EXT: IBM extensions (fetch()).
+ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_POSIX_C_SOURCE=200809L -D_ALL_SOURCE \
+            -D_EXT -D_OPEN_SYS_FILE_EXT=1
 
 PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin

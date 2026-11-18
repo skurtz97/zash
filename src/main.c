@@ -13,7 +13,9 @@
 #include "interact.h"
 #include "parser.h"
 
+#ifndef environ /* z/OS <stdlib.h> defines it as a macro */
 extern char **environ;
+#endif
 
 /**
  * @brief Current option settings.
@@ -337,7 +339,6 @@ static void read_profiles(void) {
     }
 }
 
-
 /**
  * @brief Print the command-line synopsis.
  *
@@ -367,8 +368,8 @@ static void usage_print(output *o, bool full) {
     letters[n] = '\0';
 
     const char *name = arg0 ? arg0 : "zash";
-    out_printf(o, "usage: %s [-+%s] [-+o option]... [script [arg...]]\n",
-               name, letters);
+    out_printf(o, "usage: %s [-+%s] [-+o option]... [script [arg...]]\n", name,
+               letters);
     out_printf(o,
                "       %s [-+%s] [-+o option]... -c command [name [arg...]]\n",
                name, letters);
@@ -390,7 +391,6 @@ static void usage_print(output *o, bool full) {
     }
     out_putc(o, '\n');
 }
-
 
 /**
  * @brief Start the shell.

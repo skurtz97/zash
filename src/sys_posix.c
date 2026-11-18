@@ -43,6 +43,14 @@ bool sys_spawn_gives_tty(void) {
 }
 
 /**
+ * @brief Describe a signal.
+ * @return strsignal()'s text; valid until the next call.
+ */
+const char *sys_strsignal(int sig) {
+    return strsignal(sig);
+}
+
+/**
  * @brief Translate an fd map into posix_spawn file actions.
  *
  * The map is "parallel" (every entry names a descriptor as it is in the
