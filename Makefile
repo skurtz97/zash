@@ -91,6 +91,17 @@ attach:
 	$(LLDB) -p $(PID)
 
 
+# HLASM reads its source as EBCDIC records split at X'15'; the file in git
+# is ASCII (tagged UTF-8), so convert a copy first.
+src/zos_csi.o: src/zos_csi.s
+	iconv -f UTF-8 -t IBM-1047 src/zos_csi.s > src/zos_csi.ebc.s
+	chtag -tc IBM-1047 src/zos_csi.ebc.s
+	$(ZAS) -mgoff -o src/zos_csi.o src/zos_csi.ebc.s
+	rm -f src/zos_csi.ebc.s
+
+
+
+
 .c.o:
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
@@ -111,13 +122,11 @@ zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
 	    $(LDLIBS)
 
-zos-ascii: $(COMMON) src/sys_zos.c src/zos_csi.s $(HDRS)
-	$(ZAS) -mgoff -o src/zos_csi.o src/zos_csi.s
+zos-ascii: $(COMMON) src/sys_zos.c src/zos_csi.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o zash \
 	    $(COMMON) src/sys_zos.c src/zos_csi.o $(LDLIBS)
 
-zos-ebcdic: $(COMMON) src/sys_zos.c src/zos_csi.s $(HDRS)
-	$(ZAS) -mgoff -o src/zos_csi.o src/zos_csi.s
+zos-ebcdic: $(COMMON) src/sys_zos.c src/zos_csi.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ebcdic -o zash \
 	    $(COMMON) src/sys_zos.c src/zos_csi.o $(LDLIBS)
 

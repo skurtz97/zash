@@ -31,6 +31,7 @@
 
 #include "exec.h"
 #include "shell.h"
+#include "sys.h"
 
 /** @brief One process of a job. */
 typedef struct proc {
@@ -106,7 +107,7 @@ static int status_of(int wstatus) {
 static void report_signal(int sig) {
     if (sig == SIGINT || sig == SIGPIPE)
         return;
-    out_printf(&out2, "%s\n", strsignal(sig));
+    out_printf(&out2, "%s\n", sys_strsignal(sig));
     out_flush(&out2);
 }
 
@@ -258,7 +259,7 @@ static const char *job_state_text(const job *j, char *buf, size_t n) {
     }
     const proc *last = &j->procs[j->nprocs - 1];
     if (last->sig)
-        return strsignal(last->sig);
+        return sys_strsignal(last->sig);
     if (!last->status)
         return "Done";
     char num[INT_BUFSZ];
