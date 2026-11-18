@@ -88,7 +88,8 @@ const char *sys_strsignal(int sig) {
  * @return The child's pid, or -1 with errno set.
  */
 pid_t sys_spawn(const spawn_req *rq) {
-    int fd_map[SYS_NFD];
+    int fd_map[SYS_NFD + 16];
+    const int map_max = (int)(sizeof fd_map / sizeof fd_map[0]);
     int fd_count = 1; /* 0 would mean "inherit everything" */
     struct inheritance inh = {0};
 
@@ -113,7 +114,22 @@ pid_t sys_spawn(const spawn_req *rq) {
         inh.flags |= SPAWN_SETGROUP;
         inh.pgroup = rq->pgroup == 0 ? SPAWN_NEWPGROUP : rq->pgroup;
     }
-    if (rq->tty_fd >= 0) {
+    /*
+     * spawn() sets the terminal's foreground process group in the child,
+     * after it has closed every descriptor from fd_count up (zos-c-runtime-
+     * library, "fd_count ... The files from fd_count through OPEN_MAX are
+     * closed in the child process").  A terminal descriptor living above the
+     * script's, as ours does, is therefore EBADF by the time spawn() uses it,
+     * and spawn() fails the command with EDC5113I.  Carrying it in the map
+     * keeps it open in the child for exactly that call.
+     *
+     * shortcut: a shell holding more than SYS_NFD+16 descriptors loses job
+     * control for its commands; widen the map if that ever matters.
+     */
+    if (rq->tty_fd >= 0 && rq->tty_fd < map_max) {
+        while (fd_count <= rq->tty_fd)
+            fd_map[fd_count++] = SPAWN_FDCLOSED;
+        fd_map[rq->tty_fd] = rq->tty_fd;
         inh.flags |= SPAWN_SETTCPGRP;
         inh.ctlttyfd = rq->tty_fd;
     }
