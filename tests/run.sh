@@ -56,9 +56,15 @@ OS/390) platform=zos ;;
 *) platform=none ;;
 esac
 # The .exp files were recorded with GNU tools.  z/OS puts its own versions
-# first on PATH, so give the tests the GNU ones where they differ.
+# first on PATH, so give the tests the GNU ones where they differ.  They are
+# links, not shell scripts: a script found on PATH loses its stdin pipe
+# inside a z/OS spawn-script.
 if [ "$platform" = zos ]; then
-    PATH=$here/tools/zos-gnu:$PATH
+    mkdir -p "$work/gnu"
+    for t in sleep wc sort tr od; do
+        g=$(command -v "g$t") && ln -s "$g" "$work/gnu/$t"
+    done
+    PATH=$work/gnu:$PATH
     export PATH
 fi
 # z/OS also adds to stderr what Linux never prints: the LE banner for every
