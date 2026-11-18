@@ -3,7 +3,6 @@
 # that is turned into real CSI work areas, PDS directory blocks and TIOT
 # entries, so this drives the same decoding the z/OS build uses.
 command -v python3 >/dev/null 2>&1 || exit 77
-hlq=$(id -un | tr '[:lower:]' '[:upper:]')
 {
     echo "X SYS1"
     echo "SYS1.MACLIB"
@@ -13,9 +12,6 @@ hlq=$(id -un | tr '[:lower:]' '[:upper:]')
     echo "SYS1.MACROS.OLD"
     echo "SYS1.MODGEN"
     echo "SYS1.PARMLIB"
-    echo "$hlq.JCL"
-    echo "$hlq.JCL(BUILD)"
-    echo "$hlq.SRC.C"
     echo "DD:SYSIN"
     echo "DD:SYSPRINT"
     echo "DD:STEPLIB"
@@ -51,11 +47,6 @@ send \x15
 # escaped instead of double-quoted: the editor adds the backslashes
 send echo //\\'SYS1.PARM\t\r
 expect //'SYS1.PARMLIB'
-# relative to the user's HLQ
-send echo //JC\t\r
-expect //JCL
-send echo //JCL\\(B\t\r
-expect //JCL(BUILD)
 # many entries: resume across work areas, members across blocks
 send echo "//'BIG.DATA.SET14\t\t
 expect SET149

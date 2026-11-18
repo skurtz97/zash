@@ -13,10 +13,10 @@
  *   - `//'HLQ.PART` and `"//'HLQ.PART` complete one qualifier at a time
  *     from the catalog (Catalog Search Interface), so `//'SYS1.MA`
  *     offers `//'SYS1.MACLIB'` and `//'SYS1.MACROS.` (more below it);
- *   - `//NAME` does the same relative to the user's high-level
- *     qualifier, as the z/OS C library resolves it;
- *   - `//'DSN(MEM` and `//NAME(MEM` complete a member of a PDS;
+ *   - `//'DSN(MEM` completes a member of a PDS;
  *   - `//DD:NA` completes an allocated DD name;
+ *   A bare `//NAME` is not an MVS name: it would mean guessing the
+ *   user's high-level qualifier, and zash does not guess.
  * - anything else completes to a file name; a directory candidate ends
  *   in `/` so that the next Tab continues inside it.
  *
@@ -173,10 +173,8 @@ static void add_commands(candidates *c, const char *prefix) {
  */
 typedef struct mvs_ctx {
     candidates *c;
-    const char *head;   /**< prepended to each candidate: "//'" or "//" */
-    const char *strip;  /**< removed from the front of each name: the
-                             user's HLQ for a relative name, else "" */
-    const char *prefix; /**< what the name (after strip) must start with */
+    const char *head;   /**< prepended to each candidate: "//'" */
+    const char *prefix; /**< what the name must start with */
     size_t plen;
     const char *tail; /**< appended to a final candidate: "'" or "" */
     bool collapse;    /**< cut catalog names after the next qualifier */
@@ -194,10 +192,6 @@ static void mvs_add(const char *name, char type, void *arg) {
     mvs_ctx *x = arg;
     if (x->c->count >= MVS_MAX_CANDIDATES)
         return;
-    size_t slen = strlen(x->strip);
-    if (strncmp(name, x->strip, slen))
-        return;
-    name += slen;
     if (!has_prefix(name, x->prefix, x->plen))
         return;
     char buf[MVS_DSN_MAX + 3];
@@ -231,19 +225,6 @@ static void mvs_add(const char *name, char type, void *arg) {
 }
 
 /**
- * @brief The user's high-level qualifier for relative data set names.
- * @return The user name in upper case, or "" if unknown; scratch memory.
- */
-static const char *user_hlq(void) {
-    const struct passwd *pw = getpwuid(geteuid());
-    const char *name = pw ? pw->pw_name : "";
-    char *s = arena_strndup(&scratch, name, strlen(name));
-    for (char *p = s; *p; p++)
-        *p = (char)toupper((unsigned char)*p);
-    return s;
-}
-
-/**
  * @brief Complete an MVS name: the typed word starts with `//`.
  *
  * Everything typed is folded to upper case before searching, as MVS
@@ -266,7 +247,7 @@ static bool add_mvs(candidates *c, const char *typed) {
     for (size_t i = 0; i <= len; i++)
         up[i] = (char)toupper((unsigned char)typed[i]);
     const char *p = up + 2;
-    mvs_ctx x = {.c = c, .strip = "", .tail = ""};
+    mvs_ctx x = {.c = c, .tail = ""};
     if (!strncmp(p, "DD:", 3)) {
         x.head = arena_strndup(&scratch, typed, 5);
         x.prefix = p + 3;
@@ -274,23 +255,16 @@ static bool add_mvs(candidates *c, const char *typed) {
         (void)sys_dd_names(mvs_add, &x);
         return true;
     }
-    bool absolute = *p == '\'';
-    if (absolute) {
-        p++;
-        x.tail = "'";
-    }
+    /* Only a quoted name is one: `//'SYS1.MA`.  A bare `//NAME` would
+     * need the user's high-level qualifier guessed, and zash does not. */
+    if (*p != '\'')
+        return true;
+    p++;
+    x.tail = "'";
     const char *paren = strchr(p, '(');
     if (paren) {
         /* A member: list the PDS directory. */
         const char *dsn = arena_strndup(&scratch, p, (size_t)(paren - p));
-        if (!absolute) {
-            strbuf sb;
-            sb_init(&sb, &scratch);
-            sb_puts(&sb, user_hlq());
-            sb_putc(&sb, '.');
-            sb_puts(&sb, dsn);
-            dsn = sb_cstr(&sb);
-        }
         if (!mvs_dsn_ok(dsn))
             return true;
         x.head = arena_strndup(&scratch, up, (size_t)(paren + 1 - up));
@@ -306,29 +280,15 @@ static bool add_mvs(candidates *c, const char *typed) {
      * first qualifier the second is one level only (`P*.*`): `P*.**`
      * there could mean every data set on the system.
      */
-    x.head = absolute ? "//'" : "//";
+    x.head = "//'";
     x.collapse = true;
-    strbuf base;
-    sb_init(&base, &scratch);
-    if (!absolute) {
-        const char *hlq = user_hlq();
-        if (!*hlq)
-            return true;
-        sb_puts(&base, hlq);
-        sb_putc(&base, '.');
-        x.strip = arena_strndup(&scratch, base.s, base.len);
-    }
-    sb_puts(&base, p);
-    if (base.len > MVS_DSN_MAX)
-        return true;
-    const char *search = arena_strndup(&scratch, base.s, base.len);
     x.prefix = p;
     x.plen = strlen(p);
-    bool first = !strchr(search, '.');
+    bool first = !strchr(p, '.');
     char f1[MVS_DSN_MAX + 8];
     char f2[MVS_DSN_MAX + 8];
-    snprintf(f1, sizeof f1, "%s*", search);
-    snprintf(f2, sizeof f2, "%s*.%s", search, first ? "*" : "**");
+    snprintf(f1, sizeof f1, "%s*", p);
+    snprintf(f2, sizeof f2, "%s*.%s", p, first ? "*" : "**");
     /* A failed search just contributes nothing: Tab rings the bell. */
     (void)sys_catalog_list(f1, mvs_add, &x);
     (void)sys_catalog_list(f2, mvs_add, &x);

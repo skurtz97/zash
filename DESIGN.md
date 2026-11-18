@@ -477,7 +477,7 @@ Tab after a word starting `//` completes MVS names:
 | Typed | Completes to | Source |
 | --- | --- | --- |
 | `"//'SYS1.MA` or `//\'SYS1.MA` | `//'SYS1.MACLIB'`, `//'SYS1.MACROS.` | catalog |
-| `//NAME` | relative to the user's HLQ, as the C library resolves it | catalog |
+| `//NAME` | nothing: a bare name would need the HLQ guessed | — |
 | `"//'SYS1.MACLIB(GE` | `//'SYS1.MACLIB(GETMAIN)'` | PDS directory |
 | `//DD:SYSP` | `//DD:SYSPRINT` | TIOT |
 
