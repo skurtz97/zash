@@ -274,7 +274,21 @@ void sys_redir_tag(int fd, tag_stream stream, tag_mode mode, bool created) {
     if (mode == TAG_UNSET) {
         if (!ZASH_ASCII)
             return;
-        mode = TAG_TXT;
+        /*
+         * No _TAG_REDIR_* setting in an ASCII build: the file holds
+         * IBM-1047 text, as under /bin/sh.  A deferred tag would go to
+         * whichever program writes first, and a later writer in the other
+         * character set (zash and an EBCDIC tool in one `{ ...; } >f`)
+         * would then put unconverted bytes into it.  Untagged data
+         * already in the file is taken to be EBCDIC too.
+         */
+        if (fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0 ||
+            (!S_ISREG(st.st_mode) && !S_ISFIFO(st.st_mode)))
+            return;
+        if (S_ISFIFO(st.st_mode) || st.st_size == 0)
+            tag_text(fd, 1047);
+        cvt_1047(fd);
+        return;
     }
     if (!created || fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0)
         return;
@@ -757,6 +771,24 @@ unsigned sys_init(void) {
         if (__ae_autoconvert_state(_CVTSTATE_QUERY) == _CVTSTATE_OFF)
             __ae_autoconvert_state(_CVTSTATE_ON);
         opt.pipetag = true;
+        /*
+         * An untagged standard output or error that is not a terminal is
+         * EBCDIC text by z/OS convention (and the EBCDIC tools the shell
+         * runs will write EBCDIC into it).  Convert to it, and tag it if
+         * nothing has been written yet, so that LE's AUTOTAG does not tag
+         * it ISO8859-1 on the shell's first write and mislabel what the
+         * tools write after.
+         */
+        for (int fd = 1; fd <= 2; fd++) {
+            struct stat st;
+            if (isatty(fd) || fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0)
+                continue;
+            if (!S_ISREG(st.st_mode) && !S_ISFIFO(st.st_mode))
+                continue;
+            if (S_ISFIFO(st.st_mode) || st.st_size == 0)
+                tag_text(fd, 1047);
+            cvt_1047(fd);
+        }
     }
     for (int i = 0; i < SYS_NFD; i++) {
         if (fcntl(i, F_GETFD) != -1)
