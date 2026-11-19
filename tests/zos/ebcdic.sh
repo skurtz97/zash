@@ -6,8 +6,6 @@
 # lower case sorts before upper case and digits after both, and the
 # letters are not contiguous: 0x8A (212) lies between "i" (0x89) and
 # "j" (0x91).
-#
-# VERIFY: not yet run.
 [ "$(printf '\301')" = A ] || exit 77
 
 printf '\301\302\303\n'
@@ -23,7 +21,8 @@ case r in [a-z]) echo "r in [a-z]" ;; esac
 # Byte order: lower case before upper case, letters before digits.
 [[ a < A ]] && echo "a sorts before A"
 [[ Z < 0 ]] && echo "Z sorts before 0"
-printf '%s\n' B a 1 b A | sort | tr '\n' ' '; echo
+# Not `/bin/sort`: its collation comes from the environment, and on this
+# system it puts digits first, which says nothing about the shell.
 
 # Character codes, as printf and arithmetic see them.
 printf '%d %d %d\n' "'A" "'a" "'0"
