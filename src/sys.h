@@ -1,6 +1,6 @@
 /**
  * @file sys.h
- * @brief The platform layer.  sys_posix.c and sys_zos.c implement it; no other
+ * @brief The platform layer.  sys_posix.c and sys_zos.c implement it. No other
  * file contains platform-specific code.
  */
 #ifndef ZASH_SYS_H
@@ -12,7 +12,7 @@
 #include "shell.h"
 
 /**
- * @brief Descriptors 0..SYS_NFD-1 are the script's; the shell's own are above.
+ * @brief Descriptors 0..SYS_NFD-1 are the script's. The shell's own are above.
  */
 #define SYS_NFD 10
 /**

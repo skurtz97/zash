@@ -44,7 +44,7 @@ bool sys_spawn_gives_tty(void) {
 
 /**
  * @brief Describe a signal.
- * @return strsignal()'s text; valid until the next call.
+ * @return strsignal()'s text. Valid until the next call.
  */
 const char *sys_strsignal(int sig) {
     return strsignal(sig);
@@ -223,7 +223,7 @@ unsigned sys_init(void) {
 /* ---- file tags: there are none here ----------------------------------- */
 
 /**
- * @brief Cached `_TAG_REDIR_IN`, `_OUT`, `_ERR`; see sys.h.
+ * @brief Cached `_TAG_REDIR_IN`, `_OUT`, `_ERR`. See sys.h.
  */
 tag_mode tag_redir[3];
 
@@ -259,7 +259,7 @@ void sys_input_cvt(int fd) {
 }
 
 /**
- * @brief Query a file tag; unsupported here.
+ * @brief Query a file tag. Unsupported here.
  * @return -1 with errno ENOSYS.
  */
 int sys_tag_get(const char *path, sys_tag *tag) {
@@ -270,7 +270,7 @@ int sys_tag_get(const char *path, sys_tag *tag) {
 }
 
 /**
- * @brief Set a file tag; unsupported here.
+ * @brief Set a file tag. Unsupported here.
  * @return -1 with errno ENOSYS.
  */
 int sys_tag_set(const char *path, const char *codeset, int text) {
@@ -284,7 +284,7 @@ int sys_tag_set(const char *path, const char *codeset, int text) {
 /* ---- MVS services: stand-ins ------------------------------------------ */
 
 /**
- * @brief System facts; none of the z/OS ones exist here.
+ * @brief System facts. None of the z/OS ones exist here.
  * @return NULL: the ZOS_* variables are not defined on this platform.
  */
 const char *sys_info(sys_info_kind kind) {
@@ -354,7 +354,7 @@ static bool test_next(FILE *f, test_entry *e) {
  * @brief Does a data set name match a CSI filter key?
  *
  * `%` is one character, `*` any run within a qualifier, `**` any run of
- * qualifiers; a trailing `.**` also matches no qualifier at all.
+ * qualifiers. A trailing `.**` also matches no qualifier at all.
  */
 static bool filter_match(const char *f, const char *s) {
     for (; *f; f++) {
@@ -400,7 +400,7 @@ static void put_name(unsigned char *p, const char *name, size_t n) {
  * @brief Behave like IGGCSI00 over the test catalog.
  *
  * Fills the work area with a catalog entry and as many matching entries
- * as fit, each with a VOLSER field; if any are left, sets CSIRESUM to
+ * as fit, each with a VOLSER field. If any are left, sets CSIRESUM to
  * 'Y' and CSIRESNM to the last name returned, and continues after that
  * name on the next call, as the real interface does.
  */
@@ -572,7 +572,7 @@ bool sys_dd_names(mvs_name_fn *fn, void *arg) {
 }
 
 /**
- * @brief Dynamic allocation (BPXWDYN); z/OS only.
+ * @brief Dynamic allocation (BPXWDYN). Z/OS only.
  * @return -1: not available on this platform.
  */
 int sys_dynalloc(const char *request, char *msg, size_t msglen) {

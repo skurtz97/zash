@@ -59,9 +59,9 @@ creation and character encoding.
 - What the code uses from C11 and C99: `_Noreturn`, `_Static_assert`,
   `_Alignas`, `<stdbool.h>`, designated initialisers, compound literals,
   flexible array members, `static` array parameters.
-- Three attributes are used through macros in `shell.h`, which expand to
-  nothing on a compiler that lacks them: `NODISCARD`, `FALLTHROUGH`,
-  `UNREACHABLE()`; plus `PRINTFLIKE` for format checking.
+- Four attributes are used through macros in `shell.h`: `NODISCARD`,
+  `FALLTHROUGH`, `UNREACHABLE()` and `PRINTFLIKE` for format checking.
+  They expand to nothing on a compiler that lacks them.
 - Constants are `#define`s with a typed value, or anonymous `enum`s for
   sets of related integer constants.
 - Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes
@@ -81,11 +81,11 @@ creation and character encoding.
   `input_src` (there is a global `input`), `tok_kind` (the current token
   is `tok`) and `arena_marker` (the function is `arena_mark()`).
 - Every function, type, global and macro has a Doxygen comment
-  (`/** @brief ... */`) at its definition; struct members and enum
+  (`/** @brief ... */`) at its definition. Struct members and enum
   constants are documented with `/**< ... */`. Prototypes in headers are
   not documented a second time. Longer explanations use Markdown.
   `make doc` runs Doxygen if it is installed.
-- `.clang-tidy` and `.clangd` are provided; `make tidy` and
+- `.clang-tidy` and `.clangd` are provided, and `make tidy` and
   `make compdb` drive them.
 
 ## Source layout
@@ -132,7 +132,7 @@ performance comes from.
 On z/OS, `fork()` creates a new address space and copies the parent into
 it. `spawn()` creates the child directly, and with `_BPX_SHAREAS=YES` (or
 `REUSE`) in the child's environment the child runs as a task in the
-*parent's* address space, which is far cheaper again. `/bin/sh` is fast
+*parent's* address space. That is far cheaper again. `/bin/sh` is fast
 on z/OS largely because it uses `spawn()` this way.
 
 A forked child can never share the address space. So the rule is:
@@ -148,8 +148,8 @@ A forked child can never share the address space. So the rule is:
 | `cmd args` (external) | one `spawn()` |
 | `builtin args`, function call | none |
 | `a \| b \| c`, all external | one `spawn()` each, no forks |
-| `echo x \| cmd` (output-only builtin, not last) | builtin runs in the shell, writing to the pipe; `spawn()` for `cmd` |
-| `cmd \| while read ...` (last stage not external) | last stage runs in the shell; `spawn()` for `cmd` |
+| `echo x \| cmd` (output-only builtin, not last) | builtin runs in the shell and writes to the pipe, `spawn()` for `cmd` |
+| `cmd \| while read ...` (last stage not external) | last stage runs in the shell, `spawn()` for `cmd` |
 | `$(cmd args)` (external) | one `spawn()` with stdout on a pipe |
 | `$(echo ...)`, `$(printf ...)`, `$(pwd)` | none: output captured in memory |
 | `$(<file)` | none: the file is read directly |
@@ -167,8 +167,8 @@ Everything `spawn()` needs is computed in the parent: arguments are
 expanded, the command is looked up, redirections are opened, and the
 child's file descriptors are described by an *fd plan* (see
 [Redirection](#redirection)) that maps directly onto `spawn()`'s `fd_map`
-argument. Nothing has to run "in the child before exec", which is what
-normally forces a `fork()`.
+argument, so nothing has to run "in the child before exec", and nothing
+forces a `fork()`.
 
 ### Running builtins without a subshell
 
@@ -203,7 +203,7 @@ pipe in-process is only safe if something else is draining it:
   another in-shell builtin, or the collector of a command substitution),
   the output is gathered in memory first. Up to `PIPE_BUF` bytes are
   guaranteed to fit in an empty pipe and are written with no process at
-  all; anything larger is handed to a forked writer.
+  all. Anything larger is handed to a forked writer.
 - An external last stage is started *before* any in-shell writer runs.
 
 `echo "$line" | read a b` and `x=$(echo "$v" | tr a-z A-Z)` are therefore
@@ -295,9 +295,9 @@ A hand-written lexer and recursive-descent parser produce the tree in
 ## Expansion
 
 One pass over a word's parts produces fields. Each byte written carries
-one bit of provenance (quoted or not), kept in a parallel buffer, which
-is what field splitting and globbing need; nothing is re-scanned for
-quote characters. Field splitting happens as unquoted expansion results
+one bit of provenance (quoted or not), kept in a parallel buffer. Field
+splitting and globbing read that buffer instead of the text, so quote
+characters are never re-scanned. Field splitting happens as unquoted expansion results
 are appended. A field is globbed only if it contains an unquoted
 metacharacter.
 
@@ -312,7 +312,7 @@ one routine and then applied in one of two ways:
 
 - **Planned**, for external commands. An `fdplan` is an array saying which
   parent descriptor each child descriptor 0..9 should be. Redirections
-  edit the array; nothing is `dup2()`ed in the shell. The plan is handed
+  edit the array. Nothing is `dup2()`ed in the shell. The plan is handed
   to `spawn()` as its `fd_map` on z/OS and translated to
   `posix_spawn` file actions elsewhere.
 - **Real**, for builtins, functions and compound commands. The affected
@@ -341,7 +341,7 @@ list of saved variable states that is replayed when the scope is popped.
 
 Errors that abort a command (`sh_error`) raise an exception with
 `setjmp`/`longjmp`. `break`, `continue` and `return` do *not* use
-`longjmp`; they set a flag that the evaluator's loops check, keeping the
+`longjmp`. They set a flag that the evaluator's loops check, keeping the
 common paths free of `setjmp`.
 
 Code that holds state across a possible exception (pushed redirections,
@@ -378,7 +378,7 @@ and backslash escapes are always interpreted.
 
 ## The z/OS layer
 
-`sys_zos.c` is the only C file that knows about z/OS; `zos_csi.s` is its
+`sys_zos.c` is the only C file that knows about z/OS. `zos_csi.s` is its
 one piece of assembler. It provides:
 
 - `sys_spawn()`: `spawn()` with `fd_map` taken from the fd plan and a
@@ -396,7 +396,7 @@ Linux build compiles the z/OS-only branches away entirely.
 
 It **compiles and runs on z/OS**.  `make zos-ascii` and `make zos-ebcdic`
 build it with ibm-clang for both character sets (ASCII is `./zash`, the
-build zopen uses; EBCDIC is `./zash-ebcdic`), `tests/zos/*` drive spawn,
+build zopen uses, and EBCDIC is `./zash-ebcdic`), `tests/zos/*` drive spawn,
 pipes, the environment handed to `spawn()`, tagging, TSO and the MVS
 decoders there, and `make zos-heapcheck` runs the whole suite under LE
 `HEAPCHK` and `HEAPZONES`, the nearest thing z/OS has to ASan.  What no
@@ -449,7 +449,7 @@ Decisions and reasons:
 - **Pipes in ASCII builds are IBM-1047.** If they were tagged 819 (as
   zoslib does) an EBCDIC reader would see ASCII. Tagged 1047, ASCII
   writers are converted on write and ASCII readers on read. Between two
-  ASCII programs that costs two conversions per byte; `set +o pipetag`
+  ASCII programs that costs two conversions per byte. `set +o pipetag`
   avoids it when no EBCDIC program is involved.
 - **Sniffing.** Single-byte CCSIDs only, so file offsets are unchanged
   and the `lseek()` that keeps a shared stdin correct still works.
@@ -460,15 +460,17 @@ Decisions and reasons:
 
 Cost: one `fstat()`/`fcntl()` per redirection, here-document or script,
 never per byte in the shell. With the variables unset an EBCDIC build
-does nothing; Linux compiles it all out. The kernel's conversion CPU is
+does nothing. Linux compiles it all out. The kernel's conversion CPU is
 paid only where tag and program CCSID differ, as with `/bin/sh`.
 `bench/tagging.sh` measures it on z/OS against `/bin/sh` and bash.
 
-VERIFY on z/OS: that a deferred tag is applied by a writer with
-autoconversion off; `SETCVTON` with `pccsid` 0 after `spawn()`;
-`SETCVTON` with an explicit `fccsid` on an untagged file;
-`__ae_autoconvert_state()` and its constants; `__chattr()` for
-`sys_tag_set()`.
+VERIFY on z/OS:
+
+- that a deferred tag is applied by a writer with autoconversion off
+- `SETCVTON` with `pccsid` 0 after `spawn()`
+- `SETCVTON` with an explicit `fccsid` on an untagged file
+- `__ae_autoconvert_state()` and its constants
+- `__chattr()` for `sys_tag_set()`
 
 ### MVS names: completion and the catalog
 
@@ -477,22 +479,28 @@ Tab after a word starting `//` completes MVS names:
 | Typed | Completes to | Source |
 | --- | --- | --- |
 | `"//'SYS1.MA` or `//\'SYS1.MA` | `//'SYS1.MACLIB'`, `//'SYS1.MACROS.` | catalog |
-| `//NAME` | nothing: a bare name would need the HLQ guessed | (none) |
+| `//NAME`, `"//'SY` | nothing: the high-level qualifier is incomplete | (none) |
 | `"//'SYS1.MACLIB(GE` | `//'SYS1.MACLIB(GETMAIN)'` | PDS directory |
 | `//DD:SYSP` | `//DD:SYSPRINT` | TIOT |
 
 Names complete one qualifier at a time, like directories: a candidate
 with more below it ends in `.` and takes another Tab. A lone final
-candidate inside `"` gets the closing quote and a space; outside quotes
+candidate inside `"` gets the closing quote and a space. Outside quotes
 the editor adds the backslashes the shell needs (`\'`, `\(`). Input is
 folded to upper case.
 
+Nothing is searched until a whole high-level qualifier has been typed:
+`//'SYS1.` and no less. A filter whose first qualifier is generic
+(`SYS*`) would make Catalog Management resolve aliases generically, and
+Managing Catalogs warns that such a high-level qualifier can select
+several catalogs at once, with `**` meaning every user catalog. A Tab
+key is no reason to ask that of the catalog address space.
+
 Two catalog searches per Tab: `PREFIX*` (names ending in the qualifier
-being typed) and `PREFIX*.**` (names below it). At the first qualifier
-the second is `PREFIX*.*`, because `PREFIX*.**` there could mean every
-data set on the system. Filter keys are validated before the catalog is
-asked (`csi_filter_ok()`): 1-44 characters, qualifiers of 1-8, legal
-characters, and a first qualifier that is not all wildcard.
+being typed) and `PREFIX*.**` (names below it). Filter keys are
+validated before the catalog is asked (`csi_filter_ok()`): 1-44
+characters, qualifiers of 1-8, legal characters, and a first qualifier
+that is not all wildcard.
 
 **The Catalog Search Interface.** IGGCSI00 is AMODE 31 and takes three
 addresses: reason area, selection criteria, work area. zash is AMODE 64,
@@ -514,17 +522,31 @@ The glue keeps the caller's registers in the block rather than in a save
 area reached through R13, because under XPLINK-64 OS linkage the caller's
 R13 is not an OS save area. The offsets are checked by `_Static_assert`.
 
-The request asks for one field, `VOLSER`, as IBM's samples do. That
-makes every data entry's layout certain (`CSITOTLN`, reserved, one
-length, the data) rather than depending on how zero fields are
-returned. Halfword lengths. The search resumes while `CSIRESUM` is `Y`,
-up to 64 calls. Catalog entries (type `0`), entries in error (flag
-X'40') and user catalog connectors (type `U`) are skipped; an alias
-(type `X`) completes as a qualifier.
+The searches are narrow on purpose:
+
+- `CSIS1CAT` is `Y`, so a search touches one catalog and then the master
+  catalog. The caution about generic high-level qualifiers is about
+  exactly this.
+- The entry types are non-VSAM, generation data group and data set,
+  cluster, alternate index and VSAM path (`ABCGHR`). Blank would add
+  user catalog connectors and aliases, and those are not data set names.
+- The work area is 64,000 bytes, the size IBM recommends. The search
+  stops after two calls: one call returns about 1100 names at 58 bytes
+  an entry, so two cover two screens of an 80-column terminal. That is
+  more than the editor displays.
+- Before a resume, the required length (`CSIREQLN`) is compared with the
+  work area. Managing Catalogs asks for that check, and an entry that no
+  longer fits ends the search instead of being asked for again.
+
+The request asks for one field, `VOLSER`, as IBM's samples do. That makes
+every data entry's layout certain (`CSITOTLN`, reserved, one length, the
+data) rather than depending on how zero fields are returned. Halfword
+lengths. Catalog entries (type `0`) and entries in error (flag X'40')
+are skipped.
 
 **PDS directories** are read with `fopen("//'DSN'", "rb,recfm=u,blksize=256")`
-and decoded block by block; **DD names** come from walking the TIOT
-(PSATOLD, TCBTIO, entries from +24). All three decoders are in
+and decoded block by block. **DD names** come from walking the TIOT
+(PSATOLD, TCBTIO, entries from +24).
 `mvsfmt.c`: portable C over byte buffers, every length checked before
 use, big-endian fields read a byte at a time. They run (and are fuzzed)
 on Linux.
@@ -543,9 +565,9 @@ format, and the TIOT walk.
 | `set -o jobnames` | `_BPX_JOBNAME=` the command name (upper case, 8 valid characters) for each external command, so SDSF, SMF 30 and WLM see `CC` or `MAKE` rather than `USERID3`. Needs READ to `BPX.JOBNAME` | two byte tests per external command |
 | `set -o shareas` | `_BPX_SHAREAS=YES` for foreground commands only: background jobs and pipeline stages keep their own address spaces | same two tests |
 | `set -o msgid` | `ZSHnnnnE`/`ZSHnnnnW` in front of every diagnostic. The number is a hash of the message's format string over the portable character set, so it is the same in both builds and stable while the wording is | one byte test per message |
-| `time [-p] pipeline` | a keyword (times builtins, functions, whole pipelines, no process); reports shell and children CPU separately | none |
+| `time [-p] pipeline` | a keyword (times builtins, functions, whole pipelines, no process). Reports shell and children CPU separately | none |
 | `ulimit -M` | MEMLIMIT (`RLIMIT_MEMLIMIT`), in MB | none |
-| `ZOS_SYSNAME`, `ZOS_SYSPLEX`, `ZOS_RELEASE`, `ZOS_ASID`, `ZOS_JOBNAME`; prompt `\S` | read from CVT, ECVT, ASCB when expanded | none: dynamic variables are computed only when read |
+| `ZOS_SYSNAME`, `ZOS_SYSPLEX`, `ZOS_RELEASE`, `ZOS_ASID`, `ZOS_JOBNAME` and prompt `\S` | read from CVT, ECVT, ASCB when expanded | none: dynamic variables are computed only when read |
 
 A variable the user exported or put on the command is never overridden.
 
@@ -556,7 +578,7 @@ procps elsewhere):
 | --- | --- |
 | `tag [-p] file...` | show tags in `chtag -p` form without spawning `chtag` |
 | `tag -t\|-m -c codeset`, `tag -b`, `tag -r` | set text, mixed or binary tags, or remove them (`__chattr()`) |
-| `alloc keyword...`, `free keyword...` | BPXWDYN requests (`alloc 'dd(in)' "da('x.y')" shr`); the DD belongs to the shell's address space, so commands see it only when they share it (`set -o shareas`) |
+| `alloc keyword...`, `free keyword...` | BPXWDYN requests (`alloc 'dd(in)' "da('x.y')" shr`). The DD belongs to the shell's address space, so commands see it only when they share it (`set -o shareas`) |
 
 ### Checking z/OS code off z/OS
 
@@ -596,7 +618,7 @@ Policy:
 3. **Keep the C version.** It is the reference implementation, it is
    what Linux builds use, and the tests run against both so the two
    cannot drift.
-4. The choice is made at build time; the default build is pure C.
+4. The choice is made at build time. The default build is pure C.
 
 The one piece of HLASM so far is not a speed-up but a necessity:
 `zos_csi.s`, the AMODE switch for calling IGGCSI00 (see
@@ -608,15 +630,15 @@ Tests are written with the code, not after it.
 
 | Layer | What it catches | Where |
 | --- | --- | --- |
-| `tests/posix/`: behaviour all POSIX shells share; expected output generated by dash | wrong results, disagreement with an established ash | Linux, z/OS |
+| `tests/posix/`: behaviour all POSIX shells share, expected output generated by dash | wrong results, disagreement with an established ash | Linux, z/OS |
 | `tests/zash/`: behaviour specific to zash | regressions in the deliberate differences | Linux, z/OS |
 | `tests/proc/`: process accounting (`ZASH_PROCSTAT`) | an unexpected `fork()` or extra process | Linux, z/OS |
-| `tests/linux/`, `tests/zos/` | platform-specific behaviour (`/dev/full`; `spawn()`, BPX variables, address spaces) | one platform each |
-| `tests/linux/i-*.sh`: the interactive shell driven through a pseudo-terminal | editor keys, completion, history, prompts, job control | Linux (needs python3; skipped without it) |
+| `tests/linux/`, `tests/zos/` | platform-specific behaviour (`/dev/full`, `spawn()`, BPX variables, address spaces) | one platform each |
+| `tests/linux/i-*.sh`: the interactive shell driven through a pseudo-terminal | editor keys, completion, history, prompts, job control | Linux (needs python3, skipped without it) |
 | `make asan`: the suite under ASan + UBSan | memory errors, undefined behaviour | Linux |
 | `make valgrind`: the suite under Valgrind, leak checking on | uninitialised reads, invalid frees, definite leaks | Linux |
 | `make asan` also runs LeakSanitizer | leaks, including memory lost when an error unwinds | Linux |
-| `make mvs-asan`, `make zos-lint`, `make fuzz` | the z/OS code paths; see [Checking z/OS code off z/OS](#checking-zos-code-off-zos) | Linux |
+| `make mvs-asan`, `make zos-lint`, `make fuzz` | the z/OS code paths, see [Checking z/OS code off z/OS](#checking-zos-code-off-zos) | Linux |
 | differential runs against dash, bash, ksh93 and mksh | disagreements on POSIX and ksh behaviour (`tests/posix/` expectations come from dash) | Linux |
 | `clang-tidy` (`make tidy`), `gcc -fanalyzer`, clang static analyzer | defects without a test | Linux |
 
@@ -628,7 +650,7 @@ Linux sanitizer coverage stands in for z/OS: the bug classes involved
 (out-of-bounds access, use after free, signed overflow, uninitialised
 memory) do not depend on the platform, and all but one source file is
 shared. What Linux cannot cover is charset-dependent behaviour and
-`sys_zos.c`; those rely on the behavioural suite run on z/OS in both
+`sys_zos.c`. Those rely on the behavioural suite run on z/OS in both
 character modes.
 
 Rules:
@@ -638,35 +660,35 @@ Rules:
   milestone is called done.
 - Tests use only POSIX utilities, so that they run unchanged on z/OS.
 - A test that depends on ASCII ordering or code points is named
-  `*.ascii.sh` and is skipped for an EBCDIC build; anywhere else such a
+  `*.ascii.sh` and is skipped for an EBCDIC build. Anywhere else such a
   dependency is a bug in the test.
 - The `tests/zos/` expectations were written from documentation and have
   not been run. The first z/OS build must review them, not trust them.
 - The interactive tests are the one exception to "POSIX utilities only":
-  they need a pseudo-terminal, which `tests/tools/ptydrive.py` provides.
-  They run on Linux; on z/OS the interactive layer has to be tried by
+  they need a pseudo-terminal, and `tests/tools/ptydrive.py` provides one.
+  They run on Linux. On z/OS the interactive layer has to be tried by
   hand until there is a driver that runs there.
-- Under Valgrind only the outer shell of each test is instrumented; a
+- Under Valgrind only the outer shell of each test is instrumented. A
   shell that a test starts itself (`$TSH -c ...`, the interactive tests)
   runs natively. The ASan build has no such gap.
 
 ## Deliberate differences from other shells
 
 - **The last stage of a pipeline runs in the current shell** when it is
-  not an external command (as in ksh and the z/OS `/bin/sh`; unlike dash
+  not an external command, as in ksh and the z/OS `/bin/sh` (unlike dash
   and bash). `cmd | while read x; do ...; done` therefore needs no
   `fork()`, and variables set in the loop survive it.
 - Consequently `cmd | exit 3` exits the shell, and `cmd | cd dir` changes
   its directory.
 - **Under job control every stage is a process.** In an interactive
   shell with `set -m` (the default there) the last stage is not run in
-  the shell, because it could not be stopped with the rest of the job;
+  the shell, because it could not be stopped with the rest of the job.
   `cmd | read x` therefore does not set `x` at the prompt. bash makes
   the same choice.
 - **`$((` is always arithmetic** (as in dash).
 - **`((` at the start of a command is arithmetic only if it can be.**
   `((a) | b)` and `((echo x))` remain nested subshells, as POSIX has
-  them; see `parse_arith_command()` for the rule. Write `( (` to be
+  them. See `parse_arith_command()` for the rule, and write `( (` to be
   certain of a subshell.
 - **`trap` in a pipeline or `$( )` prints the traps of the shell that
   started it**, until that subshell sets a trap of its own.
@@ -692,7 +714,7 @@ Rules:
 Features beyond POSIX `sh`, taken from FreeBSD `sh` and the Korn shell.
 The z/OS `/bin/sh` is described by IBM as based on the KornShell and
 conforming to POSIX 1003.2-1992. Scripts written for it use `print`,
-`whence`, `typeset`, `alias` and `function name { }`; the Korn items are
+`whence`, `typeset`, `alias` and `function name { }`. The Korn items are
 here to keep those scripts running.
 
 ### The performance rule
@@ -721,8 +743,8 @@ nothing measurable. Concretely:
 
 | Item | From | Notes |
 | --- | --- | --- |
-| `$'...'` | FreeBSD, ksh93 | decoded in the lexer; `\cX` in ASCII builds only |
-| `alias`, `unalias` | POSIX/XSI | command position; a value ending in a blank chains |
+| `$'...'` | FreeBSD, ksh93 | decoded in the lexer, `\cX` in ASCII builds only |
+| `alias`, `unalias` | POSIX/XSI | command position, and a value ending in a blank chains |
 | `function name { }` | ksh | same node as `name() { }` |
 | `(( expr ))`, `let` | ksh | reuse `arith.c` |
 | `typeset [-irx]`, `integer` | ksh | local inside a function |
@@ -734,8 +756,8 @@ nothing measurable. Concretely:
 | `setvar name value` | FreeBSD | assignment by name without `eval` |
 | `ulimit` | FreeBSD, XSI | resources present on the platform |
 | `chdir`, `trap -p` | FreeBSD | |
-| `[[ ]]` | ksh | own parser and evaluator (`cond.c`); about 27% fewer instructions than `[ ]` |
-| `time [-p]` | ksh, POSIX | keyword; shell and children CPU split |
+| `[[ ]]` | ksh | own parser and evaluator (`cond.c`), about 27% fewer instructions than `[ ]` |
+| `time [-p]` | ksh, POSIX | keyword, shell and children CPU split |
 | `command` on special builtins | POSIX | errors inside become the status instead of exiting, as in dash, bash and ksh93 |
 | `set -o` `notify trackall nolog ignoreeof emacs vi` | both | the first three are accepted and have no effect |
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
@@ -743,7 +765,7 @@ nothing measurable. Concretely:
 
 ### Deferred or declined
 
-- **Indexed arrays.** Variables hold one string; arrays touch `var.c`
+- **Indexed arrays.** Variables hold one string, and arrays touch `var.c`
   and `expand.c` on the hot path. Only if real scripts need them, and
   measured first.
 - **Extended globbing (`@(a|b)`, `*(x)`),** co-processes (`|&`,
@@ -764,7 +786,7 @@ interactive shell?"
   the parser's state is saved around it, and an error in the expansion
   falls back to the raw text instead of failing at every prompt.
 - **The built-in editor** (`edit_builtin.c`) needs only a terminal that
-  understands four ANSI sequences; there is no terminfo or curses
+  understands four ANSI sequences. There is no terminfo or curses
   dependency. The line is drawn on one row that scrolls sideways, and is
   redrawn in a single `write()` per key. Emacs mode has the usual motion,
   kill and yank keys, `^R` incremental search and Tab completion. Vi mode
@@ -774,8 +796,8 @@ interactive shell?"
 - **libedit** (`edit_libedit.c`) implements the same two functions:
   `make EDIT=libedit LDLIBS=-ledit`. The shell's own history list stays
   authoritative and is copied into libedit before each line.
-- **Completion** (`complete.c`): variables after `$`; aliases,
-  functions, builtins and `PATH` programs in command position; files
+- **Completion** (`complete.c`) covers variables after `$`, aliases,
+  functions, builtins and `PATH` programs in command position, and files
   elsewhere, with `/` after a directory. Completed text is
   backslash-escaped unless the word is inside quotes.
 - **History** (`history.c`): whole commands (a PS2 line is appended to
@@ -786,7 +808,7 @@ interactive shell?"
 
 ## Job control
 
-Job control is on when `set -m` is; for an interactive shell on a
+Job control is on when `set -m` is. For an interactive shell on a
 terminal that is the default (`jobs.c`).
 
 - Without it, nothing changes: a foreground child is one `waitpid()`,
@@ -794,15 +816,14 @@ terminal that is the default (`jobs.c`).
   are recorded so that `wait`, `jobs`, `kill %n` and `$!` work.
 - With it, each command that creates processes is a job in its own
   process group. The evaluator brackets process creation with
-  `job_begin()` and `job_wait_fg()` or `job_end_bg()`; while a job is
+  `job_begin()` and `job_wait_fg()` or `job_end_bg()`. While a job is
   being launched, `fork_shell()` and `spawn_command()` ask `jobs.c` for
   the group to join.
 - **Spawn and the terminal.** A forked child puts itself in the group
   and takes the terminal before it runs anything. A spawned child cannot
   run code, so the platform layer does it: `POSIX_SPAWN_SETPGROUP` plus,
-  on glibc 2.35 and later, the `tcsetpgrp` file action; on z/OS,
-  `SPAWN_SETGROUP` and `SPAWN_SETTCPGRP` in the inheritance structure
-  (unverified). Where neither exists the parent hands over the terminal
+  on glibc 2.35 and later, the `tcsetpgrp` file action. On z/OS it is
+  `SPAWN_SETGROUP` and `SPAWN_SETTCPGRP` in the inheritance structure. Where neither exists the parent hands over the terminal
   and sends `SIGCONT`, in case the child touched the terminal first.
 - The shell ignores `SIGTSTP`, `SIGTTIN` and `SIGTTOU`, takes the
   terminal back when a job stops or ends, and restores the terminal
@@ -810,27 +831,27 @@ terminal that is the default (`jobs.c`).
 - `^C` reaches only the foreground job. When a job dies of `SIGINT` the
   shell abandons the rest of the command line, as it would without job
   control.
-- Job listings need command text, which the shell does not keep.
+- Job listings need command text. The shell does not keep it, so
   `unparse.c` rebuilds it from the tree when a job is recorded.
 
 ## Roadmap
 
 1. **Scripting core** (done on Linux).
 2. **Extensions, job control and the interactive layer** (done on Linux,
-   tested there under ASan/UBSan; interactive tests need a
+   tested there under ASan/UBSan, and the interactive tests need a
    pseudo-terminal).
 3. **First z/OS build** (done): compiles with Open XL in both character
    modes, the suite passes under the LE heap checker, and the benchmarks
-   are faster than every shell there but ksh88, which zash matches on
+   are faster than every shell there but ksh88, and zash matches it on
    external commands (see the tables in README). Still open: the
    remaining `VERIFY` notes in `sys_zos.c` and the benchmarks under
    `_BPX_SHAREAS=` other than the default.
 4. **`[[ ]]`** (done), then whatever real z/OS scripts turn out to need.
 5. **z/OS features**: file tagging and auto-conversion, data set
-   completion, `time`, job names, message IDs, `ZOS_*` (written, VERIFY
-   on z/OS); `tag` and `alloc`/`free` builtins, MVS data set
-   redirection, `tso` (to do).
-6. **Tuning**: profile on z/OS; HLASM where it is justified.
+   completion, `time`, job names, message IDs and `ZOS_*` (written,
+   VERIFY on z/OS). `tag` and the `alloc`/`free` builtins, MVS data set
+   redirection and `tso` are to do.
+6. **Tuning**: profile on z/OS, and use HLASM where it is justified.
 
 ## Open questions
 
@@ -843,5 +864,5 @@ terminal that is the default (`jobs.c`).
 - Should an interactive shell predefine the Korn aliases (`history`,
   `r`)? At present nothing is predefined, so the alias table stays empty
   unless the user fills it.
-- `a | b &` and `{ a; } | b` still fork where a spawn-only plan exists;
-  worth doing once z/OS measurements say how much a fork costs.
+- `a | b &` and `{ a; } | b` still fork where a spawn-only plan exists.
+  Worth doing once z/OS measurements say how much a fork costs.

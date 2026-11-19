@@ -54,7 +54,7 @@ static bool is_unary_op(const char *s) {
 
 /**
  * @brief Convert an operand of a numeric comparison.
- * @param t State; `error` is set if `s` is not an integer.
+ * @param t State. `error` is set if `s` is not an integer.
  * @param s The operand.
  * @return Its value.
  */
@@ -274,7 +274,7 @@ static bool parse_or(test_state *t) {
  *
  * With up to four arguments the POSIX rules by argument count are
  * followed exactly, so that operands that look like operators are not
- * misread; longer expressions use the recursive parser.
+ * misread. Longer expressions use the recursive parser.
  *
  * @return 0 if the expression is true, 1 if false, 2 on a syntax error.
  */

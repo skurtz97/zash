@@ -105,7 +105,7 @@ static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
  * @brief Numeric value of a variable used in an expression.
  *
  * An unset or empty variable is 0.  A short run of decimal digits, the
- * usual case, is converted here; anything else (hex, octal, a sign) goes
+ * usual case, is converted here. Anything else (hex, octal, a sign) goes
  * through strtoimax().
  *
  * @param a    Evaluation state, for error reports.
@@ -350,7 +350,7 @@ static intmax_t parse_unary(arith *a) {
  * @brief Recognise the binary operator at `p`.
  * @param p    Text.
  * @param op   Receives the operator.
- * @param prec Receives its precedence; a higher value binds tighter.
+ * @param prec Receives its precedence. A higher value binds tighter.
  * @return The operator's length in characters, or 0 if there is none.
  */
 static int scan_binop(const char *p, binop *op, int *prec) {
@@ -435,7 +435,7 @@ static intmax_t parse_binary(arith *a, int min_prec) {
 }
 
 /**
- * @brief Parse `cond ? a : b`; only the chosen branch is evaluated.
+ * @brief Parse `cond ? a : b`. Only the chosen branch is evaluated.
  * @return The value.
  */
 static intmax_t parse_ternary(arith *a) {

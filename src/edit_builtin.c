@@ -32,7 +32,7 @@
  * the terminal back and lets trap_poll() abandon the line.
  *
  * The alternative editor, edit_libedit.c, implements the same two
- * functions with libedit; the makefile links exactly one of them.
+ * functions with libedit. The makefile links exactly one of them.
  */
 #include <ctype.h>
 #include <errno.h>
@@ -116,7 +116,7 @@ bool edit_usable(void) {
 /**
  * @brief Put the terminal in editing mode.
  *
- * Input is delivered a byte at a time and not echoed; signal generation
+ * Input is delivered a byte at a time and not echoed. Signal generation
  * stays on, and output processing stays on so that "\n" still means
  * "start of next line".
  */
@@ -173,7 +173,7 @@ static size_t term_rows(void) {
 /* ---- buffered terminal output ---------------------------------------- */
 
 /**
- * @brief Bytes queued for the terminal; sent in one write by ob_flush().
+ * @brief Bytes queued for the terminal. Sent in one write by ob_flush().
  */
 static char *obuf;
 static size_t obuf_len;
@@ -438,7 +438,7 @@ static void set_line(const char *s) {
  * The line being typed is remembered when the user first leaves it and
  * comes back when they return past the newest entry.
  *
- * @param index Entry to show; hist_count() means the line being typed.
+ * @param index Entry to show. hist_count() means the line being typed.
  * @return false if `index` is out of range.
  */
 static bool show_history(int index) {
@@ -502,7 +502,7 @@ static const struct {
 /**
  * @brief The action a `bind` line gave this key sequence, or `k` itself.
  *
- * The defaults are the ones bash has; a binding only takes over for the
+ * The defaults are the ones bash has. A binding only takes over for the
  * sequences it names.
  */
 static int bind_key(int k, const char *seq, size_t n) {
@@ -515,7 +515,7 @@ static int bind_key(int k, const char *seq, size_t n) {
 /**
  * @brief Turn the key notation of a `bind` line into bytes.
  *
- * `^X` is a control key, `^[` is Escape and `^?` is Delete; anything else
+ * `^X` is a control key, `^[` is Escape and `^?` is Delete. Anything else
  * stands for itself.  The `& 0x3f` that makes `^A` into 0x01 also works on
  * an EBCDIC letter, where 'A' is 0xC1.
  *
@@ -608,8 +608,8 @@ static int read_byte(void) {
  * @brief Read one key, decoding arrow and function-key sequences.
  *
  * A key sequence starts with ESC.  ESC on its own (nothing follows
- * within 50 ms) is returned as ESC; ESC followed by an ordinary byte is
- * a "meta" key; ESC `[` or ESC `O` introduces a cursor or editing key.
+ * within 50 ms) is returned as ESC. ESC followed by an ordinary byte is
+ * a "meta" key. ESC `[` or ESC `O` introduces a cursor or editing key.
  *
  * @return A byte value, one of the K_ codes, or K_META plus a byte.
  */
@@ -796,7 +796,7 @@ static bool is_final(const completion *c, char last) {
  *
  * One candidate is inserted whole, followed by a space (or nothing after
  * a directory, so the next Tab descends into it).  Several candidates
- * are completed as far as they agree; if that adds nothing, they are
+ * are completed as far as they agree. If that adds nothing, they are
  * listed.
  */
 static void complete(void) {
@@ -816,7 +816,7 @@ static void complete(void) {
         common = k;
     }
     /* What the user typed, without escapes, is a prefix of every
-     * candidate; replace it only if completion makes it longer. */
+     * candidate. Replace it only if completion makes it longer. */
     size_t typed = 0;
     for (size_t i = c.start; i < ed.pos; i++) {
         if (ed.buf[i] == '\\' && !c.quoted && i + 1 < ed.pos)
@@ -842,9 +842,9 @@ static void complete(void) {
 /**
  * @brief Search the history backwards as the user types (`^R`).
  *
- * Each printable key extends the pattern; `^R` again finds the next
- * older match; Backspace shortens the pattern; `^G` gives up and restores
- * the line; Enter accepts and runs the match; any other key accepts the
+ * Each printable key extends the pattern. `^R` again finds the next
+ * older match. Backspace shortens the pattern. `^G` gives up and restores
+ * the line. Enter accepts and runs the match. Any other key accepts the
  * match and is then handled as an ordinary editing key.
  *
  * @return true if the user pressed Enter on a match.
@@ -1082,11 +1082,11 @@ static bool vi_read_pattern(char lead) {
 /**
  * @brief vi: carry out one command-mode key.
  *
- * Supported: counts; the motions of vi_motion(); `i a I A` (insert);
- * `x X r ~` (single characters); `d c y` with a motion or doubled;
- * `D C` (to end of line); `p P` (put); `u` (undo); `k j - +` and the
- * arrow keys (history); `G` (oldest entry, or entry N); `/ ? n N`
- * (history search); `#` (turn the line into a comment and accept it).
+ * Supported: counts. The motions of vi_motion(). `i a I A` (insert);
+ * `x X r ~` (single characters). `d c y` with a motion or doubled;
+ * `D C` (to end of line). `p P` (put). `u` (undo). `k j - +` and the
+ * arrow keys (history). `G` (oldest entry, or entry N). `/ ? n N`
+ * (history search). `#` (turn the line into a comment and accept it).
  *
  * @param key The key.
  * @return true if the line is to be accepted as it stands.
@@ -1496,7 +1496,7 @@ static bool edit_key(int k) {
  *               prompt that is redrawn.
  * @param len    Receives the length of the line.
  * @return The line, NUL-terminated and without a newline, valid until the
- *         next call; NULL at end of input (`^D` on an empty line).
+ *         next call. NULL at end of input (`^D` on an empty line).
  */
 char *edit_readline(const char *prompt, size_t *len) {
     const char *last = strrchr(prompt, '\n');

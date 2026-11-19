@@ -31,7 +31,7 @@ static _Noreturn void out_of_memory(void) {
 }
 
 /**
- * @brief Allocate memory; never returns NULL.
+ * @brief Allocate memory. Never returns NULL.
  * @param n Bytes wanted (0 is treated as 1).
  * @return The block.  The shell exits if memory is exhausted.
  */
@@ -43,7 +43,7 @@ void *xmalloc(size_t n) {
 }
 
 /**
- * @brief Resize a heap block; never returns NULL.
+ * @brief Resize a heap block. Never returns NULL.
  * @param p Block from xmalloc(), or NULL.
  * @param n New size in bytes.
  * @return The resized block.  The shell exits if memory is exhausted.
@@ -109,7 +109,7 @@ void stack_init(void) {
 #define ARENA_CHUNK ((size_t)4096)
 
 /**
- * @brief Header of one block of arena memory; the usable bytes follow it.
+ * @brief Header of one block of arena memory. The usable bytes follow it.
  */
 typedef struct arena_chunk {
     struct arena_chunk *prev;
@@ -192,7 +192,7 @@ void *arena_alloc(arena *a, size_t n) {
  * @brief Resize an arena allocation.
  *
  * If `p` is the most recent allocation and the chunk has room, it grows in
- * place; this is what makes appending to a strbuf cheap.  Otherwise a new
+ * place. This is what makes appending to a strbuf cheap.  Otherwise a new
  * block is allocated and the old contents copied.
  *
  * @param a    The arena.
@@ -250,7 +250,7 @@ void arena_release(arena *a, arena_marker m) {
 
 /**
  * @brief Create an empty arena with one reference.
- * @return The arena; drop it with arena_unref().
+ * @return The arena. Drop it with arena_unref().
  */
 arena *arena_new(void) {
     arena *a = xmalloc(sizeof *a);
@@ -295,7 +295,7 @@ void arena_unref(arena *a) {
 /**
  * @brief Make room in a string builder.
  * @param b     The builder.
- * @param extra Bytes about to be appended; room for a NUL is added.
+ * @param extra Bytes about to be appended. Room for a NUL is added.
  */
 void sb_reserve(strbuf *b, size_t extra) {
     size_t need = b->len + extra + 1;
@@ -311,7 +311,7 @@ void sb_reserve(strbuf *b, size_t extra) {
 /**
  * @brief Append bytes to a string builder.
  * @param b The builder.
- * @param s Bytes to append; may be NULL when `n` is 0.
+ * @param s Bytes to append. May be NULL when `n` is 0.
  * @param n How many.
  */
 void sb_put(strbuf *b, const char *s, size_t n) {
@@ -343,11 +343,11 @@ static char out1_buf[4096];
 static char out2_buf[512];
 
 /**
- * @brief Where builtins write their output; normally descriptor 1.
+ * @brief Where builtins write their output. Normally descriptor 1.
  */
 output out1 = {out1_buf, 0, sizeof out1_buf, 1, 0};
 /**
- * @brief Where messages and prompts go; normally descriptor 2.
+ * @brief Where messages and prompts go. Normally descriptor 2.
  */
 output out2 = {out2_buf, 0, sizeof out2_buf, 2, 0};
 
@@ -355,7 +355,7 @@ output out2 = {out2_buf, 0, sizeof out2_buf, 2, 0};
  * @brief Write out whatever an output has buffered.
  *
  * A write error is remembered in `o->err` (the first one wins) rather than
- * reported here; the caller decides whether it matters.  Does nothing for
+ * reported here. The caller decides whether it matters.  Does nothing for
  * an in-memory output.
  *
  * @param o The output.
@@ -465,7 +465,7 @@ void out_printf(output *o, const char *fmt, ...) {
 /**
  * @brief Write a string so that the shell would read it back as one word.
  *
- * Text made only of safe characters is written as is; anything else is
+ * Text made only of safe characters is written as is. Anything else is
  * wrapped in single quotes.
  *
  * @param o The output.
@@ -542,7 +542,7 @@ void exc_raise(int exc) {
  * `set -o msgid` puts an identifier such as `ZSH4711E` in front of every
  * diagnostic, which is what automation and SYSLOG filters on z/OS key
  * on.  The number is a hash of the format string, so no table has to be
- * kept in step with the messages; it changes only if the wording does.
+ * kept in step with the messages. It changes only if the wording does.
  * Characters are hashed by their position in the portable character set
  * (not by code point), so ASCII and EBCDIC builds give the same number.
  *
@@ -610,7 +610,7 @@ void sh_error(const char *fmt, ...) {
 /**
  * @brief Length of the variable name at the start of a string.
  * @param s Text.
- * @return Number of bytes that form a valid name; 0 if there is none.
+ * @return Number of bytes that form a valid name. 0 if there is none.
  */
 size_t name_len(const char *s) {
     const char *p = s;
@@ -631,7 +631,7 @@ bool is_name(const char *s) {
 
 /**
  * @brief Convert a decimal string to a number, strictly.
- * @param s   Text; the whole of it must be a number.
+ * @param s   Text. The whole of it must be a number.
  * @param out Receives the value.
  * @return false if `s` is not a number or does not fit.
  */
@@ -652,7 +652,7 @@ bool parse_long(const char *s, long *out) {
  * whose result it prints, and the shell formats numbers constantly.
  *
  * @param v   The value.
- * @param buf Work space; the digits are written at its end.
+ * @param buf Work space. The digits are written at its end.
  * @return Pointer to the first character, inside `buf`.
  */
 char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {

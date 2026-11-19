@@ -4,7 +4,7 @@
  *
  * A word's parts are expanded in one pass.  In field mode each output
  * byte is recorded as quoted or unquoted in a parallel mask, which is all
- * that field splitting and pathname expansion need to know; the text
+ * that field splitting and pathname expansion need to know. The text
  * itself never carries quoting marks, so it is safe in any character set.
  */
 #include "expand.h"
@@ -357,8 +357,8 @@ static const char *join_params(char sep) {
 /**
  * @brief Expand `$@` or `$*` with no operator.
  *
- * `"$@"` gives one field per parameter, even an empty one; `"$*"` gives
- * one field joined with the first character of IFS; unquoted, both are
+ * `"$@"` gives one field per parameter, even an empty one. `"$*"` gives
+ * one field joined with the first character of IFS. Unquoted, both are
  * split.
  * @param x      Expansion state.
  * @param which  `@` or `*`.

@@ -160,7 +160,7 @@ static int open_file(const redir *r, const char *path) {
 
 /**
  * @brief Apply file tagging and conversion control to a redirection's
- *        newly opened file (z/OS; see sys_redir_tag()).
+ *        newly opened file (z/OS. See sys_redir_tag()).
  *
  * `_TAG_REDIR_IN` governs `<` on descriptor 0, `_TAG_REDIR_OUT` output
  * to descriptor 1 and `_TAG_REDIR_ERR` output to descriptor 2, as in the
@@ -273,7 +273,7 @@ static void begin_save(redirsave *sv, int max) {
 /**
  * @brief Apply a list of redirections to the shell's own descriptors.
  *
- * The previous state of each descriptor touched is saved in `sv`; undo
+ * The previous state of each descriptor touched is saved in `sv`. Undo
  * with redir_pop().  On failure everything done so far is undone.
  *
  * @param list The redirections.
@@ -291,7 +291,7 @@ bool redir_push(const redir *list, redirsave *sv) {
             continue;
         if (k == RK_FD && src == r->fd) {
             /* open() returned the very descriptor wanted, so it was
-             * closed before; it only needs close-on-exec cleared. */
+             * closed before. It only needs close-on-exec cleared. */
             save_fd(sv, r->fd, true);
             fcntl(src, F_SETFD, 0);
             note_fd(r->fd, true);
@@ -323,7 +323,7 @@ fail:
  * @brief Redirect one descriptor of the shell to another, saving the old one.
  * @param sv  Caller-provided save set.
  * @param fd  Descriptor to replace.
- * @param src Descriptor to put there; it is consumed (closed).
+ * @param src Descriptor to put there. It is consumed (closed).
  */
 void redir_push_fd(redirsave *sv, int fd, int src) {
     begin_save(sv, 1);

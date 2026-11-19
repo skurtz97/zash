@@ -4,7 +4,7 @@
  *
  * A builtin writes to #out1 and #out2 and never to a file descriptor, so
  * that its output can be captured or piped without a process.  It reports
- * problems with sh_warn() and returns a status; only the special builtins
+ * problems with sh_warn() and returns a status. Only the special builtins
  * raise errors.
  */
 #include <errno.h>
@@ -75,7 +75,7 @@ static int b_echo(int argc, char **argv) {
  * @param argc Argument count.
  * @param argv Arguments.
  * @param dflt Value when no count is given.
- * @return The count; a bad or negative one raises an error.
+ * @return The count. A bad or negative one raises an error.
  */
 static long count_arg(int argc, char **argv, long dflt) {
     if (argc < 2)
@@ -333,10 +333,10 @@ static int b_shift(int argc, char **argv) {
  *
  * The shell must not consume input beyond the line it returns, because
  * the next command may read the same descriptor.  On a seekable input the
- * line is read in blocks and the excess given back with lseek(); on a
+ * line is read in blocks and the excess given back with lseek(). On a
  * pipe or terminal it is read a byte at a time.
  *
- * @return 0; 1 at end of input; over 128 if `-t` timed out or a trapped
+ * @return 0, 1 at end of input, over 128 if `-t` timed out or a trapped
  *         signal arrived.
  */
 static int b_read(int argc, char **argv) {
@@ -388,7 +388,7 @@ static int b_read(int argc, char **argv) {
 
     /*
      * Read exactly one line and nothing after it.  From a seekable file a
-     * block is read and the surplus given back; from a pipe or terminal
+     * block is read and the surplus given back. From a pipe or terminal
      * there is no way to give bytes back, so they are read one at a time.
      */
     input_sync();
@@ -401,7 +401,7 @@ static int b_read(int argc, char **argv) {
      * A descriptor that cannot block is read without waiting for poll().
      * z/OS never reports /dev/null as readable, so `read -t 1 v </dev/null`
      * waited out the second and returned 128+SIGALRM instead of end of
-     * input; a terminal still waits, because only it can make poll() block.
+     * input. A terminal still waits, because only it can make poll() block.
      */
     struct stat st;
     bool always_ready =
@@ -907,7 +907,7 @@ static int b_type(int argc, char **argv) {
 /**
  * @brief The `bind` builtin: `bind [-l] ['keys'=action ...]`.
  *
- * The notation is the BSD shells' (`bind '^[[A'=up-history`); the
+ * The notation is the BSD shells' (`bind '^[[A'=up-history`). The
  * defaults stay bash's.  Macros (`-m`) are not supported.
  */
 static int b_bind(int argc, char **argv) {
@@ -973,7 +973,7 @@ static void print_umask_symbolic(mode_t mask) {
 /**
  * @brief Apply a symbolic mode such as `g-w,o=` to a mask.
  * @param s     The mode text.
- * @param maskp The current mask; updated.
+ * @param maskp The current mask. Updated.
  * @return false if the text is not a valid mode.
  */
 static bool parse_symbolic_umask(const char *s, mode_t *maskp) {

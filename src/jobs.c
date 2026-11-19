@@ -17,7 +17,7 @@
  * the table and can be resumed with `fg` or `bg`.
  *
  * The evaluator does not pass a job around.  It brackets process creation
- * with job_begin() and job_wait_fg()/job_end_bg(); while a job is being
+ * with job_begin() and job_wait_fg()/job_end_bg(). While a job is being
  * launched, fork_shell() and spawn_command() ask this file (through
  * #job_launching) which process group the new process belongs to.
  */
@@ -62,7 +62,7 @@ job *job_list;
 /**
  * @brief The job that processes created right now belong to.
  *
- * Set between job_begin() and the end of launching; NULL otherwise,
+ * Set between job_begin() and the end of launching. NULL otherwise,
  * including whenever job control is off.
  */
 job *job_launching;
@@ -190,7 +190,7 @@ static job_state job_get_state(const job *j) {
  *
  * Under job control the process is also moved into the job's process
  * group from this side.  The child does the same for itself (or spawn()
- * does it for it); doing it in both places closes the window in which
+ * does it for it). Doing it in both places closes the window in which
  * the parent might signal a group the child has not joined yet.
  *
  * @param j   The job.
@@ -365,7 +365,7 @@ void jobs_notify(void) {
  * POSIX asks.
  *
  * @param pid The child.
- * @param n   The command, for the listing text; may be NULL.
+ * @param n   The command, for the listing text. May be NULL.
  */
 void jobs_add(pid_t pid, const node *n) {
     job *j = job_new(node_text(n));
@@ -490,7 +490,7 @@ void jc_exit(void) {
 }
 
 /**
- * @brief Start a job-controlled job; processes created from now on join it.
+ * @brief Start a job-controlled job. Processes created from now on join it.
  *
  * Only meaningful when jc_active().  End the launch with job_wait_fg() or
  * job_end_bg().
@@ -508,7 +508,7 @@ job *job_begin(const node *n, bool fg) {
 
 /**
  * @brief The process group a process being created now should join.
- * @return The group ID; 0 means "start a new group"; -1 means "leave it
+ * @return The group ID. 0 means "start a new group". -1 means "leave it
  *         alone" (no job is being launched).
  */
 pid_t job_launch_pgid(void) {
@@ -535,11 +535,11 @@ void job_child_setup(void) {
  *
  * The job is given the terminal and waited for until every process has
  * exited or the job has stopped.  The shell then takes the terminal back.
- * A stopped job is announced and stays in the table; otherwise call
+ * A stopped job is announced and stays in the table. Otherwise call
  * job_release() once the per-process statuses have been read.
  *
  * @param j The job.
- * @return The exit status of the job's last process; 128 plus the signal
+ * @return The exit status of the job's last process. 128 plus the signal
  *         number if the job stopped or was killed.
  */
 int job_wait_fg(job *j) {
@@ -661,8 +661,8 @@ void job_end_bg(job *j) {
 /**
  * @brief Find the job a `%` specification names.
  *
- * `%N` is job number N; `%%`, `%+` and `%` the current job; `%-` the
- * previous job; `%text` a job whose command starts with `text`; `%?text`
+ * `%N` is job number N. `%%`, `%+` and `%` the current job. `%-` the
+ * previous job. `%text` a job whose command starts with `text`. `%?text`
  * a job whose command contains `text`.  NULL selects the current job.
  *
  * @param spec The specification, or NULL.
@@ -762,7 +762,7 @@ static int job_wait(job *j) {
  * @brief The `wait` builtin: `wait [pid | %job] ...`.
  *
  * With no operands, waits for every background job and returns 0.  With
- * operands, returns the status of the last one named; 127 for a process
+ * operands, returns the status of the last one named. 127 for a process
  * that is not a child of this shell.
  */
 int builtin_wait(int argc, char **argv) {
@@ -894,7 +894,7 @@ static void job_continue(job *j) {
  * Moves a job to the foreground, continuing it if it was stopped, and
  * waits for it.
  *
- * @return The job's exit status; 1 if there is no such job; 2 if job
+ * @return The job's exit status. 1 if there is no such job. 2 if job
  *         control is off.
  */
 int builtin_fg(int argc, char **argv) {
@@ -924,7 +924,7 @@ int builtin_fg(int argc, char **argv) {
  *
  * Continues stopped jobs in the background.
  *
- * @return 0; 1 if a job does not exist; 2 if job control is off.
+ * @return 0, 1 if a job does not exist, 2 if job control is off.
  */
 int builtin_bg(int argc, char **argv) {
     if (!jc_on) {

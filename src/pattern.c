@@ -27,7 +27,7 @@ static int index_in(const char *set, unsigned char c) {
  *
  * Letters are not contiguous in EBCDIC, so a range between two letters of
  * the same case, or between two digits, is taken by position in the
- * alphabet; any other range is by character code.
+ * alphabet. Any other range is by character code.
  */
 static bool in_range(unsigned char lo, unsigned char hi, unsigned char c) {
     static const char *const sets[] = {"abcdefghijklmnopqrstuvwxyz",
@@ -262,7 +262,7 @@ static void glob_from(globber *g, const char *pat) {
 
 /**
  * @brief Pathname expansion.
- * @param pat Pattern; quoted characters are backslash-escaped.
+ * @param pat Pattern. Quoted characters are backslash-escaped.
  * @param add Called with each existing path that matches, in any order.
  * @param ctx Passed through to `add`.
  */

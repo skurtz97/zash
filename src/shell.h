@@ -60,7 +60,7 @@
 #endif
 
 /**
- * @brief Write out coverage counters; a no-op in a normal build.
+ * @brief Write out coverage counters. A no-op in a normal build.
  *
  * The shell leaves through _exit() and execve(), which skip the atexit
  * handler that normally saves coverage data, so a coverage build
@@ -198,7 +198,7 @@ static inline char *sb_cstr(strbuf *b) {
 /**
  * @brief A buffered output stream.
  *
- * Builtins never write to a file descriptor directly; they write to #out1
+ * Builtins never write to a file descriptor directly. They write to #out1
  * and #out2.  That lets a builtin's output be captured in memory or
  * pointed at a pipe without forking and without touching the real
  * descriptor table.
@@ -237,7 +237,7 @@ static inline void out_putc(output *o, char c) {
 enum { EXC_ERROR = 1, EXC_EXIT };
 
 /**
- * @brief A place exc_raise() can jump to; set with setjmp(jl.buf).
+ * @brief A place exc_raise() can jump to. Set with setjmp(jl.buf).
  */
 typedef struct jmploc {
     jmp_buf buf;

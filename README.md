@@ -40,11 +40,11 @@ Think "the dash of z/OS", but more usable interactively than dash.
    completion for files and commands, history, emacs- and vi-style
    editing. The keys are bash's, and `bind '^[[H'=beginning-of-line`
    moves one in the BSD shells' notation. A built-in editor is the
-   default; libedit is a compile-time alternative. Neither is
+   default and libedit is a compile-time alternative. Neither is
    initialised by a non-interactive shell.
 4. **The Korn shell features z/OS scripts actually use**: `print`,
-   `whence`, `typeset`, `function name { }`, `(( ))`, `let`, aliases;
-   accepted only where they cost other scripts nothing.
+   `whence`, `typeset`, `function name { }`, `(( ))`, `let`, aliases.
+   They are accepted only where they cost other scripts nothing.
 5. **ASCII or EBCDIC, chosen at compile time.** The source makes no
    assumption about the character set.
 6. **Small and readable.** One directory, a plain POSIX Makefile, every
@@ -67,13 +67,13 @@ Think "the dash of z/OS", but more usable interactively than dash.
 | Linux | Clang (GCC also builds it cleanly) | `-std=c17` |
 | z/OS | IBM Open XL C/C++ (`ibm-clang`) | `-std=c17` |
 
-The code is plain C11; the few attributes it uses are behind macros. See
+The code is plain C17. The few attributes it uses are behind macros. See
 [DESIGN.md](DESIGN.md#language-level) for the language level and the
 coding style.
 
 Where the z/OS code generator leaves measurable performance on the table,
 a hot routine may be rewritten in HLASM. Any such routine keeps its C
-version, which remains the reference and is what Linux builds use.
+version. That stays the reference, and it is what Linux builds use.
 
 ## Building
 
@@ -121,15 +121,15 @@ The project is tested at several levels:
   process-accounting tests, plus a z/OS-only group (`tests/zos/`), in
   either character mode. There is no ASan, UBSan or Valgrind there, but
   Language Environment can put a check zone after every heap element and
-  validate the heap on every request, which turns an overlay into a
-  U4042 abend: `make zos-heapcheck` runs the whole suite that way, and
+  validate the heap on every request, so an overlay becomes a U4042
+  abend: `make zos-heapcheck` runs the whole suite that way, and
   `tests/zos/fuzz.sh` runs its own cases under it.
 - **A debugger** is `lldb` on Linux (`make debug`, `make attach`) and
-  `dbx` on z/OS (`make zos-debug`, `make zos-dbx`); `make zos-amblist`
+  `dbx` on z/OS (`make zos-debug`, `make zos-dbx`). `make zos-amblist`
   maps the CSECTs of the program object when a module-level question
-  comes up. Break by function (`st in main`) or by address; on a build
-  from ibm-clang, `st at "file":line` does not resolve the source, while
-  `next` and `where` report file and line correctly. The tests use
+  comes up. Break by function (`st in main`) or by address. On a build
+  from ibm-clang, `st at "file":line` does not resolve the source. `next`
+  and `where` report file and line correctly. The tests use
   nothing beyond POSIX utilities
   (`awk`, `sed`, `tr`, `wc`, `sort`), and the few that depend on ASCII
   code points are skipped automatically for an EBCDIC build.
@@ -137,8 +137,8 @@ The project is tested at several levels:
 See [tests/README.md](tests/README.md) for the layout.
 
 Memory and undefined-behaviour bugs are rarely platform specific: a
-use-after-free Valgrind finds on Linux is the same bug on z/OS, which has
-no Valgrind. The shell stays portable, with the z/OS-specific code in one
+use-after-free Valgrind finds on Linux is the same bug on z/OS, where
+there is no Valgrind. The shell stays portable, with the z/OS-specific code in one
 small file. That is what makes the Linux tooling useful.
 
 ## Status
@@ -146,15 +146,15 @@ small file. That is what makes the Linux tooling useful.
 On Linux the shell is feature-complete for its first release: the
 scripting core, the FreeBSD and Korn extensions, job control, and the
 interactive layer (built-in editor with emacs and vi modes, completion,
-history, `fc`; libedit optional). It builds warning-free with Clang and
+history and `fc`, libedit optional). It builds warning-free with Clang and
 GCC as C17 and passes its suite plain, under ASan/UBSan, and under
 Valgrind.
 
 On z/OS it builds in both character modes with Open XL, passes its suite
 (including the `zos/` group, run under the LE heap checker) and debugs
-with `dbx`; `make zos-debug`, `zos-dbx`, `zos-heapcheck` and
+with `dbx`. `make zos-debug`, `zos-dbx`, `zos-heapcheck` and
 `zos-amblist` are the entry points. Data set redirection and `tso` are
-the parts still written from documentation; see
+the parts still written from documentation. See
 [DESIGN.md](DESIGN.md#roadmap).
 
 CPU seconds (user+sys, children included) on Linux x86-64, `make bench`.

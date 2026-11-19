@@ -18,7 +18,7 @@ typedef struct alias alias;
 /**
  * @brief One source of shell text: a file descriptor or a string.
  *
- * Sources form a stack; the parser reads from the top one.
+ * Sources form a stack. The parser reads from the top one.
  */
 typedef struct input_src {
     struct input_src *prev;
@@ -70,7 +70,7 @@ bool input_at_end(void);
 /**
  * @brief Read the next character of input.
  *
- * The common case is one compare and one load; input_fill() handles the
+ * The common case is one compare and one load. input_fill() handles the
  * rest.
  */
 static inline int pgetc(void) {
@@ -86,7 +86,7 @@ void parser_reset(void);
 wpart *parse_text_parts(arena *a, const char *s, size_t len);
 
 /**
- * @brief Room for a snapshot of the parser's state; see parser_save().
+ * @brief Room for a snapshot of the parser's state. See parser_save().
  */
 #define PARSER_STATE_SIZE ((size_t)96)
 void parser_save(void *state);

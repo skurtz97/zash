@@ -5,7 +5,7 @@
  *
  * The decoders are plain C over byte buffers, compiled on every platform.
  * On z/OS they read what IGGCSI00, the directory and the TIOT really
- * hold; elsewhere sys_posix.c builds the same bytes from a test catalog,
+ * hold. Elsewhere sys_posix.c builds the same bytes from a test catalog,
  * so the decoding (and its bounds checks) runs under ASan, UBSan,
  * Valgrind and a fuzzer long before it runs on z/OS.
  *
@@ -35,7 +35,7 @@ void mvs_name(const unsigned char *field, size_t n, char *dst);
  * @brief Called with each name a listing finds.
  * @param name The name, in the program's character set.
  * @param type For catalog entries the CSI entry type as an ASCII letter
- *             ('A' non-VSAM, 'X' alias, ...); 0 for members and DD names.
+ *             ('A' non-VSAM, 'X' alias, ...). 0 for members and DD names.
  * @param arg  Caller's context.
  */
 typedef void mvs_name_fn(const char *name, char type, void *arg);

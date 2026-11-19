@@ -9,7 +9,7 @@
  * - the first word of a command, if it has no `/`, completes to an
  *   alias, function, builtin or a program found in `PATH`;
  * - a word beginning with `//` completes to an MVS name, on z/OS (or
- *   with a test catalog elsewhere; see sys_posix.c):
+ *   with a test catalog elsewhere. See sys_posix.c):
  *   - `//'HLQ.PART` and `"//'HLQ.PART` complete one qualifier at a time
  *     from the catalog (Catalog Search Interface), so `//'SYS1.MA`
  *     offers `//'SYS1.MACLIB'` and `//'SYS1.MACROS.` (more below it);
@@ -17,7 +17,7 @@
  *   - `//DD:NA` completes an allocated DD name;
  *   A bare `//NAME` is not an MVS name: it would mean guessing the
  *   user's high-level qualifier, and zash does not guess.
- * - anything else completes to a file name; a directory candidate ends
+ * - anything else completes to a file name. A directory candidate ends
  *   in `/` so that the next Tab continues inside it.
  *
  * Candidates are whole replacements for the word, without shell quoting;
@@ -202,7 +202,7 @@ static bool hlq_ok(const char *p, size_t len) {
  *
  * A catalog name longer than the next qualifier after the typed prefix
  * becomes that qualifier followed by `.`, so completion goes one level
- * at a time, as with directories; an alias (type X) is a level too.
+ * at a time, as with directories. An alias (type X) is a level too.
  */
 static void mvs_add(const char *name, char type, void *arg) {
     mvs_ctx *x = arg;
@@ -244,7 +244,7 @@ static void mvs_add(const char *name, char type, void *arg) {
  * @brief Complete an MVS name: the typed word starts with `//`.
  *
  * Everything typed is folded to upper case before searching, as MVS
- * names are; the candidates replace the word whole.
+ * names are. The candidates replace the word whole.
  *
  * @param c     Receives the candidates.
  * @param typed The word with its shell quoting removed.

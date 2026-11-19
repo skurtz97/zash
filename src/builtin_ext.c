@@ -6,7 +6,7 @@
  * `print`, `whence`, `typeset`, `integer` and `let`.  From FreeBSD `sh`:
  * `setvar` and `ulimit`.
  *
- * Each of these is only a row in the builtin table; a script that does
+ * Each of these is only a row in the builtin table. A script that does
  * not call them is unaffected by their existence.
  */
 #include <errno.h>
@@ -27,11 +27,11 @@
  *
  * Writes its arguments separated by spaces and followed by a newline.
  * Backslash escapes are interpreted as by `echo` unless `-r` (or `-R`)
- * is given; `-n` suppresses the newline; `-u` selects a descriptor other
+ * is given. `-n` suppresses the newline. `-u` selects a descriptor other
  * than standard output.  The co-process (`-p`) and history (`-s`) forms
  * of the Korn shell are not provided.
  *
- * @return 0; 1 on a write error; 2 for a bad option or descriptor.
+ * @return 0, 1 on a write error, 2 for a bad option or descriptor.
  */
 int builtin_print(int argc, char **argv) {
     bool newline = true;
@@ -110,8 +110,8 @@ int builtin_print(int argc, char **argv) {
 /**
  * @brief The `whence` builtin: `whence [-pv] name ...`.
  *
- * Without options it prints what `command -v` prints; `-v` gives the
- * descriptive form that `type` gives; `-p` searches PATH only, ignoring
+ * Without options it prints what `command -v` prints. `-v` gives the
+ * descriptive form that `type` gives. `-p` searches PATH only, ignoring
  * aliases, functions and builtins.
  *
  * @return 0 if every name was found, otherwise non-zero.
@@ -163,7 +163,7 @@ int builtin_whence(int argc, char **argv) {
  * safe replacement for `eval "$1=\$2"`: the name is checked, the value is
  * never parsed as shell text, and no parsing happens at all.
  *
- * @return 0; 2 for wrong usage or a bad name.
+ * @return 0, 2 for wrong usage or a bad name.
  */
 int builtin_setvar(int argc, char **argv) {
     if (argc != 3) {
@@ -191,7 +191,7 @@ int builtin_setvar(int argc, char **argv) {
  *
  * `integer` is `typeset -i`.
  *
- * @return 0; 1 for a bad name; 2 for a bad option.
+ * @return 0, 1 for a bad name, 2 for a bad option.
  */
 int builtin_typeset(int argc, char **argv) {
     unsigned on = !strcmp(argv[0], "integer") ? V_INTEGER : 0;
@@ -341,9 +341,9 @@ static void limit_print(const limit *l, bool hard) {
  * it runs).  The default resource is the file size limit, `-f`.  `limit`
  * is a number in the resource's unit or the word `unlimited`.  Setting
  * changes both the hard and the soft limit unless `-H` or `-S` chooses
- * one; showing reports the soft limit unless `-H` is given.
+ * one. A query reports the soft limit unless `-H` is given.
  *
- * @return 0; 1 if the limit could not be set; 2 for wrong usage.
+ * @return 0, 1 if the limit could not be set, 2 for wrong usage.
  */
 int builtin_ulimit(int argc, char **argv) {
     bool hard = false;
@@ -434,8 +434,8 @@ int builtin_ulimit(int argc, char **argv) {
  * @brief Print one file's tag in `chtag -p` style.
  *
  * Four fields: `t` (text), `b` (binary), `m` (mixed: a CCSID without the
- * text flag) or `-` (untagged); the code set, `binary` or `untagged`;
- * `T=on` or `T=off`; the file name.
+ * text flag) or `-` (untagged). The code set, `binary` or `untagged`;
+ * `T=on` or `T=off`. The file name.
  *
  * @return 0, or 1 if the file cannot be examined.
  */
@@ -472,7 +472,7 @@ static int tag_print(const char *path) {
  *     tag -b file...                    tag as binary
  *     tag -r file...                    remove the tag
  *
- * @return 0; 1 if any file failed; 2 for wrong usage.
+ * @return 0, 1 if any file failed, 2 for wrong usage.
  */
 int builtin_tag(int argc, char **argv) {
     char mode = 'p';
@@ -526,7 +526,7 @@ int builtin_tag(int argc, char **argv) {
  * @brief Run one BPXWDYN request built from a keyword and the arguments.
  * @param verb  "alloc" or "free".
  * @param argc  Argument count.
- * @param argv  Arguments; argv[1..] are the request's keywords.
+ * @param argv  Arguments. argv[1..] are the request's keywords.
  * @return 0, or 1 if BPXWDYN failed (its message is printed).
  */
 static int dynalloc(const char *verb, int argc, char **argv) {

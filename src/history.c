@@ -4,7 +4,7 @@
  *
  * History is kept only by an interactive shell.  Entries are whole
  * commands: a continuation line (one read at the PS2 prompt) is appended
- * to the entry it continues.  The list lives in memory; `HISTFILE`, if
+ * to the entry it continues.  The list lives in memory. `HISTFILE`, if
  * set, is read at startup and rewritten at exit.  `HISTSIZE` bounds the
  * list (default 500).
  */
@@ -153,7 +153,7 @@ void hist_init(void) {
 /**
  * @brief Write the history to HISTFILE, if it is set.
  *
- * The file holds one line per line of history; it is created with mode
+ * The file holds one line per line of history. It is created with mode
  * 0600 because command lines can contain secrets.
  */
 void hist_save(void) {
@@ -185,7 +185,7 @@ void hist_save(void) {
  * @param spec   The operand.
  * @param newest Index of the newest entry that counts (the `fc` command
  *               itself is excluded when listing).
- * @return The index, clamped to the list; -1 if a string matches nothing.
+ * @return The index, clamped to the list. -1 if a string matches nothing.
  */
 static int hist_resolve(const char *spec, int newest) {
     long n;
@@ -266,7 +266,7 @@ static int fc_substitute(const char *old_new, const char *first) {
  * @param editor The editor command.
  * @param lo     First index.
  * @param hi     Last index (may be less than `lo`: reverse order).
- * @return The exit status of the edited commands; 1 if editing failed.
+ * @return The exit status of the edited commands. 1 if editing failed.
  */
 static int fc_edit(const char *editor, int lo, int hi) {
     const char *tmpdir = var_get("TMPDIR");
@@ -319,7 +319,7 @@ static int fc_edit(const char *editor, int lo, int hi) {
  * - `fc [-r] [-e editor] [first [last]]` edits commands and runs the
  *   result.  The editor is `-e`, else `$FCEDIT`, else `ed`.
  *
- * @return The status of what was run; 0 after listing; 1 or 2 on error.
+ * @return The status of what was run. 0 after listing. 1 or 2 on error.
  */
 int builtin_fc(int argc, char **argv) {
     bool list = false;

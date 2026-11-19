@@ -36,7 +36,7 @@
  * described here in glibc's words, which is what dash prints and what the
  * tests expect.
  *
- * @return Static text; for an unlisted signal, a buffer overwritten by the
+ * @return Static text. For an unlisted signal, a buffer overwritten by the
  *         next such call.
  */
 const char *sys_strsignal(int sig) {
@@ -124,7 +124,7 @@ pid_t sys_spawn(const spawn_req *rq) {
      * keeps it open in the child for exactly that call.
      *
      * shortcut: SYS_NFD+16 covers a script's own descriptors (0..SYS_NFD-1)
-     * and the shell's; widen the map if the shell ever holds more.
+     * and the shell's. Widen the map if the shell ever holds more.
      */
     if (rq->tty_fd >= 0 && rq->tty_fd < map_max) {
         while (fd_count <= rq->tty_fd)
@@ -171,7 +171,7 @@ static const unsigned char *ptr31(uintptr_t addr) {
 /* ---- file tags and automatic conversion ------------------------------- */
 
 /**
- * @brief Cached `_TAG_REDIR_IN`, `_OUT`, `_ERR`; see sys.h.
+ * @brief Cached `_TAG_REDIR_IN`, `_OUT`, `_ERR`. See sys.h.
  */
 tag_mode tag_redir[3];
 
@@ -384,7 +384,7 @@ static int sniff_ccsid(int fd) {
  *
  * - Tagged as text in a CCSID other than the program's: conversion is
  *   switched on for the descriptor.
- * - Untagged regular file: the first block is examined; if it is plainly
+ * - Untagged regular file: the first block is examined. If it is plainly
  *   in the other character set (an IBM-1047 script under an ASCII build,
  *   or an ISO8859-1 script under an EBCDIC build) it is converted.
  * - Otherwise the bytes are read as they are.
@@ -438,7 +438,7 @@ int sys_tag_get(const char *path, sys_tag *tag) {
 /**
  * @brief Change a file's tag.
  * @param path    The file.
- * @param codeset A code set name or CCSID number; NULL removes the tag;
+ * @param codeset A code set name or CCSID number. NULL removes the tag;
  *                "BINARY" tags the file as binary.
  * @param text    1 text, 0 not text, -1 keep the current flag.
  * @return 0, or -1 with errno set (EINVAL for an unknown code set).
@@ -484,9 +484,9 @@ int sys_tag_set(const char *path, const char *codeset, int text) {
  * | Kind       | Source                                              |
  * |------------|-----------------------------------------------------|
  * | SI_SYSNAME | CVTSNAME (CVT + X'154')                             |
- * | SI_SYSPLEX | ECVTSPLX (ECVT + 8; ECVT from CVT + X'8C')          |
+ * | SI_SYSPLEX | ECVTSPLX (ECVT + 8. ECVT from CVT + X'8C')          |
  * | SI_RELEASE | __osname(): version "." release                     |
- * | SI_ASID    | ASCBASID (ASCB + X'24'; ASCB from PSAAOLD, X'224')  |
+ * | SI_ASID    | ASCBASID (ASCB + X'24'. ASCB from PSAAOLD, X'224')  |
  * | SI_JOBNAME | ASCBJBNI (+X'AC') or, if zero, ASCBJBNS (+X'B0')    |
  *
  * These fields are part of the programming interface and have been at
@@ -544,7 +544,7 @@ const char *sys_info(sys_info_kind kind) {
  * IGGCSI00 is AMODE 31 and takes a standard three-word parameter list.
  * zash is AMODE 64, so the call goes through zos_csi.s, which switches
  * addressing mode around a LINK.  Everything the routine or the glue
- * touches is in one csi_block allocated below the bar; the glue keeps
+ * touches is in one csi_block allocated below the bar. The glue keeps
  * the caller's registers there too, so it depends on nothing about the
  * caller's save area or stack.
  */
@@ -555,7 +555,7 @@ int ZASHCSI(void *block);
 #define CSI_WORK 64000
 
 /**
- * @brief Below-the-bar storage for CSI calls; layout shared with
+ * @brief Below-the-bar storage for CSI calls. Layout shared with
  *        zos_csi.s (the offsets are checked below).
  */
 typedef struct csi_block {
@@ -632,7 +632,7 @@ bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
  *
  * VERIFY: that fopen() of a PDS or PDSE without a member name, with
  * `recfm=u,blksize=256`, delivers the directory blocks (it does for a
- * PDS under BSAM; a PDSE directory is simulated).
+ * PDS under BSAM. A PDSE directory is simulated).
  *
  * @param dsn Data set name, without quotes.
  */
@@ -684,7 +684,7 @@ typedef int bpxwdyn_fn(char *);
  * names allocated this way belong to the address space, so a command
  * spawned with `_BPX_SHAREAS=YES` can open them as `//DD:NAME`.
  *
- * VERIFY: calling BPXWDY2 from an AMODE 64 program through fetch(); it
+ * VERIFY: calling BPXWDY2 from an AMODE 64 program through fetch(). It
  * may need the same kind of glue as the catalog search.
  *
  * @param request The request text.
@@ -718,7 +718,7 @@ int sys_dynalloc(const char *request, char *msg, size_t msglen) {
 }
 
 /* VERIFY: whether pipe2(), O_CLOEXEC and F_DUPFD_CLOEXEC exist on the
- * target release; the fallbacks below cost one extra fcntl() each. */
+ * target release. The fallbacks below cost one extra fcntl() each. */
 
 /**
  * @brief Mark a descriptor close-on-exec.
@@ -730,7 +730,7 @@ static int set_cloexec(int fd) {
 int sys_dupfd(int fd, int min);
 
 /**
- * @brief Create a pipe with both ends above descriptor 9; see sys_posix.c.
+ * @brief Create a pipe with both ends above descriptor 9. See sys_posix.c.
  */
 int sys_pipe(int fd[2]) {
     if (pipe(fd) < 0)

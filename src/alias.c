@@ -14,7 +14,7 @@
 #include "exec.h"
 #include "parser.h"
 
-/** @brief Number of hash buckets; aliases are few, so this is small. */
+/** @brief Number of hash buckets. Aliases are few, so this is small. */
 #define ATAB_SIZE ((size_t)32)
 
 /**
@@ -22,7 +22,7 @@
  */
 static alias *atab[ATAB_SIZE];
 
-/** @brief How many aliases exist; the parser's "anything to do?" test. */
+/** @brief How many aliases exist. The parser's "anything to do?" test. */
 int alias_count;
 
 /**
@@ -72,7 +72,7 @@ void alias_set(const char *name, const char *value) {
     if (a) {
         /*
          * The old text may still be the lexer's input if this command line
-         * used the alias; leaking it in that case is the safe choice.
+         * used the alias. Leaking it in that case is the safe choice.
          */
         if (!a->in_use)
             free(a->value);
@@ -129,7 +129,7 @@ static int alias_cmp(const void *x, const void *y) {
 /**
  * @brief Is this name acceptable as an alias name?
  *
- * POSIX allows letters, digits and `! % , @ _`; like other shells zash
+ * POSIX allows letters, digits and `! % , @ _`. Like other shells zash
  * accepts anything that the lexer would read as one plain word.
  */
 static bool alias_name_ok(const char *s, size_t n) {
@@ -146,7 +146,7 @@ static bool alias_name_ok(const char *s, size_t n) {
  * @brief The `alias` builtin: `alias [name[=value] ...]`.
  *
  * With no operands, prints every alias in name order.  `name=value`
- * defines an alias; a bare `name` prints it.
+ * defines an alias. A bare `name` prints it.
  *
  * @return 0, or 1 if a bare name was not an alias.
  */

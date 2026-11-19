@@ -34,7 +34,7 @@ typedef struct varsave {
  */
 static var *vtab[VTAB_SIZE];
 /**
- * @brief Storage for `struct var`; variables are never freed, only emptied.
+ * @brief Storage for `struct var`. Variables are never freed, only emptied.
  */
 static arena var_arena; /**< struct var is never freed */
 /**
@@ -185,7 +185,7 @@ void var_save(var *v, varscope *s) {
  * @brief Assign to a variable.
  *
  * Fails with an error for a read-only variable.  An integer variable gets
- * the value of the expression; a dynamic one is handed the value.  While
+ * the value of the expression. A dynamic one is handed the value.  While
  * a capturing scope is active the old value is saved first.
  *
  * @param name  Name (not NUL-terminated).
@@ -286,7 +286,7 @@ void var_clear_flags(const char *name, unsigned flags) {
 
 /**
  * @brief Call a function for the name of every variable that is set.
- * @param fn  Callback; receives a NUL-terminated copy of the name.
+ * @param fn  Callback. Receives a NUL-terminated copy of the name.
  * @param arg Passed through to the callback.
  */
 void var_each(void (*fn)(const char *name, void *arg), void *arg) {
@@ -430,7 +430,7 @@ static int cmp_text(const void *a, const void *b) {
 
 /**
  * @brief Print variables in a form the shell can read back.
- * @param flag   Only variables with this flag; 0 for every set variable.
+ * @param flag   Only variables with this flag. 0 for every set variable.
  * @param prefix Printed before each (`export `, `readonly `, ...).
  */
 void var_print_all(unsigned flag, const char *prefix) {
@@ -578,7 +578,7 @@ static void watch(const char *name, void (*hook)(const char *value)) {
 }
 
 /**
- * @brief A system fact for a ZOS_* variable; never NULL (a dynamic
+ * @brief A system fact for a ZOS_* variable. Never NULL (a dynamic
  *        variable's getter must return a string).
  */
 static const char *zos_info(sys_info_kind kind) {
@@ -636,7 +636,7 @@ static void set_dynamic(char *text, const char *(*get)(void)) {
  * @brief Set up the variable table from the environment and add the shell's own
  * variables.
  *
- * Imported strings are used where they are; nothing is copied.
+ * Imported strings are used where they are. Nothing is copied.
  */
 void var_init(char **envp) {
     static char ifs[] = "IFS= \t\n";

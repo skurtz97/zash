@@ -13,14 +13,14 @@
  * |-------------------|---------------------------------------------------|
  * | `s`               | s is not empty                                    |
  * | `-n s`, `-z s`    | s is not empty / is empty                         |
- * | `-f file` ...     | the file tests of `test`; `-a file` is `-e`        |
+ * | `-f file` ...     | the file tests of `test`. `-a file` is `-e`        |
  * | `-o option`       | the shell option is on (`-o errexit`)             |
  * | `-v name`         | the variable is set                               |
  * | `s == p`, `s = p` | s matches the pattern p (quote p to compare text) |
  * | `s != p`          | s does not match p                                |
  * | `s =~ re`         | s matches the extended regular expression re      |
  * | `s < t`, `s > t`  | s sorts before / after t (byte order)             |
- * | `x -eq y` ...     | arithmetic comparison; x and y are expressions    |
+ * | `x -eq y` ...     | arithmetic comparison. X and y are expressions    |
  * | `f -nt g` ...     | file comparisons, as in `test`                    |
  *
  * The status is 0 for true, 1 for false and 2 for a bad regular
@@ -34,7 +34,7 @@
 
 /**
  * @brief Expand an operand: parameters, command substitution, arithmetic,
- *        tilde, quote removal; no splitting or globbing.
+ *        tilde, quote removal. No splitting or globbing.
  */
 static const char *operand(const word *w) {
     if (w->plain)
@@ -53,7 +53,7 @@ static bool is_ere_special(char c) {
 /**
  * @brief Expand the right-hand side of `=~` into a regular expression.
  *
- * Unquoted parts keep their meaning as regular-expression text; quoted
+ * Unquoted parts keep their meaning as regular-expression text. Quoted
  * parts are escaped so that they match literally, as in bash and ksh93:
  * `[[ $x =~ "a.b" ]]` looks for the three characters `a.b`.
  *

@@ -67,7 +67,7 @@ bool out_escaped(output *o, const char *s, bool echo_style) {
         default:
             if (*s >= '0' && *s <= '7') {
                 /*
-                 * \ddd in a format; \0ddd (and, as other shells allow,
+                 * \ddd in a format. \0ddd (and, as other shells allow,
                  * \ddd) in a %b argument or for echo.  The digits 0-9 are
                  * contiguous in every C character set.
                  */

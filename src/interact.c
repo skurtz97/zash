@@ -154,7 +154,7 @@ static char *prompt_escapes(const char *raw) {
  * expansion, as POSIX specifies for PS1.
  *
  * A prompt is expanded from inside the lexer, possibly half way through
- * a command, so the parser's state is saved around the expansion; and an
+ * a command, so the parser's state is saved around the expansion. And an
  * error in the expansion must not come back as an error at the prompt
  * (which would prompt again, and fail again), so on error the raw value
  * is used.
@@ -175,7 +175,7 @@ static const char *prompt_text(int which) {
  * @brief Expand text as a double-quoted word, with errors contained.
  *
  * Used for prompts and for `ENV`.  An expansion error (`${x?}`, a bad
- * substitution) prints its message and the text is used unexpanded; it
+ * substitution) prints its message and the text is used unexpanded. It
  * never unwinds into the caller, and `$?` is preserved.
  *
  * @param raw     The text.
@@ -210,12 +210,12 @@ const char *expand_quietly(const char *raw, bool escapes) {
 /**
  * @brief Read a line from the terminal with a plain read().
  *
- * Used when line editing is off or the terminal cannot support it; the
+ * Used when line editing is off or the terminal cannot support it. The
  * terminal driver does the editing.
  *
  * @param in     The terminal input.
  * @param prompt Prompt to print first.
- * @return Number of bytes read into in->buf; 0 at end of input.
+ * @return Number of bytes read into in->buf. 0 at end of input.
  */
 static size_t plain_read(input_src *in, const char *prompt) {
     out_puts(&out2, prompt);
@@ -232,7 +232,7 @@ static size_t plain_read(input_src *in, const char *prompt) {
 /**
  * @brief Get the next line of commands from the terminal.
  *
- * @param in The terminal input; in->p and in->end are set to the line.
+ * @param in The terminal input. In->p and in->end are set to the line.
  * @return false at end of input.
  */
 bool interact_read(input_src *in) {

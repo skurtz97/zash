@@ -8,7 +8,7 @@
  * to the original command but not necessarily spelled the same way (for
  * example `"a b"` comes back as `'a b'`).
  *
- * This runs only when a job is recorded in an interactive shell; scripts
+ * This runs only when a job is recorded in an interactive shell. Scripts
  * never pay for it.
  */
 #include <string.h>
@@ -220,7 +220,7 @@ static void put_cond(strbuf *sb, const cond *c) {
 /**
  * @brief Append the text of one command.
  * @param sb Destination.
- * @param n  The command; must not be NULL.
+ * @param n  The command. Must not be NULL.
  */
 static void put_node(strbuf *sb, const node *n) {
     switch (n->kind) {
@@ -339,7 +339,7 @@ static void put_node(strbuf *sb, const node *n) {
 /**
  * @brief Rebuild the text of a command.
  * @param n The command, or NULL.
- * @return Heap-allocated text; the caller frees it.
+ * @return Heap-allocated text. The caller frees it.
  */
 char *node_text(const node *n) {
     arena_marker mark = arena_mark(&scratch);

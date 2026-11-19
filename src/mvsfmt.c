@@ -93,7 +93,7 @@ void mvs_to_ebcdic(char *s, size_t n) {
  * @brief Copy a blank-padded EBCDIC name field to a C string.
  * @param field The field (not NUL-terminated).
  * @param n     Its length.
- * @param dst   Receives the trimmed name; at least n+1 bytes.
+ * @param dst   Receives the trimmed name. At least n+1 bytes.
  */
 void mvs_name(const unsigned char *field, size_t n, char *dst) {
     while (n && (field[n - 1] == EB_BLANK || field[n - 1] == 0))
@@ -150,7 +150,7 @@ static void put32(unsigned char *p, uint32_t v) {
 
 /*
  * Return work area: CSIUSRLN +0 (4, set by the caller), CSIREQLN +4,
- * CSIUSDLN +8, CSINUMFD +12 (2); entries start at +14.  Each entry is
+ * CSIUSDLN +8, CSINUMFD +12 (2). Entries start at +14.  Each entry is
  * flags (1), type (1), name (44), then either 4 bytes of return
  * information (a catalog entry, type '0', or an entry in error, flag
  * X'40') or, with halfword lengths, CSITOTLN (2) counting itself, two
@@ -168,8 +168,8 @@ static void put32(unsigned char *p, uint32_t v) {
 /**
  * @brief Is this a filter key the CSI accepts?
  *
- * 1 to 44 characters; qualifiers of 1 to 8 characters, separated by
- * single dots; letters, digits, national characters, `-`, and the
+ * 1 to 44 characters. Qualifiers of 1 to 8 characters, separated by
+ * single dots. Letters, digits, national characters, `-`, and the
  * wildcards `%`, `*` and `**`.  The first qualifier must not be all
  * wildcard: a search of every catalog for every name is never what Tab
  * means.  Checking here means a typo costs nothing and a hostile
@@ -249,7 +249,7 @@ void csi_build(unsigned char *field, const char *filter) {
  * @brief Report the entries in a CSI return work area.
  *
  * Catalog entries, entries in error and user catalog connectors are
- * skipped; every other entry's name is passed to `fn` with its type.
+ * skipped. Every other entry's name is passed to `fn` with its type.
  *
  * @param work    The work area.
  * @param worklen Its size: nothing past it is read, whatever CSIUSDLN says.
@@ -305,7 +305,7 @@ bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
  *        resume while the CSI says there is more.
  *
  * @param filter Filter key (checked with csi_filter_ok()).
- * @param a      The areas to use; `a->worklen` >= CSI_WORK_MIN.
+ * @param a      The areas to use. `a->worklen` >= CSI_WORK_MIN.
  * @param call   Performs one IGGCSI00 call.
  * @param ctx    Passed to `call`.
  * @param fn     Called with each name.
@@ -383,9 +383,9 @@ bool pds_parse_block(const unsigned char *blk, mvs_name_fn *fn, void *arg,
 /**
  * @brief Report the DD names in the entries of a TIOT.
  *
- * Each entry starts with its length (TIOELNGH, 1 byte; 0 ends the
+ * Each entry starts with its length (TIOELNGH, 1 byte. 0 ends the
  * table) and has the DD name at +4 (TIOEDDNM, 8).  A blank name is a
- * concatenated data set; a name starting X'00' is a freed DD.  Names
+ * concatenated data set. A name starting X'00' is a freed DD.  Names
  * are reported once each.
  *
  * @param entries The first entry (TIOT + 24).

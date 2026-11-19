@@ -192,7 +192,7 @@ const char *option_letters(void) {
 /**
  * @brief Process option arguments as `set` does.
  * @param argc       Argument count.
- * @param argv       Arguments; argv[0] is skipped.
+ * @param argv       Arguments. Argv[0] is skipped.
  * @param set_params Set when the operands (even if there are none) are
  *                   meant to replace the positional parameters.
  * @return Index of the first operand.
@@ -320,7 +320,7 @@ static int open_script(const char *path) {
  * files are only read by an interactive shell, and an interactive shell
  * does not exit for a command that fails (a `.kshrc` full of another
  * shell's builtins must not lock the user out).  `exit` in the file still
- * exits; parsing errors do not produce a prompt line, because there is
+ * exits. Parsing errors do not produce a prompt line, because there is
  * no interactive input here.
  */
 static void source_file(const char *path) {

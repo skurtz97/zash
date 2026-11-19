@@ -82,7 +82,7 @@ static char *parent_action[MAXSIG + 2];
  */
 static bool show_parent;
 
-/** @brief An ERR trap is set; eval_node() tests this after a failure. */
+/** @brief An ERR trap is set. eval_node() tests this after a failure. */
 bool trap_err_set;
 /**
  * @brief Job control is on: the terminal stop signals are ignored.
@@ -106,7 +106,7 @@ static bool entry_checked[MAXSIG + 1];
  */
 static bool entry_ignored[MAXSIG + 1];
 /**
- * @brief Signals the shell ignores for its own sake; children get them reset.
+ * @brief Signals the shell ignores for its own sake. Children get them reset.
  */
 static sigset_t shell_ignored; /**< ignored for the shell's own sake */
 /**
@@ -190,7 +190,7 @@ void trap_jobctl(bool on) {
 /**
  * @brief Record a signal as if the shell had received it.
  *
- * Under job control `^C` is delivered to the foreground job only; the
+ * Under job control `^C` is delivered to the foreground job only. The
  * shell calls this when it sees that the job died of SIGINT so that the
  * rest of the command line is abandoned in the usual way.
  *
@@ -228,7 +228,7 @@ static bool ignored_on_entry(int sig) {
 /**
  * @brief Set, clear or ignore the trap for a signal (or EXIT, or ERR).
  * @param sig    Signal number, 0 for EXIT, TRAP_ERR for ERR.
- * @param action Command text; "" to ignore; NULL for the default.
+ * @param action Command text. "" to ignore. NULL for the default.
  */
 static void set_trap(int sig, const char *action) {
     if (sig && sig != TRAP_ERR && ignored_on_entry(sig))
@@ -391,7 +391,7 @@ static const char *signal_name(int sig) {
 
 /**
  * @brief Parse a signal number or name (with or without "SIG").
- * @return The number; 0 for EXIT; -1 if unknown.
+ * @return The number. 0 for EXIT. -1 if unknown.
  */
 static int signal_number(const char *s) {
     long n;

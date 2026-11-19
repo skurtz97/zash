@@ -669,7 +669,7 @@ static void read_double_quoted(pbuild *b) {
  * @brief Read text into word parts until the construct `mode` describes ends.
  *
  * This one function serves words, double-quoted strings, the word of
- * `${x-word}`, arithmetic, and here-document bodies; `mode` says which
+ * `${x-word}`, arithmetic, and here-document bodies. `mode` says which
  * characters are special and what terminates.
  *
  * @param b    Word being built.
@@ -805,7 +805,7 @@ static keyword keyword_lookup(const char *s) {
 }
 
 /**
- * @brief Read a redirection operator; `c` is its first character.
+ * @brief Read a redirection operator. `c` is its first character.
  */
 static void read_redir_op(int c, int fd) {
     tok.t = T_REDIR;
@@ -1225,7 +1225,7 @@ static node *new_node(node_kind kind) {
 }
 
 /**
- * @brief Parse one redirection; the operator token is current.
+ * @brief Parse one redirection. The operator token is current.
  */
 static redir *parse_redir(void) {
     redir *r = pnew(sizeof *r);
@@ -2080,7 +2080,7 @@ static node *parse_substring(const char *s, size_t len) {
  * @brief Parse a string the way a here-document body is parsed.
  *
  * Parameter expansions, command substitutions and arithmetic are
- * recognised; quotes are ordinary characters.  This is how PS1, PS2 and
+ * recognised. Quotes are ordinary characters.  This is how PS1, PS2 and
  * PS4 are prepared for expansion.  The parser's own state is saved and
  * restored, so this is safe to call while a command is being parsed (the
  * PS2 prompt is printed from inside the lexer).

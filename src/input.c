@@ -33,8 +33,8 @@ int prompt_state;
  * When commands come from standard input, the commands themselves may
  * read standard input too, so the shell must not consume more than it has
  * parsed.  A seekable stdin is read in blocks and the read-ahead is given
- * back with lseek() before each command runs; a pipe is read one byte at
- * a time; a terminal already delivers one line per read().
+ * back with lseek() before each command runs. A pipe is read one byte at
+ * a time. A terminal already delivers one line per read().
  *
  * @param fd       Descriptor to read commands from.
  * @param is_stdin Whether `fd` is shared with the commands being run.
@@ -63,7 +63,7 @@ void input_push_fd(int fd, bool is_stdin) {
 
 /**
  * @brief Push a string as the current input.
- * @param s   The text; it must outlive the input.
+ * @param s   The text. It must outlive the input.
  * @param len Its length.
  */
 void input_push_string(const char *s, size_t len) {
@@ -81,7 +81,7 @@ void input_push_string(const char *s, size_t len) {
  * The input removes itself when it runs out (see input_fill()), so the
  * lexer carries straight on with whatever followed the alias name.
  *
- * @param a The alias; marked in use until its text has been read.
+ * @param a The alias. Marked in use until its text has been read.
  */
 void input_push_alias(alias *a) {
     input_push_string(a->value, strlen(a->value));
@@ -129,7 +129,7 @@ void input_unwind(input_src *to) {
 }
 
 /**
- * @brief Refill the current input; called by pgetc() when its buffer is empty.
+ * @brief Refill the current input. Called by pgetc() when its buffer is empty.
  * @return The next character, or PEOF at end of input.
  */
 int input_fill(void) {
