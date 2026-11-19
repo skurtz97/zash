@@ -1,3 +1,9 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="packaging/zash-mono-dark.svg">
+  <img src="packaging/zash-mono-light.svg" alt="zash" width="128">
+</picture>
+
 # zash
 
 A small, fast POSIX shell for z/OS UNIX System Services, in the Almquist
@@ -5,7 +11,19 @@ A small, fast POSIX shell for z/OS UNIX System Services, in the Almquist
 FreeBSD: a lean, standards-following `/bin/sh` that is quick at running
 scripts and still pleasant to type at.
 
-It is written from scratch in C11. No code is taken from another shell.
+It is written from scratch in C17. No code is taken from another shell.
+
+## Contents
+
+- [Why](#why)
+- [Goals](#goals)
+- [Non-goals](#non-goals)
+- [Toolchain](#toolchain)
+- [Building](#building)
+- [Testing](#testing)
+- [Status](#status)
+- [Roadmap](#roadmap)
+- [License](#license)
 
 ## Why
 
@@ -114,6 +132,10 @@ The project is tested at several levels:
 - **Process accounting tests** assert the exact process count of a
   construct (for example, `$(echo x)` creates none), so a performance
   regression fails the suite.
+- **Security tests** (`tests/zos/security.sh`) check what the shell must
+  never do: create a file more permissive than the umask allows, look for
+  a command in the current directory, or run what an expansion or a file
+  name produced.
 - **Interactive tests** drive the shell through a pseudo-terminal: editor
   keys in both modes, completion, history, prompts and job control. They
   need python3 and are skipped without it.
@@ -172,6 +194,12 @@ process-creation rows by more:
 | 2000 external commands | 0.56 | 0.53 | 0.85 | 0.58 | 0.80 |
 | parameter expansion and `case` | 0.11 | 0.19 | 0.51 | 0.39 | 0.35 |
 | `[ ]` tests in a loop | 0.05 | 0.16 | 0.43 | 0.17 | 0.22 |
+
+The `bench/` scripts double as tests: `bench/run.sh` compares each
+shell's output with the reference shell's, so a wrong answer fails
+instead of merely being timed. `bench/report.sh` (count a log by level
+and hour) and `bench/deploy.sh` (render and check 100 configs) are the
+two that look most like the scripts this shell is for.
 
 Running an external command costs zash about what it costs dash on
 Linux, where `fork()` is cheap. On z/OS it is not, and that is where the
