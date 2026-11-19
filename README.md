@@ -238,7 +238,7 @@ as `n/a` there:
 | `case` dispatch | 0.08 | 0.64 | 0.80 | 0.33 | 0.59 |
 | small pipelines and `$(a \| b)` | 0.77 | 1.69 | 34.78 | 28.00 | port bug |
 | 2000 external commands | 0.57 | 0.52 | 14.22 | 11.64 | 10.12 |
-| subshells | 0.01 | 0.80 | 20.90 | 16.87 | 14.57 |
+| subshells | 0.00 | 0.79 | 20.90 | 16.87 | 14.57 |
 | background jobs | 0.93 | 0.14 | 1.36 | 1.09 | 0.92 |
 | redirections | 0.28 | 0.36 | 0.46 | 0.33 | 61.63 |
 | here-documents | 0.29 | 1.20 | 0.49 | 1.15 | 0.85 |
@@ -266,8 +266,8 @@ A `fork()` costs more on z/OS than a `spawn()`, because the fork copies
 the address space where the spawn can share it. That used to be visible
 in the subshell row: 3000 `( : )` shells, each forking, took 14.2 s. A
 subshell whose body is one output-only builtin now runs in the shell,
-like a pipeline stage already did, so the same 3000 cost 0.01 s here
-against ksh88's 0.80.
+like a pipeline stage already did, so the same 3000 cost 0.00 s here
+against ksh88's 0.79.
 
 The `port bug` entries are the third-party `oksh` port's, not zash's:
 on there `echo hi | cat` prints two bytes of garbage, so those rows
