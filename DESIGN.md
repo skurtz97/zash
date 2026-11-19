@@ -191,6 +191,14 @@ to stdout/stderr. Two things make that safe:
 The same capture scope wraps argument expansion for any command the
 parent prepares on behalf of a child (pipeline stages, `&`, `$( )`).
 
+The check runs the other way too, so a subshell can sometimes avoid a
+process. `( : )` is a subshell whose body is one output-only builtin with
+no redirections and no assignments. Nothing outside it can change, so it
+runs in the shell. A `fork()` copies the address space on z/OS, where a
+`spawn()` shares it. Measured there, 3000 empty subshells fell from
+14.16 s to 0.01 s, against 0.80 s for ksh88, which never forks for
+them.
+
 While a builtin writes into a pipe in-process, `SIGPIPE` is ignored and a
 failed write ends the builtin, as it would end a subshell.
 

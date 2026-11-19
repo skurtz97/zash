@@ -195,7 +195,7 @@ processes by more:
 | `case` dispatch | 0.03 | 0.07 | 0.20 | 0.09 | 0.14 |
 | small pipelines and `$(a \| b)` | 1.10 | 2.35 | 3.16 | 1.33 | 2.32 |
 | 2000 external commands | 0.55 | 0.53 | 0.81 | 0.56 | 0.84 |
-| subshells | 0.01 | 0.34 | 0.62 | 0.00 | 0.46 |
+| subshells | 0.01 | 0.37 | 0.62 | 0.01 | 0.48 |
 | background jobs | 0.03 | 0.03 | 0.06 | 0.04 | 0.03 |
 | redirections | 0.07 | 0.08 | 0.11 | 0.09 | 5.85 |
 | here-documents | 0.03 | 0.03 | 0.08 | 0.10 | 0.13 |
