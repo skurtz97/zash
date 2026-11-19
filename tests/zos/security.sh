@@ -20,8 +20,11 @@ echo "umask 022: $(ls -ld "$d/open" | cut -c1-10)"
 echo "mkdir 022: $(ls -ld "$d/dir" | cut -c1-10)"
 
 # 3. A redirection that cannot be made fails the command.
-( : >"$d/nosuchdir/file" ) 2>/dev/null
-echo "missing directory: status $?"
+if ( : >"$d/nosuchdir/file" ) 2>/dev/null; then
+    echo "missing directory: opened"
+else
+    echo "missing directory: refused"
+fi
 
 # 4. The current directory is not searched for a command.  PATH is set
 # here because z/OS profiles often end it with a colon, which means "the
