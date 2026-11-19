@@ -1,11 +1,12 @@
-# The Korn-style arithmetic commands: (( )), let and integer variables.
-# Shells without them (dash) are reported as n/a: the probe below exits.
-(eval "((1))") 2>/dev/null || exit 3
+# The Korn-style arithmetic builtins: typeset -i and let, with $(( ))
+# for the value.  (( )) as a command is ksh93, not ksh88, so it has its
+# own benchmark (dparen.sh).  Shells without these are reported as n/a.
+( typeset -i p=1 ) 2>/dev/null || exit 3
 typeset -i n=0
 i=0
 sum=0
-while ((i < 200000)); do
-    ((sum += i * 2))
+while [ $i -lt 200000 ]; do
+    sum=$((sum + i * 2))
     let "i = i + 1"
     n=n+1
 done
