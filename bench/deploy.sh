@@ -1,3 +1,4 @@
+#!/bin/sh
 # A small deployment: lay out sources, render a config for each one,
 # then check what was written.  find-free but sed, printf and test
 # heavy, as the scripts this shell is meant for are.

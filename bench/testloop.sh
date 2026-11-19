@@ -1,3 +1,4 @@
+#!/bin/sh
 # [ ] in a loop: the test builtin, with argument vectors and lookups.
 i=0
 n=0

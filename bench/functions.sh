@@ -1,3 +1,4 @@
+#!/bin/sh
 # Function calls with arguments and a for loop over words.
 add() { r=$(($1 + $2)); }
 i=0; r=0

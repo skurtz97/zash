@@ -1,3 +1,4 @@
+#!/bin/sh
 # A report built the way a deployment script builds one: read a log line
 # by line, count it by level and by hour, print the totals.  case, read,
 # arithmetic and printf, which is the shape of most real scripts.

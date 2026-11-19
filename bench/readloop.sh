@@ -1,3 +1,4 @@
+#!/bin/sh
 # Read a file line by line, split fields, count.
 awk 'BEGIN { for (i = 0; i < 40000; i++) print "user" i ":x:" i ":100:/home/user" i }' >bench.tmp
 n=0

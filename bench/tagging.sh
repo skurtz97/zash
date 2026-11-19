@@ -1,3 +1,4 @@
+#!/bin/sh
 # z/OS: what file tagging and conversion cost (n/a elsewhere).
 #
 # Run on z/OS against /bin/sh and bash:  sh bench/run.sh ./zash /bin/sh bash

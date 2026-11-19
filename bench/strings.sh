@@ -1,3 +1,4 @@
+#!/bin/sh
 # Parameter expansion, pattern matching and case.
 i=0; n=0
 p=/usr/local/lib/libexample.so.1.2.3

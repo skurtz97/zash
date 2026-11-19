@@ -1,3 +1,4 @@
+#!/bin/sh
 # [[ ]] in a loop (the same work as with [ ], see testloop.sh).
 # Shells without [[ ]] (dash) are reported as n/a.
 # shellcheck disable=SC2078  # the constant is the point: does [[ ]] exist?

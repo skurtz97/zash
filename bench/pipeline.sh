@@ -1,3 +1,4 @@
+#!/bin/sh
 # Small pipelines and substitutions of pipelines, as scripts write them.
 i=0
 while [ $i -lt 1000 ]; do
