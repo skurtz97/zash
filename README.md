@@ -183,7 +183,21 @@ CPU seconds (user+sys, children included) on Linux x86-64, `make bench`.
 Timings vary by a few hundredths between runs, and the two
 process-creation rows by more:
 
-| benchmark | zash | dash | bash | ksh | oksh |
+| benchmark | zash | dash | bash | ksh93 | oksh |
+| --- | --- | --- | --- | --- | --- |
+| `$(builtin)` x 40000 | 0.01 | 9.71 | 20.25 | 0.09 | 27.83 |
+| function calls | 0.03 | 0.08 | 0.25 | 0.10 | 0.12 |
+| arithmetic loop | 0.07 | 0.18 | 0.54 | 0.25 | 0.32 |
+| `let` and integer variables | 0.10 | n/a | 0.78 | 0.35 | 0.44 |
+| `(( ))` as a command | 0.07 | n/a | 0.33 | 0.09 | 0.30 |
+| `[[ ]]` in a loop | 0.04 | n/a | 0.29 | 0.13 | n/a |
+| small pipelines and `$(a \| b)` | 1.21 | 2.60 | 3.47 | 1.33 | 2.62 |
+| `while read` over a file | 0.06 | 0.06 | 0.22 | 0.10 | 0.09 |
+| 2000 external commands | 0.52 | 0.53 | 0.79 | 0.56 | 0.83 |
+| parameter expansion and `case` | 0.11 | 0.18 | 0.52 | 0.39 | 0.35 |
+| `[ ]` tests in a loop | 0.06 | 0.16 | 0.43 | 0.16 | 0.23 |
+| count a log by level and hour | 0.04 | 0.05 | 0.14 | 0.07 | 0.07 |
+| render and check 100 configs | 0.42 | 0.48 | 0.61 | 0.26 | 0.57 |
 | --- | --- | --- | --- | --- | --- |
 | `$(builtin)` x 40000 | 0.01 | 13.08 | 29.48 | 0.10 | 40.03 |
 | function calls | 0.02 | 0.07 | 0.24 | 0.12 | 0.12 |
@@ -204,30 +218,37 @@ two that look most like the scripts this shell is for.
 Running an external command costs zash about what it costs dash on
 Linux, where `fork()` is cheap. On z/OS it is not, and that is where the
 gap opens. The same benchmarks on z/OS (ASCII build), run
-as `sh bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. `/bin/sh` here is
-IBM's port of **ksh88**, not ksh93 (its usage string is
-`sh [-abCefhikKLmnprtuvx]`, and it rejects `${.sh.version}`):
+as `sh bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. `run.sh` labels
+`/bin/sh` **ksh88** on z/OS, because that is what it is: IBM's port of
+ksh88, not ksh93 (its usage string is `sh [-abCefhikKLmnprtuvx]`, and it
+rejects `${.sh.version}`). So `[[ ]]`, `let` and `typeset -i` are tested
+against ksh88, and the `(( ))` command, which ksh93 added, is reported
+as `n/a` there:
 
-| benchmark | zash | /bin/sh | bash | zsh | oksh |
+| benchmark | zash | ksh88 | bash | zsh | oksh |
 | --- | --- | --- | --- | --- | --- |
-| `$(builtin)` x 40000 | 0.04 | 19.26 | 277.70 | 229.02 | port bug |
-| function calls | 0.08 | 0.67 | 1.14 | 0.61 | 0.52 |
-| arithmetic loop | 0.20 | 1.55 | 2.12 | 0.98 | 1.35 |
-| `(( ))`, `let`, integer variables | 0.18 | n/a | 2.27 | 0.82 | 1.30 |
-| small pipelines and `$(a \| b)` | 0.73 | 1.65 | 34.57 | 28.07 | port bug |
-| `while read` over a file | 0.31 | 0.91 | 0.83 | 3.29 | port bug |
-| 2000 external commands | 0.54 | 0.52 | 14.28 | 11.68 | 10.20 |
-| parameter expansion and `case` | 0.27 | 3.02 | 1.81 | 0.98 | 1.11 |
-| `[ ]` tests in a loop | 0.13 | 1.40 | 1.96 | 1.08 | 0.94 |
-| file tagging and auto-conversion | 0.40 | 1.01 | 8.47 | 7.21 | n/a |
+| `$(builtin)` x 40000 | 0.04 | 19.48 | 282.56 | 226.66 | port bug |
+| function calls | 0.08 | 0.66 | 1.15 | 0.61 | 0.52 |
+| arithmetic loop | 0.20 | 1.56 | 2.12 | 0.99 | 1.35 |
+| `let` and integer variables | 0.25 | 2.23 | 3.08 | 1.45 | 1.79 |
+| `(( ))` as a command | 0.15 | n/a | 1.29 | 0.39 | 1.14 |
+| `[[ ]]` in a loop | 0.08 | 0.95 | 1.16 | 0.28 | n/a |
+| small pipelines and `$(a \| b)` | 0.77 | 1.68 | 34.94 | 28.05 | port bug |
+| `while read` over a file | 0.30 | 0.90 | 0.83 | 3.35 | port bug |
+| 2000 external commands | 0.60 | 0.54 | 14.35 | 11.64 | 10.20 |
+| parameter expansion and `case` | 0.25 | 3.02 | 1.82 | 0.98 | 1.12 |
+| `[ ]` tests in a loop | 0.13 | 1.40 | 1.96 | 1.07 | 0.96 |
+| count a log by level and hour | 0.17 | 0.55 | 0.51 | 1.24 | port bug |
+| render and check 100 configs | 0.20 | 0.24 | 2.90 | 2.38 | port bug |
+| file tagging and auto-conversion | 0.42 | 1.07 | 8.48 | 7.25 | n/a |
 
 The gap is process creation: every command substitution and pipeline
 stage costs a full z/OS spawn there, from 14 s (bash, 2000 commands) to
-277 s (bash, 40000 substitutions). zash does those substitutions and
+283 s (bash, 40000 substitutions). zash does those substitutions and
 `print`/`echo` pipeline stages in-shell, so its rows stay near ksh88's,
-which is what z/OS shops already pay. Plain external commands cost
-zash what they cost `/bin/sh` (0.54 against 0.52), so nothing was traded
-away for the rest.
+which is what z/OS shops already pay. Plain external commands cost zash what
+they cost ksh88 (0.60 against 0.54), so nothing was traded away for the
+rest.
 
 The `port bug` entries are the third-party `oksh` port's, not zash's:
 on there `echo hi | cat` prints two bytes of garbage, so those rows
