@@ -1,0 +1,7 @@
+{
+  "rules": {
+    "reserved-namespace": {
+      "disable": ["no-reserved-identifiers"]
+    }
+  }
+}
