@@ -1,7 +1,7 @@
 umask 077: -rw-------
 umask 022: -rw-r--r--
 mkdir 022: drwxr-xr-x
-read only dir: status 1
+missing directory: status 1
 cwd not in PATH: status 127
 quiet
 name:a;

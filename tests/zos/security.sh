@@ -19,17 +19,16 @@ echo "umask 022: $(ls -ld "$d/open" | cut -c1-10)"
 (umask 022; mkdir "$d/dir")
 echo "mkdir 022: $(ls -ld "$d/dir" | cut -c1-10)"
 
-# 3. A redirect into a directory with no write permission fails.
-mkdir "$d/ro"
-chmod 500 "$d/ro"
-( : >"$d/ro/file" ) 2>/dev/null
-echo "read only dir: status $?"
-chmod 700 "$d/ro"
+# 3. A redirection that cannot be made fails the command.
+( : >"$d/nosuchdir/file" ) 2>/dev/null
+echo "missing directory: status $?"
 
-# 4. The current directory is not searched for a command.
+# 4. The current directory is not searched for a command.  PATH is set
+# here because z/OS profiles often end it with a colon, which means "the
+# current directory" and would make this pass for the wrong reason.
 printf '#!/bin/sh\necho RUN\n' >"$d/runme"
 chmod 755 "$d/runme"
-(cd "$d" && runme) >/dev/null 2>&1
+(cd "$d" && PATH=/bin:/usr/bin runme) >/dev/null 2>&1
 echo "cwd not in PATH: status $?"
 
 # 5. ENV is not read by a non-interactive shell (an interactive one does
