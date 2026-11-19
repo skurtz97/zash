@@ -31,7 +31,7 @@
  *
  * `:` stays a special builtin. Neither writes anything at all, which is
  * the strongest form of output-only, so `( : )` needs no process of its
- * own. That is the shape of `while … ; do ( : ); done`, the subshell row
+ * own. That is the shape of `while ... ; do ( : ); done`, the subshell row
  * that cost 4.7 ms a turn on z/OS against ksh88's zero.
  */
 static int b_true(int argc, char **argv) {
