@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>zash</title>
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="#1b1f24"/>
+  <path d="M72 84 H168 L84 164 H176" fill="none" stroke="#3fb950"
+        stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="150" y="186" width="44" height="14" rx="4" fill="#3fb950"/>
+</svg>
