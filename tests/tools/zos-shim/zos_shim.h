@@ -75,7 +75,7 @@ int __toCSName(__ccsid_t, char *);
 #define _CVTSTATE_QUERY 4
 int __ae_autoconvert_state(int);
 
-/* <stdlib.h>: storage below the bar */
+/* <stdlib.h>: storage below 2 GB, i.e. reachable with 31 bits */
 void *__malloc31(size_t);
 void __free31(void *);
 

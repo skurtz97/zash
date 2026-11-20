@@ -410,9 +410,6 @@ decoders there, and `make zos-heapcheck` runs the whole suite under LE
 `HEAPCHK` and `HEAPZONES`, the nearest thing z/OS has to ASan.  What no
 test reaches is still marked `VERIFY` in the source:
 
-- IGGCSI00 through `zos_csi.s`: the glue assembles and links (AMBLIST
-  shows CSECT `ZASHCSI`, AMODE 64, inside the program object) but no test
-  completes a real catalog name;
 - the tagging system calls: a deferred tag applied by a writer with
   autoconversion off, `SETCVTON` with `pccsid` 0 after `spawn()`, an
   explicit `fccsid` on an untagged file, `__ae_autoconvert_state()`,
@@ -511,10 +508,16 @@ characters, qualifiers of 1-8, legal characters, and a first qualifier
 that is not all wildcard.
 
 **The Catalog Search Interface.** IGGCSI00 is AMODE 31 and takes three
-addresses: reason area, selection criteria, work area. zash is AMODE 64,
-so `zos_csi.s` (ZASHCSI) switches mode around a `LINK`. Everything it
-touches is one `csi_block` from `__malloc31()`, allocated per Tab and
-freed after it (64 KB of below-the-bar storage is not worth holding):
+addresses: reason area, selection criteria, work area. zash is AMODE 64, so
+`zos_csi.s` (ZASHCSI) switches mode around a branch to the module. It
+loads the module with LOAD on the first call, keeps the entry point in the
+block, and branches to it from then on: a Tab already asks the catalog
+as much as a screen can show, and it should not also ask the system to
+search its directories each time.
+
+Everything the glue touches is one `csi_block` from `__malloc31()`, taken
+on the first Tab and held. It has to stay below 2 GB, because IGGCSI00 is
+AMODE 31 and all three of its addresses have to fit in 31 bits:
 
 | Offset | Field | |
 | --- | --- | --- |
@@ -522,13 +525,18 @@ freed after it (64 KB of below-the-bar storage is not worth holding):
 | +12 | 72-byte save area | for IGGCSI00 |
 | +84 | reason area | |
 | +88 | 16 doublewords | the caller's R14-R13 |
-| +216 | return code | |
-| +220 | selection criteria | 162 bytes |
-| +382 | work area | 64,000 bytes, as IBM recommends |
+| +216 | entry point | EPA LOAD returned, 0 until the first call |
+| +220 | return code | |
+| +224 | module name | CL8`IGGCSI00`, IBM-1047 |
+| +232 | selection criteria | 162 bytes |
+| +394 | work area | 64,000 bytes, as IBM recommends |
 
-The glue keeps the caller's registers in the block rather than in a save
-area reached through R13, because under XPLINK-64 OS linkage the caller's
-R13 is not an OS save area. The offsets are checked by `_Static_assert`.
+The block is declared `packed`, so the compiler cannot add padding the
+assembler's DSECT does not have, and `aligned(8)`, so the save area starts
+on a doubleword and the `STMG` to it cannot fault. The glue keeps the
+caller's registers in the block rather than in a save area reached through
+R13, because under XPLINK-64 OS linkage the caller's R13 is not an OS save
+area. The offsets are checked by `_Static_assert`, alignment included.
 
 The searches are narrow on purpose:
 
@@ -552,6 +560,11 @@ data) rather than depending on how zero fields are returned. Halfword
 lengths. Catalog entries (type `0`) and entries in error (flag X'40')
 are skipped.
 
+One block, one search at a time: a nested search is refused rather than
+given a second block, because the block holds the resume name and the
+return code of the search that is running. The loaded module is never
+released; MVS drops it when the shell ends.
+
 **PDS directories** are read with `fopen("//'DSN'", "rb,recfm=u,blksize=256")`
 and decoded block by block. **DD names** come from walking the TIOT
 (PSATOLD, TCBTIO, entries from +24).
@@ -559,12 +572,19 @@ and decoded block by block. **DD names** come from walking the TIOT
 use, big-endian fields read a byte at a time. They run (and are fuzzed)
 on Linux.
 
-VERIFY on z/OS: the run against a real catalog: the OS-linkage
-parameter list format under `-m64`, RMODE 31 placement, and the
-work-area header offsets (`CSIUSDLN` at +8, entries from +14). The glue
-itself does assemble and link into the program object (AMBLIST lists
-CSECT `ZASHCSI`). Also `fopen()` delivering PDSE directories in PDS
-format, and the TIOT walk.
+Checked on z/OS rather than left for later: `SYS1.*` returns 135 names
+and `SYS1.MA*` returns SYS1.MACLIB, both through the assembled glue,
+and Tab in an interactive shell completes `//'SYS1.MA` to `//'SYS1.MACLIB'`
+and lists that PDS's members. `make zos-amblist` maps the load module, so
+the OS-linkage parameter list, the AMODE and RMODE 31 placement can be
+read off the listing, and `make zos-heapcheck` runs the suite with the
+catalog work under LE heap checking.  A probe on the machine confirmed
+the block is shared, not doubled: a second search straight after the
+first succeeds, a search started from inside a completion callback is
+refused, and both hold under `HEAPCHK(ON)` and `HEAPZONES`.
+
+Still VERIFY: `fopen()` delivering PDSE directories in PDS format, and the
+TIOT walk -- neither is reached by a test on the machine.
 
 ### Per-command z/OS options
 
