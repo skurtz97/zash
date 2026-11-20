@@ -1,7 +1,7 @@
 // zash language specification
 // Compile with: typst compile zash-spec.typ
 
-#set document(title: "The zash Shell Language", author: "Sean")
+#set document(title: "The zash Shell Language", author: "Sean Kurtz")
 #set page(paper: "us-letter", margin: (x: 1in, y: 1in))
 #set text(font: ("Libertinus Serif", "New Computer Modern"), size: 10.5pt)
 #set par(justify: true)
@@ -38,22 +38,34 @@
 
 #let known(w) = w in command-names or w in reserved-names
 #let styled(w) = if w in command-names { cmd-style(w) } else if w in reserved-names { kw-style(w) } else { w }
-#let code-bg(body) = highlight(fill: luma(240), extent: 1.6pt, radius: 2pt, body)
+// A short span gets a padded, rounded box. A box cannot break across
+// lines, so a long span gets a flat highlight instead. The highlight has
+// no horizontal extent: Typst draws it once per text run, and a run with
+// extent would paint over the last glyph of the run before it.
+#let code-bg(body, len: 0) = if len <= 32 {
+  box(fill: luma(240), inset: (x: 1.6pt), outset: (y: 1.6pt), radius: 2pt, body)
+} else {
+  highlight(fill: luma(240), extent: 0pt, top-edge: "ascender",
+    bottom-edge: "descender", body)
+}
 
 // The first word is highlighted if it names a command or a reserved word.
 // A span that is nothing but such names (a list of builtins) has every
 // word highlighted.
 #show raw.where(block: false): it => {
-  let words = it.text.trim().split(regex("\s+"))
+  // A span written across a source line break holds a newline; treat it
+  // as one space, or the box would be two lines high.
+  let src = it.text.trim().replace(regex("\s+"), " ")
+  let words = src.split(" ")
   let all-names = words.len() > 1 and words.all(w => w == "" or known(w))
   let body = if all-names {
     words.map(styled).join(" ")
   } else if known(words.first()) {
-    styled(words.first()) + it.text.slice(words.first().len())
+    styled(words.first()) + src.slice(words.first().len())
   } else {
-    it.text
+    src
   }
-  code-bg(text(font: mono, size: 9pt, body))
+  code-bg(text(font: mono, size: 9pt, body), len: src.len())
 }
 
 /// A command name in running text, highlighted the same way.
@@ -117,7 +129,7 @@
 #page(numbering: none, margin: (x: 1.1in, y: 1.2in))[
   #v(1fr)
   #align(center)[
-    #image("packaging/zash-logo.svg", width: 1.3in)
+    #image("../packaging/zash-logo.svg", width: 1.3in)
     #v(18pt)
     #text(size: 34pt, weight: "bold")[zash]
     #v(2pt)
@@ -147,7 +159,7 @@
   #v(0.6fr)
   #align(center)[
     #text(size: 9pt, fill: luma(100))[
-      Sean · BSD 2-Clause License
+      Sean Kurtz · BSD 2-Clause License
     ]
   ]
 ]
@@ -1021,8 +1033,8 @@ Blanks and newlines between tokens are ignored.
 == Functions
 
 #rule("CMD", tests: ("posix/functions", "posix/func-edge"))[
-  Defining a function stores its body; running the definition has status
-  0. Calling it runs the body with the positional parameters set to the
+  Defining a function stores its body; running the definition has
+  status 0. Calling it runs the body with the positional parameters set to the
   call's arguments, and restores them afterwards. `$0` is unchanged.
 ]
 
