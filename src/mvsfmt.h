@@ -50,7 +50,8 @@ typedef void mvs_name_fn(const char *name, char type, void *arg);
 /**
  * @brief The three areas of a CSI call, as IGGCSI00 sees them.
  *
- * On z/OS all three must be below the bar.
+ * On z/OS all three must be 31-bit addresses (below 2 GB), because
+ * IGGCSI00 is AMODE 31.
  */
 typedef struct csi_area {
     unsigned char *reason; /**< 4 bytes: module ID, reason, return code */
