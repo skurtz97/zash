@@ -298,7 +298,7 @@ bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
  * anyone can look at -- and a broad filter on a big catalog is the one way
  * this feature can put real work on catalog management.
  */
-#define CSI_MAX_CALLS 2
+#define CSI_MAX_CALLS 3
 
 /**
  * @brief Search the catalog: build the criteria, call, decode, and
