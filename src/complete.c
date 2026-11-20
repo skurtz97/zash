@@ -318,7 +318,7 @@ static bool add_mvs(candidates *c, const char *typed) {
     snprintf(f2, sizeof f2, "%s*.**", p);
     /* A failed search just contributes nothing: Tab rings the bell.  Once
      * the first has filled the list the second is pointless, and every
-     * search costs a 64 KB block below the bar. */
+     * search asks the catalog for another page of names. */
     (void)sys_catalog_list(f1, mvs_add, &x);
     if (x.c->count < MVS_MAX_CANDIDATES)
         (void)sys_catalog_list(f2, mvs_add, &x);

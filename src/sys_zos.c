@@ -158,7 +158,7 @@ bool sys_spawn_gives_tty(void) {
 #define CCSID_BINARY 65535
 
 /**
- * @brief Follow a 31-bit pointer stored in low or below-the-bar storage.
+ * @brief Follow a 31-bit pointer stored in 31-bit storage.
  * @param addr Address of the fullword.
  * @return The address it holds, with the AMODE bit removed.
  */
@@ -543,37 +543,52 @@ const char *sys_info(sys_info_kind kind) {
 /*
  * IGGCSI00 is AMODE 31 and takes a standard three-word parameter list.
  * zash is AMODE 64, so the call goes through zos_csi.s, which switches
- * addressing mode around a LINK.  Everything the routine or the glue
- * touches is in one csi_block allocated below the bar. The glue keeps
- * the caller's registers there too, so it depends on nothing about the
- * caller's save area or stack.
+ * addressing mode around a branch to the module. Everything the routine
+ * or the glue touches is in one csi_block in 31-bit storage, below 2 GB.
+ * The glue keeps the caller's registers there too, so it depends on
+ * nothing about the caller's save area or stack, and it writes the entry
+ * point of IGGCSI00 back there so later calls skip the directory search.
  */
-#pragma linkage(ZASHCSI, OS)
-int ZASHCSI(void *block);
 
 /** @brief Size of the CSI return work area (IBM recommends 64000). */
 #define CSI_WORK 64000
 
+/** @brief Returned when IGGCSI00 cannot be loaded (CSI uses 0-16). */
+#define CSI_NOLOAD 16
+
 /**
- * @brief Below-the-bar storage for CSI calls. Layout shared with
- *        zos_csi.s (the offsets are checked below).
+ * @brief 31-bit storage for CSI calls. The layout up to `rc` is shared
+ *        with zos_csi.s (the offsets are checked below).
+ *
+ * Packed, so the compiler cannot insert padding the DSECT does not have,
+ * and aligned(8), so the block and its save area start on a doubleword.
+ * The name is kept as EBCDIC bytes and not as a C string, so that both
+ * character modes spell it the same way.
  */
-typedef struct csi_block {
-    uint32_t parm[3];                   /**< +0: A(reason), A(field),
+typedef struct __attribute__((packed, aligned(8))) csi_block {
+    unsigned char *__ptr32 parm[3];     /**< +0: A(reason), A(field),
                                              A(work) with the VL bit */
     uint32_t save[18];                  /**< +12: save area for IGGCSI00 */
     unsigned char reason[4];            /**< +84 */
     uint64_t regs[16];                  /**< +88: caller's R14-R13 */
-    int32_t rc;                         /**< +216: R15 from IGGCSI00 */
-    unsigned char field[CSI_FIELD_LEN]; /**< +220: selection criteria */
+    uint32_t ep;                        /**< +216: EPA from LOAD */
+    int32_t rc;                         /**< +220: R15 from IGGCSI00 */
+    unsigned char epname[8];            /**< +224: "IGGCSI00", IBM-1047 */
+    unsigned char field[CSI_FIELD_LEN]; /**< +232: selection criteria */
     unsigned char work[CSI_WORK];       /**< return work area */
 } csi_block;
 
 _Static_assert(offsetof(csi_block, save) == 12, "zos_csi.s SAVE");
 _Static_assert(offsetof(csi_block, reason) == 84, "zos_csi.s REASON");
 _Static_assert(offsetof(csi_block, regs) == 88, "zos_csi.s REGS");
-_Static_assert(offsetof(csi_block, rc) == 216, "zos_csi.s RC");
-_Static_assert(sizeof(csi_block) <= 64 * 1024 + 512, "below-the-bar block");
+_Static_assert(offsetof(csi_block, ep) == 216, "zos_csi.s EP");
+_Static_assert(offsetof(csi_block, rc) == 220, "zos_csi.s RC");
+_Static_assert(_Alignof(csi_block) == 8, "csi_block alignment");
+/* Held for the life of the shell: keep it small. */
+_Static_assert(sizeof(csi_block) <= 64 * 1024 + 512, "csi_block size");
+
+#pragma linkage(ZASHCSI, OS)
+int ZASHCSI(csi_block *block);
 
 /**
  * @brief One IGGCSI00 call (a csi_call_fn).
@@ -584,9 +599,11 @@ _Static_assert(sizeof(csi_block) <= 64 * 1024 + 512, "below-the-bar block");
 static int csi_call(csi_area *a, void *ctx) {
     csi_block *b = ctx;
     (void)a;
-    b->parm[0] = (uint32_t)(uintptr_t)b->reason;
-    b->parm[1] = (uint32_t)(uintptr_t)b->field;
-    b->parm[2] = (uint32_t)(uintptr_t)b->work | 0x80000000u;
+    /* 64-bit to __ptr32 is an explicit cast; the block is below 2 GB,
+     * so nothing is lost.  The VL bit goes on the last entry. */
+    b->parm[0] = (unsigned char *__ptr32)b->reason;
+    b->parm[1] = (unsigned char *__ptr32)b->field;
+    b->parm[2] = (unsigned char *__ptr32)((uintptr_t)b->work | 0x80000000u);
     return ZASHCSI(b);
 }
 
@@ -597,30 +614,46 @@ bool sys_has_catalog(void) {
     return true;
 }
 
-/** @brief True while a search holds the one below-the-bar block. */
+/**
+ * @brief The one CSI block, in 31-bit storage, allocated on the first
+ *        search and held for the life of the shell.
+ */
+static csi_block *csi_blk;
+
+/** @brief True while a search is using the block. */
 static bool csi_in_flight;
 
 /**
  * @brief List cataloged names that match a CSI filter key.
  *
- * One 64 KB block, allocated for the call and freed before it returns:
- * completion issues a search per Tab, and below-the-bar storage is the
- * scarce kind.  A nested search is refused rather than given a second
- * block, so the shell never holds more than one.
+ * The block is 64 KB of 31-bit storage: IGGCSI00 is AMODE 31, so all
+ * three of its addresses have to be below 2 GB.  Allocating one for
+ * the first Tab and keeping it is better than taking a fresh one per
+ * Tab, which is what the shell used to do.  A nested search is
+ * refused rather than given a second block: the block holds the
+ * resume token of the search that is running.  The module zash loads
+ * is never DELETEd; MVS drops it when the shell ends.
  *
  * @return false if the catalog could not be searched.
  */
 bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
     if (csi_in_flight)
         return false;
-    csi_block *b = __malloc31(sizeof *b);
-    if (!b)
-        return false;
-    csi_area a = {b->reason, b->field, b->work, CSI_WORK};
+    if (!csi_blk) {
+        /* Spelled in IBM-1047 whatever this program's own character
+         * mode is: LOAD takes the name as the system spells it. */
+        static const unsigned char name[8] = {0xC9, 0xC7, 0xC7, 0xC3,
+                                              0xE2, 0xC9, 0xF0, 0xF0};
+        csi_blk = __malloc31(sizeof *csi_blk);
+        if (!csi_blk)
+            return false;
+        memset(csi_blk, 0, offsetof(csi_block, epname));
+        memcpy(csi_blk->epname, name, sizeof name);
+    }
+    csi_area a = {csi_blk->reason, csi_blk->field, csi_blk->work, CSI_WORK};
     csi_in_flight = true;
-    bool ok = csi_search(filter, &a, csi_call, b, fn, arg);
+    bool ok = csi_search(filter, &a, csi_call, csi_blk, fn, arg);
     csi_in_flight = false;
-    free(b);
     return ok;
 }
 
@@ -704,7 +737,7 @@ int sys_dynalloc(const char *request, char *msg, size_t msglen) {
     size_t len = strlen(request);
     char *text = __malloc31(len + 1);
     if (!text) {
-        snprintf(msg, msglen, "out of storage below the bar");
+        snprintf(msg, msglen, "out of storage below 2 GB");
         return -1;
     }
     memcpy(text, request, len + 1);
