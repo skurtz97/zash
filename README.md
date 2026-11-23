@@ -328,4 +328,5 @@ item is where it is.
 
 ## License
 
-BSD 2-Clause. See [LICENSE](LICENSE).
+SPDX: `MIT OR Apache-2.0 OR BSD-2-Clause`, at your option. See
+[LICENSE](LICENSE).
