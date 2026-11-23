@@ -159,7 +159,7 @@
   #v(0.6fr)
   #align(center)[
     #text(size: 9pt, fill: luma(100))[
-      Sean Kurtz · BSD 2-Clause License
+      Sean Kurtz · MIT OR Apache-2.0 OR BSD-2-Clause
     ]
   ]
 ]
