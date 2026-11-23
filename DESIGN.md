@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="packaging/zash-logo.svg" alt="zash" width="128">
+</p>
+
 # zash design
 
 This is the reference for how zash is built and why. It records

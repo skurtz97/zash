@@ -1,5 +1,6 @@
-# shellcheck disable=SC2283
-# ^ cleaner lints this makefile as shell; `NAME = value` is make syntax.
+# shellcheck disable=SC2283,SC2068,SC1089
+# ^ cleaner lints this makefile as shell; `NAME = value` is make syntax,
+#   and $(OBJS)-style make expansions are not shell arrays or a syntax error.
 .POSIX:
 .SUFFIXES:
 .SUFFIXES: .c .o
@@ -274,7 +275,8 @@ install: zash
 	cp zash $(DESTDIR)$(BINDIR)/zash
 
 clean:
-	rm -f zash zash-asan zash-dbg zash-mvslint src/*.o compile_commands.json
+	rm -f zash zash-asan zash-dbg zash-debug zash-mvslint fuzz-mvsfmt \
+	    src/*.o compile_commands.json
 	rm -f zash.amblist zos_csi.amblist
 	rm -rf doc cov
 
