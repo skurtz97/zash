@@ -18,7 +18,7 @@ echo q?
 x='a*'; echo $x "$x"
 for f in sp*; do echo "<$f>"; done
 echo [a-b]1
-echo [[:digit:]]* | wc -w
+echo [[:digit:]]* | wc -w | tr -d ' '
 echo [[:alpha:]]1
 echo a[
 echo sub/../a1

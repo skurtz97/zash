@@ -69,7 +69,7 @@ _TAG_REDIR_OUT=BIN printf 'hello\n' >in819     # ASCII bytes in an ASCII build
 [ "$self" = IBM-1047 ] && _TAG_REDIR_OUT=BIN printf '\150\145\154\154\157\012' >in819
 chtag -tc ISO8859-1 in819
 _TAG_REDIR_IN=TXT cat <in819
-_TAG_REDIR_IN=BIN od -An -tx1 <in819 | tr -d ' \n'
+_TAG_REDIR_IN=BIN od -An -tx1 <in819 | tr -d ' \n' | tr '[:upper:]' '[:lower:]'
 echo
 
 echo "-- pipeline stage tagged by _TAG_REDIR_OUT"
