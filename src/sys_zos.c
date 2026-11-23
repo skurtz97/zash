@@ -96,6 +96,8 @@ const char *sys_strsignal(int sig) {
  */
 pid_t sys_spawn(const spawn_req *rq) {
     int fd_map[SYS_NFD + 16];
+    int dups[SYS_NFD];
+    int ndups = 0;
     const int map_max = (int)(sizeof fd_map / sizeof fd_map[0]);
     int fd_count = 1; /* 0 would mean "inherit everything" */
     struct inheritance inh = {0};
@@ -107,10 +109,31 @@ pid_t sys_spawn(const spawn_req *rq) {
             src = FD_CLOSED;
         if (src == FD_CLOSED) {
             fd_map[i] = SPAWN_FDCLOSED;
-        } else {
-            fd_map[i] = src;
-            fd_count = i + 1;
+            continue;
         }
+        if (src != i) {
+            /*
+             * The shell keeps its pipe ends close-on-exec (sys_pipe()).  A
+             * mapping onto the child's 0..2 has to clear that flag: the child
+             * is the one that execs the command, and close-on-exec would take
+             * its standard output with it -- ps and a #!/bin/sh shim both
+             * failed this way.  dup2() clears the flag, but spawn()'s map
+             * gives the child the parent's descriptor as it is, so pass a
+             * plain duplicate, which F_DUPFD makes without the flag.
+             */
+            src = fcntl(src, F_DUPFD, SYS_NFD);
+            if (src < 0) {
+                int saved;
+                saved = errno;
+                while (ndups)
+                    close(dups[--ndups]);
+                errno = saved;
+                return -1;
+            }
+            dups[ndups++] = src;
+        }
+        fd_map[i] = src;
+        fd_count = i + 1;
     }
     if (rq->sigdfl) {
         inh.flags |= SPAWN_SETSIGDEF;
@@ -145,8 +168,14 @@ pid_t sys_spawn(const spawn_req *rq) {
      * runtime converts path, argv and envp, and that _BPX_SHAREAS,
      * _BPX_SPAWN_SCRIPT and STEPLIB are honoured from `envp`.
      */
-    return spawn(rq->path, fd_count, fd_map, &inh, (const char **)rq->argv,
-                 (const char **)rq->envp);
+    pid_t pid = spawn(rq->path, fd_count, fd_map, &inh, (const char **)rq->argv,
+                      (const char **)rq->envp);
+    int saved;
+    saved = errno;
+    while (ndups)
+        close(dups[--ndups]);
+    errno = saved;
+    return pid;
 }
 
 /**

@@ -7,4 +7,5 @@ piped
 captured
 script descriptors ok
 and closed again
+survives exec
 [status 0]
