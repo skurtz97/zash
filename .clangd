@@ -10,13 +10,16 @@ CompileFlags:
   Remove: [-fzos-le-char-mode=*, -m64]
   CompilationDatabase: .
 
----
-# The z/OS layer includes <spawn.h> constants that Linux headers lack, so
-# do not flag them while editing on Linux.
-If:
-  PathMatch: src/sys_zos\.c
-Diagnostics:
-  Suppress: ['*']
+# src/sys_zos.c is never built on Linux, but it can still be checked: point
+# clangd at a z/OS sysroot (/usr/include copied off a z/OS host) with the
+# editor's own clangd config, e.g.
+#   If: {PathMatch: .*/src/sys_zos\.c}
+#   CompileFlags:
+#     Add: [-m32, -D__LL, -D__builtin_zos_va_list=__builtin_va_list,
+#           -D_ALL_SOURCE, -D_EXT, -D_OPEN_SYS_FILE_EXT=1,
+#           -isystem, /path/to/sysroots/zos/usr/include]
+# The path is per machine, so it does not belong in this file.
+
 
 ---
 # Tests and benchmarks are shell scripts, not C.
