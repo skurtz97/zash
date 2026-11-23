@@ -267,6 +267,10 @@ coverage:
 doc:
 	doxygen Doxyfile
 
+# The language specification: formal/zash-spec.typ, typeset by typst.
+spec:
+	sh scripts/spec-pdf.sh
+
 tidy: compdb
 	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c
 
@@ -281,6 +285,6 @@ clean:
 	rm -rf doc cov
 
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy doc \
-        coverage install clean \
+        coverage install clean spec \
         zos-ascii zos-ebcdic zos-check zos-heapcheck zos-debug zos-dbx \
         zos-attach zos-dump zos-amblist
