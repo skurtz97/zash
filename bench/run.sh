@@ -5,14 +5,14 @@
 #
 # A column is named after the shell's last path component, or after the
 # label given as `path=label`, so a shell that is not called what it is
-# can still be named: on z/OS, /bin/sh is IBM's ksh88 port.
+# can still be named: on z/OS, /bin/sh is IBM's sh, of the ksh88 lineage.
 #
 # Set BENCH to run only some of the benchmarks: BENCH="report deploy".
 #
 # CPU time is what a z/OS shop pays for, so that is what is reported; it
 # comes from the `times` builtin and needs nothing beyond POSIX sh and awk.
 # With no other shells named, whichever of dash, bash, ksh, zsh and oksh
-# exist are used, or /bin/sh if none does (z/OS, where that is ksh88).
+# exist are used, or /bin/sh if none does (z/OS, where that is IBM's sh).
 here=$(cd "$(dirname "$0")" && pwd)
 [ $# -gt 0 ] || { echo "usage: run.sh shell[=label] [shell ...]" >&2; exit 2; }
 shells=
@@ -21,7 +21,7 @@ for a in "$@"; do
     p=${a%%=*}
     case $a in *=*) l=${a#*=} ;; *) l= ;; esac
     [ -n "$l" ] || l=${p##*/}
-    [ "$p" = /bin/sh ] && [ "$(uname -s)" = OS/390 ] && l=ksh88
+    [ "$p" = /bin/sh ] && [ "$(uname -s)" = OS/390 ] && l='z/OS sh'
     shells=${shells:+$shells }$p
     labels=${labels:+$labels }$l
 done

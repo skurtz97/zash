@@ -212,7 +212,7 @@ XPLINK. `-m31` does not exist and is rejected.)
 
 Measured against ksh88, CPU seconds, ASCII build, same box:
 
-| benchmark | zash `-m64` | zash `-m32` | ksh88 |
+| benchmark | zash `-m64` | zash `-m32` | z/OS sh |
 | --- | --- | --- | --- |
 | `jobs` (200 `( : ) &`) | 0.90 | 0.07 | 0.12 |
 | `zz-bgsub` (200 `( : ) &`) | 0.86 | 0.08 | 0.12 |
