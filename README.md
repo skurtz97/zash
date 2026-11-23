@@ -253,8 +253,8 @@ ksh88 lineage, not ksh93 (its usage string is
 `sh [-abCefhikKLmnprtuvx]`, and it rejects `${.sh.version}`), so `[[ ]]`,
 `let` and `typeset -i` are measured against it, and the `(( ))` command,
 which ksh93 added, is `n/a` there: IBM's `sh` reads `((1))` as two nested
-subshells and reports `1: FSUM7351 not found`. `run.sh` prints that
-column's label as `ksh88`, after the shell it derives from:
+subshells and reports `1: FSUM7351 not found`. `run.sh` gives that
+column the label `z/OS sh` when it is handed `/bin/sh` on z/OS:
 
 | benchmark | zash | z/OS sh | bash | zsh | oksh |
 | --- | --- | --- | --- | --- | --- |
