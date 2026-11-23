@@ -26,3 +26,8 @@ while [ $i -le 9 ]; do
     i=$((i + 1))
 done
 /bin/sh -c 'echo "and closed again"'
+# The map hands the child the shell's own pipe descriptors.  They are
+# close-on-exec (sys_pipe()), and spawn() keeps the flag, so a grandchild
+# that execs would lose the pipe -- ps printed EDC5113I Bad file
+# descriptor.  The map must pass a duplicate without the flag.
+/bin/sh -c 'exec /bin/echo survives exec' | /bin/cat
