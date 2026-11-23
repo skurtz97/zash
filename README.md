@@ -247,9 +247,8 @@ two that look most like the scripts this shell is for.
 Running an external command costs zash about what it costs dash on
 Linux, where `fork()` is cheap. On z/OS it is not, and that is where the
 gap opens. The same benchmarks on z/OS (ASCII build), run
-as `sh bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. The `z/OS sh` column is
-IBM's `sh`, the shell shipped there as `/bin/sh`. It is of the
-ksh88 lineage, not ksh93 (its usage string is
+as `sh bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. The `z/OS sh`
+column is IBM's `/bin/sh`. It is not ksh93 (its usage string is
 `sh [-abCefhikKLmnprtuvx]`, and it rejects `${.sh.version}`), so `[[ ]]`,
 `let` and `typeset -i` are measured against it, and the `(( ))` command,
 which ksh93 added, is `n/a` there: IBM's `sh` reads `((1))` as two nested
