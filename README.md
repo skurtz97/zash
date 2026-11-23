@@ -1,9 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)"
-            srcset="packaging/zash-mono-dark.svg">
-    <img src="packaging/zash-mono-light.svg" alt="zash" width="128">
-  </picture>
+  <img src="packaging/zash-logo.svg" alt="zash" width="220">
 </p>
 
 # zash
