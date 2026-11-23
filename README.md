@@ -251,9 +251,10 @@ as `sh bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. The `sh` column is
 IBM's `sh` on z/OS, the shell shipped as `/bin/sh`. It is of the ksh88
 lineage, not ksh93 (its usage string is `sh [-abCefhikKLmnprtuvx]`, and it
 rejects `${.sh.version}`), so `[[ ]]`, `let` and `typeset -i` are measured
-against it, and the `(( ))` command, which ksh93 added, is reported as
-`n/a` there. `run.sh` prints that column's label as `ksh88`, after the
-shell it derives from:
+against it, and the `(( ))` command, which ksh93 added, is `n/a` there:
+IBM's `sh` reads `((1))` as two nested subshells and reports
+`1: FSUM7351 not found`. `run.sh` prints that column's label as `ksh88`,
+after the shell it derives from:
 
 | benchmark | zash | sh | bash | zsh | oksh |
 | --- | --- | --- | --- | --- | --- |
