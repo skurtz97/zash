@@ -25,7 +25,7 @@ x=abcabc; echo "${x#*b}" "${x##*b}" "${x%b*}" "${x%%b*}" "${#x}"
 x='a*b'; echo "${x#a\*}" "${x#"a*"}" "${x%'*b'}"
 x=/usr/local/bin/sh; echo "${x##*/}" "${x%/*}"
 echo "${#}" "${#@}" 2>/dev/null
-echo ${x:+"quoted alt"} | wc -w
+echo ${x:+"quoted alt"} | wc -w | tr -d ' '
 a=1; b='$a'; echo "$b" ${b}
 echo "$(echo "nested $(echo "deeper")")"
 echo `echo \`echo inner\``
@@ -37,6 +37,6 @@ y=a:~:b; echo "$y" | sed "s|$HOME|HOME|g"
 echo $((1+2))$((3)) "$((4*5))"
 echo ${x+$(echo sub)}
 echo "${u-$(echo default)}"
-unset u; echo "${u-"a b"}" | wc -w
+unset u; echo "${u-"a b"}" | wc -w | tr -d ' '
 f() { echo "$#"; }; f "$@"; f $u; f "$u"; f ''
 set -- 1 2 3 4 5 6 7 8 9 10 11; echo "$10" "${10}" "${11}"
