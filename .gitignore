@@ -3,7 +3,7 @@
 *.o
 compile_commands.json
 tests/out/
-doc/
+docs/
 cov/
 /fuzz-mvsfmt
 fuzz/corpus/
@@ -16,3 +16,4 @@ crash-*
 /zash.amblist
 /zos_csi.amblist
 __pycache__/
+/build/
