@@ -72,7 +72,7 @@ Think "the dash of z/OS", but more usable interactively than dash.
 ## Non-goals
 
 - bash or ksh93 extensions: arrays, process substitution,
-  `${var//a/b}`, brace expansion, coprocesses. (`[[ ]]` is planned.)
+  `${var//a/b}`, brace expansion, coprocesses.
 - Being buildable with the legacy z/OS XL C/C++ compiler (`xlc`).
 - Portability to every UNIX. Linux is supported: most development and all
   sanitizer testing happens there. Other POSIX systems will probably work,
@@ -82,7 +82,7 @@ Think "the dash of z/OS", but more usable interactively than dash.
 
 | Platform | Compiler | Standard |
 | --- | --- | --- |
-| Linux | Clang (GCC also builds it cleanly) | `-std=c17` |
+| Linux | Clang | `-std=c17` |
 | z/OS | IBM Open XL C/C++ (`ibm-clang`) | `-std=c17` |
 
 The code is plain C17. The few attributes it uses are behind macros. See
@@ -110,28 +110,37 @@ make valgrind        # run the tests under Valgrind
 make bench           # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
 make compdb          # write compile_commands.json for clangd
 make format tidy     # clang-format, clang-tidy
+make install         # copy ./zash into $(DESTDIR)$(BINDIR)
 make doc             # the source reference: docs/html, docs/zash-reference.pdf
 make docs            # that, plus HTML and PDF of this file and DESIGN.md
+make spec            # formal/zash-spec.pdf, typeset with typst
+make other-docs      # spec and doc: the documentation tools z/OS lacks
 
 make zos-ascii       # z/OS, ibm-clang, ASCII mode (zopen convention)
 make zos-ebcdic      # the same in EBCDIC (IBM-1047), as zash-ebcdic
 make zos-check       # z/OS: functional tests only, no sanitizers
 make zos-heapcheck   # z/OS: the same tests with LE heap check zones on
+make zos-lint        # z/OS code paths compiled on Linux, against shims
+make mvs-asan        # the suite with SYS_MVS forced on, under ASan
 make zos-debug       # z/OS: unoptimised ./zash-dbg for dbx
 make zos-dbx         # z/OS: run ./zash-dbg under dbx
 make zos-amblist     # z/OS: CSECT map of the program object
 ```
 
 Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The
-Makefile is one flat, plain `.POSIX` makefile: it works with any `make`
-and never invokes make recursively. Variant builds (sanitizers, the
-z/OS modes) are single compile-and-link commands over the source list.
+Makefile is one flat, plain `.POSIX` makefile with no GNU extensions, so
+any `make` can read it. Variant builds (sanitizers, the z/OS modes) are
+single compile-and-link commands over the source list; the only places
+that re-enter `make` are the switchovers on z/OS (`all`, `check`) and the
+LaTeX pass inside `doc`.
 
 `make doc` needs Doxygen, and for the PDF a working `pdflatex` with the
 packages Doxygen's LaTeX output uses (the Fedora list is a comment above
 the `doc` target in the Makefile); without `pdflatex` it builds
 `docs/html` and says so. `make docs` also needs `pandoc` and a
-Chrome/Chromium to turn the two Markdown documents into HTML and PDF.
+Chrome/Chromium to turn the two Markdown documents into HTML and PDF, and
+`make spec` needs `typst` (the CLI, or the Python package from
+`pip install typst`).
 
 ## Testing
 
@@ -170,26 +179,25 @@ The project is tested at several levels:
   maps the CSECTs of the program object when a module-level question
   comes up. Break by function (`st in main`) or by address. On a build
   from ibm-clang, `st at "file":line` does not resolve the source. `next`
-  and `where` report file and line correctly. The tests use
-  nothing beyond POSIX utilities
-  (`awk`, `sed`, `tr`, `wc`, `sort`), and the few that depend on ASCII
-  code points are skipped automatically for an EBCDIC build.
+  and `where` report file and line correctly. The tests use nothing
+  beyond POSIX utilities (`awk`, `sed`, `tr`, `wc`, `sort`, `cat`,
+  `grep`, `sleep`), and the few that depend on ASCII code points are
+  skipped automatically for an EBCDIC build.
 
 See [tests/README.md](tests/README.md) for the layout.
 
 Memory and undefined-behaviour bugs are rarely platform specific: a
 use-after-free Valgrind finds on Linux is the same bug on z/OS, where
-there is no Valgrind. The shell stays portable, with the z/OS-specific code in one
-small file. That is what makes the Linux tooling useful.
+there is no Valgrind. The shell stays portable, with the z/OS-specific
+code in one small file. That is what makes the Linux tooling useful.
 
 ## Status
 
 On Linux the shell is feature-complete for its first release: the
 scripting core, the FreeBSD and Korn extensions, job control, and the
 interactive layer (built-in editor with emacs and vi modes, completion,
-history and `fc`, libedit optional). It builds warning-free with Clang and
-GCC as C17 and passes its suite plain, under ASan/UBSan, and under
-Valgrind.
+history and `fc`, libedit optional). It builds warning-free with Clang as
+C17 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 
 On z/OS it builds in both character modes with Open XL, 31-bit, passes
 its suite (including the `zos/` group) and debugs with `dbx`. The
