@@ -1,3 +1,6 @@
+# shellcheck shell=sh
+# shellcheck disable=SC1037,SC2005,SC2006,SC2016,SC2028,SC2034,SC2046,SC2068,SC2086,SC2116,SC2145,SC3058
+# ^ the point of this file: expansions written the wrong way on purpose.
 # Expansion corner cases.
 set -- "a b" "" c
 printf '<%s>' "$@"; echo
