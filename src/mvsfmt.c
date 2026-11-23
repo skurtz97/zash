@@ -292,11 +292,12 @@ bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
 /**
  * @brief Most IGGCSI00 calls for one search (resumes included).
  *
- * One call fills the 64000-byte work area with roughly 1100 entries (about
- * 58 bytes each for a name and its VOLSER), and a screen holds tens.  The
- * only caller is Tab completion, so two calls is already more names than
- * anyone can look at -- and a broad filter on a big catalog is the one way
- * this feature can put real work on catalog management.
+ * One call fills the 32K work area with roughly 560 entries (about
+ * 58 bytes each for a name and its VOLSER), so three calls are about
+ * 1700 names, and a screen holds tens.  The only caller is Tab
+ * completion, so three calls is already more names than anyone can look
+ * at -- and a broad filter on a big catalog is the one way this feature
+ * can put real work on catalog management.
  */
 #define CSI_MAX_CALLS 3
 

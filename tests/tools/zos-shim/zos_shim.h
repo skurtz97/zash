@@ -11,6 +11,9 @@
  */
 #ifndef ZOS_SHIM_H
 #define ZOS_SHIM_H
+/* Tell the sources they are being checked, not built: this is 64-bit
+ * Linux, and sys_zos.c asserts the real build is 31-bit. */
+#define ZASH_ZOS_SHIM 1
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
@@ -85,6 +88,12 @@ int __osname(struct utsname *);
 /* <stdlib.h> fetch() */
 typedef int (*__fetch_t)(void);
 __fetch_t fetch(const char *);
+int release(void (*)(void));
+
+/* <signal.h>: LE's abend signal.  The value is from EDC4H023. */
+#ifndef SIGABND
+#define SIGABND 18
+#endif
 
 /* <spawn.h> (z/OS spawn(), not posix_spawn) */
 struct inheritance {
