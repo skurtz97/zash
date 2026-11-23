@@ -5,14 +5,14 @@
 #
 # A column is named after the shell's last path component, or after the
 # label given as `path=label`, so a shell that is not called what it is
-# can still be named: on z/OS, /bin/sh is IBM's ksh88 port.
+# can still be named: on z/OS, /bin/sh is IBM's sh, of the ksh88 lineage.
 #
 # Set BENCH to run only some of the benchmarks: BENCH="report deploy".
 #
 # CPU time is what a z/OS shop pays for, so that is what is reported; it
 # comes from the `times` builtin and needs nothing beyond POSIX sh and awk.
 # With no other shells named, whichever of dash, bash, ksh, zsh and oksh
-# exist are used, or /bin/sh if none does (z/OS, where that is ksh88).
+# exist are used, or /bin/sh if none does (z/OS, where that is IBM's sh).
 here=$(cd "$(dirname "$0")" && pwd)
 [ $# -gt 0 ] || { echo "usage: run.sh shell[=label] [shell ...]" >&2; exit 2; }
 shells=
@@ -21,9 +21,9 @@ for a in "$@"; do
     p=${a%%=*}
     case $a in *=*) l=${a#*=} ;; *) l= ;; esac
     [ -n "$l" ] || l=${p##*/}
-    [ "$p" = /bin/sh ] && [ "$(uname -s)" = OS/390 ] && l=ksh88
+    [ "$p" = /bin/sh ] && [ "$(uname -s)" = OS/390 ] && l='z/OS sh'
     shells=${shells:+$shells }$p
-    labels=${labels:+$labels }$l
+    labels=${labels:+$labels|}$l
 done
 # One shell means "this one, plus whatever else this machine has".
 if [ $# -eq 1 ]; then
@@ -31,11 +31,11 @@ if [ $# -eq 1 ]; then
     for s in dash bash ksh zsh oksh; do
         if command -v "$s" >/dev/null 2>&1; then
             shells=${shells:+$shells }$s
-            labels=${labels:+$labels }$s
+            labels=${labels:+$labels|}${s##*/}
             found=$s
         fi
     done
-    [ -n "$found" ] || { shells=$shells" /bin/sh"; labels=$labels" sh"; }
+    [ -n "$found" ] || { shells=$shells" /bin/sh"; labels=${labels:+$labels|}sh; }
 fi
 work=${TMPDIR:-/tmp}/zash-bench.$$
 mkdir -p "$work" && cd "$work" || exit 1
@@ -60,11 +60,12 @@ cpu() {
     }' "$work/times")
 }
 
+# Labels are `|`-separated, so one may contain a space ("z/OS sh").
 printf '%-12s' benchmark
 rest=$labels
 while [ -n "$rest" ]; do
-    l=${rest%% *}
-    if [ "$l" = "$rest" ]; then rest=; else rest=${rest#* }; fi
+    l=${rest%%|*}
+    if [ "$l" = "$rest" ]; then rest=; else rest=${rest#*|}; fi
     printf '%12s' "$l"
 done
 printf '\n'

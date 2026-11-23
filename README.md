@@ -247,14 +247,15 @@ two that look most like the scripts this shell is for.
 Running an external command costs zash about what it costs dash on
 Linux, where `fork()` is cheap. On z/OS it is not, and that is where the
 gap opens. The same benchmarks on z/OS (ASCII build), run
-as `sh bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. `run.sh` labels
-`/bin/sh` **ksh88** on z/OS, because that is what it is: IBM's port of
-ksh88, not ksh93 (its usage string is `sh [-abCefhikKLmnprtuvx]`, and it
-rejects `${.sh.version}`). So `[[ ]]`, `let` and `typeset -i` are tested
-against ksh88, and the `(( ))` command, which ksh93 added, is reported
-as `n/a` there:
+as `sh bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. The `z/OS sh`
+column is IBM's `/bin/sh`. It is not ksh93 (its usage string is
+`sh [-abCefhikKLmnprtuvx]`, and it rejects `${.sh.version}`), so `[[ ]]`,
+`let` and `typeset -i` are measured against it, and the `(( ))` command,
+which ksh93 added, is `n/a` there: IBM's `sh` reads `((1))` as two nested
+subshells and reports `1: FSUM7351 not found`. `run.sh` gives that
+column the label `z/OS sh` when it is handed `/bin/sh` on z/OS:
 
-| benchmark | zash | ksh88 | bash | zsh | oksh |
+| benchmark | zash | z/OS sh | bash | zsh | oksh |
 | --- | --- | --- | --- | --- | --- |
 | `$(builtin)` x 40000 | 0.04 | 19.55 | 283.14 | 225.96 | port bug |
 | function calls | 0.08 | 0.68 | 1.12 | 0.60 | 0.52 |
@@ -285,25 +286,25 @@ as `n/a` there:
 The gap is process creation: every command substitution and pipeline
 stage costs a full z/OS spawn there, from 14 s (bash, 2000 commands) to
 283 s (bash, 40000 substitutions). zash does those substitutions and
-`print`/`echo` pipeline stages in-shell, so its rows stay near ksh88's,
-which is what z/OS shops already pay. Plain external commands cost zash what
-they cost ksh88 (0.57 against 0.52), so nothing was traded away for the
-rest.
+`print`/`echo` pipeline stages in-shell, so its rows stay near the
+`z/OS sh` column's, which is what z/OS shops already pay. Plain
+external commands cost zash what they cost `sh` (0.57 against 0.52), so
+nothing was traded away for the rest.
 
 A `fork()` costs more on z/OS than a `spawn()`, because the fork copies
 the address space where the spawn can share it. That used to be visible
 in the subshell row: 3000 `( : )` shells, each forking, took 14.2 s. A
 subshell whose body is one output-only builtin now runs in the shell,
 like a pipeline stage already did, so the same 3000 cost 0.00 s here
-against ksh88's 0.79.
+against the 0.79 of `sh`.
 
 What is left of the gap in the `background jobs` row above is the price
 of the address mode, not of the design: measured on this machine a
 64-bit `fork()` costs 4.2 ms and a 31-bit one 0.10 ms, and the same
 program starts in 29.5 ms at 64-bit against 1.1 ms at 31-bit. The z/OS
 make targets therefore build `-m32`, and the table above is the last
-64-bit run: at 31-bit `background jobs` is 0.08, `zz-bgsub` 0.11 (ksh88
-0.12) and `zz-bgcd` 0.08 (ksh88 0.14), with no other row moving.
+64-bit run: at 31-bit `background jobs` is 0.08, `zz-bgsub` 0.11 (`sh`
+0.12) and `zz-bgcd` 0.08 (`sh` 0.14), with no other row moving.
 [bench/README.md](bench/README.md) has the measurements.
 
 The `port bug` entries are the third-party `oksh` port's, not zash's:
