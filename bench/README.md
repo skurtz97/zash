@@ -23,7 +23,7 @@ Three things about that line are not optional:
   directory before running anything, so a relative `./zash` prints `n/a`
   in every row.
 - **`_BPXK_AUTOCVT=ON`.** The scripts are tagged ISO8859-1. Without it,
-  ksh88 and the other shells cannot read them and fail with
+  /bin/sh and the other shells cannot read them and fail with
   `FSUM7332 syntax error: got ), expecting Newline`. zash is not
   affected: it converts by tag itself.
 - **`TMPDIR` on a writable filesystem.** That is where the work
@@ -77,7 +77,7 @@ multiple times is needlessly inefficient" — and offers PreInit
 that starts, runs and exits. On this machine that creation costs 28 ms
 of wall time, in both modes, and no option moves it.
 
-For scale, the same measurement on `/bin/sh` (ksh88, AMODE 31) is 2.1 ms
+For scale, the same measurement on `/bin/sh` (z/OS sh, AMODE 31) is 2.1 ms
 per start and 0.42 s for 200 of them, against 6.01 s for 200 starts of
 zash at `-m64`.
 
@@ -210,7 +210,7 @@ ibm-clang ... -O2 -m32 -fzos-le-char-mode=ascii -o zash $(COMMON) src/sys_zos.c
 (`-m32` is 32-bit XPLINK, `-m32n` is 32-bit non-XPLINK, `-m64` is 64-bit
 XPLINK. `-m31` does not exist and is rejected.)
 
-Measured against ksh88, CPU seconds, ASCII build, same box:
+Measured against `/bin/sh`, CPU seconds, ASCII build, same box:
 
 | benchmark | zash `-m64` | zash `-m32` | z/OS sh |
 | --- | --- | --- | --- |
