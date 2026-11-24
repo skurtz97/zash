@@ -19,6 +19,7 @@ shells=
 labels=
 for a in "$@"; do
     p=${a%%=*}
+    case $p in /*) ;; *) p=$(pwd)/$p ;; esac # we chdir to a work directory
     case $a in *=*) l=${a#*=} ;; *) l= ;; esac
     [ -n "$l" ] || l=${p##*/}
     [ "$p" = /bin/sh ] && [ "$(uname -s)" = OS/390 ] && l='z/OS sh'
@@ -70,7 +71,8 @@ while [ -n "$rest" ]; do
 done
 printf '\n'
 for b in "$here"/*.sh; do
-    [ "$b" = "$here/run.sh" ] && continue
+    # run.sh and startup.sh are harnesses, not scripts to time.
+    case $b in "$here"/run.sh | "$here"/startup.sh) continue ;; esac
     name=${b##*/}
     name=${name%.sh}
     case " ${BENCH:-} " in
