@@ -216,8 +216,11 @@ $(ZTOOLS)/sleep: tests/tools/zos-sleep.c
 # On z/OS the `zash` build above wants clang and posix_spawn, so run the z/OS
 # build and both its test passes instead.
 check:
-	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos-check || $(MAKE) zash
-	sh tests/run.sh ./zash
+	@if uname -s | grep OS/390 >/dev/null; then \
+	    $(MAKE) zos-check; \
+	else \
+	    $(MAKE) zash && sh tests/run.sh ./zash; \
+	fi
 
 # z/OS has no ASan, but Language Environment can put a check zone after
 # every heap element and validate the heap on every request, which turns
