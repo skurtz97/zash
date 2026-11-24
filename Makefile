@@ -31,8 +31,8 @@
 #   make other-docs       spec and doc: the documentation tools z/OS lacks
 #   make docs             HTML and PDF of README.md and DESIGN.md, in docs/
 #
-#   make zos-ascii        z/OS build, ASCII program (IBM Open XL C/C++)
-#   make zos-ebcdic       z/OS build, EBCDIC program
+#   make zos-ascii        z/OS default: ASCII build of ./zash (IBM Open XL)
+#   make zos-ebcdic       z/OS EBCDIC build of ./zash-ebcdic
 #   make zos-check        z/OS: the functional tests, then the EBCDIC ones
 #   make zos-heapcheck    z/OS: the same tests under LE heap checking
 #   make zos-lint         compile the z/OS code paths on Linux, shim headers
@@ -110,7 +110,7 @@ OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
 # posix_spawn, so plain `make` builds the ASCII z/OS build there.  z/OS make
 # is POSIX make, with no $(shell) and no conditionals, so the shell picks.
 all:
-	@uname -s | grep OS/390 >/dev/null && exec make zos-ascii; make zash
+	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos-ascii; $(MAKE) zash
 
 zash: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
@@ -216,7 +216,7 @@ $(ZTOOLS)/sleep: tests/tools/zos-sleep.c
 # On z/OS the `zash` build above wants clang and posix_spawn, so run the z/OS
 # build and both its test passes instead.
 check:
-	@uname -s | grep OS/390 >/dev/null && exec make zos-check || $(MAKE) zash
+	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos-check || $(MAKE) zash
 	sh tests/run.sh ./zash
 
 # z/OS has no ASan, but Language Environment can put a check zone after
@@ -316,9 +316,10 @@ doc:
 # The PDF comes from the HTML through a headless browser, so no LaTeX
 # installation is needed; without one, the HTML is still written.
 # The colours are the ones formal/zash-spec.typ uses.
+# z/OS make has no $(shell) and rejects ?=, so the recipe finds the browser.
+# Set CHROME on the command line to override it.
 DOCS = README DESIGN
-CHROME ?= $(shell command -v google-chrome || command -v chromium || \
-    command -v chromium-browser)
+CHROME =
 
 docs: doc
 	@mkdir -p docs
@@ -345,8 +346,12 @@ docs: doc
 	        --metadata pagetitle="zash $$d" --css docs/style.css \
 	        -o docs/$$d.html docs/$$d.md || exit 1; \
 	    rm -f docs/$$d.md; \
-	    if [ -n "$(CHROME)" ]; then \
-	        $(CHROME) --headless --disable-gpu --no-sandbox \
+	    chrome="$(CHROME)"; \
+	    [ -n "$$chrome" ] || \
+	        chrome=$$(command -v google-chrome || command -v chromium || \
+	            command -v chromium-browser); \
+	    if [ -n "$$chrome" ]; then \
+	        $$chrome --headless --disable-gpu --no-sandbox \
 	            --no-pdf-header-footer --user-data-dir=docs/.chrome \
 	            --print-to-pdf="$$(pwd)/docs/$$d.pdf" \
 	            "file://$$(pwd)/docs/$$d.html" >/dev/null 2>&1 || exit 1; \
