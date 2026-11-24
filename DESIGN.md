@@ -188,8 +188,9 @@ and not wall time, but it is what a `#!` script or a `zash -c` pays.
 LE's `HEAP64`/`HEAPPOOLS64`/`STACK64` settings make no measurable
 difference to either cost, so there is nothing to tune there.
 
-[bench/README.md](bench/README.md) has the numbers, the probe programs
-and the method.
+[bench/README.md](bench/README.md) has the numbers and the method;
+[notes/investigation.md](notes/investigation.md) has the probe programs
+and what they leave open.
 
 ### What each construct costs
 
