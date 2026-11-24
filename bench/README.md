@@ -4,17 +4,27 @@ The benchmark scripts, and what the numbers cost on z/OS.
 
 Each script is also a test: `run.sh` compares every shell's output with
 the reference shell's, so a wrong answer fails instead of merely being
-timed.
+timed.  `startup.sh` is the exception: it times one process start, and
+there is no output to check.
 
 ## Running
 
-On Linux, `make bench`.
+On Linux, `make bench`: the body benchmarks, then the start-up table.
 
 On z/OS (ASCII build), from the source directory:
 
 ```sh
 export PATH=/bin:/usr/bin TMPDIR=$HOME/tmp _BPXK_AUTOCVT=ON
 sh bench/run.sh "$(pwd)/zash" /bin/sh bash zsh oksh
+sh bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
+```
+
+A file that `git` has just written is tagged UTF-8 on z/OS, and IBM's sh
+reads that as garbage (`FSUM7332 syntax error`): a benchmark script
+added or re-checked-out needs its tag first, or run it with zash.
+
+```sh
+chtag -tc ISO8859-1 bench/startup.sh
 ```
 
 Three things about that line are not optional:
@@ -33,9 +43,9 @@ A full run takes about a minute and is best run detached
 (`nohup ... > bench.txt 2>&1 </dev/null &`); otherwise an interrupted
 `ssh` session takes the run with it.
 
-The times are CPU seconds, user + sys, children included, so they do
-not include wall-clock start-up. See [Start-up is not in these
-numbers](#start-up-is-not-in-these-numbers).
+The times in `run.sh`'s table are CPU seconds, user + sys, children
+included, so they do not include wall-clock start-up. See [Start-up](#start-up),
+which is measured separately and by the clock, not by CPU.
 
 ## What a process costs on z/OS
 
@@ -219,17 +229,49 @@ reports go to the message file, stderr by default. `_CEE_RUNOPTS` is
 inherited, so any LE child of the process prints its own report; `-c :`
 keeps that to one.
 
-## Start-up is not in these numbers
+## Start-up
 
-`run.sh` takes CPU time, so the ~28 ms of wall time a 64-bit program
-spends starting is invisible to every row. That is why `subshell` and
-`zz-fgsub` can read 0.00 for zash while `zash -c :` takes 30 ms of wall
-time. Both statements are true, and the CPU table is the wrong place to
-look for start-up cost.
+`run.sh` takes CPU time, so the milliseconds a process spends before it
+runs anything are invisible to every row: `subshell` and `zz-fgsub` can
+read 0.00 for zash while `zash -c :` costs wall time. Starting a
+process is mostly waiting for the runtime to come up, which costs almost
+no CPU. `startup.sh` measures it, by the wall clock, one start per
+`shell -c :` and one per `shell script`.
 
 It matters for anything that starts zash often: a script with a `#!`
 line, `zash -c`, a spawned subshell. It does not matter for a long
-interactive session. Compare it with `time`, not with `make bench`.
+interactive session.
+
+Measured with 100 starts each: `-c :` is a bare start, `script` is the
+kernel starting the shell on a one-line file, which is what a `#!` line
+does.
+
+z/OS, ASCII build, `-m32`:
+
+| shell | `-c :` | `script` |
+| --- | --- | --- |
+| zash | 1.33 ms | 1.34 ms |
+| /bin/sh (IBM's) | 2.20 ms | 2.23 ms |
+| zsh | 31.42 ms | 31.62 ms |
+
+zash starts a little faster than the sh it replaces, and both are an
+order of magnitude faster than zsh, which pays the 64-bit start-up cost
+described above. A `#!` line costs about the same as `-c :`: reading one
+line of script is not what the time goes on.
+
+Linux, same framework:
+
+| shell | `-c :` | `script` |
+| --- | --- | --- |
+| zash | 0.51 ms | 0.49 ms |
+| dash | 0.54 ms | 0.57 ms |
+| oksh | 0.75 ms | 0.75 ms |
+| ksh | 1.00 ms | 1.03 ms |
+| bash | 8.45 ms | 8.74 ms |
+
+The clock is `tests/tools/now.c`, ten lines, because `/bin/date` on z/OS
+has no sub-second format. `BENCH_N` sets the number of starts, and
+`BENCH_NOW` points at a different clock.
 
 ## Address mode and the 31-bit build
 
