@@ -163,9 +163,7 @@ for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
         "$diffcmd" "$exp" "$work/got" | sed 's/^/    /' >&2
     fi
 done
-if [ "$fail" -gt 0 ]; then
-    echo "$fail failed, $pass passed" >&2
-    exit 1
-fi
-[ "$verbose" = 1 ] && echo "$pass passed, $skip skipped"
+# One machine-readable line per pass: zopen_check_results sums them.
+echo "zash tests: $pass passed, $skip skipped, $fail failed"
+[ "$fail" -eq 0 ] || exit 1
 exit 0
