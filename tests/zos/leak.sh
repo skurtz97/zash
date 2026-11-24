@@ -6,7 +6,9 @@
 # The total on its own says nothing, because a shell leaves working
 # storage live at exit on purpose; a leak shows as the total growing
 # with the work done.  So run one loop body at two sizes in one shell
-# and compare.  The body uses builtins only, so the storage is zash's.
+# and compare.  The body takes in a substitution, a redirection, a
+# forked command and a pipeline, so what it leaves behind is the
+# shell's own storage on every one of those paths.
 #
 # The limit is generous on purpose: the two runs pass a different
 # iteration count on the command line, which moves the size of the
@@ -37,6 +39,9 @@ while [ "$i" -lt '"$1"' ]; do
     set -- a b c; shift
     f
     v=$((i * 3 + 1)); unset v
+    : >redir.tmp
+    w=$(/bin/true) 2>/dev/null
+    echo hi | /bin/cat >/dev/null
     i=$((i + 1))
 done' >/dev/null
     )
