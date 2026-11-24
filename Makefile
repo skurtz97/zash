@@ -214,6 +214,20 @@ $(ZTOOLS)/sleep: tests/tools/zos-sleep.c
 	$(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
 	    -fzos-le-char-mode=ascii -o $@ tests/tools/zos-sleep.c
 
+# The start-up benchmark's clock.  The compiler is chosen in the recipe,
+# not by a conditional: z/OS make has .IF, GNU make has ifeq, and one
+# recipe both understand is cheaper than two make dialects.  The z/OS
+# build is EBCDIC, because the harness that reads the number is the
+# system's sh.
+$(ZTOOLS)/now: tests/tools/now.c
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	        -o $@ tests/tools/now.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/now.c; \
+	fi
+
 # On z/OS the `zash` build above wants clang and posix_spawn, so run the z/OS
 # build and both its test passes instead.
 check:
@@ -283,8 +297,9 @@ zos-check: zos-ascii zos-ebcdic $(ZTOOLS)/sleep
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash-ebcdic zos/ebcdic
 
-bench: zash
+bench: zash $(ZTOOLS)/now
 	sh bench/run.sh $$(pwd)/zash
+	sh bench/startup.sh $$(pwd)/zash
 
 compdb:
 	@{ printf '[\n'; first=1; \
