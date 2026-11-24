@@ -61,8 +61,12 @@ a=$(live_bytes "$n1")
 b=$(live_bytes "$n2")
 grow=$((b - a))
 
+# Only the comparison means anything: the environment copy differs by a
+# byte or two between the runs and rounds to an 8-byte boundary, so the
+# exact figure moves with whatever else is in the environment.  The
+# number is printed only when it is the finding.
 if [ "$grow" -gt 2048 ]; then
     echo "leak: grew by $grow bytes over $((n2 / n1))x the work"
     exit 1
 fi
-echo "leak: growth over $((n2 / n1))x the work: $grow bytes"
+echo "leak: live storage did not grow with $((n2 / n1))x the work"
