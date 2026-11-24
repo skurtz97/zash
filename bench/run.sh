@@ -19,6 +19,7 @@ shells=
 labels=
 for a in "$@"; do
     p=${a%%=*}
+    case $p in /*) ;; *) p=$(pwd)/$p ;; esac # we chdir to a work directory
     case $a in *=*) l=${a#*=} ;; *) l= ;; esac
     [ -n "$l" ] || l=${p##*/}
     [ "$p" = /bin/sh ] && [ "$(uname -s)" = OS/390 ] && l='z/OS sh'
