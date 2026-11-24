@@ -19,6 +19,12 @@ export ZOPEN_DONT_ADD_ZOSLIB_DEP="1"
 export ZOPEN_CONFIGURE="skip"
 export ZOPEN_CHECK="make"
 export ZOPEN_CHECK_OPTS="check"
+# Without these the check runs as a background job: POSIX shells ignore SIGINT
+# in async children, so tests that send themselves INT fail.
+export ZOPEN_CHECK_TIMEOUT="0"
+# Keep zopen's injected CC/CFLAGS out of the test environment; the Makefile
+# picks its own compiler, and the long lines trip IBM grep in posix/vars.
+export ZOPEN_CHECK_MINIMAL="1"
 
 # The Makefile uses PREFIX, not the autotools prefix variable.
 export ZOPEN_INSTALL_OPTS="install PREFIX=\$ZOPEN_INSTALL_DIR"
