@@ -35,6 +35,7 @@
 #   make zos-ebcdic       z/OS EBCDIC build of ./zash-ebcdic
 #   make zos-check        z/OS: the functional tests, then the EBCDIC ones
 #   make zos-heapcheck    z/OS: the same tests under LE heap checking
+#   make zos-leakcheck    z/OS: the same tests, LE leak reports into build/leaks
 #   make zos-lint         compile the z/OS code paths on Linux, shim headers
 #   make mvs-asan         the suite with SYS_MVS forced on, under ASan
 #   make zos-debug        z/OS debug build ./zash-dbg (dbx wants -g)
@@ -227,6 +228,23 @@ zos-heapcheck: $(ZTOOLS)/sleep
 	_CEE_RUNOPTS='HEAPZONES(0,ABEND,32,ABEND) HEAPCHK(ON)' \
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash
 
+# LE's other checker: no per-call heap walk, but a report at normal
+# termination naming every allocation still live at exit.  Each process
+# writes one CEEDUMP into build/leaks, for reading when a leak is
+# suspected; tests/zos/leak.sh is the part that fails by itself.
+#
+# zash/limits dies of storage exhaustion here: the checker keeps an entry
+# for every allocation still live, and that test recurses very deep.
+#
+#   make zos-leakcheck
+zos-leakcheck: zos-ascii $(ZTOOLS)/sleep
+	@rm -rf build/leaks && mkdir -p build/leaks
+	_CEE_RUNOPTS='HEAPCHK(ON,0,0,16,0)' \
+	    _CEE_DMPTARG="$$(pwd)/build/leaks" \
+	    ZASH_TEST_SKIP='zash/limits' \
+	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash
+	@echo "reports in build/leaks: $$(ls build/leaks | wc -l)"
+
 asan: zash-asan
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 sh tests/run.sh ./zash-asan
 
@@ -385,5 +403,5 @@ clean:
 
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
         doc docs spec other-docs coverage install clean \
-        zos-ascii zos-ebcdic zos-check zos-heapcheck zos-debug zos-dbx \
-        zos-attach zos-dump zos-amblist
+        zos-ascii zos-ebcdic zos-check zos-heapcheck zos-leakcheck zos-debug \
+        zos-dbx zos-attach zos-dump zos-amblist
