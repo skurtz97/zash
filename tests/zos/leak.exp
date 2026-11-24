@@ -1,2 +1,2 @@
-leak: growth over 10x the work: 0 bytes
+leak: live storage did not grow with 10x the work
 [status 0]
