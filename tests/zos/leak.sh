@@ -10,6 +10,11 @@
 # forked command and a pipeline, so what it leaves behind is the
 # shell's own storage on every one of those paths.
 #
+# Only the shell's report may be summed: a child inherits the dump
+# target and writes one of its own, and 900 extra children would swamp
+# the comparison.  The forked commands therefore turn heap checking off
+# for themselves, and the main flow checks that one report came back.
+#
 # The limit is generous on purpose: the two runs pass a different
 # iteration count on the command line, which moves the size of the
 # environment copy by a few bytes.
@@ -40,8 +45,8 @@ while [ "$i" -lt '"$1"' ]; do
     f
     v=$((i * 3 + 1)); unset v
     : >redir.tmp
-    w=$(/bin/true) 2>/dev/null
-    echo hi | /bin/cat >/dev/null
+    w=$(_CEE_RUNOPTS="HEAPCHK(OFF)" /bin/true) 2>/dev/null
+    echo hi | _CEE_RUNOPTS="HEAPCHK(OFF)" /bin/cat >/dev/null
     i=$((i + 1))
 done' >/dev/null
     )
@@ -65,6 +70,14 @@ done' >/dev/null
 a=$(live_bytes "$n1")
 b=$(live_bytes "$n2")
 grow=$((b - a))
+
+for d in "leak.$n1" "leak.$n2"; do
+    set -- "$d"/CEEDUMP.*
+    { [ $# -eq 1 ] && [ -f "$1" ]; } || {
+        echo "leak: $d: expected 1 report, found $#"
+        exit 1
+    }
+done
 
 # Only the comparison means anything: the environment copy differs by a
 # byte or two between the runs and rounds to an 8-byte boundary, so the
