@@ -1,3 +1,5 @@
+# zopen exports a long CFLAGS; IBM grep warns (FSUM9950) on long input lines.
+grep() { command grep "$@" 2>/dev/null; }
 a=1; export a; export b=2 c; c=3
 $TSH -c 'echo $a $b $c'
 export -p | grep -c '^export [abc]=' 
