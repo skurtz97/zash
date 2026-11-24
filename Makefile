@@ -371,7 +371,9 @@ other-docs: spec doc
 tidy: compdb
 	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c
 
-install: zash
+# No prerequisite: on z/OS the generic zash target needs objects that only
+# the Linux build produces.  zopen builds first and then installs.
+install:
 	mkdir -p $(DESTDIR)$(BINDIR)
 	cp zash $(DESTDIR)$(BINDIR)/zash
 
