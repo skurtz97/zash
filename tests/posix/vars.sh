@@ -20,7 +20,7 @@ q='a b'; set | grep '^q='
 e=; set | grep '^e='
 IFS=' '; set | grep -c '^IFS='; unset IFS
 x=1; x=$((x+1)); x=$x$x; echo $x
-PATH=$PATH:/extra; echo $PATH | grep -c '/extra$'
+PATH=$PATH:/extra; case $PATH in */extra) echo 1;; *) echo 0;; esac
 HOME=/tmp; cd; pwd; echo $PWD $OLDPWD | grep -c tmp
 cd /; cd - | head -1
 cd /nonexistent 2>/dev/null || echo "cd fails"
