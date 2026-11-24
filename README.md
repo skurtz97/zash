@@ -143,6 +143,10 @@ Chrome/Chromium to turn the two Markdown documents into HTML and PDF, and
 `make spec` needs `typst` (the CLI, or the Python package from
 `pip install typst`).
 
+On z/OS the tree carries a zopen `buildenv`, so `zopen build -gp`
+builds both test passes, installs into `$ZOPEN_INSTALL_DIR`, and writes a
+pax under `install/`.  `zopen build -s` stops in the prepared shell.
+
 ## Testing
 
 The project is tested at several levels:
