@@ -70,7 +70,8 @@ while [ -n "$rest" ]; do
 done
 printf '\n'
 for b in "$here"/*.sh; do
-    [ "$b" = "$here/run.sh" ] && continue
+    # run.sh and startup.sh are harnesses, not scripts to time.
+    case $b in "$here"/run.sh | "$here"/startup.sh) continue ;; esac
     name=${b##*/}
     name=${name%.sh}
     case " ${BENCH:-} " in
