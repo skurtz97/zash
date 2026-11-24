@@ -41,7 +41,9 @@ numbers](#start-up-is-not-in-these-numbers).
 
 Measured on the CBT z/OS system with IBM Open XL C/C++ 2.1 (clang
 18.1.8), the same compiler and the same source in both modes, so the
-only variable is the address mode.
+only variable is the width the C run-time is built at — not the address
+mode itself; [an assembler program with no C run-time](#is-it-the-address-mode-or-the-c-runtime)
+starts in 0.8 ms at either width.
 
 | | `-m64` | `-m32` | ratio |
 | --- | --- | --- | --- |
@@ -62,20 +64,22 @@ Two separate costs, and they behave differently:
 The 28 ms is not program load: a 28 KB program and a 900 KB program cost
 the same, and the sticky bit changes nothing (29.4 ms either way). It is
 not I/O either — the process uses under 1 ms of CPU in that time and
-simply waits. It is not XPLINK, and not C code: Open XL spells the three
-modes `-m64` (64-bit XPLINK), `-m32` (32-bit XPLINK) and `-m32n` (32-bit
-non-XPLINK), and the two 32-bit ones both start in 1.0 ms. Only the
-64-bit address space is slow. Nor is it zash's own storage — LE reports
-50 KB of user heap, 94 KB of library heap and 1 MB of stack for
-`zash -c :`, so a fork has almost nothing to copy.
+simply waits. It is not XPLINK: Open XL spells the three modes `-m64`
+(64-bit XPLINK), `-m32` (32-bit XPLINK) and `-m32n` (32-bit non-XPLINK),
+and the two 32-bit ones both start in about 1 ms. It is not the 64-bit
+address space either: an assembler program with no C run-time starts in
+0.8 ms at 31 bits *and* at 64 bits (see [Is it the address mode or the
+C runtime?](#is-it-the-address-mode-or-the-c-runtime)). Nor is it zash's
+own storage — LE reports 50 KB of user heap, 94 KB of library heap and
+1 MB of stack for `zash -c :`, so a fork has almost nothing to copy.
 
-What is left is Language Environment building the enclave. The
+What is slow is Language Environment starting in 64-bit mode. The
 [LE Programming Guide for 64-bit](https://www.ibm.com/docs/en/zos) puts
 it plainly — "the creation and termination of that HLL environment
 multiple times is needlessly inefficient" — and offers PreInit
 (`CELQPIPI`) to create it once and reuse it, which is no help to a shell
 that starts, runs and exits. On this machine that creation costs 28 ms
-of wall time, in both modes, and no option moves it.
+of wall time at 64 bits (about 1 ms at 31), and no option moves it.
 
 For scale, the same measurement on `/bin/sh` (z/OS sh, AMODE 31) is 2.1 ms
 per start and 0.42 s for 200 of them, against 6.01 s for 200 starts of
@@ -150,6 +154,55 @@ here first:
 - **Make sure the probe measures what you think.** `return p ? 0 : 0;`
   lets the compiler delete the allocation, and the "8 MB" row then reads
   the same as "0 MB". Touch the memory after the loop.
+
+## Is it the address mode or the C runtime?
+
+It is the C runtime, and the address mode is free. Two HLASM programs
+that do `int main(void) { return 0; }` without any C run-time — no LE,
+no XPLINK, just a return code and `SVC 3` (EXIT):
+
+```asm
+TINY31   CSECT
+TINY31   AMODE 31
+TINY31   RMODE 31
+         SR    15,15              return code 0
+         SVC   3                  EXIT
+         END   TINY31
+```
+
+The 64-bit copy is the same file with `AMODE 64`, `RMODE 64` and
+`END TINY64`. Then, against the C version of the same program:
+
+```sh
+as -o tiny31.o tiny31.s && ld -o tiny31 tiny31.o     # tiny64 likewise
+echo 'int main(void) { return 0; }' > tiny.c
+ibm-clang -O2 -m32 -o c32 tiny.c && ibm-clang -O2 -m32n -o c32n tiny.c
+ibm-clang -O2 -m64 -o c64 tiny.c
+for p in tiny31 tiny64 c32 c32n c64; do
+  time sh -c "i=0; while [ \$i -lt 100 ]; do ./$p; i=\$((i+1)); done"
+done
+```
+
+100 starts each, three rounds, the same numbers every round:
+
+| program | AMODE | run-time | per start |
+| --- | --- | --- | --- |
+| `tiny31` | 31 | none | 0.8 ms |
+| `tiny64` | 64 | none | 0.8 ms |
+| `c32` | 31 | LE, XPLINK | 2.0 ms |
+| `c32n` | 31 | LE, non-XPLINK | 2.0 ms |
+| `c64` | 64 | LE, XPLINK | 29.4 ms |
+
+A 64-bit address space costs nothing: `tiny64` loads above the bar and
+starts as fast as `tiny31`. The 28 ms arrives with LE at 64 bits and
+only with it, and the 31-bit LE start is about 1 ms. (The 32-bit C rows
+read 1.0–1.1 ms in an earlier session; the absolute figures drift, the
+comparison holds.)
+
+The `fork()` penalty was not split the same way — an assembler `fork()`
+probe has not been written — but it is the cheapest explanation of a
+fixed 4 ms that appears only in 64-bit children: the child re-creates
+the enclave the parent had.
 
 ## LE run-time options: no measurable effect
 

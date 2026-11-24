@@ -165,10 +165,12 @@ modes, several of these assumptions turn out to need qualifying:
 So there are two independent costs, and only one of them is about
 copying:
 
-- **A fixed penalty for being 64-bit**: about 4 ms per fork and 28 ms per
-  program start, whatever the program does or holds. This is what makes
-  `fork()` expensive here, and it is not storage-related, not program
-  load, and not the sticky bit.
+- **A fixed penalty for Language Environment at 64 bits**: about 4 ms
+  per fork and 28 ms per program start, whatever the program does or
+  holds. The address mode itself is free — an assembler program with no
+  C run-time starts in 0.8 ms at 31 bits or 64 — so the cost is LE
+  building the 64-bit enclave, and it is not storage-related, not
+  program load, and not the sticky bit.
 - **A copy cost both modes pay**, about 0.4 ms per MB of touched private
   storage. At 64 MB it swamps the address-mode difference and the two
   modes converge.
@@ -177,8 +179,9 @@ Two consequences. The rule above still holds — `spawn()` costs no more
 than `fork()` and avoids the copy — but the reason usually given for it,
 that z/OS `fork()` is inherently expensive, is true only of the copy,
 and only above a few MB. And the three rows that zash used to lose on
-z/OS (`( : ) &`, `( cd / ) &`, `( cd / )`) are lost to the address mode,
-not to the plan: they would be won without changing the plan at all.
+z/OS (`( : ) &`, `( cd / ) &`, `( cd / )`) are lost to the 64-bit C
+run-time, not to the plan: they would be won without changing the plan
+at all.
 
 The start-up figure does not appear in `make bench`, which measures CPU
 and not wall time, but it is what a `#!` script or a `zash -c` pays.
@@ -965,9 +968,10 @@ terminal that is the default (`jobs.c`).
    VERIFY on z/OS). `tag` and the `alloc`/`free` builtins, MVS data set
    redirection and `tso` are to do.
 6. **Tuning**: profile on z/OS, and use HLASM where it is justified.
-   First finding, and the largest: the 64-bit address mode itself costs
-   about 4 ms per `fork()` and 28 ms per program start, which is the
-   whole of the remaining z/OS gap and cannot be tuned away through LE
+   First finding, and the largest: Language Environment's 64-bit
+   start-up costs about 4 ms per `fork()` and 28 ms per program start.
+   The address mode is not the cause — a bare assembler program starts
+   in 0.8 ms at 64 bits — and the cost cannot be tuned away through LE
    options. See [the cost model](#the-cost-model).
 
 ## Open questions
