@@ -157,31 +157,9 @@ here first:
 
 ## Is it the address mode or the C runtime?
 
-It is the C runtime, and the address mode is free. Two HLASM programs
-that do `int main(void) { return 0; }` without any C run-time — no LE,
-no XPLINK, just a return code and `SVC 3` (EXIT):
-
-```asm
-TINY31   CSECT
-TINY31   AMODE 31
-TINY31   RMODE 31
-         SR    15,15              return code 0
-         SVC   3                  EXIT
-         END   TINY31
-```
-
-The 64-bit copy is the same file with `AMODE 64`, `RMODE 64` and
-`END TINY64`. Then, against the C version of the same program:
-
-```sh
-as -o tiny31.o tiny31.s && ld -o tiny31 tiny31.o     # tiny64 likewise
-echo 'int main(void) { return 0; }' > tiny.c
-ibm-clang -O2 -m32 -o c32 tiny.c && ibm-clang -O2 -m32n -o c32n tiny.c
-ibm-clang -O2 -m64 -o c64 tiny.c
-for p in tiny31 tiny64 c32 c32n c64; do
-  time sh -c "i=0; while [ \$i -lt 100 ]; do ./$p; i=\$((i+1)); done"
-done
-```
+It is the C runtime, and the address mode is free. The probe is the
+same empty program written in HLASM — no LE, no XPLINK, just a return
+code and `SVC 3` (EXIT) — at each width, against the C version:
 
 100 starts each, three rounds, the same numbers every round:
 
@@ -203,6 +181,10 @@ The `fork()` penalty was not split the same way — an assembler `fork()`
 probe has not been written — but it is the cheapest explanation of a
 fixed 4 ms that appears only in 64-bit children: the child re-creates
 the enclave the parent had.
+
+The probe in full — HLASM source, build lines, the loop — and the
+follow-ups it leaves open are in
+[notes/investigation.md](../notes/investigation.md).
 
 ## LE run-time options: no measurable effect
 
