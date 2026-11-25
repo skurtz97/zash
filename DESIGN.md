@@ -55,19 +55,25 @@ creation and character encoding.
 
 ## Language level
 
-- C17, compiled with `-std=c17` and no compiler extensions beyond a
-  few attributes that are wrapped in macros. C23 was tried first and
-  dropped: it cannot be relied on for the z/OS toolchain.
+- C23, compiled with `-std=c23` and no compiler extensions beyond a
+  few attributes that are wrapped in macros. C17 was the default until
+  both toolchains could be relied on at C23: IBM Open XL C/C++ 2.2
+  (clang 21.1) reports `__STDC_VERSION__` 202311 and accepts
+  `-std=c23`, so there is nothing left to hold back for.
 - Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS. The tree
-  also builds cleanly with GCC (`-std=c17 -pedantic -Wall -Wextra`),
+  also builds cleanly with GCC (`-std=c2x -pedantic -Wall -Wextra`),
   which is checked from time to time to keep the code honest. The legacy
   z/OS XL C/C++ (`xlc`) is not a target.
-- What the code uses from C11 and C99: `_Noreturn`, `_Static_assert`,
-  `_Alignas`, `<stdbool.h>`, designated initialisers, compound literals,
-  flexible array members, `static` array parameters.
-- Four attributes are used through macros in `shell.h`: `NODISCARD`,
-  `FALLTHROUGH`, `UNREACHABLE()` and `PRINTFLIKE` for format checking.
-  They expand to nothing on a compiler that lacks them.
+- What the code uses from C23: `[[noreturn]]`, `[[nodiscard]]`,
+  `[[fallthrough]]`, `static_assert`, `alignas`, `<stdbool.h>`,
+  designated initialisers, compound literals, flexible array members,
+  `static` array parameters. Standard-library additions newer than both
+  systems' libcs (`<stdbit.h>`, `<stdckdint.h>`) are not used.
+- Three attributes are used directly, as standard attributes:
+  `[[noreturn]]` and `[[nodiscard]]` on declarations and
+  `[[fallthrough]]` in a `switch`. Two more, `UNREACHABLE()` and
+  `PRINTFLIKE` for format checking, remain macros in `shell.h` because
+  the standard has no spelling for them yet.
 - Constants are `#define`s with a typed value, or anonymous `enum`s for
   sets of related integer constants.
 - Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes

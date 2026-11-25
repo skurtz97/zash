@@ -24,7 +24,7 @@
  *
  * Uses write() directly: buffered output could itself need memory.
  */
-static _Noreturn void out_of_memory(void) {
+[[noreturn]] static void out_of_memory(void) {
     static const char msg[] = "zash: out of memory\n";
     (void)!write(2, msg, sizeof msg - 1);
     _exit(2);

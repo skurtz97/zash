@@ -141,7 +141,7 @@ void parser_reset(void) {
 /**
  * @brief Report a syntax error at the current line and abort the command.
  */
-static _Noreturn void syntax_error(const char *msg) {
+[[noreturn]] static void syntax_error(const char *msg) {
     cur_lineno = input->lineno;
     parser_reset();
     sh_error("syntax error: %s", msg);
@@ -1105,7 +1105,7 @@ static const char *token_text(void) {
 /**
  * @brief Report the current token as a syntax error.
  */
-static _Noreturn void unexpected(void) {
+[[noreturn]] static void unexpected(void) {
     strbuf sb;
     sb_init(&sb, &scratch);
     sb_puts(&sb, "unexpected '");
@@ -2117,7 +2117,7 @@ typedef struct parser_state {
     heredoc **here_tail;
 } parser_state;
 
-_Static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
+static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
                "PARSER_STATE_SIZE in parser.h is too small");
 
 /**

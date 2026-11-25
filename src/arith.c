@@ -37,7 +37,7 @@ static intmax_t parse_assign(arith *a);
  * @param a   Evaluation state.
  * @param msg What is wrong.
  */
-static _Noreturn void arith_error(const arith *a, const char *msg) {
+[[noreturn]] static void arith_error(const arith *a, const char *msg) {
     sh_error("arithmetic: %s: \"%s\"", msg, a->expr);
 }
 

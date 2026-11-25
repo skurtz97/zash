@@ -859,7 +859,7 @@ int describe_command(const char *name, bool verbose) {
                     out_printf(&out1, "%s\n", ci.path);
                 return 0;
             }
-            FALLTHROUGH;
+            [[fallthrough]];
         case C_NOTFOUND:
             if (verbose)
                 sh_warn("%s: not found", name);

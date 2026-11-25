@@ -25,11 +25,7 @@
 /**
  * @brief Warn if a function's result is ignored (GCC and Clang).
  */
-#if defined(__GNUC__)
-#define NODISCARD __attribute__((warn_unused_result))
-#else
-#define NODISCARD
-#endif
+#define NODISCARD [[nodiscard]]
 
 /**
  * @brief Keep a function out of line (a cold path that would otherwise
@@ -44,11 +40,7 @@
 /**
  * @brief Mark a deliberate fall into the next `case`.
  */
-#if defined(__GNUC__)
-#define FALLTHROUGH __attribute__((fallthrough))
-#else
-#define FALLTHROUGH ((void)0)
-#endif
+#define FALLTHROUGH [[fallthrough]]
 
 /**
  * @brief Tell the compiler that control cannot reach this point.
@@ -247,10 +239,10 @@ extern jmploc *exc_handler;
 extern int exc_code; /**< the exception being propagated */
 extern int exitstatus;
 
-_Noreturn void exc_raise(int exc);
-_Noreturn void sh_error(const char *fmt, ...) PRINTFLIKE(1, 2);
+[[noreturn]] void exc_raise(int exc);
+[[noreturn]] void sh_error(const char *fmt, ...) PRINTFLIKE(1, 2);
 void sh_warn(const char *fmt, ...) PRINTFLIKE(1, 2);
-_Noreturn void exit_shell(int status);
+[[noreturn]] void exit_shell(int status);
 
 /* ---- stack depth ----------------------------------------------------- */
 

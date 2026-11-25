@@ -45,7 +45,7 @@
 #   make zos-amblist      z/OS: map the program object's CSECTs with AMBLIST
 
 CC       = clang
-CSTD     = -std=c17
+CSTD     = -std=c23
 WARN     = -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
            -Wconversion -Wno-sign-conversion
 OPT      = -O2

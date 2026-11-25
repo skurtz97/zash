@@ -150,7 +150,7 @@ static int open_file(const redir *r, const char *path) {
                 return -1;
             }
         }
-        FALLTHROUGH;
+        [[fallthrough]];
     default:
         flags = O_WRONLY | O_CREAT | O_TRUNC;
         break;
