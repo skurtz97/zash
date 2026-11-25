@@ -381,7 +381,7 @@ void plan_init(fdplan *p, int in, int out) {
         p->map[0] = in;
     if (out >= 0)
         p->map[1] = out;
-    p->temps = NULL;
+    p->temps = nullptr;
     p->ntemps = 0;
 }
 

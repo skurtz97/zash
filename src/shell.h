@@ -155,7 +155,7 @@ void sb_puts(strbuf *b, const char *s);
  */
 static inline void sb_init(strbuf *b, arena *a) {
     b->a = a;
-    b->s = NULL;
+    b->s = nullptr;
     b->len = b->cap = 0;
 }
 

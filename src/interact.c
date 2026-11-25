@@ -116,7 +116,7 @@ static char *prompt_escapes(const char *raw) {
             sb_putc(&sb, '\n');
             break;
         case 'S': { /* z/OS system name; elsewhere the short host name */
-            const char *sys = SYS_MVS ? sys_info(SI_SYSNAME) : NULL;
+            const char *sys = SYS_MVS ? sys_info(SI_SYSNAME) : nullptr;
             if (!sys) {
                 if (gethostname(host, sizeof host) < 0)
                     host[0] = '\0';

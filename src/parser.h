@@ -78,7 +78,7 @@ static inline int pgetc(void) {
 }
 
 /*
- * Parse one complete command line into `a`.  Returns NULL for a blank line;
+ * Parse one complete command line into `a`.  Returns nullptr for a blank line;
  * sets *eof when the input is exhausted.
  */
 node *parse_command(arena *a, bool *eof);

@@ -473,7 +473,7 @@ int sys_tag_get(const char *path, sys_tag *tag) {
 /**
  * @brief Change a file's tag.
  * @param path    The file.
- * @param codeset A code set name or CCSID number. NULL removes the tag;
+ * @param codeset A code set name or CCSID number. nullptr removes the tag;
  *                "BINARY" tags the file as binary.
  * @param text    1 text, 0 not text, -1 keep the current flag.
  * @return 0, or -1 with errno set (EINVAL for an unknown code set).
@@ -597,7 +597,7 @@ const char *sys_info(sys_info_kind kind) {
  * IBM recommends 64000; 32K already holds more names than a completion
  * screen shows, and it is taken per search rather than held.
  */
-#define CSI_WORK 32768
+constexpr unsigned CSI_WORK = 32768; /**< work area for one IGGCSI00 search */
 
 /** @brief One search's storage: taken per search, freed before return. */
 typedef struct csi_req {
@@ -609,7 +609,7 @@ typedef struct csi_req {
 typedef int iggcsi_fn(void *reason, void *field, void *work);
 #pragma linkage(iggcsi_fn, OS)
 
-static iggcsi_fn *csi_ep;  /**< from fetch(), NULL until loaded */
+static iggcsi_fn *csi_ep;  /**< from fetch(), nullptr until loaded */
 static bool csi_dead;      /**< fetch failed or a call abended */
 static bool csi_in_flight; /**< one search at a time */
 
@@ -649,7 +649,7 @@ static int csi_call(csi_area *a, void *ctx) {
         rc = CSI_ABENDED;
     }
     for (int i = 0; i < NSIG_CSI; i++)
-        sigaction(sigs[i], &old[i], NULL);
+        sigaction(sigs[i], &old[i], nullptr);
     return rc;
 }
 
@@ -691,7 +691,7 @@ bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
     free(r);
     if (abended) {
         (void)release((void (*)(void))csi_ep);
-        csi_ep = NULL;
+        csi_ep = nullptr;
         csi_dead = true;
         ok = false;
     }
@@ -743,7 +743,7 @@ bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
  */
 bool sys_dd_names(mvs_name_fn *fn, void *arg) {
     const unsigned char *tcb = ptr31(0x21c);
-    const unsigned char *tiot = tcb ? ptr31((uintptr_t)(tcb + 0xc)) : NULL;
+    const unsigned char *tiot = tcb ? ptr31((uintptr_t)(tcb + 0xc)) : nullptr;
     if (!tiot)
         return false;
     return tiot_parse(tiot + 24, TIOT_MAX, fn, arg);

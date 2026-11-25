@@ -74,8 +74,15 @@ creation and character encoding.
   `[[fallthrough]]` in a `switch`. Two more, `UNREACHABLE()` and
   `PRINTFLIKE` for format checking, remain macros in `shell.h` because
   the standard has no spelling for them yet.
-- Constants are `#define`s with a typed value, or anonymous `enum`s for
-  sets of related integer constants.
+- Constants are `constexpr` where a typed constant is better: the
+  IGGCSI00 work-area offsets and sizes, `MVS_DSN_MAX`, `CSI_WORK`,
+  `PDS_DIRBLK`. A `constexpr` in C is a constant expression, so it can
+  still bound an array (`unsigned char work[CSI_WORK]`), give a type to
+  a value, and be checked with `static_assert`. Feature switches that
+  `#if` reads, and sets of related integer constants, stay macros and
+  anonymous `enum`s: `#if` cannot see a `constexpr`.
+- `nullptr` everywhere a null pointer constant is meant; `NULL` is not
+  used.
 - Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes
   -Wmissing-prototypes -Wconversion`, and the tree stays warning-free.
 

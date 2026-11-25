@@ -31,7 +31,7 @@ typedef struct spawn_req {
     const int *fdmap;
     /** Bit i set: parent descriptor i is open (for identity entries). */
     unsigned open_mask;
-    /** Signals to reset to default in the child, or NULL. */
+    /** Signals to reset to default in the child, or nullptr. */
     const sigset_t *sigdfl;
     /** Process group for the child: -1 to inherit the shell's, 0 to start
      * a new group, otherwise the group to join.  (Job control.) */

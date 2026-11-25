@@ -40,14 +40,14 @@ static size_t alias_hash(const char *s) {
 /**
  * @brief Look up an alias.
  * @param name Candidate command word.
- * @return The alias, or NULL if `name` is not one.
+ * @return The alias, or nullptr if `name` is not one.
  */
 alias *alias_find(const char *name) {
     for (alias *a = atab[alias_hash(name)]; a; a = a->next) {
         if (!strcmp(a->name, name))
             return a;
     }
-    return NULL;
+    return nullptr;
 }
 
 /**

@@ -89,7 +89,7 @@ static void add_files(candidates *c, const char *dir, const char *shown,
         return;
     size_t plen = strlen(prefix);
     const struct dirent *e;
-    while ((e = readdir(d)) != NULL) {
+    while ((e = readdir(d)) != nullptr) {
         const char *name = e->d_name;
         if (!has_prefix(name, prefix, plen))
             continue;
