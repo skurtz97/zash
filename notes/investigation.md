@@ -150,12 +150,41 @@ independent confirmation — it is a 64-bit program we did not write, and
 its start went from 31.4 ms to 3.6 ms. `bash` and `oksh` carry no LE at
 all and did not move.
 
-A rerun at 200 starts a row, three rounds in one sitting, put the two
-widths side by side and found them equal: `t32` 1.55, `t64` 1.58,
-`pr32` 1.53, `pr64` 1.58 ms per start with 0.25 ms of child CPU, and
-`fork()` at 0/8/64 MB 0.10 / 3.40 / 28.20 ms at `-m32` against 0.10 /
-2.90 / 24.50 ms at `-m64`. No 64-bit penalty is left; the third round
-ran on a busier machine (1.82 against 1.89), so compare within a round.
+### Side by side: 31 and 64 bits
+
+The rerun at 200 starts a row, three rounds in one sitting
+(`build/zos-tools/spawn`, milliseconds per start, wall then the CPU the
+child was charged), confirms the drop and puts the widths next to each
+other. "Before" is the same machine and compiler with the `CELQ` modules
+still on the linklist; the 8 and 64 MB fork figures in that column are
+the ones `bench/README.md` recorded under Open XL 2.1, since only the 0 MB
+case was remeasured here.
+
+| | 31-bit | 64-bit before | 64-bit now |
+| --- | --- | --- | --- |
+| empty `main`, `tiny.c` | 1.55-1.56 / 0.25 | 5.83 (30.45 busy) | 1.58 / 0.25 |
+| `printf`, `pr.c` | 1.53-1.55 / 0.25 | 6.06 | 1.58 / 0.25 |
+| `fork()` + `wait()`, 0 MB held | 0.10 | 4.20 | 0.10 |
+| `fork()` + `wait()`, 8 MB held | 3.40 | 7.20 | 2.90 |
+| `fork()` + `wait()`, 64 MB held | 28.20 | 28.20 | 24.50 |
+
+A 64-bit start is 1.58 ms where it was 5.83, the 31-bit number to
+0.03 ms, and the child is charged 0.25 ms of CPU instead of 1.0-1.25.
+Fork at 0 MB is 0.10 ms where it was 4.20. The 8 and 64 MB rows moved
+less because the memory copy dominates once there is memory to copy; at
+those sizes the 64-bit fork came out slightly cheaper than the 31-bit
+one, which is inside what load explains (round three read 1.82 against
+1.89), so compare across a row rather than across days.
+
+One row is still missing. The HLASM pair will not assemble from the
+tree: `as` reports `ASMA144E` on the comment lines of
+`bench/probes/tiny31.s` and `tiny64.s`, and every tag and
+`_BPXK_AUTOCVT` combination tried either does that or fails with
+`ASMA999U Assembly terminated - SYNAD Exit taken - Permanent I/O error
+on SYS00011 ... WRONG LEN RECRD`. The probes need an `as` invocation
+that works on this system; the machine and the compiler are not
+involved, and that is why the bare-metal rows in §1 have no fresh
+numbers.
 
 The gain does not survive an IPL: the dynamic LPA is rebuilt at every
 IPL. Making it permanent is an operator step, and on this LPAR there is
