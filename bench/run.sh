@@ -71,8 +71,8 @@ while [ -n "$rest" ]; do
 done
 printf '\n'
 for b in "$here"/*.sh; do
-    # run.sh and startup.sh are harnesses, not scripts to time.
-    case $b in "$here"/run.sh | "$here"/startup.sh) continue ;; esac
+    # run.sh, startup.sh and le-init.sh are harnesses, not scripts to time.
+    case $b in "$here"/run.sh | "$here"/startup.sh | "$here"/le-init.sh) continue ;; esac
     name=${b##*/}
     name=${name%.sh}
     case " ${BENCH:-} " in
