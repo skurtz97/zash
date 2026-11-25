@@ -539,7 +539,7 @@ pid_t fork_shell(void) {
 /**
  * @brief Run a command as the whole remaining life of this (forked) process.
  */
-static _Noreturn void child_eval(node *n) {
+[[noreturn]] static void child_eval(node *n) {
     jmploc jl;
     if (setjmp(jl.buf) == 0) {
         exc_handler = &jl;
@@ -621,7 +621,7 @@ static int exec_error(const char *name, int err) {
 /**
  * @brief Replace the shell with a program.  Does not return.
  */
-static _Noreturn void exec_path(const char *path, char **argv, char **envp) {
+[[noreturn]] static void exec_path(const char *path, char **argv, char **envp) {
     flush_all();
     trap_reset_child();
     COVERAGE_FLUSH();
@@ -1167,7 +1167,7 @@ static int simple_run(simple_cmd *sc, unsigned flags) {
 /**
  * @brief Run a prepared simple command as the rest of a forked child's life.
  */
-static _Noreturn void child_simple(simple_cmd *sc) {
+[[noreturn]] static void child_simple(simple_cmd *sc) {
     jmploc jl;
     if (setjmp(jl.buf) == 0) {
         exc_handler = &jl;

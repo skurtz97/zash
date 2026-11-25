@@ -52,7 +52,7 @@ int eval_string(const char *s, unsigned flags);
 int run_input(unsigned flags);
 char *cmdsub_run(node *n, size_t *len);
 void exec_init(void);
-_Noreturn void shell_exec(char **argv, char **envp);
+[[noreturn]] void shell_exec(char **argv, char **envp);
 
 /* ---- command table --------------------------------------------------- */
 
@@ -136,7 +136,7 @@ typedef struct redirsave {
 extern redirsave *redir_top;
 extern unsigned fd_open_mask;
 
-NODISCARD bool redir_push(const redir *list, redirsave *sv);
+[[nodiscard]] bool redir_push(const redir *list, redirsave *sv);
 void redir_push_fd(redirsave *sv, int fd, int src);
 void redir_pop(bool keep);
 void redir_unwind(redirsave *to);
@@ -152,7 +152,7 @@ typedef struct fdplan {
 } fdplan;
 
 void plan_init(fdplan *p, int in, int out);
-NODISCARD bool plan_redirs(fdplan *p, const redir *list);
+[[nodiscard]] bool plan_redirs(fdplan *p, const redir *list);
 void plan_close(fdplan *p);
 void plan_apply(fdplan *p);
 

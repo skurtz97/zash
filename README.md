@@ -11,7 +11,7 @@ A small, fast POSIX shell for z/OS UNIX System Services, in the Almquist
 FreeBSD: a lean, standards-following `/bin/sh` that is quick at running
 scripts and still pleasant to type at.
 
-It is written from scratch in C17. No code is taken from another shell.
+It is written from scratch in C23. No code is taken from another shell.
 
 ## Contents
 
@@ -83,10 +83,12 @@ It aims to be the dash of z/OS, but more usable interactively.
 
 | Platform | Compiler | Standard |
 | --- | --- | --- |
-| Linux | Clang | `-std=c17` |
-| z/OS | IBM Open XL C/C++ (`ibm-clang`) | `-std=c17` |
+| Linux | Clang | `-std=c23` |
+| z/OS | IBM Open XL C/C++ (`ibm-clang`) | `-std=c23` |
 
-The code is plain C17. The few attributes it uses are behind macros. See
+The code is plain C23. It draws the line at the language itself: no
+`<stdbit.h>`, `<stdckdint.h>` or other library additions newer than the
+platforms' C libraries, so a system whose libc is older still builds it. See
 [DESIGN.md](DESIGN.md#language-level) for the language level and the
 coding style.
 
@@ -105,7 +107,7 @@ version. That stays the reference, and it is what Linux builds use.
 ## Building
 
 ```sh
-make                 # Linux, clang, -std=c17
+make                 # Linux, clang, -std=c23
 make zash            # Linux: the same build, named exactly
 make EDIT=libedit LDLIBS=-ledit   # use libedit, not the built-in editor
 make check           # run the test suite
@@ -206,7 +208,7 @@ On Linux the shell is feature-complete for its first release: the
 scripting core, the FreeBSD and Korn extensions, job control, and the
 interactive layer (built-in editor with emacs and vi modes, completion,
 history and `fc`, libedit optional). It builds warning-free with Clang as
-C17 and passes its suite plain, under ASan/UBSan, and under Valgrind.
+C23 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 
 On z/OS it builds in both character modes with Open XL, 64-bit, passes
 its suite (including the `zos/` group) and debugs with `dbx`. The
