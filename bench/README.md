@@ -98,62 +98,13 @@ zash at `-m64`.
 
 ### Probing it yourself
 
-Two small programs, no shell involved. This one measures `fork()`:
-
-```c
-/* fk3.c: fork() cost against the storage the parent holds.  p[0] is read
-   after the loop so the allocation cannot be optimised away. */
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <sys/wait.h>
-#include <sys/times.h>
-
-int main(int argc, char **argv) {
-    long mb = argc > 1 ? atol(argv[1]) : 0;
-    int n = argc > 2 ? atoi(argv[2]) : 100;
-    char *p = NULL;
-
-    if (mb > 0) {
-        p = malloc((size_t)mb * 1024 * 1024);
-        if (!p) { printf("malloc failed\n"); return 1; }
-        memset(p, 'x', (size_t)mb * 1024 * 1024);
-    }
-
-    struct tms a, b;
-    times(&a);
-    for (int i = 0; i < n; i++) {
-        pid_t c = fork();
-        if (c == 0) _exit(0);
-        int st;
-        waitpid(c, &st, 0);
-    }
-    times(&b);
-
-    clock_t t = (b.tms_utime - a.tms_utime) + (b.tms_stime - a.tms_stime) +
-                (b.tms_cutime - a.tms_cutime) + (b.tms_cstime - a.tms_cstime);
-    printf("  %4ld MB: %6.2f s  (%5.2f ms per fork)", mb, (double)t / 100.0,
-           (double)t / 100.0 * 1000.0 / n);
-    if (p) printf("  [p[0]=%c]", p[0]);
-    printf("\n");
-    return 0;
-}
-```
+The probes are in `bench/probes/`: `fk3.c` measures `fork()` against the
+storage the parent holds, `tiny.c` is the program that does nothing, and
+`tiny31.s`/`tiny64.s` are the same start in HLASM, with no C runtime at
+all. `run.sh` builds and times all of them at both widths:
 
 ```sh
-ibm-clang -O2 -m64 -o fk_64 fk3.c && ibm-clang -O2 -m32 -o fk_32 fk3.c
-for m in 0 8 64; do ./fk_64 $m 100; ./fk_32 $m 100; done
-```
-
-Start-up cost is measured by starting a program that does nothing, so
-that nothing but the run-time matters:
-
-```sh
-echo 'int main(void) { return 0; }' > tiny.c
-ibm-clang -O2 -m64 -o t64 tiny.c && ibm-clang -O2 -m32 -o t32 tiny.c
-time sh -c 'i=0; while [ $i -lt 100 ]; do ./t64; i=$((i+1)); done'
-time sh -c 'i=0; while [ $i -lt 100 ]; do ./t32; i=$((i+1)); done'
+sh bench/probes/run.sh                        # N=..., TUNE='-mtune=z15'
 ```
 
 Two traps, both of which produced wrong answers here first:
@@ -192,9 +143,8 @@ The `fork()` penalty was not split the same way, since no assembler
 4 ms that appears only in 64-bit children: the child re-creates the
 enclave the parent had.
 
-The probe in full, with its HLASM source, build lines and loop, is in
-[notes/investigation.md](../notes/investigation.md); that file also
-lists what it leaves open.
+The probes are kept in `bench/probes/`; [notes/investigation.md](../notes/investigation.md)
+has the reasoning behind them and lists what they leave open.
 
 ## LE run-time options: no measurable effect
 
