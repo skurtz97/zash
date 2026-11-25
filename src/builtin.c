@@ -784,6 +784,47 @@ static int b_cd(int argc, char **argv) {
 }
 
 /**
+ * @brief Run `cd` in this process and put the shell back where it was.
+ *
+ * A subshell only needs the directory change to be invisible to its parent.
+ * Saving the open directory, `PWD`, `OLDPWD` and the logical directory cache
+ * lets `( cd dir )` skip the fork that z/OS makes expensive.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments.
+ * @param status  Where the `cd` status goes.
+ * @return false if the current directory could not be saved, in which case
+ *         the caller must use a forked subshell instead.
+ */
+bool builtin_cd_isolated(int argc, char **argv, int *status) {
+    int cwd = open(".", O_RDONLY);
+    if (cwd < 0)
+        return false;
+    char *saved = xstrdup(get_curdir());
+    bool had_pwd = var_get("PWD") != nullptr;
+    bool had_oldpwd = var_get("OLDPWD") != nullptr;
+    char *pwd = had_pwd ? xstrdup(var_get("PWD")) : nullptr;
+    char *oldpwd = had_oldpwd ? xstrdup(var_get("OLDPWD")) : nullptr;
+    *status = b_cd(argc, argv);
+    if (fchdir(cwd) < 0)
+        chdir(saved);
+    close(cwd);
+    if (had_pwd)
+        var_set("PWD", pwd, V_EXPORT);
+    else
+        var_unset("PWD");
+    if (had_oldpwd)
+        var_set("OLDPWD", oldpwd, V_EXPORT);
+    else
+        var_unset("OLDPWD");
+    free(curdir);
+    curdir = saved;
+    free(pwd);
+    free(oldpwd);
+    return true;
+}
+
+/**
  * @brief The `pwd` builtin: `pwd [-L | -P]`.
  */
 static int b_pwd(int argc, char **argv) {
@@ -1085,8 +1126,8 @@ const builtin builtins[] = {
     {"bg", builtin_bg, 0},
     {"bind", b_bind, 0},
     {"break", b_break, BI_SPECIAL},
-    {"cd", b_cd, 0},
-    {"chdir", b_cd, 0},
+    {"cd", b_cd, BI_CD},
+    {"chdir", b_cd, BI_CD},
     {"command", builtin_command, 0},
     {"continue", b_continue, BI_SPECIAL},
     {"echo", b_echo, BI_PURE},
