@@ -94,7 +94,9 @@ of wall time at 64 bits (about 1 ms at 31), and no option moves it.
 
 For scale, the same measurement on `/bin/sh` (z/OS sh, AMODE 31) is 2.1 ms
 per start and 0.42 s for 200 of them, against 6.01 s for 200 starts of
-zash at `-m64`.
+zash at `-m64` in the 2.1 era. With the run-time in the LPA below, zash
+starts in 1.35 ms and `/bin/sh` in 2.22: the shell is now the faster of
+the two.
 
 ### Probing it yourself
 
@@ -141,7 +143,9 @@ comparison holds.)
 The `fork()` penalty was not split the same way, since no assembler
 `fork()` probe exists, but it is the cheapest explanation of a fixed
 4 ms that appears only in 64-bit children: the child re-creates the
-enclave the parent had.
+enclave the parent had. The LPA result below rules that explanation out:
+the 4 ms was the child loading the runtime, and with it loaded once the
+64-bit `fork()` is 0.10 ms, the 31-bit number.
 
 The probes are kept in `bench/probes/`; [notes/investigation.md](../notes/investigation.md)
 has the reasoning behind them and lists what they leave open.
@@ -230,6 +234,7 @@ Measured either side of that, 40 starts, milliseconds per start:
 | --- | --- | --- |
 | `c32` (`-m32`) | 1.61 | 1.61 |
 | `c64` (`-m64`) | 5.83 | 1.63 |
+| `pr64` (`-m64`, `printf`) | 6.06 | 1.79 |
 | `fork()` + `wait()`, empty parent, `-m64` | 4.20 | 0.10 |
 | `/bin/zsh`, the 64-bit shell | 31.42 | 3.60 |
 | two 64-bit starts at once | 2 × 28 ms | 1.6 ms each |
@@ -286,17 +291,19 @@ The clock is `tests/tools/now.c`, ten lines, because `/bin/date` on z/OS
 has no sub-second format. `BENCH_N` sets the number of starts, and
 `BENCH_NOW` points at a different clock.
 
-## Address mode and the 31-bit build
+## Address mode: 64-bit now
 
-zash is a 31-bit (AMODE 31) XPLINK program, which is what the z/OS
-Makefile targets build. It used to be built 64-bit; the costs above are
-what that choice cost, and they accounted for the whole of the remaining
-z/OS gap.
+zash is built 64-bit (AMODE 64) XPLINK, which is what the z/OS Makefile
+targets do. It was 31-bit for a while, because at that time the 64-bit
+start and `fork()` costs above were paid by every process; they were the
+start-up load of the 64-bit runtime, and [the LPA change](#is-it-the-address-mode-or-the-c-runtime)
+removed them. With both widths equal, the default is the width IBM
+builds for.
 
 The same sources build at either width with the same compiler:
 
 ```sh
-ibm-clang ... -O2 -m32 -fzos-le-char-mode=ascii -o zash $(COMMON) src/sys_zos.c
+ibm-clang ... -O2 -m64 -fzos-le-char-mode=ascii -o zash $(COMMON) src/sys_zos.c
 ```
 
 (`-m32` is 32-bit XPLINK, `-m32n` is 32-bit non-XPLINK, `-m64` is 64-bit
@@ -317,26 +324,32 @@ Measured against `/bin/sh`, CPU seconds, ASCII build, same box:
 The rows that fork improve by a factor of ten and stop being losses.
 Nothing else moves: `report` 0.18 → 0.16, `deploy` 0.15 → 0.14, `spawn`
 0.47 → 0.45, `cmdsub` 0.04 → 0.04, `strings` 0.28 → 0.25, `printf`
-1.17 → 1.15. Every row is the same or slightly better, because a smaller
-address space costs nothing.
+1.17 → 1.15. (These rows are the 31-bit run. Re-measured 64-bit with the
+run-time in the LPA, the same rows are 0.25, 0.07, 0.04, 0.28, 0.48 and
+1.17; nothing regressed. `zz-bgcd` 0.06 against `sh` 0.12, `zz-bgsub`
+0.08 against 0.12.)
 
-Two things had to be settled before 31-bit could ship:
+Two things had to be settled for the 31-bit build, and the first one is
+still the open question at 64-bit:
 
 1. The catalog search. It used to need `zos_csi.s`, an `AMODE 64`
    routine that switched modes with `SAM31`/`SAM64` around IGGCSI00 and
-   passed a `__malloc31` block. At 31-bit the C code calls IGGCSI00
+   passed a `__malloc31` block. At 31-bit the C code called IGGCSI00
    directly, with `fetch()` and `#pragma linkage(..., OS_UPSTACK)`, and
-   the assembler is gone. Two traps cost a day between them: under
+   the assembler was gone. Two traps cost a day between them: under
    `-m32` plain `OS` means `OS_NOSTACK` and the call takes a program
    check (use `OS_UPSTACK`), and the name given to `fetch()` must be an
    ordinary literal, because `__fetch_a` converts it and EBCDIC bytes
-   get converted twice.
-2. Address space. A 31-bit shell is limited to storage below 2 GB, which
-   is plenty for a shell but not for `x=$(<hugefile)`: that now fails
-   with "out of memory" rather than growing past it.
-
-32-bit pointers also shrink the nodes, arenas and hash tables, which is
-why no row got worse.
+   get converted twice. `OS_UPSTACK` does not exist at `-m64`, so the
+   64-bit build declares the module with plain `OS` linkage, which is the
+   mode-switching glue the compiler reference describes for a 64-bit
+   XPLINK call to an AMODE 31 routine. Neither IGGCSI00 nor BPXWDY2 loads
+   on the machine these numbers come from, so on this system that path
+   is untested; if it abends, `csi_call()` catches the program check and
+   completion falls back to file names.
+2. Address space. A 31-bit shell was limited to storage below 2 GB, which
+   is plenty for a shell but not for `x=$(<hugefile)`; that limit is gone
+   with the 64-bit build.
 
 ## Diagnostics
 
