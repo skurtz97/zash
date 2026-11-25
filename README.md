@@ -22,6 +22,7 @@ It is written from scratch in C17. No code is taken from another shell.
 - [Building](#building)
 - [Testing](#testing)
 - [Status](#status)
+- [Recommendations](#recommendations)
 - [Roadmap](#roadmap)
 - [License](#license)
 
@@ -89,11 +90,13 @@ The code is plain C17. The few attributes it uses are behind macros. See
 [DESIGN.md](DESIGN.md#language-level) for the language level and the
 coding style.
 
-The z/OS build is 31-bit (`-m32`), because a 31-bit `fork()` costs a
-ten-th of a 64-bit one and the catalog can then be called from C. Open
-XL also takes `-m64`, and the sources build either way unmodified; the
-measured difference between the two is discussed in
-[bench/README.md](bench/README.md).
+The z/OS build is 64-bit (`-m64`) XPLINK. It used to be 31-bit, because a
+64-bit `fork()` cost 4.2 ms against 0.10 and a start 29.5 ms against 1.1;
+both were the 64-bit C run-time being loaded out of the linklist on every
+start, and with that run-time in the LPA the two widths cost the same. See
+[bench/README.md](bench/README.md#is-it-the-address-mode-or-the-c-runtime)
+for the measurements and [Recommendations](#recommendations) for the LPA
+change on a z/OS system.
 
 Where the z/OS code generator leaves measurable performance on the table,
 a hot routine may be rewritten in HLASM. Any such routine keeps its C
@@ -103,6 +106,7 @@ version. That stays the reference, and it is what Linux builds use.
 
 ```sh
 make                 # Linux, clang, -std=c17
+make zash            # Linux: the same build, named exactly
 make EDIT=libedit LDLIBS=-ledit   # use libedit, not the built-in editor
 make check           # run the test suite
 make asan            # build zash-asan (ASan + UBSan) and run the tests
@@ -116,7 +120,7 @@ make docs            # that, plus HTML and PDF of this file and DESIGN.md
 make spec            # formal/zash-spec.pdf, typeset with typst
 make other-docs      # spec and doc: the documentation tools z/OS lacks
 
-make zos-ascii       # z/OS default: ibm-clang, ASCII mode, writes ./zash
+make zos-ascii       # z/OS default (make, make zash): 64-bit ASCII ./zash
 make zos-ebcdic      # z/OS EBCDIC (IBM-1047), writes ./zash-ebcdic
 make zos-check       # z/OS: functional tests only, no sanitizers
 make zos-heapcheck   # z/OS: the same tests with LE heap check zones on
@@ -129,8 +133,8 @@ make zos-amblist     # z/OS: CSECT map of the program object
 
 Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The
 Makefile is one flat, plain `.POSIX` makefile with no GNU extensions, so
-any `make` can read it. On z/OS the default build is ASCII `./zash`; only the
-EBCDIC variant gets a suffix (`./zash-ebcdic`). Variant builds
+any `make` can read it. On z/OS the default build, `make` or `make zash`, is
+the ASCII `./zash`; only the EBCDIC variant gets a suffix (`./zash-ebcdic`). Variant builds
 (sanitizers, the z/OS modes) are single compile-and-link commands over the
 source list; the only places that re-enter `make` are the switchovers on z/OS
 (`all`, `check`) and the LaTeX pass inside `doc`.
@@ -204,7 +208,7 @@ interactive layer (built-in editor with emacs and vi modes, completion,
 history and `fc`, libedit optional). It builds warning-free with Clang as
 C17 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 
-On z/OS it builds in both character modes with Open XL, 31-bit, passes
+On z/OS it builds in both character modes with Open XL, 64-bit, passes
 its suite (including the `zos/` group) and debugs with `dbx`. The
 LE heap-checker run is the one exception: two signal tests fail there and
 pass in `zos-check`. `make zos-debug`, `zos-dbx`, `zos-heapcheck` and
@@ -303,14 +307,15 @@ subshell whose body is one output-only builtin now runs in the shell,
 like a pipeline stage already did, so the same 3000 cost 0.00 s here
 against the 0.79 of `sh`.
 
-What is left of the gap in the `background jobs` row above is the price
-of the 64-bit C run-time, not of the design: measured on this machine a
-64-bit `fork()` costs 4.2 ms and a 31-bit one 0.10 ms, and the same
-program starts in 29.5 ms at 64-bit against 1.1 ms at 31-bit. The z/OS
-make targets therefore build `-m32`, and the table above is the last
-64-bit run: at 31-bit `background jobs` is 0.08, `zz-bgsub` 0.11 (`sh`
-0.12) and `zz-bgcd` 0.08 (`sh` 0.14), with no other row moving.
-[bench/README.md](bench/README.md) has the measurements.
+Both costs in that paragraph, fork and start, were the 64-bit C run-time
+going to disk on every process: 4.2 ms per `fork()` and 29.5 ms per start
+against 0.10 and 1.1. Put the run-time in the dynamic LPA and a 64-bit
+`fork()` costs 0.10 ms and a start 1.5 ms, the 31-bit numbers, so zash is
+built 64-bit and the rows above that move when it forks are measured that
+way too: `background jobs` 0.93 is the 2.1-era 64-bit run, and the
+`( : )` subshell row never forks at all, the in-shell fast path takes it.
+[bench/README.md](bench/README.md) has the before-and-after table, and
+[Recommendations](#recommendations) says what to change on the system.
 
 The `port bug` entries are the third-party `oksh` port's, not zash's:
 on there `echo hi | cat` prints two bytes of garbage, so those rows
@@ -319,6 +324,43 @@ shell lacks the feature the benchmark uses, and `differs` means the
 shell computed something else: zsh, which does not split fields on an
 unquoted expansion even in sh mode, answers the IFS benchmark with one
 word instead of eight.
+
+## Recommendations
+
+### z/OS: put the C run-time in the LPA
+
+A z/OS system that runs 64-bit programs often should load the 64-bit C
+run-time once, into the dynamic LPA, from the linklist library it already
+lives in. Without it every program load pays to load and relocate the
+same DLL for itself; it is also the one change that made a 64-bit `fork()`
+as cheap as a 31-bit one on the machine these numbers come from. One
+command:
+
+```text
+SETPROG LPA,ADD,MODNAME=CELQLIB,DSNAME=CEE.SCEERUN2
+```
+
+and the same for `CELQDCPP`, `CELQDEST`, `CELQDMNP`, `CELQDSNF`,
+`CELQIOTD`, `CELQMCHK`, `CELQV004` and `IBMHV011` --- about 14 MB in all.
+The permanent form is an `LPA ADD` in the PROGxx member that `PROG=` in
+`IEASYSxx` names:
+
+```text
+LPA ADD DSNAME(CEE.SCEERUN2) MODNAME(CELQDCPP,CELQDEST,CELQDMNP,CELQDSNF,
+                                       CELQIOTD,CELQLIB,CELQMCHK,
+                                       CELQV004,IBMHV011)
+```
+
+The installer may want `CSAMIN=(4M,0)` on that statement: a dynamic LPA
+add takes extended common storage, and this system's LPA runs with no
+floor at all (`D PROG,LPA,CSAMIN` answers `0,0`). `notes/celq-lpa.rexx`
+and `notes/celq-lpa.jcl` issue the command through SDSF if the operator
+would rather not type it.
+
+On the machine measured here PLPA is full, so the IPL-time LPA already
+overflows into the common page data set (`ILR005E`). That is a system to
+clean up rather than a reason to skip the add: the add put 12 MB into the
+common area, which had 255 MB free.
 
 ## Roadmap
 

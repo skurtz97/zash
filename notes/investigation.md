@@ -221,8 +221,26 @@ runs that exec in batch; from a z/OS shell the same command goes through
 would work too, but the PROGxx statement is processing that the IPL is
 already doing, so there is nothing to order correctly.
 
-`zash` itself gains nothing, which is the point of building it 31-bit:
-it was already at 1.3 ms and is not the program that pays this.
+`zash` itself gains nothing from the LPA change: it was already at 1.3 ms.
+It is the reason the build went back to 64-bit, where the fork-heavy rows
+lose to the run-time load rather than to anything zash does.
+
+### Decision: build 64-bit
+
+With the widths equal, the build is 64-bit: `-m64` in `ZCFLAGS` and
+`ZDBGFLAGS`, and `make` and `make zash` on z/OS land on `zos-ascii`, the
+64-bit ASCII build. A rerun of `bench/run.sh` and `bench/startup.sh` at
+64-bit after the LPA change has zash ahead of `/bin/sh` in every row it
+measured, and starting in 1.35 ms against 2.22 (`-c :`, 200 starts); the
+31-bit build had no row it won on start-up either way.
+
+The one cost of the switch: IGGCSI00 and BPXWDY2 are AMODE 31, and
+`OS_UPSTACK` does not exist at `-m64`. The 64-bit build declares both
+with plain `OS` linkage, which is the glue the compiler reference gives a
+64-bit XPLINK caller of an AMODE 31 routine. On this system neither
+module is installed, so the call is unverified here; `csi_call()` catches
+a program check and retires the catalog rather than taking the shell
+down.
 
 ### Not settled
 

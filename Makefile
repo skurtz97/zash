@@ -31,7 +31,7 @@
 #   make other-docs       spec and doc: the documentation tools z/OS lacks
 #   make docs             HTML and PDF of README.md and DESIGN.md, in docs/
 #
-#   make zos-ascii        z/OS default: ASCII build of ./zash (IBM Open XL)
+#   make zos-ascii        z/OS default: 64-bit ASCII build of ./zash (IBM Open XL)
 #   make zos-ebcdic       z/OS EBCDIC build of ./zash-ebcdic
 #   make zos-check        z/OS: the functional tests, then the EBCDIC ones
 #   make zos-heapcheck    z/OS: the same tests under LE heap checking
@@ -58,11 +58,12 @@ SANFLAGS = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
            -fno-omit-frame-pointer
 
 ZCC       = ibm-clang
-# 31-bit: a 64-bit fork() costs 4.2 ms and a 32-bit one 0.10 ms on z/OS,
-# and a trivial program starts in 29.5 ms against 1.1 ms.  bench/README.md
-# has the measurements.  Nothing in the sources needs 64 bits, so this is
-# the whole fix for the fork-heavy benchmarks.
-ZCFLAGS   = $(CSTD) $(WARN) -O2 -m32
+# 64-bit.  A start used to cost 29 ms against 1 ms at 31 bits, and fork()
+# 4.2 ms against 0.10; both were the 64-bit C run-time being loaded out of
+# the linklist instead of the LPA.  With the run-time LPA-resident the two
+# widths cost the same, so the shell is built at the width IBM builds for.
+# bench/README.md and notes/investigation.md have the measurements.
+ZCFLAGS   = $(CSTD) $(WARN) -O2 -m64
 
 # _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
 # (_XOPEN_SOURCE 700 is not accepted).  _EXT: IBM extensions (fetch()).
@@ -83,7 +84,7 @@ DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer
 # make syntax, as everywhere else in this file; z/OS make rejects `?=`.)
 DBX = dbx
 # dbx needs -g and read/write load; no optimisation or inlining.
-ZDBGFLAGS = -O0 -g3 -m32 -fno-omit-frame-pointer
+ZDBGFLAGS = -O0 -g3 -m64 -fno-omit-frame-pointer
 ARGS =
 PID =
 DUMP =
@@ -114,7 +115,14 @@ all:
 	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos-ascii; $(MAKE) zash
 
 zash: $(OBJS)
+ifeq ($(shell uname -s),OS/390)
+	@exec $(MAKE) zos-ascii
+else
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
+endif
+
+# The z/OS default build: 64-bit XPLINK, ASCII characters.  `make` and
+# `make zash` both land here on z/OS.
 
 
 # Debug build: unoptimised, full debug info, separate binary.
