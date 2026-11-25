@@ -32,7 +32,7 @@ typedef enum tok_kind {
     T_RP,
     T_DSEMI,
     T_WORD,
-    T_REDIR
+    T_REDIR,
 } tok_kind;
 
 /**
@@ -59,7 +59,7 @@ typedef enum keyword {
     KW_FUNCTION,
     KW_TIME,
     KW_DLBRACKET, /**< [[ */
-    KW_DRBRACKET  /**< ]] */
+    KW_DRBRACKET, /**< ]] */
 } keyword;
 
 /**
@@ -186,7 +186,7 @@ typedef enum lex_mode {
     M_BRACE,    /**< the word in ${x:-word}: ends at } */
     M_BRACE_DQ, /**< the same, inside double quotes */
     M_ARITH,    /**< $(( ... )): ends at )) */
-    M_HERE      /**< here-document body: ends at end of input */
+    M_HERE,     /**< here-document body: ends at end of input */
 } lex_mode;
 
 static void read_parts(pbuild *b, lex_mode mode, bool litq);

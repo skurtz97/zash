@@ -34,9 +34,10 @@ static int remaining(const test_state *t) {
  * @brief Is this a binary operator of `test` (`=`, `-eq`, `-nt` ...)?
  */
 static bool is_binary_op(const char *s) {
-    static const char *const ops[] = {"=",   "==",  "!=",  "<",   ">",
-                                      "-eq", "-ne", "-lt", "-le", "-gt",
-                                      "-ge", "-nt", "-ot", "-ef"};
+    static const char *const ops[] = {
+        "=",   "==",  "!=",  "<",   ">",   "-eq", "-ne",
+        "-lt", "-le", "-gt", "-ge", "-nt", "-ot", "-ef",
+    };
     for (size_t i = 0; i < ARRAY_LEN(ops); i++) {
         if (!strcmp(s, ops[i]))
             return true;

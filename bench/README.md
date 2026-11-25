@@ -49,11 +49,13 @@ which is measured separately and by the clock, not by CPU.
 
 ## What a process costs on z/OS
 
-Measured on z/OS 29.00 with IBM Open XL C/C++ 2.1 (clang
-18.1.8), the same compiler and the same source in both modes, so the
-only variable is the width the C run-time is built at. The address mode
-is not a variable: [an assembler program with no C run-time](#is-it-the-address-mode-or-the-c-runtime)
+Measured on z/OS 29.00 with IBM Open XL C/C++, the same compiler and the
+same source in both modes, so the only variable is the width the C
+run-time is built at. The address mode is not a variable: [an assembler
+program with no C run-time](#is-it-the-address-mode-or-the-c-runtime)
 starts in 0.8 ms at either width.
+
+Before the run-time was LPA-resident (2.1 era):
 
 | | `-m64` | `-m32` | ratio |
 | --- | --- | --- | --- |
@@ -62,7 +64,13 @@ starts in 0.8 ms at either width.
 | the same, 64 MB touched | 28.2 ms | 27.7 ms | 1.0× |
 | start a trivial program | 29.5 ms | 1.1 ms | 27× |
 
-Two costs, and they behave differently:
+Those two fixed costs are gone. With the 64-bit run-time in the LPA
+(2.2, `-std=c23`), the same probes read 1.5-1.6 ms per start at either
+width and 0.10 ms per `fork()`; the per-byte copy cost stays. [It was
+the LPA](#it-was-the-lpa) has the either-side table.
+
+The mechanism those old numbers exposed is worth keeping in mind, since
+any z/OS system without the LPA change still has it:
 
 - A fixed penalty for being 64-bit. About 4 ms per `fork()` and about
   28 ms per program start, paid whatever the program does and whatever
@@ -84,19 +92,19 @@ storage is too small to matter: LE reports 50 KB of user heap, 94 KB of
 library heap and 1 MB of stack for `zash -c :`, so a fork has almost
 nothing to copy.
 
-What is slow is Language Environment starting in 64-bit mode. The
-[LE Programming Guide for 64-bit](https://www.ibm.com/docs/en/zos) puts
-it plainly: "the creation and termination of that HLL environment
-multiple times is needlessly inefficient". It offers PreInit
-(`CELQPIPI`) to create that environment once and reuse it, which is no
-help to a shell that starts, runs and exits. On this machine that creation costs 28 ms
-of wall time at 64 bits (about 1 ms at 31), and no option moves it.
+What was slow, at 64 bits only, was the C run-time being loaded out of
+the linklist in every new address space. Two passages in IBM's own
+books point at it: the [LE Programming Guide for 64-bit](https://www.ibm.com/docs/en/zos)
+warns that "the creation and termination of that HLL environment
+multiple times is needlessly inefficient", and the initialization
+manual's answer to that is the dynamic LPA. On a system with the
+run-time in the LPA that cost is 1.3 ms of wall time per start at
+either width, and no LE option moves it.
 
-For scale, the same measurement on `/bin/sh` (z/OS sh, AMODE 31) is 2.1 ms
-per start and 0.42 s for 200 of them, against 6.01 s for 200 starts of
-zash at `-m64` in the 2.1 era. With the run-time in the LPA below, zash
-starts in 1.35 ms and `/bin/sh` in 2.22: the shell is now the faster of
-the two.
+For scale, `/bin/sh` (z/OS sh, AMODE 31) starts in 2.2 ms. In the 2.1 era
+that compared against 6.01 s for 200 zash starts at `-m64`. With the
+run-time in the LPA, zash starts in 1.34 ms: the shell is now the faster
+of the two.
 
 ### Probing it yourself
 
@@ -106,7 +114,7 @@ storage the parent holds, `tiny.c` is the program that does nothing, and
 all. `run.sh` builds and times all of them at both widths:
 
 ```sh
-sh bench/probes/run.sh                        # N=..., TUNE='-mtune=z15'
+sh bench/probes/run.sh                        # N=..., TUNE='-mtune=native'
 ```
 
 Two traps, both of which produced wrong answers here first:
@@ -236,16 +244,16 @@ Measured either side of that, 40 starts, milliseconds per start:
 | `c64` (`-m64`) | 5.83 | 1.63 |
 | `pr64` (`-m64`, `printf`) | 6.06 | 1.79 |
 | `fork()` + `wait()`, empty parent, `-m64` | 4.20 | 0.10 |
-| `/bin/zsh`, the 64-bit shell | 31.42 | 3.60 |
-| two 64-bit starts at once | 2 × 28 ms | 1.6 ms each |
+| `/bin/zsh`, the 64-bit shell | 31.42 | 2.83 |
+| two 64-bit starts at once | 2 × 28 ms | 2 × 1.6 ms |
 
 So the 27× ratio of this section was a system not running the advice IBM
 gives in its own 64-bit programming guide, and the address mode keeps its
 clean record. `zsh` confirms it independently: a 64-bit program nobody
-here wrote, 31.4 ms to 3.6 ms. The change is gone at the next IPL — the
-dynamic LPA is rebuilt — so a system that wants this needs an `IEALPAxx`
-list or those commands in `COMMNDxx`. See
-[notes/investigation.md](../notes/investigation.md) for the full table.
+here wrote, 31.4 ms to 2.8 ms. The change is gone at the next IPL, which
+rebuilds the dynamic LPA, so a system that wants this needs the `LPA ADD`
+in a PROGxx member or those commands in `COMMNDxx`. `README.md` has the
+permanent form and `notes/investigation.md` the full table.
 
 ## Start-up
 
@@ -264,28 +272,34 @@ Measured with 100 starts each: `-c :` is a bare start, `script` is the
 kernel starting the shell on a one-line file, which is what a `#!` line
 does.
 
-z/OS, ASCII build, `-m32`:
+z/OS, ASCII build, `-m64`, 200 starts:
 
 | shell | `-c :` | `script` |
 | --- | --- | --- |
-| zash | 1.33 ms | 1.34 ms |
-| /bin/sh (IBM's) | 2.20 ms | 2.23 ms |
-| zsh | 31.42 ms | 31.62 ms |
+| zash | 1.34 ms | 1.37 ms |
+| /bin/sh (IBM's) | 2.21 ms | 2.24 ms |
+| zsh | 2.83 ms | 2.83 ms |
 
-zash starts a little faster than the sh it replaces, and both are an
-order of magnitude faster than zsh, which pays the 64-bit start-up cost
-described above. A `#!` line costs about the same as `-c :`: reading one
-line of script is not what the time goes on.
+zsh is shown both ways on purpose. It used to start in 31.4 ms here,
+which is the 64-bit start-up cost described above and nothing to do with
+zsh; with the run-time in the LPA it starts in 2.8, and zash's 1.3 is
+zash being small. A `#!` line costs about the same as `-c :`: reading
+one line of script is not what the time goes on.
 
-Linux, same framework:
+Linux, same framework, 200 starts:
 
 | shell | `-c :` | `script` |
 | --- | --- | --- |
-| zash | 0.51 ms | 0.49 ms |
-| dash | 0.54 ms | 0.57 ms |
-| oksh | 0.75 ms | 0.75 ms |
-| ksh | 1.00 ms | 1.03 ms |
-| bash | 8.45 ms | 8.74 ms |
+| zash | 1.08 ms | 1.15 ms |
+| oksh | 1.10 ms | 0.92 ms |
+| dash | 1.21 ms | 1.13 ms |
+| ksh | 1.50 ms | 2.02 ms |
+| zsh | 1.58 ms | 1.82 ms |
+| bash | 16.88 ms | 18.67 ms |
+
+Two runs an hour apart differ by as much as 50% on the same binary (an
+earlier pair read zash 0.53 and 1.08 for `-c :`), so these numbers are
+for comparing rows within one run, not across machines or days.
 
 The clock is `tests/tools/now.c`, ten lines, because `/bin/date` on z/OS
 has no sub-second format. `BENCH_N` sets the number of starts, and
@@ -313,21 +327,24 @@ Measured against `/bin/sh`, CPU seconds, ASCII build, same box:
 
 | benchmark | zash `-m64` | zash `-m32` | z/OS sh |
 | --- | --- | --- | --- |
-| `jobs` (200 `( : ) &`) | 0.90 | 0.07 | 0.12 |
-| `zz-bgsub` (200 `( : ) &`) | 0.86 | 0.08 | 0.12 |
-| `zz-bgcd` (200 `( cd / ) &`) | 0.85 | 0.08 | 0.12 |
-| `zz-fgcd` (200 `( cd / )` fg) | 0.84 | 0.08 | 0.05 |
-| `zz-fgsub` (200 `( : )` fg) | 0.00 | 0.00 | 0.04 |
-| `zz-bgtrue` (200 `/bin/true &`) | 0.06 | 0.05 | 0.10 |
-| `zz-bgsh` (200 `/bin/sh -c : &`) | 0.06 | 0.05 | 0.14 |
+| `jobs` (200 `( : ) &`) | 0.08 | 0.07 | 0.12 |
+| `zz-bgsub` (200 `( : ) &`) | 0.06 | 0.08 | 0.12 |
+| `zz-bgcd` (200 `( cd / ) &`) | 0.07 | 0.08 | 0.12 |
+| `zz-fgcd` (200 `( cd / )` fg) | 0.08 | 0.08 | 0.05 |
+| `zz-fgsub` (200 `( : )` fg) | 0.00 | 0.00 | 0.05 |
+| `zz-bgtrue` (200 `/bin/true &`) | 0.07 | 0.05 | 0.11 |
+| `zz-bgsh` (200 `/bin/sh -c : &`) | 0.07 | 0.05 | 0.13 |
 
-The rows that fork improve by a factor of ten and stop being losses.
-Nothing else moves: `report` 0.18 → 0.16, `deploy` 0.15 → 0.14, `spawn`
-0.47 → 0.45, `cmdsub` 0.04 → 0.04, `strings` 0.28 → 0.25, `printf`
-1.17 → 1.15. (These rows are the 31-bit run. Re-measured 64-bit with the
-run-time in the LPA, the same rows are 0.25, 0.07, 0.04, 0.28, 0.48 and
-1.17; nothing regressed. `zz-bgcd` 0.06 against `sh` 0.12, `zz-bgsub`
-0.08 against 0.12.)
+The rows that fork improve by a factor of ten and stop being losses,
+except `zz-fgcd`, which is 0.08 against `sh` 0.05 and was 0.84 before.
+Nothing else moves: `report` 0.18 → 0.17, `deploy` 0.15 → 0.16, `spawn`
+0.47 → 0.49, `cmdsub` 0.04 → 0.04, `strings` 0.28 → 0.27, `printf`
+1.17 → 1.19.
+
+The `-m32` column is the earlier run, taken before the last speed-ups;
+the `-m64` column and the `sh` column are from one later run on the same
+box. The two widths are within noise of each other on every row, which
+is what [It was the LPA](#it-was-the-lpa) predicts.
 
 Two things had to be settled for the 31-bit build, and the first one is
 still the open question at 64-bit:

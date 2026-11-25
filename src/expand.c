@@ -23,9 +23,9 @@
  * @brief What an expansion is producing.
  */
 typedef enum xmode {
-    X_FIELDS, /**< command arguments: split and glob */
-    X_SINGLE, /**< one string, quotes removed */
-    X_PATTERN /**< one string, quoted characters backslash-escaped */
+    X_FIELDS,  /**< command arguments: split and glob */
+    X_SINGLE,  /**< one string, quotes removed */
+    X_PATTERN, /**< one string, quoted characters backslash-escaped */
 } xmode;
 
 /**

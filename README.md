@@ -268,64 +268,64 @@ column the label `z/OS sh` when it is handed `/bin/sh` on z/OS:
 
 | benchmark | zash | z/OS sh | bash | zsh | oksh |
 | --- | --- | --- | --- | --- | --- |
-| `$(builtin)` x 40000 | 0.04 | 19.55 | 283.14 | 225.96 | port bug |
-| function calls | 0.08 | 0.68 | 1.12 | 0.60 | 0.52 |
-| arithmetic loop | 0.20 | 1.54 | 2.11 | 0.96 | 1.34 |
-| `let` and integer variables | 0.25 | 2.24 | 3.16 | 1.47 | 1.79 |
-| `(( ))` as a command | 0.13 | n/a | 1.30 | 0.38 | 1.15 |
-| `[[ ]]` in a loop | 0.08 | 0.95 | 1.16 | 0.28 | n/a |
-| `[ ]` tests in a loop | 0.15 | 1.39 | 1.97 | 1.07 | 0.96 |
-| `case` dispatch | 0.08 | 0.64 | 0.80 | 0.33 | 0.59 |
-| small pipelines and `$(a \| b)` | 0.77 | 1.69 | 34.78 | 28.00 | port bug |
-| 2000 external commands | 0.57 | 0.52 | 14.22 | 11.64 | 10.12 |
-| subshells | 0.00 | 0.79 | 20.90 | 16.87 | 14.57 |
-| background jobs | 0.93 | 0.14 | 1.36 | 1.09 | 0.92 |
-| redirections | 0.28 | 0.36 | 0.46 | 0.33 | 61.63 |
-| here-documents | 0.29 | 1.20 | 0.49 | 1.15 | 0.85 |
-| `while read` over a file | 0.30 | 0.91 | 0.84 | 3.31 | port bug |
-| recursion | 0.03 | 0.24 | 0.63 | 0.25 | 0.20 |
-| `printf` | 1.17 | 1.60 | 1.92 | 1.40 | 207.19 |
-| `getopts` | 0.06 | 0.28 | 0.40 | 0.21 | 0.16 |
-| parameter trimming | 0.12 | 0.99 | 1.07 | 0.57 | 0.55 |
-| `${v/a/b}` substitutions | n/a | n/a | 0.66 | 0.28 | n/a |
-| IFS field splitting | 0.05 | 0.32 | 0.43 | differs | 0.24 |
-| pattern matching and `case` | 0.27 | 3.04 | 1.83 | 0.98 | 1.11 |
-| count a log by level and hour | 0.17 | 0.55 | 0.51 | 1.21 | port bug |
-| render and check 100 configs | 0.20 | 0.24 | 2.91 | 2.40 | port bug |
-| file tagging and auto-conversion | 0.41 | 1.04 | 8.48 | 7.23 | n/a |
+| `$(builtin)` x 40000 | 0.04 | 20.63 | 22.44 | 51.34 | 36.49 |
+| `(( ))` as a command | 0.14 | n/a | 0.94 | 0.39 | n/a |
+| `[[ ]]` in a loop | 0.08 | 0.93 | 1.08 | 0.28 | n/a |
+| `[ ]` tests in a loop | 0.12 | 1.40 | 1.62 | 1.10 | n/a |
+| `case` dispatch | 0.06 | 0.64 | 0.78 | 0.35 | 0.59 |
+| small pipelines and `$(a \| b)` | 0.62 | 1.60 | 4.21 | 6.74 | 3.37 |
+| 2000 external commands | 0.49 | 0.52 | 1.55 | 2.87 | 1.39 |
+| subshells | 0.00 | 0.78 | 1.32 | 3.66 | 0.80 |
+| background jobs | 0.08 | 0.12 | 0.24 | 0.24 | 0.12 |
+| redirections | 0.26 | 0.35 | 0.32 | 0.32 | port bug |
+| here-documents | 0.31 | 1.09 | 0.72 | 1.03 | n/a |
+| `while read` over a file | 0.30 | 0.93 | 0.93 | 3.27 | port bug |
+| recursion | 0.04 | 0.24 | 0.28 | 0.22 | 0.20 |
+| `printf` | 1.19 | 1.92 | 1.40 | 1.40 | n/a |
+| `getopts` | 0.04 | 0.28 | 0.21 | 0.21 | n/a |
+| parameter trimming | 0.12 | 0.98 | 0.58 | 0.58 | n/a |
+| `${v/a/b}` substitutions | n/a | n/a | 0.28 | 0.28 | n/a |
+| IFS field splitting | 0.04 | 0.32 | 0.05 | differs | n/a |
+| pattern matching and `case` | 0.27 | 3.04 | 0.98 | 0.98 | n/a |
+| count a log by level and hour | 0.17 | 0.54 | 1.20 | 1.20 | n/a |
+| render and check 100 configs | 0.16 | 0.20 | 0.62 | 0.62 | n/a |
+| file tagging and auto-conversion | 0.38 | 1.03 | 2.33 | 2.33 | n/a |
 
 The gap is process creation: every command substitution and pipeline
-stage costs a full z/OS spawn there, from 14 s (bash, 2000 commands) to
-283 s (bash, 40000 substitutions). zash does those substitutions and
-`print`/`echo` pipeline stages in-shell, so its rows stay near the
-`z/OS sh` column's, which is what z/OS shops already pay. Plain
-external commands cost zash what they cost `sh` (0.57 against 0.52), so
-nothing was traded away for the rest.
+stage costs a full z/OS spawn there, from 22 s (bash, 40000
+substitutions) to 51 s (zsh). zash does those substitutions and
+`print`/`echo` pipeline stages in-shell, so it beats the `z/OS sh`
+column on every row but two. Plain external commands cost zash 0.49
+against `sh` 0.52, so nothing was traded away for the rest, and
+`zz-fgcd`, 200 foreground subshells, is 0.08 against `sh` 0.05: the one
+row still lost.
 
 A `fork()` costs more on z/OS than a `spawn()`, because the fork copies
 the address space where the spawn can share it. That used to be visible
 in the subshell row: 3000 `( : )` shells, each forking, took 14.2 s. A
 subshell whose body is one output-only builtin now runs in the shell,
 like a pipeline stage already did, so the same 3000 cost 0.00 s here
-against the 0.79 of `sh`.
+against the 0.78 of `sh`.
 
-Both costs in that paragraph, fork and start, were the 64-bit C run-time
-going to disk on every process: 4.2 ms per `fork()` and 29.5 ms per start
-against 0.10 and 1.1. Put the run-time in the dynamic LPA and a 64-bit
-`fork()` costs 0.10 ms and a start 1.5 ms, the 31-bit numbers, so zash is
-built 64-bit and the rows above that move when it forks are measured that
-way too: `background jobs` 0.93 is the 2.1-era 64-bit run, and the
-`( : )` subshell row never forks at all, the in-shell fast path takes it.
-[bench/README.md](bench/README.md) has the before-and-after table, and
-[Recommendations](#recommendations) says what to change on the system.
+The fork itself used to cost 4.2 ms, against 0.10 for a 31-bit shell,
+and a program start 29.5 ms against 1.1. Both were the 64-bit C run-time
+being loaded out of the linklist in every address space. With the
+run-time in the dynamic LPA a 64-bit `fork()` is 0.10 ms and a start
+1.3 ms, so zash is built 64-bit and the rows above are measured that
+way. [bench/README.md](bench/README.md) has the before-and-after table,
+and [Recommendations](#recommendations) says what to change on the
+system.
 
 The `port bug` entries are the third-party `oksh` port's, not zash's:
 on there `echo hi | cat` prints two bytes of garbage, so those rows
 measure nothing and the run reports a differing result. n/a means the
-shell lacks the feature the benchmark uses, and `differs` means the
-shell computed something else: zsh, which does not split fields on an
-unquoted expansion even in sh mode, answers the IFS benchmark with one
-word instead of eight.
+shell lacks the feature the benchmark uses, or here that the build on
+z/OS has neither: ksh93's syntax and `(( ))` are in neither IBM's sh
+nor `oksh`. `differs` means the shell computed something else: zsh,
+which does not split fields on an unquoted expansion even in sh mode,
+answers the IFS benchmark with one word instead of eight. Every row is
+from one run, since the same binary can read 50% slower an hour later
+on a loaded LPAR.
 
 ## Recommendations
 

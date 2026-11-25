@@ -193,7 +193,7 @@ typedef enum binop {
     OP_BXOR,
     OP_BOR,
     OP_LAND,
-    OP_LOR
+    OP_LOR,
 } binop;
 
 /**
