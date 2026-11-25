@@ -138,15 +138,15 @@ static void put32(unsigned char *p, uint32_t v) {
  * | 152    | 2   | CSINUMEN | number of field names                   |
  * | 154    | 8   | CSIFLDNM | field names                             |
  */
-constexpr unsigned CSIFILTK = 0;   /**< +0, length of the filter key */
-constexpr unsigned CSIDTYPS = 132; /**< entry types to return */
-constexpr unsigned CSIRESUM = 149; /**< Y: return error information */
-constexpr unsigned CSIS1CAT = 150; /**< Y: search one catalog only */
-constexpr unsigned CSINUMEN = 152; /**< number of field names */
-constexpr unsigned CSIFLDNM = 154; /**< field names, 8 each */
+static constexpr unsigned CSIFILTK = 0;   /**< +0, length of the filter key */
+static constexpr unsigned CSIDTYPS = 132; /**< entry types to return */
+static constexpr unsigned CSIRESUM = 149; /**< Y: return error information */
+static constexpr unsigned CSIS1CAT = 150; /**< Y: search one catalog only */
+static constexpr unsigned CSINUMEN = 152; /**< number of field names */
+static constexpr unsigned CSIFLDNM = 154; /**< field names, 8 each */
 
 /* Return work area, the first field of it (see csi_parse()). */
-constexpr unsigned CSIREQLN = 4; /**< length of the entry that failed */
+static constexpr unsigned CSIREQLN = 4; /**< length of the entry that failed */
 
 /*
  * Return work area: CSIUSRLN +0 (4, set by the caller), CSIREQLN +4,
@@ -156,12 +156,12 @@ constexpr unsigned CSIREQLN = 4; /**< length of the entry that failed */
  * X'40') or, with halfword lengths, CSITOTLN (2) counting itself, two
  * reserved bytes, one length per field and the fields.
  */
-constexpr unsigned CSIUSDLN = 8; /**< bytes of return information used */
-constexpr unsigned CSI_FIRST = 14; /**< offset of the first entry */
-constexpr unsigned CSIE_NAME = 2;  /**< name, within an entry */
-constexpr unsigned CSIE_FIXED = 46; /**< bytes before the lengths */
-constexpr unsigned CSIE_RETINFO = 50; /**< bytes of an entry with return info */
-constexpr unsigned char CSIENTER = 0x40; /**< CSIEFLAG: error, return info follows */
+static constexpr unsigned CSIUSDLN = 8; /**< bytes of return information used */
+static constexpr unsigned CSI_FIRST = 14; /**< offset of the first entry */
+static constexpr unsigned CSIE_NAME = 2;  /**< name, within an entry */
+static constexpr unsigned CSIE_FIXED = 46; /**< bytes before the lengths */
+static constexpr unsigned CSIE_RETINFO = 50; /**< bytes of an entry with return info */
+static constexpr unsigned char CSIENTER = 0x40; /**< CSIEFLAG: error, return info follows */
 #define EB_ZERO 0xf0  /* CSIETYPE of a catalog entry, EBCDIC '0' */
 #define EB_Y 0xe8     /* EBCDIC 'Y' */
 
@@ -299,7 +299,7 @@ bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
  * at -- and a broad filter on a big catalog is the one way this feature
  * can put real work on catalog management.
  */
-constexpr int CSI_MAX_CALLS = 3; /**< searches before giving up */
+static constexpr int CSI_MAX_CALLS = 3; /**< searches before giving up */
 
 /**
  * @brief Search the catalog: build the criteria, call, decode, and
@@ -362,7 +362,7 @@ bool pds_parse_block(const unsigned char *blk, mvs_name_fn *fn, void *arg,
             return false;
         const unsigned char *e = blk + off;
         static const unsigned char last[8] = {0xff, 0xff, 0xff, 0xff,
-                                              0xff, 0xff, 0xff, 0xff};
+                                              0xff, 0xff, 0xff, 0xff,};
         if (!memcmp(e, last, 8)) {
             *end = true;
             return true;

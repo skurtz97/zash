@@ -76,7 +76,7 @@ const char *sys_strsignal(int sig);
 typedef enum tag_mode {
     TAG_UNSET, /**< variable not set: the default behaviour */
     TAG_TXT,   /**< treat or tag as text */
-    TAG_BIN    /**< treat or tag as binary */
+    TAG_BIN,   /**< treat or tag as binary */
 } tag_mode;
 
 /**
@@ -126,7 +126,7 @@ typedef enum sys_info_kind {
     SI_SYSPLEX, /**< sysplex name */
     SI_RELEASE, /**< z/OS version and release, "03.02" */
     SI_ASID,    /**< address space ID of the shell, 4 hex digits */
-    SI_JOBNAME  /**< job name of the shell's address space */
+    SI_JOBNAME, /**< job name of the shell's address space */
 } sys_info_kind;
 
 const char *sys_info(sys_info_kind kind);
