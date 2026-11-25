@@ -183,7 +183,7 @@ static const char *prompt_text(int which) {
  * @return The expansion, in scratch memory, or `raw` on error.
  */
 const char *expand_quietly(const char *raw, bool escapes) {
-    _Alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
+    alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
     jmploc jl;
     jmploc *prev = exc_handler;
     unwind u;
