@@ -151,12 +151,39 @@ its start went from 31.4 ms to 3.6 ms. `bash` and `oksh` carry no LE at
 all and did not move.
 
 The gain does not survive an IPL: the dynamic LPA is rebuilt at every
-IPL. Making it permanent is an operator step, one of:
+IPL. Making it permanent is an operator step, and on this LPAR there is
+already a home for it. `SYS3.CBT.PARMLIB.V3R1(PROGLE)` holds the three
+`LPA ADD` statements that put the 31-bit runtime there:
 
-- add `CEE.SCEERUN2` to the LPALST and put the `CELQ` members in an
-  `IEALPAxx` list, or
-- run the nine `SETPROG LPA,ADD` commands from a `COMMNDxx` member at
-  IPL.
+```text
+LPA ADD DSNAME(CEE.SCEERUN) MODNAME(CEEMENU0,CEEMENU2,CEEMENU3,CEEMENU4,CEEMENU5)
+LPA ADD DSNAME(CEE.SCEERUN) MODNAME(EDCZEMSG,EDCZUMSG,EDCPRLK,EDCNINSP,
+                                EDCHDMNP,DEMANGLE,IEDCMSGT,EDCRNLIB,EDCRNLST)
+LPA ADD DSNAME(CEE.SCEERUN2) MODNAME(CELHDCPP,CELHV003,SCEECPP,C128,CRTEC128)
+```
+
+so a fourth statement alongside them, activated with `SET PROG=LE` and no
+IPL, is the smallest change:
+
+```text
+LPA ADD DSNAME(CEE.SCEERUN2) MODNAME(CELQDCPP,CELQDEST,CELQDMNP,CELQDSNF,
+              CELQIOTD,CELQLIB,CELQMCHK,CELQV004)
+```
+
+Where those statements live here: `D IPLINFO` says `USED LOADC3 IN
+SYS9.IPLPARM`, and `SYS9.IPLPARM(LOADC3)` names the PARMLIB
+concatenation --- `SYS3.CBT.PARMLIB.V3R1`, `CPAC.PARMLIB`,
+`SYS1.IBM.PARMLIB`. `SYS3.CBT.PARMLIB.V3R1(IEASYS01)` selects the LPA
+lists with `LPA=01` (so `LPALST01`, which names `CEE.SCEELPA`) and
+`MLPA=01` (so `IEALPA01`), and picks the PROGxx members with
+`PROG=(A0,E0,L0,LE,ZW)`.
+
+For re-applying it to the running system, `notes/celq-lpa.rexx` issues
+the one `SETPROG` through SDSF's `ISFSLASH`, and `notes/celq-lpa.jcl`
+runs that exec in batch; from a z/OS shell the same command goes through
+`opercmd`. A `COMMNDxx` member that issues the same `SETPROG` at IPL
+would work too, but the PROGxx statement is processing that the IPL is
+already doing, so there is nothing to order correctly.
 
 `zash` itself gains nothing, which is the point of building it 31-bit:
 it was already at 1.3 ms and is not the program that pays this.
