@@ -97,8 +97,8 @@ int main(int argc, char **argv) {
             return 1;
         }
         if (!WIFEXITED(status)) {
-            fprintf(stderr, "spawn: %s did not exit (status %d)\n",
-                    argv[1], status);
+            fprintf(stderr, "spawn: %s did not exit (status %d)\n", argv[1],
+                    status);
             return 1;
         }
         if (WEXITSTATUS(status) != 0) {
