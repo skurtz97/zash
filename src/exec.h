@@ -37,7 +37,7 @@ typedef enum skip_type {
     SKIP_NONE,
     SKIP_BREAK,
     SKIP_CONTINUE,
-    SKIP_RETURN
+    SKIP_RETURN,
 } skip_type;
 
 extern skip_type skip_kind; /**< a break/continue/return is in progress */
@@ -61,8 +61,7 @@ void exec_init(void);
  */
 enum {
     BI_SPECIAL = 1u << 0, /**< POSIX special builtin */
-    BI_PURE = 1u << 1,    /**< only writes to out1/out2: safe to run in the
-                             shell in place of a subshell */
+    BI_PURE = 1u << 1,
 };
 
 /**

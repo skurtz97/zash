@@ -424,7 +424,22 @@ moved it, `POSIX(OFF)` included.
 
 ### For zash
 
-Nothing to do. zash is 31-bit on z/OS on purpose (`-m32`,
-`Makefile:64`), which pays 1.4-1.8 ms of LE instead of 5.8 or 30 ms, and
-no run-time option, environment change or link option found here buys
-any of the 64-bit cost back.
+Nothing to do, and the old conclusion here was the wrong one to keep.
+This section was written when the 28 ms looked like LE itself; §1 then
+showed it was the run-time load, and with the CELQ modules in the LPA a
+64-bit `zash -c :` costs 1.34 ms against 1.37 in the 31-bit build. The
+`-m32` this file used to recommend is gone from `ZCFLAGS`.
+
+Re-measured at the end, with Open XL C/C++ 2.2 (clang 21.1), `-std=c23`,
+64-bit and the C run-time LPA-resident: `bench/run.sh` puts zash behind
+the z/OS `/bin/sh` on one row, `zz-fgcd`, 0.08 against 0.05, and behind
+`zsh` on none. Start-up is 1.34 ms (`-c :`) and 1.37 (`script`) against
+`/bin/sh` 2.21/2.24 and zsh 2.83/2.83.
+
+What the C23 switch bought is not speed: a build of the same tree at
+`-std=c17` and at `-std=c23` starts in 1.32-1.37 ms either way, and the
+end-to-end `cmdsub` row reads 0.04 s in both. It bought the language
+itself: `nullptr`, `constexpr`, `static_assert`, `alignas`, the three
+standard attributes, and no reliance on the toolchain for a C23 keyword
+living in a system header (the `bool/true/false` in `<stdbool.h>` that
+C23 makes keywords, which the ASCII build's `<sys/types.h>` pulls in).
