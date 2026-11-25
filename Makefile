@@ -423,15 +423,19 @@ docs: doc webdocs
 # copied rather than converted, with a front-matter block in front and the
 # logo block at the top pointed at the site's own copy.  The specification
 # is typst's HTML export, which keeps the typeset maths; the PDF is copied
-# too.  Nothing is committed: the pages feed `hugo --source web`, and
+# too, and the Doxygen HTML that `doc` wrote is copied to web/static/reference.
+# Nothing is committed: the pages feed `hugo --source web`, and
 # `make clean` removes them.  WEBDOCS is source:weight:title.
+#
+# doc is a prerequisite because the source reference is copied from what it
+# writes; the rest of the target does not need it.
 #
 # The links are rewritten on the way: a link from one document into the other
 # becomes a link to the other page, and a link to any other file in the tree
 # becomes a link to that file on GitHub, which is where it can be read.
 REPOURL = https://github.com/skurtz97/zash/blob/main
 WEBDOCS = README:40:README DESIGN:50:Design
-webdocs:
+webdocs: doc
 	@mkdir -p web/content/docs web/static
 	@for d in $(WEBDOCS); do \
 	    src=$${d%%:*}; rest=$${d#*:}; \
@@ -460,6 +464,11 @@ webdocs:
 	    echo "webdocs: no typst, web/static/zash-spec.html not written"; \
 	fi
 	@cp formal/zash-spec.pdf web/static/zash-spec.pdf
+	@if [ -d docs/html ]; then \
+	    rm -rf web/static/reference \
+	        && cp -R docs/html web/static/reference || exit 1; \
+	    echo web/static/reference/index.html; \
+	fi
 
 # The language specification: formal/zash-spec.typ, typeset by typst.
 spec:
@@ -485,6 +494,7 @@ clean:
 	rm -rf docs cov $(ZTOOLS)
 	rm -f web/content/docs/readme.md web/content/docs/design.md \
 	    web/static/zash-spec.html web/static/zash-spec.pdf
+	rm -rf web/static/reference
 
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
         doc docs webdocs spec other-docs coverage install clean \
