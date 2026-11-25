@@ -210,6 +210,38 @@ sh bench/le-init.sh
 What is still open, and the measurement that had to be thrown away to
 get this far, is in [notes/investigation.md](../notes/investigation.md).
 
+### It was the LPA
+
+The wait is the load. The 64-bit runtime is not LPA-resident on CBT, so
+every address space loads and relocates the DLL for itself; put it in the
+dynamic LPA from the linklist library it already lives in and the cost
+goes away:
+
+```text
+SETPROG LPA,ADD,MODNAME=CELQLIB,DSNAME=CEE.SCEERUN2     # + CELQDCPP, CELQDEST,
+                                                       # CELQDMNP, CELQDSNF,
+                                                       # CELQIOTD, CELQMCHK,
+                                                       # CELQV004, IBMHV011
+```
+
+Measured either side of that, 40 starts, milliseconds per start:
+
+| | before | after |
+| --- | --- | --- |
+| `c32` (`-m32`) | 1.61 | 1.61 |
+| `c64` (`-m64`) | 5.83 | 1.63 |
+| `fork()` + `wait()`, empty parent, `-m64` | 4.20 | 0.10 |
+| `/bin/zsh`, the 64-bit shell | 31.42 | 3.60 |
+| two 64-bit starts at once | 2 × 28 ms | 1.6 ms each |
+
+So the 27× ratio of this section was a system not running the advice IBM
+gives in its own 64-bit programming guide, and the address mode keeps its
+clean record. `zsh` confirms it independently: a 64-bit program nobody
+here wrote, 31.4 ms to 3.6 ms. The change is gone at the next IPL — the
+dynamic LPA is rebuilt — so a system that wants this needs an `IEALPAxx`
+list or those commands in `COMMNDxx`. See
+[notes/investigation.md](../notes/investigation.md) for the full table.
+
 ## Start-up
 
 `run.sh` takes CPU time, so the milliseconds a process spends before it
