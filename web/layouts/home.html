@@ -1,0 +1,41 @@
+{{ define "main" }}
+<section class="hero">
+  <div>
+    <h1><span class="prompt">$</span> zash</h1>
+    <p class="lede">
+      A small, fast POSIX shell for z/OS UNIX System Services, in the Almquist
+      (ash) tradition. Written from scratch in C23, built with Clang and IBM
+      Open XL.
+    </p>
+    <div class="actions">
+      <a class="btn primary" href="{{ "docs/install/" | relURL }}">Get started</a>
+      <a class="btn" href="{{ site.Params.repo }}">GitHub</a>
+    </div>
+    <div class="badges">
+      <span>C23</span>
+      <span>spawn(), not fork()</span>
+      <span>ASCII or EBCDIC</span>
+      <span>POSIX sh</span>
+    </div>
+  </div>
+
+  <div class="term">
+    <div class="term-bar">
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="title">zash</span>
+    </div>
+    <pre><code><span class="cmd">./zash -c 'for i in 1 2 3; do print $i; done'</span>
+<span class="out">1
+2
+3</span>
+<span class="cmd">make bench</span>
+<span class="out">render 100 configs</span>  <span class="ok">zash 0.38</span>  <span class="out">bash 0.53</span>
+<span class="cmd">echo $((6 * 7))</span>
+42<span class="cursor"></span></code></pre>
+  </div>
+</section>
+
+<article>
+  {{ .Content }}
+</article>
+{{ end }}
