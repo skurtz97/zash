@@ -19,20 +19,9 @@ Language Environment.
 ### Method: take the C runtime out
 
 Write the program in HLASM, so there is no LE, no XPLINK and no C
-library at all: return code 0 in register 15, then `SVC 3` (EXIT).
-
-```asm
-TINY31   CSECT
-TINY31   AMODE 31
-TINY31   RMODE 31
-         SR    15,15              return code 0
-         SVC   3                  EXIT
-         END   TINY31
-```
-
-`tiny64.s` is the same file with `AMODE 64`, `RMODE 64` and `END TINY64`.
-Both assemble and link with the stock tools, and `file` confirms the
-result:
+library at all: return code 0 in register 15, then `SVC 3` (EXIT). The
+source is `bench/probes/tiny31.s` and its 64-bit twin `tiny64.s`; both
+assemble and link with the stock tools, and `file` confirms the result:
 
 ```sh
 as -o tiny31.o tiny31.s && ld -o tiny31 tiny31.o
@@ -40,10 +29,10 @@ as -o tiny64.o tiny64.s && ld -o tiny64 tiny64.o
 file tiny31 tiny64        # amode=31 / amode=64
 ```
 
-The C side is the smallest possible program, built at each width:
+The C side is the smallest possible program, `bench/probes/tiny.c`, built
+at each width:
 
 ```sh
-echo 'int main(void) { return 0; }' > tiny.c
 ibm-clang -O2 -m32  -o c32  tiny.c
 ibm-clang -O2 -m32n -o c32n tiny.c
 ibm-clang -O2 -m64  -o c64  tiny.c
