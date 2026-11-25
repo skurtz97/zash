@@ -30,11 +30,10 @@
 #include "charset.h"
 #include "sys.h"
 
-/* IGGCSI00 is AMODE 31 and is called through a plain function pointer:
- * that only works because this program is 31-bit too (bench/README.md). */
-#ifndef ZASH_ZOS_SHIM
-_Static_assert(sizeof(void *) == 4, "the z/OS build must be -m32");
-#endif
+/* IGGCSI00 and BPXWDY2 are AMODE 31, and are called through plain
+ * function pointers: under -m64 the OS linkage glue switches the address
+ * mode for the call.  On this system neither module loads, so that path
+ * is unverified (notes/investigation.md). */
 
 /**
  * @brief Describe a signal.
@@ -579,17 +578,18 @@ const char *sys_info(sys_info_kind kind) {
 /*
  * IGGCSI00 is AMODE 31 and takes a standard OS parameter list of three
  * addresses: reason area, selection criteria, work area, with the VL bit
- * on the last.  zash is 31-bit XPLINK too, so it is called directly:
- * fetch() loads it once, and the OS linkage makes the compiler build the
- * parameter list and give the module a save area.  No mode switch, and
- * no assembler.
+ * on the last.  fetch() loads it once, and the OS linkage makes the
+ * compiler build the parameter list and give the module a save area.  No
+ * mode switch of our own, and no assembler.
  *
- * The linkage has to be OS_UPSTACK, not plain OS.  Under -m32 (XPLINK),
- * OS means OS_NOSTACK: no standard save area, so IGGCSI00 -- a
- * traditional upward-stack OS routine -- takes a program check on the
- * first call.  OS_UPSTACK is what the compiler reference names for
- * exactly this case; measured on z/OS, OS abends and OS_UPSTACK returns
- * rc=0 with the work area filled.
+ * At -m32 the linkage has to be OS_UPSTACK, not plain OS: there OS means
+ * OS_NOSTACK (no standard save area), so IGGCSI00 -- a traditional
+ * upward-stack OS routine -- takes a program check on the first call;
+ * measured on z/OS, OS abended and OS_UPSTACK returned rc=0 with the work
+ * area filled.  OS_UPSTACK is unsupported at -m64, so plain OS is used
+ * there.  If that abends the way it did at -m32, csi_call() catches the
+ * program check and the catalog is retired: completion falls back to file
+ * names instead of the shell going down.
  */
 
 /** @brief Size of the CSI return work area.
@@ -607,7 +607,7 @@ typedef struct csi_req {
 } csi_req;
 
 typedef int iggcsi_fn(void *reason, void *field, void *work);
-#pragma linkage(iggcsi_fn, OS_UPSTACK)
+#pragma linkage(iggcsi_fn, OS)
 
 static iggcsi_fn *csi_ep;  /**< from fetch(), NULL until loaded */
 static bool csi_dead;      /**< fetch failed or a call abended */
@@ -641,7 +641,8 @@ static int csi_call(csi_area *a, void *ctx) {
     volatile int rc;
     if (sigsetjmp(csi_jb, 1) == 0) {
         /* VL bit on the last address; harmless if the compiler sets it. */
-        void *work = (void *)((uintptr_t)a->work | 0x80000000u);
+        void *work = (void *)((uintptr_t)a->work |
+                              ((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1)));
         rc = csi_ep(a->reason, a->field, work);
     } else {
         *abended = true;
@@ -751,7 +752,7 @@ bool sys_dd_names(mvs_name_fn *fn, void *arg) {
 /* ---- dynamic allocation ------------------------------------------------ */
 
 typedef int bpxwdyn_fn(char *);
-#pragma linkage(bpxwdyn_fn, OS_UPSTACK)
+#pragma linkage(bpxwdyn_fn, OS)
 
 /**
  * @brief Issue a BPXWDYN request, such as `alloc dd(in) da(x.y) shr`.
