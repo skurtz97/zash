@@ -61,7 +61,7 @@ typedef enum param_op {
     PS_TRIML,    /**< `${x#w}` */
     PS_TRIMLL,   /**< `${x##w}` */
     PS_TRIMR,    /**< `${x%w}` */
-    PS_TRIMRR    /**< `${x%%w}` */
+    PS_TRIMRR,   /**< `${x%%w}` */
 } param_op;
 
 /**
@@ -99,7 +99,7 @@ typedef enum redir_op {
     R_RDWR,    /**< <>  */
     R_DUPIN,   /**< <&  */
     R_DUPOUT,  /**< >&  */
-    R_HERE     /**< << and <<- */
+    R_HERE,    /**< << and <<- */
 } redir_op;
 
 /**
@@ -142,7 +142,7 @@ typedef enum node_kind {
     N_FUNC,
     N_ARITH, /**< (( expression )) */
     N_COND,  /**< [[ expression ]] */
-    N_TIME   /**< time pipeline */
+    N_TIME,  /**< time pipeline */
 } node_kind;
 
 /**
@@ -154,27 +154,27 @@ typedef enum cond_kind {
     CN_NOT,    /**< ! left */
     CN_UNARY,  /**< -op a */
     CN_BINARY, /**< a op b */
-    CN_STRING  /**< a: true if not empty */
+    CN_STRING, /**< a: true if not empty */
 } cond_kind;
 
 /**
  * @brief Binary operators of `[[ ]]`.
  */
 typedef enum cond_op {
-    CO_MATCH,   /**< `=`, `==`: a matches the pattern b */
-    CO_NOMATCH, /**< `!=`: a does not match the pattern b */
-    CO_REGEX,   /**< `=~`: a matches the extended regular expression b */
-    CO_LESS,    /**< `<`: a sorts before b */
-    CO_GREATER, /**< `>`: a sorts after b */
-    CO_EQ,      /**< `-eq` (operands are arithmetic expressions) */
-    CO_NE,      /**< `-ne` */
-    CO_LT,      /**< `-lt` */
-    CO_LE,      /**< `-le` */
-    CO_GT,      /**< `-gt` */
-    CO_GE,      /**< `-ge` */
-    CO_NEWER,   /**< `-nt` */
-    CO_OLDER,   /**< `-ot` */
-    CO_SAMEFILE /**< `-ef` */
+    CO_MATCH,    /**< `=`, `==`: a matches the pattern b */
+    CO_NOMATCH,  /**< `!=`: a does not match the pattern b */
+    CO_REGEX,    /**< `=~`: a matches the extended regular expression b */
+    CO_LESS,     /**< `<`: a sorts before b */
+    CO_GREATER,  /**< `>`: a sorts after b */
+    CO_EQ,       /**< `-eq` (operands are arithmetic expressions) */
+    CO_NE,       /**< `-ne` */
+    CO_LT,       /**< `-lt` */
+    CO_LE,       /**< `-le` */
+    CO_GT,       /**< `-gt` */
+    CO_GE,       /**< `-ge` */
+    CO_NEWER,    /**< `-nt` */
+    CO_OLDER,    /**< `-ot` */
+    CO_SAMEFILE, /**< `-ef` */
 } cond_op;
 
 /**

@@ -29,7 +29,8 @@
 #   make spec             typeset formal/zash-spec.pdf with typst
 #   make doc              the source reference, Doxygen into doc/
 #   make other-docs       spec and doc: the documentation tools z/OS lacks
-#   make docs             HTML and PDF of README.md and DESIGN.md, in docs/
+#   make docs             HTML and PDF of README.md and DESIGN.md, in docs/,
+#                         and the pages for the website, via webdocs
 #
 #   make zos-ascii        z/OS default: 64-bit ASCII build of ./zash (IBM Open XL)
 #   make zos-ebcdic       z/OS EBCDIC build of ./zash-ebcdic
@@ -114,15 +115,15 @@ OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
 all:
 	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos-ascii; $(MAKE) zash
 
+# The z/OS default build: 64-bit XPLINK, ASCII characters.  `make` and
+# `make zash` both land here on z/OS, so their recipe is zos-ascii's.
 zash: $(OBJS)
 ifeq ($(shell uname -s),OS/390)
-	@exec $(MAKE) zos-ascii
+	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o $@ \
+	    $(COMMON) src/sys_zos.c $(LDLIBS)
 else
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
 endif
-
-# The z/OS default build: 64-bit XPLINK, ASCII characters.  `make` and
-# `make zash` both land here on z/OS.
 
 
 # Debug build: unoptimised, full debug info, separate binary.
@@ -368,7 +369,8 @@ doc:
 	    echo "doc: pdflatex not found, docs/html only"; \
 	fi
 
-# HTML and PDF of the two documents, in docs/ (which is not committed).
+# HTML and PDF of the two documents, in docs/ (which is not committed),
+# plus webdocs for the website.
 # The PDF comes from the HTML through a headless browser, so no LaTeX
 # installation is needed; without one, the HTML is still written.
 # The colours are the ones formal/zash-spec.typ uses.
@@ -377,7 +379,7 @@ doc:
 DOCS = README DESIGN
 CHROME =
 
-docs: doc
+docs: doc webdocs
 	@mkdir -p docs
 	printf '%s\n' \
 	    'body { max-width: 46em; margin: 2em auto; padding: 0 1em;' \
@@ -416,6 +418,49 @@ docs: doc
 	    fi; \
 	done
 
+# The website's copy of the documents, for the Hugo site in web/ (see
+# web/README.md).  README.md and DESIGN.md are already markdown, so they are
+# copied rather than converted, with a front-matter block in front and the
+# logo block at the top pointed at the site's own copy.  The specification
+# is typst's HTML export, which keeps the typeset maths; the PDF is copied
+# too.  Nothing is committed: the pages feed `hugo --source web`, and
+# `make clean` removes them.  WEBDOCS is source:weight:title.
+#
+# The links are rewritten on the way: a link from one document into the other
+# becomes a link to the other page, and a link to any other file in the tree
+# becomes a link to that file on GitHub, which is where it can be read.
+REPOURL = https://github.com/skurtz97/zash/blob/main
+WEBDOCS = README:40:README DESIGN:50:Design
+webdocs:
+	@mkdir -p web/content/docs web/static
+	@for d in $(WEBDOCS); do \
+	    src=$${d%%:*}; rest=$${d#*:}; \
+	    weight=$${rest%%:*}; title=$${rest#*:}; \
+	    page=$$(echo "$$src" | tr 'A-Z' 'a-z'); \
+	    { printf '%s\n' '---' "title: $$title" "weight: $$weight" \
+	        "source: $$src.md" 'notitle: true' '---' ''; \
+	      awk '/^<p align="center">$$/{print "<p align=\"center\"><img " \
+	          "src=\"/zash-logo.svg\" alt=\"zash\" width=\"128\"></p>"; \
+	          skip=1; next} skip && /^<\/p>$$/{skip=0; next} !skip' \
+	          $$src.md | \
+	      sed -e 's|](DESIGN.md#|](../design/#|g' \
+	          -e 's|](README.md#|](../readme/#|g' \
+	          -e 's|](\([A-Za-z][A-Za-z0-9_/.-]*\.md\)#|]($(REPOURL)/\1#|g' \
+	          -e 's|](\([A-Za-z][A-Za-z0-9_/.-]*\.md\))|]($(REPOURL)/\1)|g' \
+	          -e 's|](LICENSE)|]($(REPOURL)/LICENSE)|g'; \
+	    } > web/content/docs/$$page.md || exit 1; \
+	    echo "web/content/docs/$$page.md"; \
+	done
+	@if command -v typst >/dev/null 2>&1; then \
+	    typst compile --root . --features html --format html \
+	        formal/zash-spec.typ web/static/zash-spec.html 2>/dev/null \
+	        || exit 1; \
+	    echo web/static/zash-spec.html; \
+	else \
+	    echo "webdocs: no typst, web/static/zash-spec.html not written"; \
+	fi
+	@cp formal/zash-spec.pdf web/static/zash-spec.pdf
+
 # The language specification: formal/zash-spec.typ, typeset by typst.
 spec:
 	sh build/spec-pdf.sh
@@ -438,8 +483,10 @@ clean:
 	    src/*.o compile_commands.json
 	rm -f zash.amblist
 	rm -rf docs cov $(ZTOOLS)
+	rm -f web/content/docs/readme.md web/content/docs/design.md \
+	    web/static/zash-spec.html web/static/zash-spec.pdf
 
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
-        doc docs spec other-docs coverage install clean \
+        doc docs webdocs spec other-docs coverage install clean \
         zos-ascii zos-ebcdic zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist

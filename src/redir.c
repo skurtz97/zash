@@ -38,9 +38,9 @@
  */
 typedef enum resolved {
     RK_ERROR,
-    RK_FD,   /**< a newly opened descriptor, to be closed after use */
-    RK_DUP,  /**< an existing descriptor number */
-    RK_CLOSE /**< n>&- */
+    RK_FD,    /**< a newly opened descriptor, to be closed after use */
+    RK_DUP,   /**< an existing descriptor number */
+    RK_CLOSE, /**< n>&- */
 } resolved;
 
 /**
