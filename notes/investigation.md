@@ -3,9 +3,9 @@
 Probes behind the numbers in `bench/README.md`, and what they left
 open.
 
-Machine for everything here: the CBT z/OS system, z/OS 29.00, IBM Open
+Machine for everything here: z/OS 29.00, IBM Open
 XL C/C++ 2.1 (clang 18.1.8), reached over SSH. Probes live in
-`~/tmp/startup-probe` on that box while they are in use.
+`~/tmp/startup-probe` there while they are in use.
 
 ## 1. Is the 64-bit start-up cost the address mode or the C runtime?
 
@@ -78,7 +78,7 @@ the whole cost.
 
 ### Where the 64-bit runtime is loaded from
 
-The console displays on CBT (z/OS 29.00) say the runtime is not in the
+The console displays on z/OS 29.00 say the runtime is not in the
 LPA:
 
 ```text
@@ -89,7 +89,7 @@ D PROG,LPA,MODNAME=CEEBMAIN     CEEBMAIN WAS NOT FOUND IN THE LPA
 
 So neither the 64-bit nor the 31-bit runtime is LPA-resident on this
 system. `CEE.SCEERUN` and `CEE.SCEERUN2` are linklist entries 19 and 20
-(APF, volume `CBTRSB`, catalog `MCAT.CBT.V3R1`). `CEE.SCEELPA` exists as
+(APF). `CEE.SCEELPA` exists as
 a data set but holds only 31-bit members (`CEEPLPKA`, `EDC*`,
 `CEL4CTBL`), and it was evidently not loaded at IPL either: the
 `CEEBMAIN` query found nothing. The 64-bit DLL is in the linklist
@@ -188,7 +188,7 @@ numbers.
 
 The gain does not survive an IPL: the dynamic LPA is rebuilt at every
 IPL. Making it permanent is an operator step, and on this LPAR there is
-already a home for it. `SYS3.CBT.PARMLIB.V3R1(PROGLE)` holds the three
+already a home for it. The installation PARMLIB member `PROGLE` holds the three
 `LPA ADD` statements that put the 31-bit runtime there:
 
 ```text
@@ -208,8 +208,8 @@ LPA ADD DSNAME(CEE.SCEERUN2) MODNAME(CELQDCPP,CELQDEST,CELQDMNP,CELQDSNF,
 
 Where those statements live here: `D IPLINFO` says `USED LOADC3 IN
 SYS9.IPLPARM`, and `SYS9.IPLPARM(LOADC3)` names the PARMLIB
-concatenation --- `SYS3.CBT.PARMLIB.V3R1`, `CPAC.PARMLIB`,
-`SYS1.IBM.PARMLIB`. `SYS3.CBT.PARMLIB.V3R1(IEASYS01)` selects the LPA
+concatenation --- the installation PARMLIB first, then `CPAC.PARMLIB`,
+then `SYS1.IBM.PARMLIB`. Its `IEASYS01` selects the LPA
 lists with `LPA=01` (so `LPALST01`, which names `CEE.SCEELPA`) and
 `MLPA=01` (so `IEALPA01`), and picks the PROGxx members with
 `PROG=(A0,E0,L0,LE,ZW)`.

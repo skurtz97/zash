@@ -9,7 +9,7 @@
 # The shell's own CCSID is printed as "self" so that one .exp serves both
 # builds: ISO8859-1 for an ASCII build, IBM-1047 for an EBCDIC build.
 #
-# VERIFY: run on z/OS 3.1 (CBT); the ls -T format is "t IBM-1047 T=on name".
+# VERIFY: run on z/OS 3.1; the ls -T format is "t IBM-1047 T=on name".
 # An ASCII build writes IBM-1047 text through ">" with no tag variable set,
 # as /bin/sh does (src/sys_zos.c, tag_redir); DESIGN.md, "File tags", still
 # says the first writer's CCSID, which does not match the code yet.
