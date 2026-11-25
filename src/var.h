@@ -102,7 +102,7 @@ extern char ifs_first; /**< separator for "$*"; '\0' if IFS is empty */
 typedef struct shparam {
     int n;
     char **p;
-    void *base; /**< heap block holding p and the strings, or NULL */
+    void *base; /**< heap block holding p and the strings, or nullptr */
 } shparam;
 
 extern shparam shellparam;

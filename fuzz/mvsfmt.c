@@ -57,7 +57,7 @@ static void fuzz_search(const unsigned char *buf, size_t size,
     fake_len = size;
     csi_area a = {reason, field, work, worklen};
     size_t total = 0;
-    (void)csi_search(filter, &a, fake_call, NULL, sink, &total);
+    (void)csi_search(filter, &a, fake_call, nullptr, sink, &total);
     free(work);
     free(filter);
 }

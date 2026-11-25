@@ -18,7 +18,7 @@
  * @return The index, or -1 if `c` is not in it.
  */
 static int index_in(const char *set, unsigned char c) {
-    const char *p = c ? strchr(set, c) : NULL;
+    const char *p = c ? strchr(set, c) : nullptr;
     return p ? (int)(p - set) : -1;
 }
 
@@ -129,8 +129,8 @@ static int match_bracket(const char *p, const char **endp, unsigned char c) {
  * @return true if all of [s, send) matches.
  */
 bool pat_match(const char *pat, const char *s, const char *send) {
-    const char *star_pat = NULL;
-    const char *star_s = NULL;
+    const char *star_pat = nullptr;
+    const char *star_s = nullptr;
     for (;;) {
         char c = *pat;
         if (c == '*') {
@@ -244,7 +244,7 @@ static void glob_from(globber *g, const char *pat) {
     if (dir) {
         char *comp = arena_strndup(&scratch, pat, clen);
         const struct dirent *de;
-        while ((de = readdir(dir)) != NULL) {
+        while ((de = readdir(dir)) != nullptr) {
             const char *name = de->d_name;
             if (name[0] == '.' && comp[0] != '.' &&
                 !(comp[0] == '\\' && comp[1] == '.'))

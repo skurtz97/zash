@@ -33,7 +33,7 @@ void hist_save(void);
  * Both editors define these two functions, where they are documented.
  * edit_usable() says whether lines can be edited on this terminal;
  * edit_readline() reads one line and returns it without its newline, in
- * storage it owns, or NULL at end of input.
+ * storage it owns, or nullptr at end of input.
  */
 bool edit_usable(void);
 char *edit_readline(const char *prompt, size_t *len);

@@ -20,7 +20,7 @@
 int main(int argc, char **argv) {
     long mb = argc > 1 ? atol(argv[1]) : 0;
     int n = argc > 2 ? atoi(argv[2]) : 100;
-    char *p = NULL;
+    char *p = nullptr;
 
     if (mb > 0) {
         p = malloc((size_t)mb * 1024 * 1024);

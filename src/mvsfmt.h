@@ -20,7 +20,7 @@
 #include <stdint.h>
 
 /** @brief Longest data set name. */
-#define MVS_DSN_MAX 44
+constexpr unsigned MVS_DSN_MAX = 44;
 
 /** @brief IBM-1047 to ISO8859-1, with z/OS's NL/LF assignment. */
 extern const unsigned char mvs_e2a[256];
@@ -43,9 +43,9 @@ typedef void mvs_name_fn(const char *name, char type, void *arg);
 /* ---- Catalog Search Interface ----------------------------------------- */
 
 /** @brief Selection criteria with one field name (CSIFIELD). */
-#define CSI_FIELD_LEN 162
+constexpr unsigned CSI_FIELD_LEN = 162;
 /** @brief Smallest work area worth passing. */
-#define CSI_WORK_MIN 1024
+constexpr unsigned CSI_WORK_MIN = 1024;
 
 /**
  * @brief The three areas of a CSI call, as IGGCSI00 sees them.
@@ -78,7 +78,7 @@ bool csi_search(const char *filter, csi_area *a, csi_call_fn *call, void *ctx,
 /* ---- PDS directories and the TIOT -------------------------------------- */
 
 /** @brief Size of a PDS directory block. */
-#define PDS_DIRBLK 256
+constexpr unsigned PDS_DIRBLK = 256;
 
 bool pds_parse_block(const unsigned char *blk, mvs_name_fn *fn, void *arg,
                      bool *end);
