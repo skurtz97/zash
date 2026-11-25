@@ -3,7 +3,7 @@
 *.o
 compile_commands.json
 tests/out/
-docs/
+/docs/
 cov/
 /fuzz-mvsfmt
 fuzz/corpus/
@@ -17,3 +17,8 @@ crash-*
 /zos_csi.amblist
 __pycache__/
 /build/
+
+# The website: Hugo writes here, and the sources are in web/
+web/public/
+web/resources/
+web/.hugo_build.lock

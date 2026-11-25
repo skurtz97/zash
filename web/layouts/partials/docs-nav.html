@@ -1,0 +1,16 @@
+{{ with site.GetPage "/docs" }}
+<aside>
+  <div class="group">
+    <h2>Docs</h2>
+    {{ range .Pages.ByWeight }}
+      <a href="{{ .RelPermalink }}"{{ if eq .RelPermalink $.RelPermalink }} aria-current="page"{{ end }}>{{ .Title }}</a>
+    {{ end }}
+  </div>
+  <div class="group">
+    <h2>Source</h2>
+    <a href="{{ site.Params.repo }}/blob/main/README.md">README</a>
+    <a href="{{ site.Params.repo }}/blob/main/DESIGN.md">DESIGN.md</a>
+    <a href="{{ site.Params.repo }}/blob/main/formal/zash-spec.pdf">Specification (PDF)</a>
+  </div>
+</aside>
+{{ end }}
