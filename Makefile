@@ -228,6 +228,18 @@ $(ZTOOLS)/now: tests/tools/now.c
 	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/now.c; \
 	fi
 
+# One child at a time, wall and CPU.  `bench/le-init.sh` cannot use a shell
+# loop for that: on z/OS the shell is an LE program, so its children would
+# pay the shell's own LE price instead of the price of a bare start.
+$(ZTOOLS)/spawn: tests/tools/spawn.c
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	        -o $@ tests/tools/spawn.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/spawn.c; \
+	fi
+
 # On z/OS the `zash` build above wants clang and posix_spawn, so run the z/OS
 # build and both its test passes instead.
 check:
@@ -300,7 +312,7 @@ zos-check: zos-ascii zos-ebcdic $(ZTOOLS)/sleep
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash-ebcdic zos/ebcdic
 
-bench: zash $(ZTOOLS)/now
+bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn
 	sh bench/run.sh $$(pwd)/zash
 	sh bench/startup.sh $$(pwd)/zash
 

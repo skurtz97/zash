@@ -229,6 +229,37 @@ reports go to the message file, stderr by default. `_CEE_RUNOPTS` is
 inherited, so any LE child of the process prints its own report; `-c :`
 keeps that to one.
 
+### None of them does: the cost is a wait
+
+No option moves it. Not one, including POSIX:
+
+| `_CEE_RUNOPTS` | start |
+| --- | --- |
+| defaults | 30.5 ms |
+| `POSIX(OFF)` | 30.5-31.0 ms |
+| `TRAP(OFF)` | 29.3 ms |
+| `RPTOPTS(OFF)` | 30.8 ms |
+
+What moves it is the machine. The same binary read 30.5, then 21.5, then
+5.8 ms in one session while `tiny64` (1.39), `c32` (1.76) and a CPU
+calibration loop stayed put: the 64-bit path is waiting for something
+shared, and its queue is long when the LPAR is busy. The child is
+charged 1.0-1.25 ms of CPU either way, against 5.8 to 30.5 ms of wall,
+so the rest is not spent on a processor; and while it is at 30 ms two
+concurrent 64-bit starts do not overlap at all (54 ms each), where at
+5.8 ms they do.
+
+Measure it with `bench/le-init.sh` -- z/OS only, since it builds the
+31-bit, 64-bit and HLASM programs it times:
+
+```sh
+make bench                                    # builds build/zos-tools/spawn
+sh bench/le-init.sh
+```
+
+What is still open, and the measurement that had to be thrown away to
+get this far, is in [notes/investigation.md](../notes/investigation.md).
+
 ## Start-up
 
 `run.sh` takes CPU time, so the milliseconds a process spends before it
