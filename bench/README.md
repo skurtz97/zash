@@ -49,7 +49,7 @@ which is measured separately and by the clock, not by CPU.
 
 ## What a process costs on z/OS
 
-Measured on the CBT z/OS system with IBM Open XL C/C++ 2.1 (clang
+Measured on z/OS 29.00 with IBM Open XL C/C++ 2.1 (clang
 18.1.8), the same compiler and the same source in both modes, so the
 only variable is the width the C run-time is built at. The address mode
 is not a variable: [an assembler program with no C run-time](#is-it-the-address-mode-or-the-c-runtime)
@@ -212,7 +212,7 @@ get this far, is in [notes/investigation.md](../notes/investigation.md).
 
 ### It was the LPA
 
-The wait is the load. The 64-bit runtime is not LPA-resident on CBT, so
+The wait is the load. The 64-bit runtime is not LPA-resident by default, so
 every address space loads and relocates the DLL for itself; put it in the
 dynamic LPA from the linklist library it already lives in and the cost
 goes away:
