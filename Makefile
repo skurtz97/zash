@@ -418,7 +418,7 @@ docs: doc
 
 # The language specification: formal/zash-spec.typ, typeset by typst.
 spec:
-	sh scripts/spec-pdf.sh
+	sh build/spec-pdf.sh
 
 # The documentation that needs a tool z/OS does not have: typst for the
 # specification, Doxygen for the source reference.
