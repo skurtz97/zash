@@ -76,6 +76,50 @@ cost was "not C code", and that "only the 64-bit address space is
 slow". Neither holds. The address space is free and the C run-time is
 the whole cost.
 
+### Where the 64-bit runtime is loaded from
+
+The console displays on CBT (z/OS 29.00) say the runtime is not in the
+LPA:
+
+```text
+D PROG,LPA,MODNAME=CELQMAIN     CELQMAIN WAS NOT FOUND IN THE LPA
+D PROG,LPA,MODNAME=CELQBST      CELQBST WAS NOT FOUND IN THE LPA
+D PROG,LPA,MODNAME=CEEBMAIN     CEEBMAIN WAS NOT FOUND IN THE LPA
+```
+
+So neither the 64-bit nor the 31-bit runtime is LPA-resident on this
+system. `CEE.SCEERUN` and `CEE.SCEERUN2` are linklist entries 19 and 20
+(APF, volume `CBTRSB`, catalog `MCAT.CBT.V3R1`). `CEE.SCEELPA` exists as
+a data set but holds only 31-bit members (`CEEPLPKA`, `EDC*`,
+`CEL4CTBL`), and it was evidently not loaded at IPL either: the
+`CEEBMAIN` query found nothing. The 64-bit DLL is in the linklist
+library: `CEE.SCEERUN2` holds `CELQLIB` (aliases `CELALQVT`,
+`CELQPIPI`) along with `CELQDCPP`, `CELQDEST`, `CELQDMNP`, `CELQDSNF`,
+`CELQIOTD`, `CELQMCHK` and `CELQV004`.
+
+IBM's advice for exactly this case: a DLL used often across many address
+spaces "can be installed in dynamic LPA", which "might give the
+performance benefits of a single rather than multiple load of the DLL"
+(`le-programming-64-bit-ceeam00_v3r2.txt:1743`), and the reentrant part
+of an AMODE 64 module "can be shared across multiple spaces or sessions
+only if it is installed with dynamic LPA" (`:2827`, `:2842`). The DLL
+search order under POSIX(ON) is the z/OS UNIX file system, then JPA,
+TASKLIB, STEPLIB or JOBLIB, LPA, and last the linklist (`:1225`).
+
+How far this goes: module pages are shared once loaded, so it is not a
+DASD read per start, and 400 starts in a row all cost the same 5.6 ms.
+What it does mean is that every address space loads and relocates the
+DLL for itself, which is work that can wait while the system is busy. The
+31-bit runtime is equally linklist-only and still starts in 1 ms, so this
+is not the whole 4 ms.
+
+The test that settles it changes the system, so it needs the operator:
+put the `CELQ` members into the LPALST, or copy them into a library that
+is already there and add them with `SETPROG LPA,ADD`, then re-run
+`build/zos-tools/spawn ./c64 40`. If a 64-bit start then matches a 31-bit
+one, the load was the cost; if it does not, the wait is inside LE's
+POSIX(ON) initialization talking to a single system service.
+
 ### Not settled
 
 - The 4 ms `fork()`. No assembler `fork()` probe has been written, so
@@ -210,10 +254,11 @@ passed on either.
 ### Not settled
 
 - Which resource the wait is on, and what makes it 5× worse at times.
-  Everything is uncharged wall time on a shared queue. A DLL load from
-  the z/OS UNIX file system was ruled out only for the fixed part
-  (`pr64` pays the same 6 ms with the same search); an SRB, a service
-  address space, or the page-in of the 64-bit runtime remain candidates.
+  Everything is uncharged wall time on a shared queue. A DLL search
+  through the z/OS UNIX file system was ruled out for the fixed part
+  (`pr64` pays the same 6 ms with the same search), and the runtime is
+  not in the LPA (see above); an SRB, a service address space, or the
+  per-address-space load of the DLL remain candidates.
   `ps -A` shows no system address spaces to an ordinary user, z/OS
   `/proc/<pid>` has no `map`, `wchan` or `sysent`, and the z/OS UNIX
   syscall trace (`SIGTRACE` then `SIGDUMP`,
