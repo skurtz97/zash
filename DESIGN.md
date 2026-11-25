@@ -172,8 +172,8 @@ modes, several of these assumptions turn out to need qualifying:
 | | `-m64` | `-m32` |
 | --- | --- | --- |
 | `fork()` + `wait()`, empty parent | 0.10 ms | 0.10 ms |
-| `fork()` + `wait()`, 64 MB touched | 28.2 ms | 27.7 ms |
-| start a trivial program | 1.5 ms | 1.5 ms |
+| `fork()` + `wait()`, 64 MB touched | 24.5 ms | 28.2 ms |
+| start a trivial program | 1.6 ms | 1.6 ms |
 
 There was a fixed penalty for Language Environment at 64 bits, about
 4 ms per fork and 28 ms per program start whatever the program did or
@@ -1012,5 +1012,5 @@ terminal that is the default (`jobs.c`).
   be the default to remove the 4 ms fork and the 28 ms start-up; both
   turned out to be the 64-bit C run-time load, which the LPA fixes
   ([README.md](README.md#recommendations)), and the widths then measure
-the same. The 64-bit build has no 2 GB address-space limit, and
-its catalog linkage is the one item still unverified on this system.
+  the same. The 64-bit build has no 2 GB address-space limit, and its
+  catalog linkage is the one item still unverified on this system.
