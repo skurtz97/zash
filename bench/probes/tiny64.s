@@ -1,5 +1,6 @@
-* tiny31.s: exit 0 with no Language Environment and no C library, so the
-* 31-bit start-up cost of bare metal can be measured on its own.
+* tiny64.s: exit 0 with no LE and no C library, so the 64-bit
+* start-up cost of bare metal is measured on its own.  Comments stop
+* before column 72: HLASM wants the continue column blank.
 TINY64   CSECT
 TINY64   AMODE 64
 TINY64   RMODE 64
