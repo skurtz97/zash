@@ -158,29 +158,29 @@ modes, several of these assumptions turn out to need qualifying:
 
 | | `-m64` | `-m32` |
 | --- | --- | --- |
-| `fork()` + `wait()`, empty parent | 4.2 ms | 0.10 ms |
+| `fork()` + `wait()`, empty parent | 0.10 ms | 0.10 ms |
 | `fork()` + `wait()`, 64 MB touched | 28.2 ms | 27.7 ms |
-| start a trivial program | 29.5 ms | 1.1 ms |
+| start a trivial program | 1.5 ms | 1.5 ms |
 
-Two independent costs, and only one of them is about copying.
+There was a fixed penalty for Language Environment at 64 bits, about
+4 ms per fork and 28 ms per program start whatever the program did or
+held, when these numbers were first taken. It was not the address mode
+(an assembler program with no C run-time starts in 0.8 ms at either
+width) and not the enclave: it was the 64-bit C run-time on the linklist,
+loaded and relocated in every new address space. In the dynamic LPA it
+costs nothing, the two widths measure the same, and the real remaining
+cost is the one both modes pay:
 
-- A fixed penalty for Language Environment at 64 bits: about 4 ms per
-  fork and 28 ms per program start, whatever the program does or holds.
-  The address mode itself is free (an assembler program with no C
-  run-time starts in 0.8 ms at 31 bits and at 64), so the cost is LE
-  building the 64-bit enclave. It is not storage-related, not program
-  load, and not the sticky bit.
 - A copy cost both modes pay, about 0.4 ms per MB of touched private
   storage. At 64 MB it swamps the address-mode difference and the two
   modes converge.
 
 Two consequences. The rule above still holds, since `spawn()` costs no
-more than `fork()` and avoids the copy, but the reason usually given for
-it, that z/OS `fork()` is inherently expensive, is true only of the
-copy, and only above a few MB. The three rows zash used to lose on z/OS
-(`( : ) &`, `( cd / ) &`, `( cd / )`) are lost to the 64-bit C
-run-time, not to the plan: they would be won without changing the plan
-at all.
+more than `fork()` and avoids the copy, and now it rests on the copy
+alone: z/OS `fork()` on a small address space is as cheap as any other
+system's. The three rows zash used to lose on z/OS (`( : ) &`,
+`( cd / ) &`, `( cd / )`) were lost to the run-time load and are no
+longer losses, which is why the z/OS build is 64-bit.
 
 The start-up figure does not appear in `make bench`, which measures CPU
 and not wall time, but it is what a `#!` script or a `zash -c` pays.
@@ -189,7 +189,8 @@ difference to either cost, so there is nothing to tune there.
 
 [bench/README.md](bench/README.md) has the numbers and the method;
 [notes/investigation.md](notes/investigation.md) has the probe programs
-and what they leave open.
+and what they leave open; [README.md](README.md#recommendations) has the
+LPA change for a z/OS system.
 
 ### What each construct costs
 
@@ -571,9 +572,10 @@ that is not all wildcard.
 
 The catalog search interface. IGGCSI00 takes three addresses in a
 standard OS parameter list: reason area, selection criteria, work area,
-with the VL bit on the last. zash is 31-bit XPLINK and IGGCSI00 is AMODE
-31, so the two agree and the call is a plain call through a function
-pointer: no mode switch and no assembler. `fetch()` loads the module on the first search, and it stays loaded for
+with the VL bit on the last. IGGCSI00 is AMODE 31, and zash reaches it
+through a function pointer: the compiler's OS linkage builds the
+parameter list and switches to 31-bit addressing for the call, so there
+is no mode switch of our own and no assembler. `fetch()` loads the module on the first search, and it stays loaded for
 the life of the shell: a Tab already asks the catalog as much as a
 screen can show, and it should not also ask the system to search its
 directories every time.
@@ -581,11 +583,14 @@ directories every time.
 Two details matter, and the second is not obvious:
 
 - The function type is declared with `#pragma linkage(iggcsi_fn,
-  OS_UPSTACK)`, **not** plain `OS`. Under `-m32` (XPLINK) `OS` means
-  `OS_NOSTACK`, which does not give the callee a standard 72-byte save
-  area on R13. IGGCSI00 is a traditional upward-stack OS routine, so it
-  takes a program check on the first call. Measured on z/OS: `OS` abends,
-  `OS_UPSTACK` returns rc=0 with 15,250 bytes of entries for `SYS1.**`.
+  OS_UPSTACK)` at `-m32`, **not** plain `OS`. Under `-m32` (XPLINK) `OS`
+  means `OS_NOSTACK`, which does not give the callee a standard 72-byte
+  save area on R13. IGGCSI00 is a traditional upward-stack OS routine,
+  so it takes a program check on the first call. Measured on z/OS: `OS`
+  abends, `OS_UPSTACK` returns rc=0 with 15,250 bytes of entries for
+  `SYS1.**`. `OS_UPSTACK` does not exist at `-m64`, where plain `OS` is
+  the linkage the compiler documents for an XPLINK caller of an AMODE 31
+  routine, so that is what the 64-bit build uses.
 - The name handed to `fetch()` is an ordinary `"IGGCSI00"` literal, and
   **not** the eight IBM-1047 bytes the assembler used to pass to LOAD.
   Under `-fzos-le-char-mode=ascii`, `fetch` is remapped to `__fetch_a`,
@@ -986,11 +991,13 @@ terminal that is the default (`jobs.c`).
   `r`)? At present nothing is predefined, so the alias table stays empty
   unless the user fills it.
 - `a | b &` and `{ a; } | b` still fork where a spawn-only plan exists.
-  The measurement says a 64-bit fork costs 4.2 ms and a 31-bit one
-  0.10 ms (see [the cost model](#the-cost-model)), so the gain comes
-  from dropping the 64-bit C run-time, not from the plan.
-- Should the z/OS build stay 31-bit? It is now the default: it removes
-  the 4 ms fork and the 28 ms start-up, and the catalog is reached from
-  C without the assembler that used to make the difference. What it
-  costs is the 2 GB address space, which no measurement here has come
-  close to needing.
+  The measurement says a z/OS fork costs 0.10 ms once the C run-time is
+  in the LPA and 4.2 ms when it is not (see [the cost
+  model](#the-cost-model)), so the gain comes from the run-time load,
+  not from the plan.
+- Should the z/OS build be 64-bit? It is now the default. 31-bit used to
+  be the default to remove the 4 ms fork and the 28 ms start-up; both
+  turned out to be the 64-bit C run-time load, which the LPA fixes
+  ([README.md](README.md#recommendations)), and the widths then measure
+the same. The 64-bit build has no 2 GB address-space limit, and
+its catalog linkage is the one item still unverified on this system.

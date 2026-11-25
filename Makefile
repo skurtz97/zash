@@ -31,7 +31,7 @@
 #   make other-docs       spec and doc: the documentation tools z/OS lacks
 #   make docs             HTML and PDF of README.md and DESIGN.md, in docs/
 #
-#   make zos-ascii        z/OS default: ASCII build of ./zash (IBM Open XL)
+#   make zos-ascii        z/OS default: 64-bit ASCII build of ./zash (IBM Open XL)
 #   make zos-ebcdic       z/OS EBCDIC build of ./zash-ebcdic
 #   make zos-check        z/OS: the functional tests, then the EBCDIC ones
 #   make zos-heapcheck    z/OS: the same tests under LE heap checking
@@ -115,7 +115,14 @@ all:
 	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos-ascii; $(MAKE) zash
 
 zash: $(OBJS)
+ifeq ($(shell uname -s),OS/390)
+	@exec $(MAKE) zos-ascii
+else
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
+endif
+
+# The z/OS default build: 64-bit XPLINK, ASCII characters.  `make` and
+# `make zash` both land here on z/OS.
 
 
 # Debug build: unoptimised, full debug info, separate binary.
