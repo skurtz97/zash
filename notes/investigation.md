@@ -150,6 +150,13 @@ independent confirmation — it is a 64-bit program we did not write, and
 its start went from 31.4 ms to 3.6 ms. `bash` and `oksh` carry no LE at
 all and did not move.
 
+A rerun at 200 starts a row, three rounds in one sitting, put the two
+widths side by side and found them equal: `t32` 1.55, `t64` 1.58,
+`pr32` 1.53, `pr64` 1.58 ms per start with 0.25 ms of child CPU, and
+`fork()` at 0/8/64 MB 0.10 / 3.40 / 28.20 ms at `-m32` against 0.10 /
+2.90 / 24.50 ms at `-m64`. No 64-bit penalty is left; the third round
+ran on a busier machine (1.82 against 1.89), so compare within a round.
+
 The gain does not survive an IPL: the dynamic LPA is rebuilt at every
 IPL. Making it permanent is an operator step, and on this LPAR there is
 already a home for it. `SYS3.CBT.PARMLIB.V3R1(PROGLE)` holds the three
