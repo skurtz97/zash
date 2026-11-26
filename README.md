@@ -58,9 +58,9 @@ It aims to be the dash of z/OS, but more usable interactively.
 3. Interactive comfort that is free for scripts: job control, tab
    completion for files and commands, history, emacs- and vi-style
    editing. The keys are bash's, and `bind '^[[H'=beginning-of-line`
-   moves one in the BSD shells' notation. A built-in editor is the
-   default and libedit is a compile-time alternative. Neither is
-   initialised by a non-interactive shell.
+   moves one in the BSD shells' notation. The editor is built in, with
+   no terminfo or curses dependency, and a non-interactive shell never
+   initialises it.
 4. The Korn shell features z/OS scripts actually use: `print`,
    `whence`, `typeset`, `function name { }`, `(( ))`, `let`, aliases.
    They are accepted only where they cost other scripts nothing.
@@ -109,7 +109,6 @@ version. That stays the reference, and it is what Linux builds use.
 ```sh
 make                 # Linux, clang, -std=c23
 make zash            # Linux: the same build, named exactly
-make EDIT=libedit LDLIBS=-ledit   # use libedit, not the built-in editor
 make check           # run the test suite
 make asan            # build zash-asan (ASan + UBSan) and run the tests
 make valgrind        # run the tests under Valgrind
@@ -207,7 +206,7 @@ code in one small file. That is what makes the Linux tooling useful.
 On Linux the shell is feature-complete for its first release: the
 scripting core, the FreeBSD and Korn extensions, job control, and the
 interactive layer (built-in editor with emacs and vi modes, completion,
-history and `fc`, libedit optional). It builds warning-free with Clang as
+history and `fc`). It builds warning-free with Clang as
 C23 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 
 On z/OS it builds in both character modes with Open XL, 64-bit, passes

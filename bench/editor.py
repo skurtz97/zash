@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the line editor costs: start to first prompt, then one key.
 
-    bench/editor.py ./zash ./zash-libedit [more shells ...]
+    bench/editor.py ./zash dash bash [more shells ...]
 
 Each shell is started BENCH_N times (default 20) on a pseudo-terminal, the
 wall clock is read from just before the fork to the first byte of the

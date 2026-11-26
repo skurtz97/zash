@@ -77,8 +77,6 @@ ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_POSIX_C_SOURCE=200809L -D_ALL_SOURCE \
 PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin
 
-# The line editor: "builtin" (no dependencies) or "libedit"
-# (make EDIT=libedit LDLIBS=-ledit).
 CLANG_FORMAT = clang-format
 CLANG_TIDY   = clang-tidy
 
@@ -96,7 +94,6 @@ DUMP =
 AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 
 
-EDIT   = builtin
 LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
@@ -105,12 +102,12 @@ COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
          src/interact.c src/jobs.c src/main.c src/mvsfmt.c src/parser.c src/pattern.c \
          src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
-         src/util.c src/var.c src/edit_$(EDIT).c
+         src/util.c src/var.c src/edit_builtin.c
 OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
        src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
        src/interact.o src/jobs.o src/main.o src/mvsfmt.o src/parser.o src/pattern.o \
        src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
-       src/util.o src/var.o src/edit_$(EDIT).o src/sys_$(SYS).o
+       src/util.o src/var.o src/edit_builtin.o src/sys_$(SYS).o
 
 # z/OS builds zash with IBM Open XL (ibm-clang, not clang) and without
 # posix_spawn, so plain `make` builds the ASCII z/OS build there.  z/OS make
