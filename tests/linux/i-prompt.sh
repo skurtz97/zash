@@ -1,5 +1,11 @@
 # Interactive: prompts.
 command -v python3 >/dev/null 2>&1 || exit 77
+# Keys, redraw and listings belong to the editor: libedit reads its keys
+# from ~/.editrc and draws in its own way, so this one is the built-in
+# editor's.  tests/linux/i-complete covers the completion both share.
+case $("$TSH" -c 'echo "$ZASH_EDITOR"' 2>/dev/null) in
+libedit) exit 77 ;;
+esac
 mkdir here && cd here || exit 1
 PS1='$ ' PS2='more> ' ENV='' HISTFILE='' HOME=$PWD \
     python3 "$TESTS/tools/ptydrive.py" "$TSH" <<'END'
