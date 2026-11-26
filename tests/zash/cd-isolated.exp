@@ -1,0 +1,11 @@
+after=0 same=yes
+/
+/
+bad=nonzero same=yes
+redir=0 same=yes
+vars=pwd oldpwd
+list=0 same=yes
+yes
+int=2 same=yes
+ro=2 same=yes
+[status 0]

@@ -110,7 +110,7 @@ enum {
 };
 
 void find_command(const char *name, cmdinfo *ci, unsigned flags);
-bool builtin_cd_isolated(int argc, char **argv, int *status);
+void builtin_cd_isolated(int argc, char **argv, int *status);
 void func_define(const char *name, node *body, arena *owner);
 bool func_unset(const char *name);
 void func_each(void (*fn)(const char *name, void *arg), void *arg);
