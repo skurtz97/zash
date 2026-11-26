@@ -264,6 +264,15 @@ process is mostly waiting for the runtime to come up, which costs almost
 no CPU. `startup.sh` measures it, by the wall clock, one start per
 `shell -c :` and one per `shell script`.
 
+A cell is the fastest of `BENCH_R` rounds (default 5) of `BENCH_N`
+starts (default 100), and the two columns of a row are measured one
+after the other inside each round, so they see the same load. A minimum
+is the right summary because contention only ever adds time; the
+comment at the top of the script says why `awk` is not used. On a shared
+z/OS machine the absolute numbers still move with whatever else the LPAR
+is running: read a run's rows against each other, not against a table
+from a different day.
+
 It matters for anything that starts zash often: a script with a `#!`
 line, `zash -c`, a spawned subshell. It does not matter for a long
 interactive session.
