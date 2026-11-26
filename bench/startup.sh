@@ -14,11 +14,15 @@
 #
 # BENCH_N starts per shell (default 100) after five warm-up starts, so a
 # shell that reads its own files off disk is not paying for the first
-# read.  The clock is tests/tools/now.c, built by `make bench` as
+# read.  BENCH_R rounds of that are run and the fastest is reported
+# (default 5), because on a shared machine the noise only ever adds
+# time: a minimum is what one start costs when nothing else is running.
+# The clock is tests/tools/now.c, built by `make bench` as
 # build/zos-tools/now; point BENCH_NOW at another one if need be.
 here=$(cd "$(dirname "$0")" && pwd)
 now=${BENCH_NOW:-$here/../build/zos-tools/now}
 n=${BENCH_N:-100}
+r=${BENCH_R:-5}
 [ -x "$now" ] || { echo "startup: $now is not built; run make bench" >&2; exit 2; }
 
 shells=
@@ -48,10 +52,11 @@ script=startup-bench.$$
 printf ':\n' >"$script"
 trap 'rm -f "$script"' EXIT
 
-# Milliseconds for one start of the command given.  Integer arithmetic
-# and printf, so it needs nothing beyond POSIX sh: awk on z/OS chokes on
-# the quoting that a one-line program built from variables produces.
-per_start() {
+# Microseconds for one start of the command given, as the fastest of $r
+# rounds.  Integer arithmetic and printf, so it needs nothing beyond POSIX
+# sh: awk on z/OS chokes on the quoting that a one-line program built from
+# variables produces.
+one_round() {
     i=0
     while [ $i -lt 5 ]; do "$@" >/dev/null 2>&1; i=$((i + 1)); done
     t0=$("$now")
@@ -60,8 +65,24 @@ per_start() {
     t1=$("$now")
     d=$((t1 - t0))
     [ $d -lt 0 ] && d=$((d + 1000000000)) # the clock wrapped its window
-    us=$((d / n))
-    printf '%d.%02d' $((us / 1000)) $(((us % 1000) / 10))
+    printf '%d' $((d / n))
+}
+
+# Fastest of $r rounds for both columns, measured in step so that the two
+# numbers in a row share the machine's load.  Prints "a b", in ms.
+row() {
+    best_a=
+    best_b=
+    k=0
+    while [ $k -lt "$r" ]; do
+        u=$(one_round "$1" -c :)
+        if [ -z "$best_a" ] || [ "$u" -lt "$best_a" ]; then best_a=$u; fi
+        u=$(one_round "$1" "$script")
+        if [ -z "$best_b" ] || [ "$u" -lt "$best_b" ]; then best_b=$u; fi
+        k=$((k + 1))
+    done
+    printf '%d.%02d %d.%02d' $((best_a / 1000)) $(((best_a % 1000) / 10)) \
+        $((best_b / 1000)) $(((best_b % 1000) / 10))
 }
 
 printf '%-12s%12s%12s\n' shell '-c :' script
@@ -77,6 +98,6 @@ while [ -n "$rest" ]; do
         printf '%-12s%12s%12s\n' "$l" n/a n/a
         continue
     }
-    printf '%-12s%12s%12s\n' "$l" "$(per_start "$s" -c :)" \
-        "$(per_start "$s" "$script")"
+    pair=$(row "$s")
+    printf '%-12s%12s%12s\n' "$l" "${pair% *}" "${pair#* }"
 done
