@@ -5,12 +5,12 @@
   <article>
     <div class="docs-head">
       <p class="kicker">docs</p>
-      <h1>{{ .Title }}</h1>
+      {{ if not .Params.notitle }}<h1>{{ .Title }}</h1>{{ end }}
       {{ with .Description }}<p class="lede">{{ . }}</p>{{ end }}
     </div>
     {{ .Content }}
     <p class="edit">
-      <a href="{{ site.Params.repo }}/edit/main/web/content/{{ .File.Path }}">Edit this page</a>
+      <a href="{{ site.Params.repo }}/edit/main/{{ with .Params.source }}{{ . }}{{ else }}web/content/{{ $.File.Path }}{{ end }}">Edit this page</a>
     </p>
   </article>
 </div>
