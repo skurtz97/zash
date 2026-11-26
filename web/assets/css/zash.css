@@ -481,6 +481,8 @@ code,
 pre,
 kbd {
   font-family: var(--mono);
+  /* <<, <= and ->> are shell syntax, not \u00ab and \u2264 */
+  font-variant-ligatures: none;
 }
 
 :not(pre) > code {
