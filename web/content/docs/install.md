@@ -24,9 +24,8 @@ make check           # run the test suite against it
 make install         # copy it into $(DESTDIR)$(BINDIR)
 ```
 
-`EDIT=libedit LDLIBS=-ledit` builds against libedit instead of the built-in
-line editor. The default editor is compiled in and initialised only for an
-interactive shell.
+The line editor is compiled in, needs no library, and is initialised only
+for an interactive shell.
 
 ## z/OS
 

@@ -30,9 +30,6 @@
  * The terminal is put in a mode where it still generates signals, so
  * `^C` arrives as SIGINT and interrupts the read.  The editor then gives
  * the terminal back and lets trap_poll() abandon the line.
- *
- * The alternative editor, edit_libedit.c, implements the same two
- * functions with libedit. The makefile links exactly one of them.
  */
 #include <ctype.h>
 #include <errno.h>
@@ -99,8 +96,6 @@ typedef struct editor {
  * @brief The one editor.
  */
 static editor ed;
-
-const char edit_name[] = "builtin";
 
 /* ---- terminal -------------------------------------------------------- */
 
