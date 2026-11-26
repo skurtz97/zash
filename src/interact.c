@@ -8,6 +8,7 @@
  * editing options is on and the terminal can do it) and records the line
  * in the history.
  */
+#include <ctype.h>
 #include <errno.h>
 #include <limits.h>
 #include <pwd.h>
@@ -36,6 +37,65 @@ static void put_protected(strbuf *sb, const char *s) {
             sb_putc(sb, '\\');
         sb_putc(sb, *s);
     }
+}
+
+/**
+ * @brief Does this byte end a terminal control sequence?
+ *
+ * The final byte of a CSI sequence is a letter or one of the symbols
+ * below; the parameters and intermediates that come first are digits
+ * and punctuation.  Spelled as characters, not as a byte range, so the
+ * EBCDIC build reads its own prompts the same way.
+ *
+ * @param c Candidate byte.
+ * @return true if it ends the sequence.
+ */
+static bool esc_final(char c) {
+    return isalpha((unsigned char)c) ||
+           (c && strchr("@[\\]^_`{|}~", c) != nullptr);
+}
+
+/**
+ * @brief Length of the terminal control sequence that starts at s.
+ *
+ * A prompt's sequences come from the terminal's terminfo entry, from
+ * another shell's configuration, or from whatever a search turned up, so
+ * every form is expected: CSI (`ESC [`, parameters and intermediates to
+ * a final byte), OSC (`ESC ]`, to BEL or `ESC \` and used for titles and
+ * hyperlinks), DCS and its relatives (to `ESC \`), and the two- and
+ * three-byte escapes.  The three-byte ones matter: `tput sgr0` is
+ * `ESC ( B ESC [ m`, and `ESC ( B` resets the character set back to
+ * ASCII, so a prompt built with `$(tput ...)` contains it.  An
+ * unfinished sequence runs to the end of the text.
+ *
+ * @param s Text starting with CH_ESC.
+ * @return Number of bytes in the sequence, at least 1.
+ */
+size_t esc_seq_len(const char *s) {
+    size_t i = 1;
+    if (!s[i])
+        return i;
+    if (s[i] == '[') { /* CSI */
+        for (i++; s[i] && !esc_final(s[i]); i++)
+            ;
+        return s[i] ? i + 1 : i;
+    }
+    if (s[i] == ']' || s[i] == 'P' || s[i] == 'X' || s[i] == '^' ||
+        s[i] == '_') { /* OSC, DCS, SOS, PM, APC: to ST */
+        for (i++; s[i]; i++) {
+            if (s[i] == '\a')
+                return i + 1;
+            if (s[i] == CH_ESC && s[i + 1] == '\\')
+                return i + 2;
+        }
+        return i;
+    }
+    if (strchr(" !\"#$%&'()*+,-./", s[i])) { /* ESC ( B, ESC # 8, ... */
+        for (i++; s[i] && !esc_final(s[i]); i++)
+            ;
+        return s[i] ? i + 1 : i;
+    }
+    return i + 1; /* ESC 7, ESC =, ESC > */
 }
 
 /**

@@ -49,7 +49,10 @@ CC       = clang
 CSTD     = -std=c23
 WARN     = -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
            -Wconversion -Wno-sign-conversion
-OPT      = -O2
+# Release and fuzz builds at -O3.  The sanitizer and coverage builds stay
+# low on purpose: inlined frames make their reports harder to read than the
+# few percent they would gain.
+OPT      = -O3
 CFLAGS   = $(CSTD) $(WARN) $(OPT) -g
 CPPFLAGS = -D_XOPEN_SOURCE=700
 LDFLAGS  =
@@ -64,7 +67,7 @@ ZCC       = ibm-clang
 # the linklist instead of the LPA.  With the run-time LPA-resident the two
 # widths cost the same, so the shell is built at the width IBM builds for.
 # bench/README.md and notes/investigation.md have the measurements.
-ZCFLAGS   = $(CSTD) $(WARN) -O2 -m64
+ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64
 
 # _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
 # (_XOPEN_SOURCE 700 is not accepted).  _EXT: IBM extensions (fetch()).
@@ -316,7 +319,7 @@ zos-lint:
 # Fuzz the MVS decoders (needs clang with libFuzzer): FUZZTIME seconds.
 FUZZTIME = 60
 fuzz-mvsfmt: fuzz/mvsfmt.c src/mvsfmt.c src/mvsfmt.h src/charset.h
-	$(CC) $(CSTD) $(WARN) -g -O1 -fsanitize=fuzzer,address,undefined \
+	$(CC) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
 	    -fno-sanitize-recover=all -o $@ fuzz/mvsfmt.c src/mvsfmt.c
 
 fuzz: fuzz-mvsfmt
