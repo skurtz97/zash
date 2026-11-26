@@ -24,7 +24,10 @@ int main(int argc, char **argv) {
 
     if (mb > 0) {
         p = malloc((size_t)mb * 1024 * 1024);
-        if (!p) { printf("malloc failed\n"); return 1; }
+        if (!p) {
+            printf("malloc failed\n");
+            return 1;
+        }
         memset(p, 'x', (size_t)mb * 1024 * 1024);
     }
 
@@ -32,7 +35,8 @@ int main(int argc, char **argv) {
     times(&a);
     for (int i = 0; i < n; i++) {
         pid_t c = fork();
-        if (c == 0) _exit(0);
+        if (c == 0)
+            _exit(0);
         int st;
         waitpid(c, &st, 0);
     }
@@ -42,7 +46,8 @@ int main(int argc, char **argv) {
                 (b.tms_cutime - a.tms_cutime) + (b.tms_cstime - a.tms_cstime);
     printf("  %4ld MB: %6.2f s  (%5.2f ms per fork)", mb, (double)t / 100.0,
            (double)t / 100.0 * 1000.0 / n);
-    if (p) printf("  [p[0]=%c]", p[0]);
+    if (p)
+        printf("  [p[0]=%c]", p[0]);
     printf("\n");
     return 0;
 }

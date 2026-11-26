@@ -60,6 +60,14 @@ typedef struct completion {
 } completion;
 
 const char *expand_quietly(const char *raw, bool escapes);
+
+/**
+ * @brief Length of the terminal control sequence at s, which is ESC.
+ * @param s Text starting with the escape character.
+ * @return Bytes in the sequence; control sequences in a prompt are for
+ *         the terminal, not for the screen, so they take no columns.
+ */
+size_t esc_seq_len(const char *s);
 void complete_line(const char *line, size_t cursor, completion *c);
 void complete_free(completion *c);
 
