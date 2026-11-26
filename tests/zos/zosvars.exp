@@ -1,0 +1,8 @@
+SYSNAME agrees with sysvar
+SYSPLEX agrees with sysvar
+jobname: 1 to 8 characters
+release: two digits per field
+asid: four hex digits
+not exported
+inherited: CBT
+[status 0]
