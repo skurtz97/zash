@@ -927,9 +927,19 @@ interactive shell?"
   has insert and command modes with counts, the common motions, `d c y`
   with motions, `x X r ~ D C S p P u`, history with `k j G / ? n N`.
   UTF-8 is handled as far as single-width characters.
+- Prompt width (`esc_seq_len()` in `interact.c`, shared with the libedit
+  build). A prompt is measured by skipping the sequences a terminal
+  understands, so that colour and titles take no columns. That is more
+  than CSI: an OSC title or hyperlink runs to BEL or `ESC \`, DCS runs
+  the same way, and `tput sgr0` is the three-byte `ESC ( B` before
+  `ESC [ m`, so a prompt built with `$(tput ...)` is measured right.
 - libedit (`edit_libedit.c`) implements the same two functions:
   `make EDIT=libedit LDLIBS=-ledit`. The shell's own history list stays
-  authoritative and is copied into libedit before each line.
+  authoritative and is copied into libedit before each line. Control
+  sequences in the prompt are bracketed for `EL_PROMPT_ESC` so that
+  colour does not count as columns. A prompt that ends with such a
+  sequence gains a space: libedit attaches a literal run to the character
+  after it and would otherwise drop the last one.
 - Completion (`complete.c`) covers variables after `$`, aliases,
   functions, builtins and `PATH` programs in command position, and files
   elsewhere, with `/` after a directory. Completed text is

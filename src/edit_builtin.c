@@ -299,7 +299,10 @@ static size_t word_right(size_t pos) {
 /**
  * @brief Columns a prompt occupies on screen.
  *
- * Colour and other ANSI control sequences in the prompt take no room.
+ * Control sequences in the prompt are for the terminal, not the screen:
+ * colour, a title, a character-set reset from `tput`, a hyperlink.  They
+ * are skipped, including the ones a terminal's terminfo entry writes as
+ * more than `ESC [` and a final byte.
  *
  * @param s The prompt (one line).
  * @return Its width in columns.
@@ -307,12 +310,8 @@ static size_t word_right(size_t pos) {
 static size_t prompt_width(const char *s) {
     size_t w = 0;
     while (*s) {
-        if (*s == CH_ESC && s[1] == '[') {
-            s += 2;
-            while (*s && (isdigit((unsigned char)*s) || *s == ';' || *s == '?'))
-                s++;
-            if (*s)
-                s++;
+        if (*s == CH_ESC) {
+            s += esc_seq_len(s);
             continue;
         }
         w += cell_width(*s) ? 1 : 0;
