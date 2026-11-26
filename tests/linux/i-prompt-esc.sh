@@ -8,12 +8,6 @@
 # counts the title and the `(B` as text, keeps 7 columns too few, and the
 # redraw after ^A shows a shorter window than this expectation.
 command -v python3 >/dev/null 2>&1 || exit 77
-# Keys, redraw and listings belong to the editor: libedit reads its keys
-# from ~/.editrc and draws in its own way, so this one is the built-in
-# editor's.  tests/linux/i-complete covers the completion both share.
-case $("$TSH" -c 'echo "$ZASH_EDITOR"' 2>/dev/null) in
-libedit) exit 77 ;;
-esac
 python3 "$TESTS/tools/ptydrive.py" -c 16 "$TSH" <<'END'
 send PS1='\\e]0;t\x07\\e(B\\e[1;32mP\\e[0m> '\r
 expect P>
