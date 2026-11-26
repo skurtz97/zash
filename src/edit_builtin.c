@@ -100,6 +100,8 @@ typedef struct editor {
  */
 static editor ed;
 
+const char edit_name[] = "builtin";
+
 /* ---- terminal -------------------------------------------------------- */
 
 /**
@@ -138,36 +140,6 @@ static void raw_off(void) {
         tcsetattr(0, TCSADRAIN, &ed.saved);
         ed.raw = false;
     }
-}
-
-/**
- * @brief Width of the terminal.
- * @return Columns, or 80 if the terminal will not say.
- */
-static size_t term_cols(void) {
-#ifdef TIOCGWINSZ
-    struct winsize ws;
-    if (ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
-        return ws.ws_col;
-#endif
-    long n;
-    const char *v = var_get("COLUMNS");
-    return v && parse_long(v, &n) && n > 0 ? (size_t)n : 80;
-}
-
-/**
- * @brief Height of the terminal.
- * @return Rows, or 24 if the terminal will not say.
- */
-static size_t term_rows(void) {
-#ifdef TIOCGWINSZ
-    struct winsize ws;
-    if (ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0)
-        return ws.ws_row;
-#endif
-    long n;
-    const char *v = var_get("LINES");
-    return v && parse_long(v, &n) && n > 0 ? (size_t)n : 24;
 }
 
 /* ---- buffered terminal output ---------------------------------------- */
@@ -714,69 +686,9 @@ static int read_key(void) {
  * @param quoted The word is inside quotes: insert it unchanged.
  */
 static void insert_escaped(const char *s, size_t n, bool quoted) {
-    for (size_t i = 0; i < n; i++) {
-        if (!quoted && strchr(" \t\n;&|<>()$`\\\"'*?[#~=%", s[i]) &&
-            !(i == 0 && (s[i] == '~' || s[i] == '$')))
-            insert("\\", 1);
-        insert(s + i, 1);
-    }
-}
-
-/**
- * @brief The part of a completion candidate worth showing in a list.
- * @param name A candidate, possibly a path, possibly ending in "/".
- * @return Its last path component (keeping a directory's final "/").
- */
-static const char *candidate_base(const char *name) {
-    size_t n = strlen(name);
-    for (size_t i = n > 1 ? n - 1 : 0; i-- > 0;) {
-        if (name[i] == '/')
-            return name + i + 1;
-    }
-    return name;
-}
-
-/**
- * @brief Print the completion candidates in columns below the line.
- * @param c The candidates.
- */
-static void list_candidates(const completion *c) {
-    size_t widest = 0;
-    for (int i = 0; i < c->count; i++) {
-        size_t w = strlen(candidate_base(c->list[i]));
-        if (w > widest)
-            widest = w;
-    }
-    size_t cols = term_cols();
-    size_t per_row = cols / (widest + 2);
-    if (!per_row)
-        per_row = 1;
-    /* One screen: the rows left after the line being edited and the one
-     * that says what was left out.  A list longer than that is a wall to
-     * scroll past, which is what a tab key should not produce. */
-    size_t rows = term_rows() > 2 ? term_rows() - 2 : 1;
-    size_t room = per_row * rows;
-    int shown = c->count > (int)room ? (int)room : c->count;
-    if (shown > (int)per_row)
-        shown -= shown % (int)per_row; /* whole rows only */
-    ob_puts("\n");
-    for (int i = 0; i < shown; i++) {
-        const char *base = candidate_base(c->list[i]);
-        ob_puts(base);
-        bool end_row = (size_t)(i + 1) % per_row == 0 || i + 1 == shown;
-        if (end_row) {
-            ob_puts("\n");
-        } else {
-            for (size_t pad = strlen(base); pad < widest + 2; pad++)
-                ob_putc(' ');
-        }
-    }
-    if (shown < c->count) {
-        char more[48];
-        snprintf(more, sizeof more, "... and %d more\n", c->count - shown);
-        ob_puts(more);
-    }
-    ob_flush();
+    char *escaped = complete_escaped(s, n, quoted);
+    insert(escaped, strlen(escaped));
+    free(escaped);
 }
 
 /**
@@ -831,7 +743,10 @@ static void complete(void) {
             insert(" ", 1);
         }
     } else {
-        list_candidates(&c);
+        char *listing = complete_listing(&c, term_cols(), term_rows());
+        ob_puts(listing);
+        ob_flush();
+        free(listing);
     }
     complete_free(&c);
 }
