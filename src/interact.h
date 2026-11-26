@@ -14,6 +14,8 @@
 
 /* ---- interact.c ------------------------------------------------------ */
 
+size_t term_cols(void);
+size_t term_rows(void);
 void interact_init(void);
 void interact_exit(void);
 bool interact_read(input_src *in);
@@ -37,6 +39,13 @@ void hist_save(void);
  */
 bool edit_usable(void);
 char *edit_readline(const char *prompt, size_t *len);
+/**
+ * @brief Which editor is linked in: "builtin" or "libedit".
+ *
+ * It is the value of `$ZASH_EDITOR`, and the tests use it to skip what
+ * only one of the two editors does.
+ */
+extern const char edit_name[];
 
 /*
  * `bind`, in the notation of the BSD shells: edit_bind() records one
@@ -70,5 +79,30 @@ const char *expand_quietly(const char *raw, bool escapes);
 size_t esc_seq_len(const char *s);
 void complete_line(const char *line, size_t cursor, completion *c);
 void complete_free(completion *c);
+/**
+ * @brief A completion candidate, escaped for insertion into the line.
+ *
+ * The editors insert the text they are given as it is, so the quoting
+ * the word needs has to be added here.
+ *
+ * @param s      The candidate.
+ * @param n      Bytes of it to use.
+ * @param quoted The word began inside quotes: insert it as it is.
+ * @return The text to insert, for free().
+ */
+char *complete_escaped(const char *s, size_t n, bool quoted);
+/**
+ * @brief The candidates as a block of text for the terminal.
+ *
+ * Columns, with the last path component of each candidate, at most one
+ * screenful, then "... and N more" if some were left out.  Both editors
+ * print the same thing, so one `.exp` covers both.
+ *
+ * @param c    The candidates.
+ * @param cols Terminal width.
+ * @param rows Terminal height.
+ * @return Text starting and ending with a newline, for free().
+ */
+char *complete_listing(const completion *c, size_t cols, size_t rows);
 
 #endif

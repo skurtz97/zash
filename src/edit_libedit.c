@@ -38,6 +38,8 @@
 /** @brief The character that brackets a run libedit must not count. */
 enum { PROMPT_MARK = '\1' };
 
+const char edit_name[] = "libedit";
+
 /**
  * @brief The libedit editor, created on first use.
  */
@@ -117,6 +119,96 @@ static char *prompt_marked(const char *s) {
 }
 
 /**
+ * @brief zash's completion, bound to Tab.
+ *
+ * libedit hands the whole line and cursor to an editing function, so the
+ * work is the same as the built-in editor's: one candidate is inserted
+ * whole (with the quoting it needs) and the word finished with a space
+ * unless it is a directory; several are completed as far as they agree,
+ * and listed when that adds nothing.  The listing comes from complete.c,
+ * so both editors print the same block.
+ *
+ * @param e  The editor.
+ * @param ch The key, unused.
+ * @return CC_REFRESH so libedit redraws the line.
+ */
+static unsigned char complete_cb(EditLine *e, int ch) {
+    (void)ch;
+    const LineInfo *li = el_line(e);
+    if (!li)
+        return CC_ERROR;
+    size_t cursor = (size_t)(li->cursor - li->buffer);
+    completion c;
+    complete_line(li->buffer, cursor, &c);
+    if (!c.count) {
+        complete_free(&c);
+        return CC_REDISPLAY;
+    }
+    size_t common = strlen(c.list[0]);
+    for (int i = 1; i < c.count; i++) {
+        size_t k = 0;
+        while (k < common && c.list[i][k] == c.list[0][k])
+            k++;
+        common = k;
+    }
+    /* The typed word without its backslashes, to know whether the
+     * candidates would make it longer. */
+    size_t typed = 0;
+    for (size_t i = c.start; i < cursor; i++) {
+        if (li->buffer[i] == '\\' && !c.quoted && i + 1 < cursor)
+            i++;
+        typed++;
+    }
+    if (c.count == 1 || common > typed) {
+        el_deletestr(e, (int)(cursor - c.start));
+        char *text = complete_escaped(c.list[0], common, c.quoted);
+        el_insertstr(e, text);
+        free(text);
+        char last = c.list[0][common - 1];
+        bool final = last != '/' && !(c.mvs && (last == '.' || last == '('));
+        if (c.count == 1 && final) {
+            if (c.quote) {
+                char q[2] = {c.quote, '\0'};
+                el_insertstr(e, q);
+            }
+            el_insertstr(e, " ");
+        }
+    } else {
+        char *listing = complete_listing(&c, term_cols(), term_rows());
+        fputs(listing, stderr);
+        free(listing);
+    }
+    complete_free(&c);
+    /* The whole line, not just the part that changed: what a completion
+     * replaces is in the middle of it, and a redraw of the tail alone
+     * leaves the reader's terminal showing a different line from the one
+     * the shell has. */
+    return CC_REDISPLAY;
+}
+
+/**
+ * @brief Choose the editing mode and (re)install the completion key.
+ *
+ * libedit replaces the key map when the editor is selected, which drops
+ * bindings made before, so the two go together and only when the mode
+ * changes.
+ *
+ * @param vi true for vi bindings, false for emacs.
+ */
+static void set_mode(bool vi) {
+    static bool done;
+    static bool is_vi;
+    if (done && is_vi == vi)
+        return;
+    el_set(el, EL_EDITOR, vi ? "vi" : "emacs");
+    el_set(el, EL_ADDFN, "zash-complete",
+           "Complete the word before the cursor", complete_cb);
+    el_set(el, EL_BIND, "^I", "zash-complete", nullptr);
+    done = true;
+    is_vi = vi;
+}
+
+/**
  * @brief libedit callback: the prompt for the line being read.
  * @param e Unused.
  * @return The prompt set by edit_readline().
@@ -157,9 +249,12 @@ char *edit_readline(const char *prompt, size_t *len) {
         el_set(el, EL_HIST, history, el_hist);
         el_set(el, EL_PROMPT_ESC, prompt_cb, PROMPT_MARK);
         el_set(el, EL_SIGNAL, 0);
+        /* Before el_source(), so that ~/.editrc may bind Tab to
+         * something else. */
+        set_mode(opt.vi);
         el_source(el, nullptr);
     }
-    el_set(el, EL_EDITOR, opt.vi ? "vi" : "emacs");
+    set_mode(opt.vi);
     history(el_hist, &ev, H_CLEAR);
     for (int i = 0; i < hist_count(); i++)
         history(el_hist, &ev, H_ENTER, hist_entry(i));

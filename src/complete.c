@@ -443,3 +443,87 @@ void complete_free(completion *c) {
     free(c->list);
     *c = (completion){0};
 }
+
+/**
+ * @brief A completion candidate, escaped for insertion into the line.
+ * @param s      The candidate.
+ * @param n      Bytes of it to use.
+ * @param quoted The word began inside quotes.
+ * @return The text to insert, for free().
+ */
+char *complete_escaped(const char *s, size_t n, bool quoted) {
+    char *out = xmalloc(n * 2 + 1);
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++) {
+        /* A leading `~` or `$` is what the user asked for, not a
+         * metacharacter to quote. */
+        if (!quoted && strchr(" \t\n;&|<>()$`\\\"'*?[#~=%", s[i]) &&
+            !(i == 0 && (s[i] == '~' || s[i] == '$')))
+            out[k++] = '\\';
+        out[k++] = s[i];
+    }
+    out[k] = '\0';
+    return out;
+}
+
+/**
+ * @brief The part of a completion candidate worth showing in a list.
+ * @param name A candidate, possibly a path, possibly ending in "/".
+ * @return Its last path component (keeping a directory's final "/").
+ */
+static const char *candidate_base(const char *name) {
+    size_t n = strlen(name);
+    for (size_t i = n > 1 ? n - 1 : 0; i-- > 0;) {
+        if (name[i] == '/')
+            return name + i + 1;
+    }
+    return name;
+}
+
+/**
+ * @brief The candidates as a block of text for the terminal.
+ * @param c    The candidates.
+ * @param cols Terminal width.
+ * @param rows Terminal height.
+ * @return Text starting and ending with a newline, for free().
+ */
+char *complete_listing(const completion *c, size_t cols, size_t rows) {
+    size_t widest = 0;
+    for (int i = 0; i < c->count; i++) {
+        size_t w = strlen(candidate_base(c->list[i]));
+        if (w > widest)
+            widest = w;
+    }
+    size_t per_row = cols / (widest + 2);
+    if (!per_row)
+        per_row = 1;
+    /* One screen: the rows left after the line being edited and the one
+     * that says what was left out.  A list longer than that is a wall to
+     * scroll past, which is what a tab key should not produce. */
+    size_t room = per_row * (rows > 2 ? rows - 2 : 1);
+    size_t shown = c->count > (int)room ? room : (size_t)c->count;
+    if (shown > per_row)
+        shown -= shown % per_row; /* whole rows only */
+    /* Nothing here outlives the call, so a plain buffer is enough. */
+    size_t cap = (size_t)c->count * (widest + 2) + 64;
+    char *text = xmalloc(cap);
+    size_t k = 0;
+    text[k++] = '\n';
+    for (size_t i = 0; i < shown; i++) {
+        const char *base = candidate_base(c->list[i]);
+        size_t w = strlen(base);
+        memcpy(text + k, base, w);
+        k += w;
+        if ((i + 1) % per_row == 0 || i + 1 == shown) {
+            text[k++] = '\n';
+            continue;
+        }
+        for (size_t pad = w; pad < widest + 2; pad++)
+            text[k++] = ' ';
+    }
+    if (shown < (size_t)c->count)
+        k += (size_t)snprintf(text + k, cap - k, "... and %d more\n",
+                              c->count - (int)shown);
+    text[k] = '\0';
+    return text;
+}

@@ -1,5 +1,11 @@
 # Interactive: the built-in editor in vi mode.
 command -v python3 >/dev/null 2>&1 || exit 77
+# Keys, redraw and listings belong to the editor: libedit reads its keys
+# from ~/.editrc and draws in its own way, so this one is the built-in
+# editor's.  tests/linux/i-complete covers the completion both share.
+case $("$TSH" -c 'echo "$ZASH_EDITOR"' 2>/dev/null) in
+libedit) exit 77 ;;
+esac
 PS1='$ ' ENV='' HISTFILE='' python3 "$TESTS/tools/ptydrive.py" "$TSH" -o vi <<'END'
 send echo hello world\x1b0wcwBYE\x1b\r
 expect BYE world
