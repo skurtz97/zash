@@ -22,3 +22,11 @@ __pycache__/
 web/public/
 web/resources/
 web/.hugo_build.lock
+
+# Generated into the site by `make docs` (see web/README.md).
+web/content/docs/readme.md
+web/content/docs/design.md
+web/content/docs/specification.md
+web/static/zash-spec.html
+web/static/zash-spec.pdf
+web/static/reference/
