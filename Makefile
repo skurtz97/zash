@@ -117,13 +117,23 @@ all:
 
 # The z/OS default build: 64-bit XPLINK, ASCII characters.  `make` and
 # `make zash` both land here on z/OS, so their recipe is zos-ascii's.
-zash: $(OBJS)
-ifeq ($(shell uname -s),OS/390)
-	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o $@ \
-	    $(COMMON) src/sys_zos.c $(LDLIBS)
-else
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
-endif
+#
+# POSIX make has no conditionals, so the shell picks the build instead.
+# The prerequisites are the sources rather than $(OBJS): objxlate does not
+# exist on z/OS, and src/sys_posix.c does not compile there, so z/OS must
+# never wait for src/sys_posix.o.  On Linux the sources are newer than the
+# objects exactly when zash-posix has work, so the delegation below is a
+# no-op when everything is up to date.
+zash: $(COMMON) src/sys_$(SYS).c src/sys_zos.c $(HDRS)
+	@if uname -s | grep OS/390 >/dev/null; then \
+	    $(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o $@ \
+	        $(COMMON) src/sys_zos.c $(LDLIBS); \
+	else \
+	    $(MAKE) zash-posix; \
+	fi
+
+zash-posix: $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o zash $(OBJS) $(LDLIBS)
 
 
 # Debug build: unoptimised, full debug info, separate binary.
@@ -297,6 +307,8 @@ zos-lint:
 	$(CC) $(CSTD) $(WARN) -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE \
 	    -Itests/tools/zos-shim -include tests/tools/zos-shim/zos_shim.h \
 	    -fsyntax-only src/sys_zos.c
+	@! grep -nE '^(ifeq|ifneq|ifdef|ifndef|else|endif)[[:space:](]|\$$\(shell[[:space:]]' Makefile || \
+	    { echo 'Makefile: GNU make only syntax, which z/OS make cannot parse' >&2; exit 1; }
 	for f in $(COMMON); do \
 	    $(CC) $(CPPFLAGS) $(CSTD) $(WARN) -DZASH_LINT_MVS -fsyntax-only $$f || exit 1; \
 	done
