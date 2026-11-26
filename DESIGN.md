@@ -953,6 +953,17 @@ interactive shell?"
   colour does not count as columns. A prompt that ends with such a
   sequence gains a space: libedit attaches a literal run to the character
   after it and would otherwise drop the last one.
+- Completion is one implementation for both editors (`complete_line()`,
+  `complete_escaped()` and `complete_listing()` in `complete.c`), so a
+  candidate is escaped, finished and listed the same way whichever editor
+  is on: libedit's Tab is bound to a function that calls it and asks for a
+  full redraw, since a completion replaces the middle of the line.
+- `$ZASH_EDITOR` says which one is compiled in (`builtin` or `libedit`).
+  Keys and redraw are the editor's own — libedit reads `~/.editrc`, draws
+  a prompt that starts with an OSC title with one space too many, and
+  echoes `^D` on an empty line rather than printing nothing — so the
+  interactive tests that encode the built-in editor's bindings and drawing
+  skip under libedit. `tests/linux/i-complete` covers what both share.
 - Completion (`complete.c`) covers variables after `$`, aliases,
   functions, builtins and `PATH` programs in command position, and files
   elsewhere, with `/` after a directory. Completed text is

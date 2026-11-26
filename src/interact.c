@@ -14,6 +14,7 @@
 #include <pwd.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 #include "charset.h"
@@ -21,6 +22,36 @@
 #include "expand.h"
 #include "interact.h"
 #include "sys.h"
+
+/**
+ * @brief Width of the terminal.
+ * @return Columns, or 80 if the terminal will not say.
+ */
+size_t term_cols(void) {
+#ifdef TIOCGWINSZ
+    struct winsize ws;
+    if (ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
+        return ws.ws_col;
+#endif
+    long n;
+    const char *v = var_get("COLUMNS");
+    return v && parse_long(v, &n) && n > 0 ? (size_t)n : 80;
+}
+
+/**
+ * @brief Height of the terminal.
+ * @return Rows, or 24 if the terminal will not say.
+ */
+size_t term_rows(void) {
+#ifdef TIOCGWINSZ
+    struct winsize ws;
+    if (ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0)
+        return ws.ws_row;
+#endif
+    long n;
+    const char *v = var_get("LINES");
+    return v && parse_long(v, &n) && n > 0 ? (size_t)n : 24;
+}
 
 /** @brief Size of the block read from a terminal without the editor. */
 #define TTY_BUFSZ ((size_t)4096)

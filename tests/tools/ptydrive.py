@@ -90,6 +90,9 @@ def clean(data):
     for ln in data.split(b"\n"):
         parts = [p for p in ln.split(b"\r") if p]
         lines.append(parts[-1] if parts else b"")
-    return b"\n".join(lines).replace(b"\x07", b"")
+    data = b"\n".join(lines).replace(b"\x07", b"")
+    # A NUL written to a terminal puts nothing on the screen; libedit emits
+    # a run of them when it redraws a line after a completion.
+    return data.replace(b"\x00", b"")
 
 main()
