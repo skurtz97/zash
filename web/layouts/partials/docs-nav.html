@@ -1,5 +1,7 @@
 {{ with site.GetPage "/docs" }}
 <aside>
+  {{ $spec := "zash-spec" | relURL }}
+  {{ $ref := "reference/" | relURL }}
   <div class="group">
     <h2>Docs</h2>
     {{ range .Pages.ByWeight }}
@@ -10,7 +12,9 @@
     <h2>Source</h2>
     <a href="{{ site.Params.repo }}/blob/main/README.md">README</a>
     <a href="{{ site.Params.repo }}/blob/main/DESIGN.md">DESIGN.md</a>
-    <a href="{{ site.Params.repo }}/blob/main/formal/zash-spec.pdf">Specification (PDF)</a>
+    <a href="{{ $spec }}.html">Specification (typeset HTML)</a>
+    <a href="{{ $spec }}.pdf">Specification (PDF)</a>
+    <a href="{{ $ref }}">Source reference</a>
   </div>
 </aside>
 {{ end }}

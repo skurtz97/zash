@@ -7,6 +7,7 @@ not a build dependency of the shell.
 ## Local preview
 
 ```sh
+make docs                         # render the documents into web/ (see below)
 hugo server --source web          # http://localhost:1313/
 hugo --source web --minify        # -> web/public/
 ```
@@ -23,6 +24,7 @@ web/
   content/
     _index.md          home page
     docs/              the documentation pages, ordered by weight
+                       readme.md, design.md: written by `make docs`
   layouts/
     baseof.html        shell of every page
     home.html          hero and the terminal card
@@ -34,8 +36,34 @@ web/
     css/zash.css       the design
     css/chroma.css     `hugo gen chromastyles --style=tokyonight-night`
     js/copy.js         copy buttons on code blocks, optional
-  static/              the logo
+  static/              the logo; the specification and the Doxygen reference,
+                       copied in by `make docs`: zash-spec.html, zash-spec.pdf,
+                       reference/
 ```
+
+## The documents
+
+`README.md`, `DESIGN.md` and the specification are the site's reference pages
+too, so `make docs` (the same target that writes `docs/` for the repository)
+puts copies here, and only here - they are ignored by git, like `docs/`:
+
+- `README.md` and `DESIGN.md` are already markdown, so they are copied with a
+  front-matter block added, the logo block pointed at `static/zash-logo.svg`,
+  a link into the other document turned into a `../design/` page link, and a
+  link to any other file in the tree turned into a GitHub link. `notitle`
+  there keeps `single.html` from printing the title twice, since each document
+  opens with its own heading.
+- The specification is a page too: `web/spec-md.py` turns typst's HTML
+  export into markdown, keeping the heading ids the spec cross-references
+  itself by and carrying the MathML over as it is (browsers render it, so the
+  page needs no TeX script). Typst has no markdown writer. The typeset HTML
+  export and the PDF are copied beside it, and the docs sidebar links all
+  three.
+- The source reference is the Doxygen HTML from `docs/html`, copied to
+  `static/reference/`; its links are relative, so it serves as it is.
+
+So a checkout needs `make docs` before `hugo` for a complete site; the rest of
+the pages are hand-written.
 
 No theme module is used: the CSS is a few hundred lines, and the palette comes
 from `packaging/zash-logo.svg` - mainframe navy, periwinkle and a signal blue.
