@@ -205,7 +205,8 @@ zash-mvslint: $(COMMON) src/sys_posix.c $(HDRS)
 	    $(COMMON) src/sys_posix.c $(LDLIBS)
 
 mvs-asan: zash-mvslint
-	ASAN_OPTIONS=detect_leaks=1 sh tests/run.sh ./zash-mvslint
+	ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP='perf/startup' \
+	    sh tests/run.sh ./zash-mvslint
 
 zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
@@ -259,13 +260,31 @@ $(ZTOOLS)/spawn: tests/tools/spawn.c
 	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/spawn.c; \
 	fi
 
+# A CSI work area read back through the shell's own decoder: tests/zos/
+# csi-parse.sh.  On z/OS it is built twice, because the character set is
+# chosen when src/mvsfmt.c is compiled and that choice is what the test is
+# about: an ASCII build converts the entry type byte from EBCDIC, an EBCDIC
+# build must use it as it is.
+$(ZTOOLS)/csi: tests/tools/csi.c src/mvsfmt.c src/mvsfmt.h src/charset.h
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra -Isrc \
+	        -o $@ tests/tools/csi.c src/mvsfmt.c; \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra -Isrc \
+	        -fzos-le-char-mode=ascii -o $@-ascii \
+	        tests/tools/csi.c src/mvsfmt.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -Isrc \
+	        -o $@ tests/tools/csi.c src/mvsfmt.c; \
+	fi
+
 # On z/OS the `zash` build above wants clang and posix_spawn, so run the z/OS
 # build and both its test passes instead.
 check:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos-check; \
 	else \
-	    $(MAKE) zash && sh tests/run.sh ./zash; \
+	    $(MAKE) zash $(ZTOOLS)/now && sh tests/run.sh ./zash; \
 	fi
 
 # z/OS has no ASan, but Language Environment can put a check zone after
@@ -294,7 +313,8 @@ zos-leakcheck: zos-ascii $(ZTOOLS)/sleep
 	@echo "reports in build/leaks: $$(ls build/leaks | wc -l)"
 
 asan: zash-asan
-	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 sh tests/run.sh ./zash-asan
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP='perf/startup' \
+	    sh tests/run.sh ./zash-asan
 
 # Valgrind emulates posix_spawn() with fork+exec and so cannot hand an exec
 # failure back to the caller, and it does not let a program lower its own
@@ -325,11 +345,12 @@ fuzz: fuzz-mvsfmt
 
 valgrind: zash
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
-	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit" sh tests/run.sh ./zash
+	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit perf/startup" \
+	    sh tests/run.sh ./zash
 
 # z/OS: behaviour only (no sanitizers or Valgrind there), against the
 # ./zash that zos-ascii or zos-ebcdic built.
-zos-check: zos-ascii zos-ebcdic $(ZTOOLS)/sleep
+zos-check: zos-ascii zos-ebcdic $(ZTOOLS)/sleep $(ZTOOLS)/csi
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash-ebcdic zos/ebcdic
 

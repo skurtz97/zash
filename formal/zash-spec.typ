@@ -485,6 +485,7 @@ expansion have used it (@expansion); nothing is encoded in the text.
 
 #rule("LEX", tests: ("posix/heredoc",))[
   End of input before the delimiter line ends the body without error.
+  zash does not warn about it (`bash` does).
 ]
 
 #pagebreak()
@@ -1322,6 +1323,15 @@ subshells.
   )
 
   An error that exits the shell runs the `EXIT` trap first.
+]
+
+#rule("ERR", status: "zash", tests: ("zash/script-errors",))[
+  *Input that cannot be read.* A script named on the command line that
+  cannot be opened is reported on standard error and the shell exits at
+  once: 127 if the name does not exist, 126 if it exists but cannot be
+  opened, including when it is a directory. Once a script, `.` file or
+  standard input is being read, a read error is a fatal error (status 2,
+  after the `EXIT` trap) and end of input is not.
 ]
 
 #rule("ERR", tests: ("posix/errexit", "posix/errexit-edge"))[
