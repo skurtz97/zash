@@ -1,0 +1,7 @@
+$ f() { x=1 let "1/0" 2>/dev/null; }; { f; } >/dev/null
+$ echo survived
+survived
+$ echo "x=[$x]"
+x=[]
+$ exit
+[status 0]

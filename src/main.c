@@ -2,14 +2,18 @@
  * @file main.c
  * @brief Options, startup and exit.
  */
+#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "exec.h"
+#include "var.h"
 #include "interact.h"
 #include "parser.h"
 
@@ -281,7 +285,7 @@ void exit_shell(int status) {
         exitstatus = status;
         jmploc jl;
         if (setjmp(jl.buf) == 0) {
-            exc_handler = &jl;
+            exc_catch(&jl);
             trap_run_exit();
         } else if (exc_code == EXC_EXIT) {
             code = exitstatus; /* the trap called exit itself */
@@ -308,6 +312,13 @@ static int open_script(const char *path) {
     int fd = sys_open(path, O_RDONLY, 0);
     if (fd < 0)
         return -1;
+    /* open() accepts a directory; z/OS then reads it as empty, so say so. */
+    struct stat st;
+    if (fstat(fd, &st) == 0 && S_ISDIR(st.st_mode)) {
+        close(fd);
+        errno = EISDIR;
+        return -1;
+    }
     int high = sys_dupfd(fd, SYS_NFD);
     close(fd);
     return high;
@@ -413,6 +424,9 @@ int main(int argc, char **argv) {
     bool ignored = false;
 
     stack_init();
+    /* A parent may leave SIGCHLD ignored, and then waitpid fails with ECHILD
+     * for every child: reset it before anything is spawned. */
+    signal(SIGCHLD, SIG_DFL);
     invoked_as = argv[0] ? argv[0] : "zash";
     arg0 = invoked_as[0] == '-' ? invoked_as + 1 : invoked_as;
     if (arg0[0] != '/' && strchr(arg0, '/')) {
@@ -435,7 +449,7 @@ int main(int argc, char **argv) {
             usage_print(&out2, false);
         exit_shell(exitstatus);
     }
-    exc_handler = &jl;
+    exc_catch(&jl);
 
     /* Only as the first argument, so that it cannot be an operand. */
     if (argc > 1 && !strcmp(argv[1], "--help")) {
@@ -496,8 +510,9 @@ int main(int argc, char **argv) {
     } else if (script) {
         int fd = open_script(script);
         if (fd < 0) {
-            sh_warn("cannot open %s", script);
-            exit_shell(127);
+            int perr = errno;
+            sh_warn("cannot open %s: %s", script, strerror(perr));
+            exit_shell(perr == ENOENT || perr == ENOTDIR ? 127 : 126);
         }
         input_push_fd(fd, false);
         run_input(RI_TOP);

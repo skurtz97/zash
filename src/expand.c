@@ -431,7 +431,9 @@ static const char *param_value(const param *pm, char *buf, size_t size) {
     case PT_POS:
         if (pm->pos == 0)
             return arg0;
-        return pm->pos <= shellparam.n ? shellparam.p[pm->pos - 1] : nullptr;
+        if (pm->pos < 1 || pm->pos > shellparam.n)
+            return nullptr;
+        return shellparam.p[pm->pos - 1];
     case PT_SPECIAL:
         return special_value(pm->special, buf, size);
     }
@@ -568,6 +570,13 @@ static void expand_param(expansion *x, const param *pm, bool quoted) {
     if (all && !missing && pm->op != PS_LENGTH && pm->op < PS_TRIML) {
         /* "${@-word}" with parameters set is just "$@". */
         expand_all_params(x, pm->special, quoted);
+        return;
+    }
+
+    if (all && pm->op == PS_LENGTH) {
+        /* "${#@}" and "${#*}" count the parameters, as ksh has it. */
+        snprintf(buf, sizeof buf, "%d", shellparam.n);
+        emit(x, buf, strlen(buf), quoted);
         return;
     }
 

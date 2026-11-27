@@ -70,6 +70,23 @@ job *job_launching;
 /** @brief `$!`: process ID of the most recent background command. */
 pid_t last_bg_pid;
 
+/** @brief A background process reaped before anything waited for it. */
+typedef struct reaped {
+    pid_t pid;
+    int status;
+} reaped;
+
+/**
+ * @brief Statuses `wait` has not collected yet, oldest first.
+ *
+ * A non-interactive shell frees a finished job as soon as it is reaped, but
+ * POSIX lets `wait $pid` ask for it afterwards.  The list is bounded by
+ * _SC_CHILD_MAX; past that the oldest entry is forgotten.
+ */
+static reaped *reaped_list;
+static int reaped_n;
+static int reaped_cap;
+
 static bool launching_fg;  /**< The job being launched gets the terminal. */
 static bool jc_on;         /**< Job control is active in this process. */
 static int tty_fd = -1;    /**< The controlling terminal, when jc_on. */
@@ -313,6 +330,46 @@ static void job_print(output *o, const job *j, unsigned flags) {
  * at once, except the one `$!` names: its status must stay available to
  * `wait $!`.
  */
+/**
+ * @brief Remember the status of a reaped background process.
+ */
+static void reaped_add(pid_t pid, int status) {
+    if (reaped_n == reaped_cap) {
+        long max = sysconf(_SC_CHILD_MAX);
+        int cap = reaped_cap ? reaped_cap * 2 : 16;
+        if (max > 0 && cap > max)
+            cap = (int)max;
+        if (cap > reaped_n) {
+            reaped_list =
+                xrealloc(reaped_list, (size_t)cap * sizeof *reaped_list);
+            reaped_cap = cap;
+        } else {
+            memmove(reaped_list, reaped_list + 1,
+                    (size_t)(reaped_n - 1) * sizeof *reaped_list);
+            reaped_n--;
+        }
+    }
+    reaped_list[reaped_n++] = (reaped){pid, status};
+}
+
+/**
+ * @brief Status of a finished background process.
+ *
+ * The entry stays, because `wait` on a pid it has already collected answers
+ * with the same status, as dash and bash do.
+ *
+ * @return true if that process was one of the remembered ones.
+ */
+static bool reaped_find(long pid, int *status) {
+    for (int i = 0; i < reaped_n; i++) {
+        if ((long)reaped_list[i].pid != pid)
+            continue;
+        *status = reaped_list[i].status;
+        return true;
+    }
+    return false;
+}
+
 void jobs_reap(void) {
     int flags = poll_flags();
     for (job *j = job_list, *next; j; j = next) {
@@ -333,6 +390,8 @@ void jobs_reap(void) {
             j->announce = after != JOB_RUNNING;
         } else if (after == JOB_DONE &&
                    j->procs[j->nprocs - 1].pid != last_bg_pid) {
+            for (int i = 0; i < j->nprocs; i++)
+                reaped_add(j->procs[i].pid, j->procs[i].status);
             job_free(j);
         }
     }
@@ -777,15 +836,16 @@ int builtin_wait(int argc, char **argv) {
             if (job_get_state(j) == JOB_DONE)
                 job_free(j);
         }
+        reaped_n = 0;
         return 0;
     }
     int status = 0;
     for (int i = 1; i < argc; i++) {
         job *j = nullptr;
+        long pid = 0;
         if (argv[i][0] == '%') {
             j = job_find(argv[i]);
         } else {
-            long pid;
             if (!parse_long(argv[i], &pid)) {
                 sh_warn("wait: %s: bad process id", argv[i]);
                 return 2;
@@ -798,7 +858,8 @@ int builtin_wait(int argc, char **argv) {
             }
         }
         if (!j) {
-            status = 127;
+            if (!reaped_find(pid, &status))
+                status = 127;
             continue;
         }
         status = job_wait(j);
@@ -853,9 +914,6 @@ int builtin_jobs(int argc, char **argv) {
     for (k = 0; k < n; k++) {
         job *j = order[k];
         job_print(&out1, j, flags);
-        j->announce = false;
-        if (job_get_state(j) == JOB_DONE)
-            job_free(j);
     }
     return 0;
 }

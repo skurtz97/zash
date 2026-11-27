@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "exec.h"
+#include "var.h"
 #include "expand.h"
 
 /**

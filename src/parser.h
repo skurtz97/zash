@@ -44,7 +44,6 @@ typedef struct alias {
     struct alias *next;
     char *name;
     char *value;
-    bool in_use; /**< its text is being read: do not expand it again */
 } alias;
 
 extern int alias_count;        /**< number of aliases defined */
@@ -53,6 +52,7 @@ alias *alias_find(const char *name);
 void alias_set(const char *name, const char *value);
 void alias_each(void (*fn)(const char *name, void *arg), void *arg);
 void input_push_alias(alias *a);
+bool input_alias_active(const alias *a);
 void input_push_back(const char *s, size_t len);
 
 extern input_src *input;

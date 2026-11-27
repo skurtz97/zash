@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "var.h"
 #include "expand.h"
 #include "sys.h"
 
@@ -143,9 +144,10 @@ int builtin_whence(int argc, char **argv) {
             continue;
         }
         const char *path = var_get("PATH");
-        const char *full = strchr(argv[i], '/')
-                               ? (access(argv[i], X_OK) == 0 ? argv[i] : nullptr)
-                               : path_search(argv[i], path ? path : "", true);
+        const char *full =
+            strchr(argv[i], '/')
+                ? (access(argv[i], X_OK) == 0 ? argv[i] : nullptr)
+                : path_search(argv[i], path ? path : "", true);
         if (full)
             out_printf(&out1, "%s\n", full);
         else

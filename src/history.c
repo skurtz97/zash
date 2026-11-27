@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "var.h"
 #include "interact.h"
 
 /** @brief Entries kept when HISTSIZE is unset or not a number. */
@@ -219,7 +220,7 @@ static int hist_run(const char *text) {
     jmploc *prev = exc_handler;
     int status;
     if (setjmp(jl.buf) == 0) {
-        exc_handler = &jl;
+        exc_catch(&jl);
         status = eval_string(copy, 0);
     } else {
         exc_handler = prev;

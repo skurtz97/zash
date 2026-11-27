@@ -70,18 +70,15 @@ void alias_each(void (*fn)(const char *name, void *arg), void *arg) {
 void alias_set(const char *name, const char *value) {
     alias *a = alias_find(name);
     if (a) {
-        /*
-         * The old text may still be the lexer's input if this command line
-         * used the alias. Leaking it in that case is the safe choice.
-         */
-        if (!a->in_use)
-            free(a->value);
+        /* The lexer reads its own copy of the text (input_push_alias()), so
+         * the old one can go even while it is being read. */
+        free(a->value);
         a->value = xstrdup(value);
         return;
     }
     a = xmalloc(sizeof *a);
     alias **bucket = &atab[alias_hash(name)];
-    *a = (alias){*bucket, xstrdup(name), xstrdup(value), false};
+    *a = (alias){*bucket, xstrdup(name), xstrdup(value)};
     *bucket = a;
     alias_count++;
 }
@@ -98,11 +95,10 @@ static bool alias_remove(const char *name) {
             continue;
         *pa = a->next;
         alias_count--;
-        if (!a->in_use) { /* otherwise the lexer still reads from it */
-            free(a->value);
-            free(a->name);
-            free(a);
-        }
+        /* The lexer reads its own copy of the text (input_push_alias()). */
+        free(a->value);
+        free(a->name);
+        free(a);
         return true;
     }
     return false;

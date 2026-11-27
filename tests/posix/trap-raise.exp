@@ -1,0 +1,6 @@
+trap ran
+a1
+trap ran
+a2
+status 3
+[status 0]

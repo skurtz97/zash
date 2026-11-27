@@ -32,6 +32,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "var.h"
 #include "interact.h"
 #include "sys.h"
 
