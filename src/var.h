@@ -96,17 +96,24 @@ extern char ifs_first; /**< separator for "$*"; '\0' if IFS is empty */
 
 /* ---- positional parameters ------------------------------------------- */
 
+struct paramblk; /**< defined in var.c */
+
 /**
  * @brief A set of positional parameters.
+ *
+ * The block is shared: a `for` loop without `in` holds a reference while it
+ * iterates, so that a `set --` in the body cannot free the words it reads.
  */
 typedef struct shparam {
     int n;
     char **p;
-    void *base; /**< heap block holding p and the strings, or nullptr */
+    struct paramblk
+        *base; /**< heap block holding p and the strings, or nullptr */
 } shparam;
 
 extern shparam shellparam;
 void params_set(char **argv, int n);
+void params_hold(shparam *sp);
 void params_free(shparam *sp);
 
 #endif
