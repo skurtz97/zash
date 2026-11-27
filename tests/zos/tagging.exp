@@ -22,4 +22,8 @@ from-1047
 from-819
 from-819
 untagged-1047
+-- binary output through a redirect
+stdout: same archive
+redirect: same archive
+text
 [status 0]
