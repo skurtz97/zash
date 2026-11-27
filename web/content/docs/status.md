@@ -31,7 +31,7 @@ platforms' C libraries. A system whose libc is older still builds it.
 
 - bash or ksh93 extensions: arrays, process substitution, `${var//a/b}`, brace
   expansion, coprocesses.
-- The legacy z/OS XL C/C++ compiler (`xlc`).
+- The z/OS XL C/C++ compiler (`xlc`).
 - Portability to every UNIX. Linux is supported and most development and all
   sanitizer testing happens there; other POSIX systems will probably work but
   are not a target.

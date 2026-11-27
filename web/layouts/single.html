@@ -1,18 +1,24 @@
 {{ define "main" }}
 {{ if eq .Section "docs" }}
-<div class="docs">
+<div class="docs{{ with .TableOfContents }} has-toc{{ end }}">
   {{ partial "docs-nav.html" . }}
   <article>
     <div class="docs-head">
-      <p class="kicker">docs</p>
-      {{ if not .Params.notitle }}<h1>{{ .Title }}</h1>{{ end }}
+      {{ $docs := "/docs/" | relURL }}
+      <p class="kicker"><a href="{{ $docs }}">~/docs</a> / {{ .File.ContentBaseName }}</p>
+      <h1>{{ .Title }}</h1>
       {{ with .Description }}<p class="lede">{{ . }}</p>{{ end }}
     </div>
     {{ .Content }}
-    <p class="edit">
-      <a href="{{ site.Params.repo }}/edit/main/{{ with .Params.source }}{{ . }}{{ else }}web/content/{{ $.File.Path }}{{ end }}">Edit this page</a>
-    </p>
   </article>
+  {{ with .TableOfContents }}
+  <aside class="toc">
+    <div class="group">
+      <h2>On this page</h2>
+      {{ . }}
+    </div>
+  </aside>
+  {{ end }}
 </div>
 {{ else }}
 <article>
