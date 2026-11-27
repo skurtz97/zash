@@ -74,7 +74,7 @@ It aims to be the dash of z/OS, but more usable interactively.
 
 - bash or ksh93 extensions: arrays, process substitution,
   `${var//a/b}`, brace expansion, coprocesses.
-- Being buildable with the legacy z/OS XL C/C++ compiler (`xlc`).
+- Being buildable with the z/OS XL C/C++ compiler (`xlc`).
 - Portability to every UNIX. Linux is supported: most development and all
   sanitizer testing happens there. Other POSIX systems will probably work,
   but are not a target.

@@ -432,8 +432,10 @@ docs: doc webdocs
 
 # The website's copy of the documents, for the Hugo site in web/ (see
 # web/README.md).  README.md and DESIGN.md are already markdown, so they are
-# copied rather than converted, with a front-matter block in front and the
-# logo block at the top pointed at the site's own copy.  The specification
+# copied rather than converted, with a front-matter block in front.  The
+# logo block and the document's own contents list are dropped: the site has a
+# logo in its header and a contents list in the sidebar, and the page title
+# comes from the front matter.  The specification
 # is converted from typst's HTML export by web/spec-md.py, which keeps the
 # heading ids the spec cross-references and carries the MathML over; the PDF
 # is copied too, and the Doxygen HTML that `doc` wrote is copied to
@@ -456,13 +458,21 @@ webdocs: doc
 	    weight=$${rest%%:*}; title=$${rest#*:}; \
 	    page=$$(echo "$$src" | tr 'A-Z' 'a-z'); \
 	    { printf '%s\n' '---' "title: $$title" "weight: $$weight" \
-	        "source: $$src.md" 'notitle: true' '---' ''; \
-	      awk '/^<p align="center">$$/{print "<p align=\"center\"><img " \
-	          "src=\"/zash-logo.svg\" alt=\"zash\" width=\"128\"></p>"; \
-	          skip=1; next} skip && /^<\/p>$$/{skip=0; next} !skip' \
-	          $$src.md | \
+	        "source: $$src.md" '---' ''; \
+	      awk '\
+	          /^<p align="center">Sean Kurtz<\/p>$/ { next }\
+	          /^<p align="center">$/ { logo = 1; next }\
+	          logo { if ($0 == "</p>") { logo = 0 }; next }\
+	          /^## Contents$/ { toc = 1; next }\
+	          toc && /^## / { toc = 0 }\
+	          toc { next }\
+	          !h1 && /^# / { h1 = 1; next }\
+	          { print }\
+	      ' $$src.md | \
 	      sed -e 's|](DESIGN.md#|](../design/#|g' \
 	          -e 's|](README.md#|](../readme/#|g' \
+	          -e 's|](DESIGN.md)|](../design/)|g' \
+	          -e 's|](README.md)|](../readme/)|g' \
 	          -e 's|](\([A-Za-z][A-Za-z0-9_/.-]*\.md\)#|]($(REPOURL)/\1#|g' \
 	          -e 's|](\([A-Za-z][A-Za-z0-9_/.-]*\.md\))|]($(REPOURL)/\1)|g' \
 	          -e 's|](LICENSE)|]($(REPOURL)/LICENSE)|g'; \

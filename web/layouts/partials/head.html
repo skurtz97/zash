@@ -1,7 +1,9 @@
+{{- $logo := "zash-logo.svg" | relURL -}}
+{{- $ogImage := "zash-logo.svg" | absURL -}}
 {{- $desc := or .Description site.Params.description -}}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b0e17">
+<meta name="theme-color" content="#060910">
 <meta name="color-scheme" content="dark">
 <title>{{ if .IsHome }}{{ site.Title }} &middot; a POSIX shell for z/OS UNIX{{ else }}{{ .Title }} &middot; {{ site.Title }}{{ end }}</title>
 <meta name="description" content="{{ $desc }}">
@@ -12,10 +14,10 @@
 <meta property="og:description" content="{{ $desc }}">
 <meta property="og:type" content="{{ if .IsPage }}article{{ else }}website{{ end }}">
 <meta property="og:url" content="{{ .Permalink }}">
-<meta property="og:image" content="{{ "zash-logo.svg" | absURL }}">
+<meta property="og:image" content="{{ $ogImage }}">
 <meta name="twitter:card" content="summary">
 
-<link rel="icon" href="{{ "zash-logo.svg" | relURL }}" type="image/svg+xml">
+<link rel="icon" href="{{ $logo }}" type="image/svg+xml">
 {{- with resources.Get "css/zash.css" }}
   {{- $css := . | minify | fingerprint }}
 <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">

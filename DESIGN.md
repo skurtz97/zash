@@ -62,7 +62,7 @@ creation and character encoding.
   `-std=c23`, so there is nothing left to hold back for.
 - Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS. The tree
   also builds cleanly with GCC (`-std=c2x -pedantic -Wall -Wextra`),
-  which is checked from time to time to keep the code honest. The legacy
+  which is checked from time to time to keep the code honest. The
   z/OS XL C/C++ (`xlc`) is not a target.
 - What the code uses from C23: `[[noreturn]]`, `[[nodiscard]]`,
   `[[fallthrough]]`, `static_assert`, `alignas`, `<stdbool.h>`,

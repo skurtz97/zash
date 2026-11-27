@@ -27,9 +27,9 @@ web/
                        readme.md, design.md: written by `make docs`
   layouts/
     baseof.html        shell of every page
-    home.html          hero and the terminal card
-    single.html        a docs page, with the sidebar
-    list.html          a section index
+    home.html          hero, the measured benchmark, the README body
+    single.html        a docs page: sidebar, text, and its own contents
+    list.html          the docs index
     404.html
     partials/          head, docs-nav
   assets/
@@ -48,17 +48,19 @@ too, so `make docs` (the same target that writes `docs/` for the repository)
 puts copies here, and only here - they are ignored by git, like `docs/`:
 
 - `README.md` and `DESIGN.md` are already markdown, so they are copied with a
-  front-matter block added, the logo block pointed at `static/zash-logo.svg`,
-  a link into the other document turned into a `../design/` page link, and a
-  link to any other file in the tree turned into a GitHub link. `notitle`
-  there keeps `single.html` from printing the title twice, since each document
-  opens with its own heading.
+  front-matter block added. The logo block, the byline, the document's own
+  `## Contents` list and its first heading are dropped: the page gets a title
+  from the front matter, a logo from the site header and a contents list from
+  the sidebar, so none of those belong in the body. A link into the other
+  document becomes a `../design/` page link; a link to any other file in the
+  tree becomes a GitHub link.
 - The specification is a page too: `web/spec-md.py` turns typst's HTML
   export into markdown, keeping the heading ids the spec cross-references
   itself by and carrying the MathML over as it is (browsers render it, so the
-  page needs no TeX script). Typst has no markdown writer. The typeset HTML
-  export and the PDF are copied beside it, and the docs sidebar links all
-  three.
+  page needs no TeX script). Typst has no markdown writer. Its own contents
+  list is dropped for the same reason as the other two, though its section
+  numbering is kept. The typeset HTML export and the PDF are copied beside
+  it, and the docs sidebar links all three.
 - The source reference is the Doxygen HTML from `docs/html`, copied to
   `static/reference/`; its links are relative, so it serves as it is.
 
@@ -67,7 +69,11 @@ the pages are hand-written.
 
 No theme module is used: the CSS is a few hundred lines, and the palette comes
 from `packaging/zash-logo.svg` - mainframe navy, periwinkle and a signal blue.
-The site is dark only, on purpose.
+The site is dark only, on purpose. A docs page is three columns on a wide
+screen (sections, text, the page's own headings from Hugo's table of
+contents), and one column with a row of section links below 60rem. The home
+page's terminal is a real transcript, measured on Linux; the numbers in it
+are not decorative.
 
 The code blocks are highlighted with classes rather than inline styles
 (`markup.highlight.noClasses = false`), so `assets/css/chroma.css` has to match
