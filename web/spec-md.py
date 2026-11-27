@@ -18,7 +18,6 @@ FRONT = """---
 title: Specification
 weight: 60
 source: formal/zash-spec.typ
-notitle: true
 ---
 """
 
@@ -121,6 +120,9 @@ def main():
             lines[i] = f"{lines[i]} {{#{anchor}}}"
 
     text = "\n".join(lines)
+    # The page has a contents list in the sidebar; the document's own one is
+    # dropped, like the one in README.md and DESIGN.md on the site.
+    text = re.sub(r"^## Contents\n.*?(?=^## )", "", text, flags=re.S | re.M)
     for i in reversed(range(len(maths))):
         text = text.replace(f"MATH-{i}", maths[i])
 

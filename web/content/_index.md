@@ -10,36 +10,36 @@ Those are comfortable interactively but slow as scripting shells, large, and
 encourage scripts that run nowhere else. On z/OS that cost is real: CPU time is
 billed, and every `fork()` copies an address space.
 
-<div class="feature-grid">
-  <div class="card">
-    <span class="tag">cheap processes</span>
+<ol class="specs">
+  <li>
+    <span class="n">01</span>
     <h3>spawn(), not fork()</h3>
     <p>Children come from <code>spawn()</code>, so <code>_BPX_SHAREAS</code>
     can keep them in the same address space. Builtins cost no process at all,
     even in a pipeline or a command substitution.</p>
-  </div>
-  <div class="card">
-    <span class="tag">plain POSIX</span>
+  </li>
+  <li>
+    <span class="n">02</span>
     <h3>sh scripts, not a dialect</h3>
     <p>Scripts written for zash run under the existing <code>/bin/sh</code>,
     dash, FreeBSD sh and bash. The Korn features z/OS scripts use are there
     where they cost other scripts nothing.</p>
-  </div>
-  <div class="card">
-    <span class="tag">built for z/OS</span>
+  </li>
+  <li>
+    <span class="n">03</span>
     <h3>ASCII or EBCDIC</h3>
     <p>The character set is a compile-time choice and the source assumes
     neither. File tagging, <code>STEPLIB</code> and the z/OS shell behaviours
     scripts rely on are in scope.</p>
-  </div>
-  <div class="card">
-    <span class="tag">pleasant</span>
+  </li>
+  <li>
+    <span class="n">04</span>
     <h3>An interactive shell too</h3>
     <p>Job control, tab completion, history, emacs and vi editing, with
     bash's key bindings. None of it is initialised by a non-interactive
     shell.</p>
-  </div>
-</div>
+  </li>
+</ol>
 
 ## How it compares
 

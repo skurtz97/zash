@@ -1,18 +1,20 @@
 {{ with site.GetPage "/docs" }}
 <aside>
-  {{ $spec := "zash-spec" | relURL }}
-  {{ $ref := "reference/" | relURL }}
-  <div class="group">
+  <div class="group pages">
     <h2>Docs</h2>
     {{ range .Pages.ByWeight }}
-      <a href="{{ .RelPermalink }}"{{ if eq .RelPermalink $.RelPermalink }} aria-current="page"{{ end }}>{{ .Title }}</a>
+      {{ if eq .RelPermalink $.RelPermalink }}
+      <a href="{{ .RelPermalink }}" aria-current="page">{{ .Title }}</a>
+      {{ else }}
+      <a href="{{ .RelPermalink }}">{{ .Title }}</a>
+      {{ end }}
     {{ end }}
   </div>
-  <div class="group">
-    <h2>Source</h2>
-    <a href="{{ site.Params.repo }}/blob/main/README.md">README</a>
-    <a href="{{ site.Params.repo }}/blob/main/DESIGN.md">DESIGN.md</a>
-    <a href="{{ $spec }}.html">Specification (typeset HTML)</a>
+  {{ $spec := "zash-spec" | relURL }}
+  {{ $ref := "reference/" | relURL }}
+  <div class="group source">
+    <h2>More</h2>
+    <a href="{{ $spec }}.html">Specification (HTML)</a>
     <a href="{{ $spec }}.pdf">Specification (PDF)</a>
     <a href="{{ $ref }}">Source reference</a>
   </div>
