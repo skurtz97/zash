@@ -81,7 +81,10 @@ fi
 # tools are ASCII programs and the shell writes IBM-1047 into the pipe, so
 # those bytes reach od as octal escapes -- even /bin/sh cannot produce the
 # recorded text, and the character set cannot be fixed from the shell side.
-zos_skip="posix/printf-ext zash/ash-differences"
+# zash/script-errors: a directory reads as empty input and bit mode does not
+# decide access here, so its two POSIX cases cannot happen; tests/zos/
+# script-errors records what does.
+zos_skip="posix/printf-ext zash/ash-differences zash/script-errors"
 # IBM cmp and diff give up on output holding NUL bytes, which posix/printf-ext
 # produces on purpose.
 cmpcmd=$(command -v gcmp || echo cmp)

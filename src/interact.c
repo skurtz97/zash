@@ -19,6 +19,7 @@
 
 #include "charset.h"
 #include "exec.h"
+#include "var.h"
 #include "expand.h"
 #include "interact.h"
 #include "sys.h"
@@ -277,19 +278,15 @@ const char *expand_quietly(const char *raw, bool escapes) {
     alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
     jmploc jl;
     jmploc *prev = exc_handler;
-    unwind u;
     arena *volatile pa = arena_new();
     const char *volatile result = raw;
     int saved_status = exitstatus;
 
     parser_save(pstate);
-    unwind_save(&u);
     if (setjmp(jl.buf) == 0) {
-        exc_handler = &jl;
+        exc_catch(&jl);
         const char *text = escapes ? prompt_escapes(raw) : raw;
         result = expand_string(parse_text_parts(pa, text, strlen(text)), 0);
-    } else {
-        unwind_restore(&u);
     }
     exc_handler = prev;
     parser_restore(pstate);

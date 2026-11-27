@@ -12,6 +12,8 @@
 #include "charset.h"
 
 #include <ctype.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -279,7 +281,12 @@ static param *new_param(const char *name, size_t nlen) {
     pm->op = PS_NORMAL;
     if (isdigit((unsigned char)name[0])) {
         pm->type = PT_POS;
-        pm->pos = atoi(name);
+        /* A number too large for any parameter list is simply unset; INT_MAX
+         * is not a valid index, so the range check in param_value rejects it.
+         */
+        errno = 0;
+        long v = strtol(name, nullptr, 10);
+        pm->pos = errno == 0 && v <= INT_MAX ? (int)v : INT_MAX;
     } else if (is_special_param((unsigned char)name[0])) {
         pm->type = PT_SPECIAL;
         pm->special = name[0];
@@ -934,6 +941,11 @@ static void lex_token(void) {
     tok.kw = KW_NONE;
     switch (c) {
     case PEOF:
+        /* A here-document with no body before the end of input has an empty
+         * body, not the delimiter as its body.  Read it so the delimiter
+         * word never stands in for one. */
+        if (here_head)
+            read_heredocs();
         tok.t = T_EOF;
         return;
     case '\n':
@@ -1029,7 +1041,7 @@ static bool alias_expand(void) {
     if (!alias_count || !tok.bare)
         return false;
     alias *a = alias_find(tok.word->parts->u.lit.s);
-    if (!a || a->in_use)
+    if (!a || input_alias_active(a))
         return false;
     tok_pushed = false;
     input_push_alias(a);
@@ -2118,7 +2130,7 @@ typedef struct parser_state {
 } parser_state;
 
 static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
-               "PARSER_STATE_SIZE in parser.h is too small");
+              "PARSER_STATE_SIZE in parser.h is too small");
 
 /**
  * @brief Save the parser's state and reset it.

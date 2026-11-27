@@ -27,7 +27,9 @@ echo "${u:=assigned}" "$u"
 x=abcabc; echo "${x#*b}" "${x##*b}" "${x%b*}" "${x%%b*}" "${#x}"
 x='a*b'; echo "${x#a\*}" "${x#"a*"}" "${x%'*b'}"
 x=/usr/local/bin/sh; echo "${x##*/}" "${x%/*}"
-echo "${#}" "${#@}" 2>/dev/null
+# "${#@}" counts parameters in ksh and bash but is the length of "$*" in
+# dash, so it is zash/param-len-at.sh's business, not this file's.
+echo "${#}"
 echo ${x:+"quoted alt"} | wc -w | tr -d ' '
 a=1; b='$a'; echo "$b" ${b}
 echo "$(echo "nested $(echo "deeper")")"

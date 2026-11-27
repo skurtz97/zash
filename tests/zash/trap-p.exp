@@ -1,0 +1,5 @@
+trap -- 'echo hi' USR1
+trap -- 'echo err' ERR
+---
+trap -- 'echo b' USR2
+[status 0]

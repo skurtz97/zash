@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "var.h"
 #include "expand.h"
 
 /* A here-document up to this size fits in a pipe without blocking. */
@@ -125,6 +126,27 @@ static int heredoc_open(const redir *r) {
 }
 
 /**
+ * @brief Open an output file under `set -C`.
+ *
+ * O_EXCL makes the check and the creation one step, so the `set -C; echo $$ >
+ * lock` idiom has one winner.  A file that exists and is not a regular file
+ * (/dev/null, a FIFO) is opened as usual, as bash does.
+ *
+ * @param path The file name.
+ * @return A descriptor, or -1 with errno set (EEXIST if the file exists).
+ */
+static int open_noclobber(const char *path) {
+    int fd = sys_open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    if (fd >= 0 || errno != EEXIST)
+        return fd;
+    struct stat st;
+    if (stat(path, &st) == 0 && !S_ISREG(st.st_mode))
+        return sys_open(path, O_WRONLY, 0666);
+    errno = EEXIST;
+    return -1;
+}
+
+/**
  * @brief Open the file a redirection names, honouring `noclobber`.
  * @param r    The redirection (its operator decides the open mode).
  * @param path The expanded file name.
@@ -143,13 +165,8 @@ static int open_file(const redir *r, const char *path) {
         flags = O_WRONLY | O_CREAT | O_APPEND;
         break;
     case R_OUT:
-        if (opt.noclobber) {
-            struct stat st;
-            if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
-                errno = EEXIST;
-                return -1;
-            }
-        }
+        if (opt.noclobber)
+            return open_noclobber(path);
         [[fallthrough]];
     default:
         flags = O_WRONLY | O_CREAT | O_TRUNC;

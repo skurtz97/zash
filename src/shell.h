@@ -228,17 +228,44 @@ static inline void out_putc(output *o, char c) {
  */
 enum { EXC_ERROR = 1, EXC_EXIT };
 
+/*
+ * Global state an exception must put back: the variable scopes, redirections
+ * and inputs that were pushed below the frame that catches it.  The records
+ * themselves live in the frames in between, so they are captured when the
+ * handler is armed and put back by exc_raise() before the jump, while those
+ * frames are still alive.
+ */
+struct varscope;
+struct redirsave;
+struct input_src;
+
 /**
- * @brief A place exc_raise() can jump to. Set with setjmp(jl.buf).
+ * @brief Shell state that an exception handler restores.
+ */
+typedef struct unwind {
+    struct varscope *scope;
+    struct redirsave *redir;
+    struct input_src *input;
+} unwind;
+
+/**
+ * @brief A place exc_raise() can jump to.
+ *
+ * Arm it with exc_catch() before setjmp(jl.buf); the snapshot so taken is
+ * what exc_raise() puts back before the jump.
  */
 typedef struct jmploc {
     jmp_buf buf;
+    unwind u; /**< state to restore, captured by exc_catch() */
 } jmploc;
 
 extern jmploc *exc_handler;
 extern int exc_code; /**< the exception being propagated */
 extern int exitstatus;
 
+void exc_catch(jmploc *jl);
+void unwind_save(unwind *u);
+void unwind_restore(const unwind *u);
 [[noreturn]] void exc_raise(int exc);
 [[noreturn]] void sh_error(const char *fmt, ...) PRINTFLIKE(1, 2);
 void sh_warn(const char *fmt, ...) PRINTFLIKE(1, 2);
