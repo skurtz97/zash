@@ -1,0 +1,5 @@
+255 10 35 15
+8
+rc=2
+arithmetic: bad number base: "1#0"
+[status 0]

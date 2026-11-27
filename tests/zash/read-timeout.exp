@@ -1,0 +1,7 @@
+SHELL: line 1: read: -t: bad timeout
+nan 2
+huge 1
+read: hi
+SHELL: line 1: read: -t: bad timeout
+neg 2
+[status 0]

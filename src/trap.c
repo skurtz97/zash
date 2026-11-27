@@ -267,10 +267,28 @@ void trap_poll(void) {
             got_signal[sig] = 0;
             const char *action = trap_action[sig];
             if (action && *action) {
-                /* Run a copy: the action may replace its own trap. */
+                /* Run a copy: the action may replace its own trap.  An error
+                 * in the action raises after the state is back, so the next
+                 * poll runs the remaining signals instead of skipping them. */
                 int saved = exitstatus;
                 arena_marker mark = arena_mark(&scratch);
-                eval_string(arena_strndup(&scratch, action, strlen(action)), 0);
+                jmploc jl;
+                jmploc *prev = exc_handler;
+                if (setjmp(jl.buf) == 0) {
+                    exc_catch(&jl);
+                    eval_string(arena_strndup(&scratch, action, strlen(action)),
+                                0);
+                } else {
+                    exc_handler = prev;
+                    running = false;
+                    for (int s = sig; s <= MAXSIG; s++)
+                        if (got_signal[s]) {
+                            trap_pending = (sig_atomic_t)s;
+                            break;
+                        }
+                    exc_raise(exc_code); /* exitstatus is the shell's now */
+                }
+                exc_handler = prev;
                 arena_release(&scratch, mark);
                 exitstatus = saved;
             } else if (sig == SIGINT && opt.interactive) {
@@ -321,6 +339,27 @@ void trap_reset_child(void) {
 }
 
 /**
+ * @brief Give up the signals the shell ignored for itself, before `exec`.
+ *
+ * A trapped signal's handler is reset by the kernel when the image is
+ * replaced, so only SIG_IGN needs undoing here.  The trap text is left
+ * alone: a failed `exec` leaves the shell running, and its EXIT trap still
+ * has to run.  Nothing else calls this after a failure, so the shell_ignored
+ * bookkeeping is simply cleared.
+ */
+void trap_reset_exec(void) {
+    if (!have_shell_ignored)
+        return;
+    set_handler(SIGINT, SIG_DFL);
+    for (int sig = 1; sig <= MAXSIG; sig++) {
+        if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig])
+            set_handler(sig, SIG_DFL);
+    }
+    sigemptyset(&shell_ignored);
+    have_shell_ignored = false;
+}
+
+/**
  * @brief Run the ERR trap after a command has failed.
  *
  * The action sees the failing status in `$?`, and that status is still
@@ -338,7 +377,7 @@ void trap_run_err(void) {
     jmploc jl;
     jmploc *prev = exc_handler;
     if (setjmp(jl.buf) == 0) {
-        exc_handler = &jl;
+        exc_catch(&jl);
         eval_string(arena_strndup(&scratch, action, strlen(action)), 0);
     } else {
         exc_handler = prev;
@@ -427,26 +466,49 @@ static void print_signal(int sig) {
  * @brief The `trap` builtin: `trap [-p]`, `trap action signal...`,
  * `trap - signal...`.
  */
+/**
+ * @brief Print one signal's trap in the form that would set it.
+ * @param sig Signal number, 0 for EXIT, TRAP_ERR for ERR.
+ */
+static void print_trap(int sig) {
+    const char *shown = trap_action[sig];
+    if (!shown && show_parent)
+        shown = parent_action[sig];
+    if (!shown)
+        return;
+    out_puts(&out1, "trap -- ");
+    out_quote(&out1, shown);
+    out_putc(&out1, ' ');
+    print_signal(sig);
+    out_putc(&out1, '\n');
+}
+
 int builtin_trap(int argc, char **argv) {
+    bool print = false;
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "-p"))
-        i++; /* "trap -p" prints, like "trap" alone */
+    if (i < argc && !strcmp(argv[i], "-p")) {
+        print = true; /* "trap -p" prints, like "trap" alone */
+        i++;
+    }
     if (i < argc && !strcmp(argv[i], "--"))
         i++;
     if (i >= argc) {
-        for (int sig = 0; sig <= TRAP_ERR; sig++) {
-            const char *shown = trap_action[sig];
-            if (!shown && show_parent)
-                shown = parent_action[sig];
-            if (!shown)
-                continue;
-            out_puts(&out1, "trap -- ");
-            out_quote(&out1, shown);
-            out_putc(&out1, ' ');
-            print_signal(sig);
-            out_putc(&out1, '\n');
-        }
+        for (int sig = 0; sig <= TRAP_ERR; sig++)
+            print_trap(sig);
         return 0;
+    }
+    if (print) {
+        int status = 0;
+        for (; i < argc; i++) {
+            int sig = signal_number(argv[i]);
+            if (sig < 0) {
+                sh_warn("trap: %s: bad signal", argv[i]);
+                status = 1;
+                continue;
+            }
+            print_trap(sig);
+        }
+        return status;
     }
     const char *action = nullptr;
     if (!strcmp(argv[i], "-"))

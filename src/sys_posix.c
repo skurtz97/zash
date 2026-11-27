@@ -3,7 +3,7 @@
  * @brief Platform layer for Linux and other POSIX systems, built on
  * posix_spawn().
  */
-#define _GNU_SOURCE /* pipe2() */
+#define _GNU_SOURCE /* posix_spawn_file_actions_addtcsetpgrp_np() */
 
 #include <errno.h>
 #include <fcntl.h>
@@ -176,21 +176,29 @@ pid_t sys_spawn(const spawn_req *rq) {
  * descriptor the script names in a redirection.
  */
 int sys_pipe(int fd[2]) {
-    if (pipe2(fd, O_CLOEXEC) < 0)
+    /* pipe2() is not on every POSIX platform (macOS lacks it), so the ends
+     * are made close-on-exec here instead. */
+    if (pipe(fd) < 0)
         return -1;
     for (int i = 0; i < 2; i++) {
-        if (fd[i] >= SYS_NFD)
-            continue;
-        int high = fcntl(fd[i], F_DUPFD_CLOEXEC, SYS_NFD);
-        if (high < 0) {
-            int err = errno;
+        if (fd[i] < SYS_NFD) {
+            int high = fcntl(fd[i], F_DUPFD_CLOEXEC, SYS_NFD);
+            if (high < 0) {
+                int perr = errno;
+                close(fd[0]);
+                close(fd[1]);
+                errno = perr;
+                return -1;
+            }
+            close(fd[i]);
+            fd[i] = high;
+        } else if (fcntl(fd[i], F_SETFD, FD_CLOEXEC) < 0) {
+            int perr = errno;
             close(fd[0]);
             close(fd[1]);
-            errno = err;
+            errno = perr;
             return -1;
         }
-        close(fd[i]);
-        fd[i] = high;
     }
     return 0;
 }
