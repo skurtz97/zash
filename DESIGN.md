@@ -325,6 +325,23 @@ never assumes either:
   searched in source order, because collation differs.
 - Character literals only. Never a numeric code for a character.
 
+zash copies bytes and transcodes nothing, the way `/bin/sh` does.  On
+z/OS the conversion is the runtime's, driven by the file's tag (and by
+`_BPXK_AUTOCVT` for an EBCDIC program): the ASCII build turns automatic
+conversion on for itself and tags its pipes EBCDIC, while the EBCDIC
+build leaves the process setting alone.  A tag is file-system metadata,
+not repository content, so a checkout whose UTF-8 files are tagged
+`ISO8859-1` makes `cat` read each UTF-8 byte as a Latin-1 character: an
+em dash arrives as `â€”`.  `chtag -tc UTF-8` corrects the tag;
+`cat -B` skips conversion for one command.
+
+The line editor is the one place that looks at encoding: an ASCII build
+treats UTF-8 continuation bytes as part of the character before them, so
+cursor motion, deletion and redraw keep a multi-byte character whole.
+It assumes single-width characters; double-width (CJK) text and
+combining marks are not measured.  The EBCDIC build is single-byte
+throughout, which is what IBM-1047 is.
+
 ## Memory
 
 - `scratch`: a bump arena used as a stack. A command takes a mark,
