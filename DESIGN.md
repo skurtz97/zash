@@ -326,14 +326,16 @@ never assumes either:
 - Character literals only. Never a numeric code for a character.
 
 zash copies bytes and transcodes nothing, the way `/bin/sh` does.  On
-z/OS the conversion is the runtime's, driven by the file's tag (and by
-`_BPXK_AUTOCVT` for an EBCDIC program): the ASCII build turns automatic
-conversion on for itself and tags its pipes EBCDIC, while the EBCDIC
-build leaves the process setting alone.  A tag is file-system metadata,
-not repository content, so a checkout whose UTF-8 files are tagged
-`ISO8859-1` makes `cat` read each UTF-8 byte as a Latin-1 character: an
-em dash arrives as `â€”`.  `chtag -tc UTF-8` corrects the tag;
-`cat -B` skips conversion for one command.
+z/OS the conversion is the runtime's, driven by the file's tag: the ASCII
+build turns automatic conversion on for itself and tags its pipes EBCDIC,
+while the EBCDIC build leaves the process setting alone.  The repository
+follows the zopen convention, which codes to CCSID 819 (ISO8859-1) and
+has git check text out tagged `ISO8859-1`; `.gitattributes` names the few
+files whose text is not representable in Latin-1 so they are checked out
+as UTF-8 instead.  A tag is file-system metadata, so a file whose bytes
+and tag disagree is read as the tag says: `cat -W
+filecodeset=UTF-8,pgmcodeset=IBM-1047` reads such a file correctly, and
+`cat -B` turns conversion off for one command.
 
 The line editor is the one place that looks at encoding: an ASCII build
 treats UTF-8 continuation bytes as part of the character before them, so
