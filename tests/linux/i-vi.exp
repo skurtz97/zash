@@ -35,5 +35,13 @@ $  abcdef
 SHELL: abcdef: not found
 $ echo bdef
 bdef
+$ echo apple
+apple
+$ echo banana
+banana
+$ echo apple
+apple
+$ echo apple
+apple
 $ exit
 [status 0]

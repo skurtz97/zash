@@ -44,5 +44,15 @@ send echo abcdef\x1b0wx
 send l.
 send \r
 expect echo bdef
+# `/` typed over the previous pattern and backspaced to empty repeats the
+# previous search, not a mix of the two patterns.
+send echo apple\r
+expect apple
+send echo banana\r
+expect banana
+send \x1b/apple\r\r
+expect echo apple
+send \x1b/ban\x7f\x7f\x7f\r\r
+expect echo apple
 send exit\r
 END
