@@ -266,16 +266,36 @@ static intmax_t apply(const arith *a, binop op, intmax_t x, intmax_t y) {
  */
 static intmax_t parse_based(arith *a, const char *p, const char *hash) {
     int base = 0;
-    for (const char *q = p; q < hash; q++)
+    for (const char *q = p; q < hash; q++) {
         base = base * 10 + (*q - '0');
-    if (base < 2 || base > 36)
+        if (base > 64)
+            arith_error(a, "bad number base");
+    }
+    if (base < 2)
         arith_error(a, "bad number base");
-    char *end;
-    errno = 0;
-    uintmax_t v = strtoumax(hash + 1, &end, base);
-    if (errno || end == hash + 1 || isalnum((unsigned char)*end) || *end == '_')
+    /*
+     * The digit set of ksh and bash.  Spelling it out beats arithmetic on
+     * character codes: the letters are not contiguous in EBCDIC.
+     */
+    static const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyz"
+                                 "ABCDEFGHIJKLMNOPQRSTUVWXYZ@_";
+    uintmax_t v = 0;
+    const char *q = hash + 1;
+    for (; *q; q++) {
+        const char *d = strchr(digits, *q);
+        if (!d)
+            break;
+        uintmax_t dv = (uintmax_t)(d - digits);
+        if (dv >= (uintmax_t)base)
+            break;
+        if (v > (UINTMAX_MAX - dv) / (uintmax_t)base)
+            arith_error(a, "bad number");
+        v = v * base + dv;
+    }
+    /* No digits, or a digit the base does not have (16#0x10, 16# f). */
+    if (q == hash + 1 || (*q && strchr(digits, *q)))
         arith_error(a, "bad number");
-    a->p = end;
+    a->p = q;
     return (intmax_t)v;
 }
 
