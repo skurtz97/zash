@@ -515,6 +515,20 @@ static int b_read(int argc, char **argv) {
     return eof ? 1 : 0;
 }
 
+/**
+ * @brief Read one line into REPLY, for `select`.
+ *
+ * `select` reads its answer exactly as a script would with `read REPLY`,
+ * so that is what it does: the backslash rules, the end-of-input status
+ * and the variable are the builtin's.
+ *
+ * @return The status `read` returns: 0, or 1 at end of input.
+ */
+int builtin_read_reply(void) {
+    char *argv[] = {"read", "REPLY", nullptr};
+    return b_read(2, argv);
+}
+
 /* ---- getopts --------------------------------------------------------- */
 
 /**

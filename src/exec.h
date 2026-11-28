@@ -228,6 +228,7 @@ int eval_cond(const cond *c);
 int builtin_printf(int argc, char **argv);
 int builtin_command(int argc, char **argv);
 int builtin_exec(int argc, char **argv);
+int builtin_read_reply(void);
 int builtin_print(int argc, char **argv);
 int builtin_whence(int argc, char **argv);
 int builtin_setvar(int argc, char **argv);
