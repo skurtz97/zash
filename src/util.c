@@ -5,6 +5,7 @@
  */
 #include "shell.h"
 
+#include <assert.h>
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
@@ -15,6 +16,8 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
+#include "exec.h"
+#include "var.h"
 #include "parser.h"
 
 /* ---- heap ------------------------------------------------------------ */
@@ -153,6 +156,8 @@ static void arena_drop_chunk(arena *a, arena_chunk *c) {
 static void arena_add_chunk(arena *a, size_t need) {
     size_t size = ARENA_CHUNK - sizeof(arena_chunk);
     arena_chunk *c;
+    if (need > SIZE_MAX / 2) /* sizeof *c + size must not wrap */
+        out_of_memory();
     if (need <= size && a->spare) {
         c = a->spare;
         a->spare = nullptr;
@@ -180,6 +185,8 @@ static void arena_add_chunk(arena *a, size_t need) {
  * @return Uninitialised memory aligned for any object.
  */
 void *arena_alloc(arena *a, size_t n) {
+    if (n > SIZE_MAX / 2) /* align_up() must not wrap */
+        out_of_memory();
     n = align_up(n);
     if ((size_t)(a->end - a->next) < n)
         arena_add_chunk(a, n);
@@ -200,8 +207,10 @@ void *arena_alloc(arena *a, size_t n) {
  * @param oldn Its size.
  * @param newn Size wanted.
  * @return The block, possibly moved.
+ * @pre `newn >= oldn`: this grows a block, it never shrinks one.
  */
 void *arena_grow(arena *a, void *p, size_t oldn, size_t newn) {
+    assert(newn >= oldn);
     size_t olda = align_up(oldn);
     size_t newa = align_up(newn);
     if (p && (char *)p + olda == a->next &&
@@ -515,11 +524,49 @@ int exc_code;
  */
 int exitstatus;
 
+/*
+ * Restore what exc_raise() unwinds.  Defined here, next to the jump, because
+ * they reach into the arenas, scopes and inputs that modules own.
+ */
+
+/**
+ * @brief Record the state an exception handler must put back.
+ */
+void unwind_save(unwind *u) {
+    u->scope = var_scope;
+    u->redir = redir_top;
+    u->input = input;
+}
+
+/**
+ * @brief Undo redirections, variable scopes and inputs back to a saved state.
+ */
+void unwind_restore(const unwind *u) {
+    redir_unwind(u->redir);
+    scope_unwind(u->scope);
+    input_unwind(u->input);
+}
+
+/**
+ * @brief Arm a handler: capture the state to restore and make it innermost.
+ *
+ * Follow with setjmp(jl->buf) in the same frame.
+ *
+ * @param jl The handler.
+ */
+void exc_catch(jmploc *jl) {
+    unwind_save(&jl->u);
+    exc_handler = jl;
+}
+
 /**
  * @brief Raise a shell exception.
  *
- * Control passes to the innermost handler installed in #exc_handler.  With
- * no handler the shell exits.
+ * The handler's recorded state is put back first, while the frames that own
+ * it are still alive: after longjmp() they are gone, and walking the chains
+ * through them would read dead stack (C11 7.13.2.1).  Control then passes to
+ * the innermost handler installed in #exc_handler.  With no handler the shell
+ * exits.
  *
  * @param exc EXC_ERROR or EXC_EXIT.
  */
@@ -527,6 +574,7 @@ void exc_raise(int exc) {
     if (!exc_handler)
         exit_shell(exitstatus);
     exc_code = exc;
+    unwind_restore(&exc_handler->u);
     longjmp(exc_handler->buf, exc);
 }
 

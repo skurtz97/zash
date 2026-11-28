@@ -9,7 +9,7 @@ description: What works on Linux and on z/OS today, and what is still from docum
 
 Feature-complete for a first release: the scripting core, the FreeBSD and Korn
 extensions, job control, and the interactive layer (built-in editor with emacs
-and vi modes, completion, history, `fc`, libedit optional). It builds
+and vi modes, completion, history, `fc`). It builds
 warning-free with Clang as C23 and passes its suite plain, under ASan/UBSan and
 under Valgrind.
 
@@ -31,7 +31,7 @@ platforms' C libraries. A system whose libc is older still builds it.
 
 - bash or ksh93 extensions: arrays, process substitution, `${var//a/b}`, brace
   expansion, coprocesses.
-- The legacy z/OS XL C/C++ compiler (`xlc`).
+- The z/OS XL C/C++ compiler (`xlc`).
 - Portability to every UNIX. Linux is supported and most development and all
   sanitizer testing happens there; other POSIX systems will probably work but
   are not a target.

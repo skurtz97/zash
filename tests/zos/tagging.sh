@@ -9,10 +9,10 @@
 # The shell's own CCSID is printed as "self" so that one .exp serves both
 # builds: ISO8859-1 for an ASCII build, IBM-1047 for an EBCDIC build.
 #
-# VERIFY: run on z/OS 3.1; the ls -T format is "t IBM-1047 T=on name".
-# An ASCII build writes IBM-1047 text through ">" with no tag variable set,
-# as /bin/sh does (src/sys_zos.c, tag_redir); DESIGN.md, "File tags", still
-# says the first writer's CCSID, which does not match the code yet.
+# Verified on z/OS 3.1; the ls -T format is "t IBM-1047 T=on name".  An
+# ASCII build tags the file a ">" creates and converts its own writes to
+# IBM-1047, so the file holds what /bin/sh would have written (DESIGN.md,
+# "File tags and automatic conversion", has the table).
 command -v chtag >/dev/null 2>&1 || exit 77
 if [ "$(printf '\101')" = A ]; then self=ISO8859-1; else self=IBM-1047; fi
 
@@ -95,3 +95,16 @@ chtag -r u1047
 "$TSH" s819
 . ./s819
 "$TSH" u1047
+
+echo "-- binary output through a redirect"
+# The tag and the conversion live on the descriptor, so a child inherits
+# both.  A program that writes binary turns conversion off for its own
+# output, and the archive must then be the one /bin/sh's redirect makes.
+if command -v gzip >/dev/null 2>&1; then
+    /bin/sh -c 'gzip -c plain >g1'
+    "$TSH" -c 'gzip -c plain' >g2
+    "$TSH" -c 'gzip -c plain >g3'
+    cmp -s g1 g2 && echo "stdout: same archive"
+    cmp -s g1 g3 && echo "redirect: same archive"
+    gzip -dc g2 | head -n 1
+fi

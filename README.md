@@ -45,22 +45,32 @@ zash is for shops that care about that:
 - People who type at it. File and command completion, history and line
   editing are in scope, provided they cost a script nothing.
 
-It aims to be the dash of z/OS, but more usable interactively.
+It aims to be the dash of z/OS, but more usable interactively, and the
+successor to the shell it replaces: IBM's `/bin/sh` is of the KornShell
+line, and the ksh88 constructs z/OS scripts use -- `print`, `whence`,
+`typeset`, `function f { }`, `[[ ]]`, `(( ))`, `let`, aliases, `trap ...
+ERR`, `read -t` -- are all here, so a script written for the IBM shell
+runs under zash unchanged. Where the two do differ, it is because the IBM
+shell departs from POSIX, or because the feature is one zash declines;
+[Deliberate differences](DESIGN.md#deliberate-differences-from-other-shells)
+says which, and `bench/README.md` records every difference the two shells
+show on the POSIX test corpus.
 
 ## Goals
 
-1. A drop-in replacement for the z/OS `/bin/sh` for POSIX scripts,
-   including the z/OS behaviours scripts rely on (`_BPX_SHAREAS`,
-   `_BPX_SPAWN_SCRIPT`, `STEPLIB`, file tagging).
+1. A drop-in replacement for the z/OS `/bin/sh` for POSIX scripts and
+   for the ksh88 constructs those scripts use, including the z/OS
+   behaviours scripts rely on (`_BPX_SHAREAS`, `_BPX_SPAWN_SCRIPT`,
+   `STEPLIB`, file tagging).
 2. Script performance at least equal to `/bin/sh`, measured on z/OS,
    by using `spawn()` instead of `fork()` and by not creating a process at
    all for builtins, even in pipelines and command substitutions.
 3. Interactive comfort that is free for scripts: job control, tab
    completion for files and commands, history, emacs- and vi-style
    editing. The keys are bash's, and `bind '^[[H'=beginning-of-line`
-   moves one in the BSD shells' notation. A built-in editor is the
-   default and libedit is a compile-time alternative. Neither is
-   initialised by a non-interactive shell.
+   moves one in the BSD shells' notation. The editor is built in, with
+   no terminfo or curses dependency, and a non-interactive shell never
+   initialises it.
 4. The Korn shell features z/OS scripts actually use: `print`,
    `whence`, `typeset`, `function name { }`, `(( ))`, `let`, aliases.
    They are accepted only where they cost other scripts nothing.
@@ -74,7 +84,7 @@ It aims to be the dash of z/OS, but more usable interactively.
 
 - bash or ksh93 extensions: arrays, process substitution,
   `${var//a/b}`, brace expansion, coprocesses.
-- Being buildable with the legacy z/OS XL C/C++ compiler (`xlc`).
+- Being buildable with the z/OS XL C/C++ compiler (`xlc`).
 - Portability to every UNIX. Linux is supported: most development and all
   sanitizer testing happens there. Other POSIX systems will probably work,
   but are not a target.
@@ -109,7 +119,6 @@ version. That stays the reference, and it is what Linux builds use.
 ```sh
 make                 # Linux, clang, -std=c23
 make zash            # Linux: the same build, named exactly
-make EDIT=libedit LDLIBS=-ledit   # use libedit, not the built-in editor
 make check           # run the test suite
 make asan            # build zash-asan (ASan + UBSan) and run the tests
 make valgrind        # run the tests under Valgrind
@@ -207,7 +216,7 @@ code in one small file. That is what makes the Linux tooling useful.
 On Linux the shell is feature-complete for its first release: the
 scripting core, the FreeBSD and Korn extensions, job control, and the
 interactive layer (built-in editor with emacs and vi modes, completion,
-history and `fc`, libedit optional). It builds warning-free with Clang as
+history and `fc`). It builds warning-free with Clang as
 C23 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 
 On z/OS it builds in both character modes with Open XL, 64-bit, passes
@@ -363,6 +372,20 @@ On the machine measured here PLPA is full, so the IPL-time LPA already
 overflows into the common page data set (`ILR005E`). That is a system to
 clean up rather than a reason to skip the add: the add put 12 MB into the
 common area, which had 255 MB free.
+
+### zopen / ASCII builds: avoid double pipe conversion
+
+An ASCII build tags pipes IBM-1047 (EBCDIC) so that EBCDIC readers see
+EBCDIC. Between two ASCII programs that costs two conversions per byte —
+write through the tag to 1047, then read through it back to ASCII.
+`set +o pipetag` avoids both conversions when no EBCDIC tool is in the
+pipeline. The setting can go in `.profile` or a per-script `set +o
+pipetag` at the top.
+
+```sh
+# In an ASCII build, make pipes between ASCII tools pay zero conversion:
+set +o pipetag
+```
 
 ## Roadmap
 

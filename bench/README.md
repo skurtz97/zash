@@ -264,6 +264,15 @@ process is mostly waiting for the runtime to come up, which costs almost
 no CPU. `startup.sh` measures it, by the wall clock, one start per
 `shell -c :` and one per `shell script`.
 
+A cell is the fastest of `BENCH_R` rounds (default 5) of `BENCH_N`
+starts (default 100), and the two columns of a row are measured one
+after the other inside each round, so they see the same load. A minimum
+is the right summary because contention only ever adds time; the
+comment at the top of the script says why `awk` is not used. On a shared
+z/OS machine the absolute numbers still move with whatever else the LPAR
+is running: read a run's rows against each other, not against a table
+from a different day.
+
 It matters for anything that starts zash often: a script with a `#!`
 line, `zash -c`, a spawned subshell. It does not matter for a long
 interactive session.
@@ -271,6 +280,53 @@ interactive session.
 Measured with 100 starts each: `-c :` is a bare start, `script` is the
 kernel starting the shell on a one-line file, which is what a `#!` line
 does.
+
+## The host's sh
+
+`compat.sh` runs every `tests/posix` script under zash and under the
+shell this host calls `sh`, each in its own directory, and lists the ones
+whose output or status differ:
+
+```sh
+sh bench/compat.sh ./zash [/bin/sh]
+```
+
+The `.exp` files are a reference shell's output, so this is not a test.
+It measures how close a script that names `#!/bin/sh` gets to the meaning
+that name has here, which is the compatibility zash aims for. On z/OS
+today, 10 of the 38 scripts agree and 28 differ: most differences are
+wording that POSIX leaves to the shell (an IBM sh says `FSUM7351 not
+found` where zash says `not found`), and the rest are behaviour worth
+reading one at a time. Linux numbers are lower-information, because
+`/bin/sh` there is usually bash while the `.exp` files come from dash.
+
+Every one of the 28 has been read, and none of them is a zash bug: zash
+agrees with dash on all 38 (that is what the suite says), and the
+falling-out is the IBM shell's. The groups:
+
+| Scripts | What IBM sh does | POSIX / other shells |
+| --- | --- | --- |
+| charset, collate.ascii, test-ops | `[ a \< b ]` fails with `FSUM6807 expression syntax error` | required by POSIX since 1992 |
+| functions, func-edge | arithmetic that spans a newline is `FSUM7425 unknown operator` | whitespace, as in every other shell |
+| readcmd | no `fc`, so `$(fc ...)` is `FSUM7351 not found` | `fc` is a POSIX special builtin |
+| invoke | a script read from standard input loses its backquotes | — |
+| builtins, control | `echo -n` prints `-n` as text | `-n` is unspecified but universal |
+| heredoc | an unterminated here-document at end of file is an error | dash ends it silently, bash warns |
+| arith, arith-edge | `9223372036854775807 + 1` is a fatal error | overflow is undefined; zash wraps |
+| edge, expand-edge | quotes inside `${y:-"q r"}` stay literal; unquoted `$@` keeps empty fields | the dash meaning is the usual one |
+| split | a trailing `IFS` delimiter makes an empty last field | both families drop it |
+| cmdsub | `: $(exit 7)` is 7 | `:` succeeds, so 0 |
+| errexit, errexit-edge | `set -e` reaches into `&&` lists and subshells | it does not |
+| traps | a subshell survives `kill -INT $$`; the script runs on with status 0 instead of dying at 130 | zash and dash die, like the shell itself would |
+| misc | `echo ~` with `HOME` unset stays `~` | unspecified; ash prints nothing |
+| misc-builtins | `type nosuch` is status 1 and says `not a shell builtin` | a status over 0; zash says 127, like bash |
+| params, read-edge, redir, redir-edge, vars | every failure is status 1 | the ash family uses 2 for redirection and assignment errors ([Deliberate differences](../DESIGN.md#deliberate-differences-from-other-shells)) |
+| printf-ext | bytes 193-194 where zash prints 65-66 | the IBM sh is EBCDIC on that path |
+
+The `params, read-edge, redir, redir-edge, vars` row is the only one
+where the choice is ours rather than IBM's: zash follows the ash family,
+as `DESIGN.md` says it would, so a script written for ksh on z/OS that
+tests `$?` against 1 will see 2 for a failed redirection.
 
 z/OS, ASCII build, `-m64`, 200 starts:
 
@@ -304,6 +360,41 @@ for comparing rows within one run, not across machines or days.
 The clock is `tests/tools/now.c`, ten lines, because `/bin/date` on z/OS
 has no sub-second format. `BENCH_N` sets the number of starts, and
 `BENCH_NOW` points at a different clock.
+
+## The line editor
+
+The editor is built in, and `editor.py` is what made that decision easy.
+It measures the two costs the off-the-shelf editor changed, both in the
+interactive path that `run.sh` and `startup.sh` do not touch, on a
+pseudo-terminal: `BENCH_N` starts, each timed from just before the fork
+to the first byte of the prompt, then `BENCH_KEYS` keys typed one at a
+time, each timed from the write to its echo.
+
+```sh
+python3 bench/editor.py ./zash dash bash     # any shells, it types at each
+```
+
+Linux, `-O3`, 20 and then 50 starts, keys medians of 200:
+
+| editor | start | one key |
+| --- | --- | --- |
+| built-in | 0.94-1.02 ms | 7.2-8.5 us |
+| libedit | 1.20-1.27 ms | 7.2-7.4 us |
+
+libedit, which zash could be built against (`make EDIT=libedit`) until it
+was dropped, paid about a third of a millisecond more to get to the
+prompt: three more shared libraries to load (libedit, ncurses, and the
+terminfo entry it reads), `el_init()`, an `~/.editrc` attempt, and the
+copy of the shell's history into libedit. Every key costs the same either
+way; the round trip is the terminal driver and the scheduler, and the
+editor's own work on a key is too small to see through that.
+
+So the built-in editor wins the start that never edits, which is the case
+`make check` and a `#!` line are; for a session spent typing, the two are
+the same. Neither forks or execs per key, which is the cost that would
+have mattered. DESIGN.md records the rest of the reason: FreeBSD and
+NetBSD `sh` use libedit because it is in their base system, and z/OS has
+no such thing.
 
 ## Address mode: 64-bit now
 

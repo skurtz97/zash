@@ -1,6 +1,9 @@
 # printf: conversions, widths, escapes and errors.
 printf '%5.2f|%-8.3e|%g|%G\n' 3.14159 31415.9 0.0001 1e20
 printf '%*d|%-*d|%.*f\n' 6 42 6 42 2 2.71828
+# A negative '*' precision means no precision at all; a negative width
+# is a '-' flag.  (It used to build "%.-5jd", which printf rejected.)
+printf '%.*d|%.*s|%*.*f|%0*d|\n' -5 1 -1 abc 3 -2 1.5 -6 42
 printf '%c%c%c\n' abc "" z | od -An -c | tr -s ' '
 printf '%5c|%-5c|\n' x y
 printf '%x %X %o %u %i\n' 255 255 8 42 -7

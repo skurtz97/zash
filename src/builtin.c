@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "var.h"
 #include "sys.h"
 #include "parser.h"
 #include "interact.h"
@@ -209,6 +210,8 @@ int builtin_exec(int argc, char **argv) {
         i++;
     if (i >= argc)
         return 0; /* redirections only: the caller makes them permanent */
+    if (opt.interactive && !in_subshell)
+        return shell_exec_try(argv + i, var_environ());
     shell_exec(argv + i, var_environ());
 }
 
@@ -361,10 +364,12 @@ static int b_read(int argc, char **argv) {
                 const char *num = p[1] ? p + 1 : i + 1 < argc ? argv[++i] : "";
                 char *end;
                 timeout = strtod(num, &end);
-                if (end == num || *end || timeout < 0) {
+                if (end == num || *end || !(timeout >= 0)) {
                     sh_warn("read: -t: bad timeout");
                     return 2;
                 }
+                if (timeout > 1e9) /* clamping keeps the deadline finite */
+                    timeout = 1e9;
                 break;
             } else {
                 sh_warn("read: -%c: bad option", *p);
@@ -428,7 +433,9 @@ static int b_read(int argc, char **argv) {
                 struct pollfd pfd = {.fd = 0, .events = POLLIN};
                 int ready = 1;
                 if (!always_ready)
-                    ready = ms > 0 ? poll(&pfd, 1, (int)ms) : 0;
+                    ready =
+                        ms > 0 ? poll(&pfd, 1, ms < INT_MAX ? (int)ms : INT_MAX)
+                               : 0;
                 if (ready == 0)
                     return 128 + SIGALRM;
                 if (ready < 0 && errno == EINTR) {
@@ -506,6 +513,20 @@ static int b_read(int argc, char **argv) {
     }
 #undef IFS_AT
     return eof ? 1 : 0;
+}
+
+/**
+ * @brief Read one line into REPLY, for `select`.
+ *
+ * `select` reads its answer exactly as a script would with `read REPLY`,
+ * so that is what it does: the backslash rules, the end-of-input status
+ * and the variable are the builtin's.
+ *
+ * @return The status `read` returns: 0, or 1 at end of input.
+ */
+int builtin_read_reply(void) {
+    char *argv[] = {"read", "REPLY", nullptr};
+    return b_read(2, argv);
 }
 
 /* ---- getopts --------------------------------------------------------- */
@@ -739,6 +760,10 @@ static int b_cd(int argc, char **argv) {
     bool print = false;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
+        if (!strcmp(argv[i], "--")) {
+            i++;
+            break;
+        }
         if (!strcmp(argv[i], "-P"))
             physical = true;
         else if (!strcmp(argv[i], "-L"))
@@ -767,13 +792,18 @@ static int b_cd(int argc, char **argv) {
     const char *target = dest[0] == '/' ? dest : join_path(old, dest);
     if (!physical)
         target = normalize_path(target);
-    if (chdir(target) < 0 && chdir(dest) < 0) {
-        sh_warn("cd: %s: %s", dest, strerror(errno));
-        return 1;
-    }
     char buf[PATH_MAX];
-    if (physical && getcwd(buf, sizeof buf))
+    if (chdir(target) < 0) {
+        if (chdir(dest) < 0) {
+            sh_warn("cd: %s: %s", dest, strerror(errno));
+            return 1;
+        }
+        /* The logical path did not exist: record where we really are. */
+        if (getcwd(buf, sizeof buf))
+            target = buf;
+    } else if (physical && getcwd(buf, sizeof buf)) {
         target = buf;
+    }
     var_set("OLDPWD", old, V_EXPORT);
     var_set("PWD", target, V_EXPORT);
     free(curdir);

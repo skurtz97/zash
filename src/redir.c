@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "var.h"
 #include "expand.h"
 
 /* A here-document up to this size fits in a pipe without blocking. */
@@ -108,7 +109,10 @@ static int heredoc_open(const redir *r) {
     }
     const char *dir = var_get("TMPDIR");
     char path[PATH_MAX];
-    snprintf(path, sizeof path, "%s/zashXXXXXX", dir && *dir ? dir : "/tmp");
+    int n = snprintf(path, sizeof path, "%s/zashXXXXXX",
+                     dir && *dir ? dir : "/tmp");
+    if (n < 0 || (size_t)n >= sizeof path) /* a TMPDIR longer than PATH_MAX */
+        return -1;
     int fd = mkstemp(path);
     if (fd < 0)
         return -1;
@@ -122,6 +126,27 @@ static int heredoc_open(const redir *r) {
     int copy = sys_dupfd(fd, PRIVATE_FD);
     close(fd);
     return copy;
+}
+
+/**
+ * @brief Open an output file under `set -C`.
+ *
+ * O_EXCL makes the check and the creation one step, so the `set -C; echo $$ >
+ * lock` idiom has one winner.  A file that exists and is not a regular file
+ * (/dev/null, a FIFO) is opened as usual, as bash does.
+ *
+ * @param path The file name.
+ * @return A descriptor, or -1 with errno set (EEXIST if the file exists).
+ */
+static int open_noclobber(const char *path) {
+    int fd = sys_open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    if (fd >= 0 || errno != EEXIST)
+        return fd;
+    struct stat st;
+    if (stat(path, &st) == 0 && !S_ISREG(st.st_mode))
+        return sys_open(path, O_WRONLY, 0666);
+    errno = EEXIST;
+    return -1;
 }
 
 /**
@@ -143,13 +168,8 @@ static int open_file(const redir *r, const char *path) {
         flags = O_WRONLY | O_CREAT | O_APPEND;
         break;
     case R_OUT:
-        if (opt.noclobber) {
-            struct stat st;
-            if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
-                errno = EEXIST;
-                return -1;
-            }
-        }
+        if (opt.noclobber)
+            return open_noclobber(path);
         [[fallthrough]];
     default:
         flags = O_WRONLY | O_CREAT | O_TRUNC;

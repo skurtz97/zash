@@ -1,3 +1,9 @@
+{{- $home := "/" | relURL -}}
+{{- $logo := "zash-logo.svg" | relURL -}}
+{{- $install := "/docs/install/" | relURL -}}
+{{- $status := "/docs/status/" | relURL -}}
+{{- $design := "/docs/design/" | relURL -}}
+{{- $spec := "/docs/specification/" | relURL -}}
 <!doctype html>
 <html lang="{{ site.Language.Locale }}">
 <head>
@@ -8,14 +14,17 @@
 
   <header class="site">
     <div class="bar">
-      <a class="brand" href="{{ "/" | relURL }}">
-        <img src="{{ "zash-logo.svg" | relURL }}" alt="" width="30" height="30">
+      <a class="brand" href="{{ $home }}">
+        <img src="{{ $logo }}" alt="" width="26" height="26">
         <span>zash</span>
       </a>
       <nav>
         {{ range site.Menus.main }}
-          {{ $current := eq .URL $.RelPermalink }}
-          <a href="{{ .URL }}"{{ if $current }} aria-current="page"{{ end }}>{{ .Name }}</a>
+          {{ if eq .URL $.RelPermalink }}
+          <a href="{{ .URL }}" aria-current="page">{{ .Name }}</a>
+          {{ else }}
+          <a href="{{ .URL }}">{{ .Name }}</a>
+          {{ end }}
         {{ end }}
       </nav>
     </div>
@@ -27,15 +36,27 @@
 
   <footer class="site">
     <div class="cols">
-      <p>
-        zash &middot; MIT OR Apache-2.0 OR BSD-2-Clause, at your option
-      </p>
-      <p>
-        <a href="{{ site.Params.repo }}">Source</a> &middot;
-        <a href="{{ site.Params.repo }}/issues">Issues</a> &middot;
-        <a href="{{ site.Params.repo }}/blob/main/DESIGN.md">Design notes</a>
-      </p>
+      <div class="about">
+        <p class="mark">zash</p>
+        <p>A POSIX shell for z/OS UNIX System Services, in the Almquist
+        tradition. Small, quick, and built for the way z/OS bills CPU time.</p>
+      </div>
+      <div>
+        <h2>Docs</h2>
+        <a href="{{ $install }}">Building zash</a>
+        <a href="{{ $status }}">Status</a>
+        <a href="{{ $design }}">Design notes</a>
+        <a href="{{ $spec }}">Specification</a>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <a href="{{ site.Params.repo }}">GitHub</a>
+        <a href="{{ site.Params.repo }}/issues">Issues</a>
+        <a href="{{ site.Params.repo }}/blob/main/LICENSE">License</a>
+      </div>
     </div>
+    <p class="fine">MIT OR Apache-2.0 OR BSD-2-Clause, at your option.
+      &middot; Built with Hugo.</p>
   </footer>
 
   {{- with resources.Get "js/copy.js" }}

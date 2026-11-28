@@ -4,7 +4,6 @@
   {{ partial "docs-nav.html" . }}
   <article>
     <div class="docs-head">
-      <p class="kicker">docs</p>
       <h1>{{ .Title }}</h1>
       {{ with .Content }}{{ . }}{{ end }}
     </div>
@@ -12,7 +11,7 @@
       {{ range .Pages.ByWeight }}
         <li>
           <a href="{{ .RelPermalink }}">{{ .Title }}</a>
-          {{ with .Description }}<span class="summary">{{ . }}</span>{{ end }}
+          {{ with or .Description (.Summary | plainify | truncate 150) }}<span class="summary">{{ . }}</span>{{ end }}
         </li>
       {{ end }}
     </ul>

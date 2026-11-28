@@ -49,7 +49,10 @@ CC       = clang
 CSTD     = -std=c23
 WARN     = -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
            -Wconversion -Wno-sign-conversion
-OPT      = -O2
+# Release and fuzz builds at -O3.  The sanitizer and coverage builds stay
+# low on purpose: inlined frames make their reports harder to read than the
+# few percent they would gain.
+OPT      = -O3
 CFLAGS   = $(CSTD) $(WARN) $(OPT) -g
 CPPFLAGS = -D_XOPEN_SOURCE=700
 LDFLAGS  =
@@ -64,7 +67,7 @@ ZCC       = ibm-clang
 # the linklist instead of the LPA.  With the run-time LPA-resident the two
 # widths cost the same, so the shell is built at the width IBM builds for.
 # bench/README.md and notes/investigation.md have the measurements.
-ZCFLAGS   = $(CSTD) $(WARN) -O2 -m64
+ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64
 
 # _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
 # (_XOPEN_SOURCE 700 is not accepted).  _EXT: IBM extensions (fetch()).
@@ -74,8 +77,6 @@ ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_POSIX_C_SOURCE=200809L -D_ALL_SOURCE \
 PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin
 
-# The line editor: "builtin" (no dependencies) or "libedit"
-# (make EDIT=libedit LDLIBS=-ledit).
 CLANG_FORMAT = clang-format
 CLANG_TIDY   = clang-tidy
 
@@ -93,7 +94,6 @@ DUMP =
 AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 
 
-EDIT   = builtin
 LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
@@ -102,12 +102,12 @@ COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
          src/interact.c src/jobs.c src/main.c src/mvsfmt.c src/parser.c src/pattern.c \
          src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
-         src/util.c src/var.c src/edit_$(EDIT).c
+         src/util.c src/var.c src/edit_builtin.c
 OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
        src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
        src/interact.o src/jobs.o src/main.o src/mvsfmt.o src/parser.o src/pattern.o \
        src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
-       src/util.o src/var.o src/edit_$(EDIT).o src/sys_$(SYS).o
+       src/util.o src/var.o src/edit_builtin.o src/sys_$(SYS).o
 
 # z/OS builds zash with IBM Open XL (ibm-clang, not clang) and without
 # posix_spawn, so plain `make` builds the ASCII z/OS build there.  z/OS make
@@ -117,13 +117,23 @@ all:
 
 # The z/OS default build: 64-bit XPLINK, ASCII characters.  `make` and
 # `make zash` both land here on z/OS, so their recipe is zos-ascii's.
-zash: $(OBJS)
-ifeq ($(shell uname -s),OS/390)
-	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o $@ \
-	    $(COMMON) src/sys_zos.c $(LDLIBS)
-else
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
-endif
+#
+# POSIX make has no conditionals, so the shell picks the build instead.
+# The prerequisites are the sources rather than $(OBJS): objxlate does not
+# exist on z/OS, and src/sys_posix.c does not compile there, so z/OS must
+# never wait for src/sys_posix.o.  On Linux the sources are newer than the
+# objects exactly when zash-posix has work, so the delegation below is a
+# no-op when everything is up to date.
+zash: $(COMMON) src/sys_$(SYS).c src/sys_zos.c $(HDRS)
+	@if uname -s | grep OS/390 >/dev/null; then \
+	    $(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o $@ \
+	        $(COMMON) src/sys_zos.c $(LDLIBS); \
+	else \
+	    $(MAKE) zash-posix; \
+	fi
+
+zash-posix: $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o zash $(OBJS) $(LDLIBS)
 
 
 # Debug build: unoptimised, full debug info, separate binary.
@@ -195,7 +205,8 @@ zash-mvslint: $(COMMON) src/sys_posix.c $(HDRS)
 	    $(COMMON) src/sys_posix.c $(LDLIBS)
 
 mvs-asan: zash-mvslint
-	ASAN_OPTIONS=detect_leaks=1 sh tests/run.sh ./zash-mvslint
+	ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP='perf/startup' \
+	    sh tests/run.sh ./zash-mvslint
 
 zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
@@ -249,13 +260,31 @@ $(ZTOOLS)/spawn: tests/tools/spawn.c
 	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/spawn.c; \
 	fi
 
+# A CSI work area read back through the shell's own decoder: tests/zos/
+# csi-parse.sh.  On z/OS it is built twice, because the character set is
+# chosen when src/mvsfmt.c is compiled and that choice is what the test is
+# about: an ASCII build converts the entry type byte from EBCDIC, an EBCDIC
+# build must use it as it is.
+$(ZTOOLS)/csi: tests/tools/csi.c src/mvsfmt.c src/mvsfmt.h src/charset.h
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra -Isrc \
+	        -o $@ tests/tools/csi.c src/mvsfmt.c; \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra -Isrc \
+	        -fzos-le-char-mode=ascii -o $@-ascii \
+	        tests/tools/csi.c src/mvsfmt.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -Isrc \
+	        -o $@ tests/tools/csi.c src/mvsfmt.c; \
+	fi
+
 # On z/OS the `zash` build above wants clang and posix_spawn, so run the z/OS
 # build and both its test passes instead.
 check:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos-check; \
 	else \
-	    $(MAKE) zash && sh tests/run.sh ./zash; \
+	    $(MAKE) zash $(ZTOOLS)/now && sh tests/run.sh ./zash; \
 	fi
 
 # z/OS has no ASan, but Language Environment can put a check zone after
@@ -284,7 +313,8 @@ zos-leakcheck: zos-ascii $(ZTOOLS)/sleep
 	@echo "reports in build/leaks: $$(ls build/leaks | wc -l)"
 
 asan: zash-asan
-	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 sh tests/run.sh ./zash-asan
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP='perf/startup' \
+	    sh tests/run.sh ./zash-asan
 
 # Valgrind emulates posix_spawn() with fork+exec and so cannot hand an exec
 # failure back to the caller, and it does not let a program lower its own
@@ -297,6 +327,8 @@ zos-lint:
 	$(CC) $(CSTD) $(WARN) -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE \
 	    -Itests/tools/zos-shim -include tests/tools/zos-shim/zos_shim.h \
 	    -fsyntax-only src/sys_zos.c
+	@! grep -nE '^(ifeq|ifneq|ifdef|ifndef|else|endif)[[:space:](]|\$$\(shell[[:space:]]' Makefile || \
+	    { echo 'Makefile: GNU make only syntax, which z/OS make cannot parse' >&2; exit 1; }
 	for f in $(COMMON); do \
 	    $(CC) $(CPPFLAGS) $(CSTD) $(WARN) -DZASH_LINT_MVS -fsyntax-only $$f || exit 1; \
 	done
@@ -304,7 +336,7 @@ zos-lint:
 # Fuzz the MVS decoders (needs clang with libFuzzer): FUZZTIME seconds.
 FUZZTIME = 60
 fuzz-mvsfmt: fuzz/mvsfmt.c src/mvsfmt.c src/mvsfmt.h src/charset.h
-	$(CC) $(CSTD) $(WARN) -g -O1 -fsanitize=fuzzer,address,undefined \
+	$(CC) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
 	    -fno-sanitize-recover=all -o $@ fuzz/mvsfmt.c src/mvsfmt.c
 
 fuzz: fuzz-mvsfmt
@@ -313,11 +345,12 @@ fuzz: fuzz-mvsfmt
 
 valgrind: zash
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
-	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit" sh tests/run.sh ./zash
+	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit perf/startup" \
+	    sh tests/run.sh ./zash
 
 # z/OS: behaviour only (no sanitizers or Valgrind there), against the
 # ./zash that zos-ascii or zos-ebcdic built.
-zos-check: zos-ascii zos-ebcdic $(ZTOOLS)/sleep
+zos-check: zos-ascii zos-ebcdic $(ZTOOLS)/sleep $(ZTOOLS)/csi
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash-ebcdic zos/ebcdic
 
@@ -420,19 +453,24 @@ docs: doc webdocs
 
 # The website's copy of the documents, for the Hugo site in web/ (see
 # web/README.md).  README.md and DESIGN.md are already markdown, so they are
-# copied rather than converted, with a front-matter block in front and the
-# logo block at the top pointed at the site's own copy.  The specification
-# is typst's HTML export, which keeps the typeset maths; the PDF is copied
-# too, and the Doxygen HTML that `doc` wrote is copied to web/static/reference.
+# copied rather than converted, with a front-matter block in front:
+# web/site-page.sh drops the logo block, the author line, the document's own
+# contents list and its `# ` heading (the site has a logo in its header, a
+# contents list in the sidebar and the title in the front matter) and rewrites
+# the links -- one document into the other becomes a link to that page, any
+# other file in the tree becomes a link into GitHub.  That is a script and not
+# an awk program in this recipe because make reads a `$` in a recipe as a
+# variable reference: it ate the awk `$/` and `$0`, the page came out empty,
+# and nothing noticed.  tests/scripts/webdocs.sh checks the result.
+# The specification is converted from typst's HTML export by web/spec-md.py,
+# which keeps the heading ids the spec cross-references and carries the MathML
+# over; the PDF is copied too, and the Doxygen HTML that `doc` wrote is copied
+# to web/static/reference.
 # Nothing is committed: the pages feed `hugo --source web`, and
 # `make clean` removes them.  WEBDOCS is source:weight:title.
 #
 # doc is a prerequisite because the source reference is copied from what it
 # writes; the rest of the target does not need it.
-#
-# The links are rewritten on the way: a link from one document into the other
-# becomes a link to the other page, and a link to any other file in the tree
-# becomes a link to that file on GitHub, which is where it can be read.
 REPOURL = https://github.com/skurtz97/zash/blob/main
 WEBDOCS = README:40:README DESIGN:50:Design
 webdocs: doc
@@ -441,18 +479,9 @@ webdocs: doc
 	    src=$${d%%:*}; rest=$${d#*:}; \
 	    weight=$${rest%%:*}; title=$${rest#*:}; \
 	    page=$$(echo "$$src" | tr 'A-Z' 'a-z'); \
-	    { printf '%s\n' '---' "title: $$title" "weight: $$weight" \
-	        "source: $$src.md" 'notitle: true' '---' ''; \
-	      awk '/^<p align="center">$$/{print "<p align=\"center\"><img " \
-	          "src=\"/zash-logo.svg\" alt=\"zash\" width=\"128\"></p>"; \
-	          skip=1; next} skip && /^<\/p>$$/{skip=0; next} !skip' \
-	          $$src.md | \
-	      sed -e 's|](DESIGN.md#|](../design/#|g' \
-	          -e 's|](README.md#|](../readme/#|g' \
-	          -e 's|](\([A-Za-z][A-Za-z0-9_/.-]*\.md\)#|]($(REPOURL)/\1#|g' \
-	          -e 's|](\([A-Za-z][A-Za-z0-9_/.-]*\.md\))|]($(REPOURL)/\1)|g' \
-	          -e 's|](LICENSE)|]($(REPOURL)/LICENSE)|g'; \
-	    } > web/content/docs/$$page.md || exit 1; \
+	    sh web/site-page.sh "$$src.md" "$$weight" "$$title" "$(REPOURL)" \
+	        > web/content/docs/$$page.md || exit 1; \
+	    [ -s web/content/docs/$$page.md ] || exit 1; \
 	    echo "web/content/docs/$$page.md"; \
 	done
 	@if command -v typst >/dev/null 2>&1; then \
@@ -462,6 +491,14 @@ webdocs: doc
 	    echo web/static/zash-spec.html; \
 	else \
 	    echo "webdocs: no typst, web/static/zash-spec.html not written"; \
+	fi
+	@if [ -f web/static/zash-spec.html ] && command -v pandoc >/dev/null 2>&1 \
+	    && command -v python3 >/dev/null 2>&1; then \
+	    python3 web/spec-md.py web/static/zash-spec.html \
+	        web/content/docs/specification.md || exit 1; \
+	    echo web/content/docs/specification.md; \
+	else \
+	    echo "webdocs: needs typst, pandoc and python3, specification.md not written"; \
 	fi
 	@cp formal/zash-spec.pdf web/static/zash-spec.pdf
 	@if [ -d docs/html ]; then \
@@ -493,6 +530,7 @@ clean:
 	rm -f zash.amblist
 	rm -rf docs cov $(ZTOOLS)
 	rm -f web/content/docs/readme.md web/content/docs/design.md \
+	    web/content/docs/specification.md \
 	    web/static/zash-spec.html web/static/zash-spec.pdf
 	rm -rf web/static/reference
 

@@ -22,10 +22,9 @@ GENERATE_TREEVIEW      = YES
 WARN_LOGFILE           = docs/doxygen-warnings.txt
 WARN_IF_UNDOCUMENTED   = YES
 WARN_NO_PARAMDOC       = NO
-# Two files are alternative implementations of the same interface and
-# would be documented twice over: edit_libedit.c (the editor, when libedit
-# is used) and sys_posix.c (the platform layer on Linux).  Their contract
-# is in interact.h and sys.h; the files documented here are the ones with
-# the explanations, edit_builtin.c and sys_zos.c.
-EXCLUDE                = src/edit_libedit.c src/sys_posix.c
+# Two files are alternative implementations of one interface and would be
+# documented twice over: sys_posix.c (the platform layer on Linux) against
+# sys_zos.c.  Their contract is in sys.h; the file documented here is the
+# one with the explanations.
+EXCLUDE                = src/sys_posix.c
 PREDEFINED             = PRINTFLIKE(f,a)= NODISCARD= _Noreturn=

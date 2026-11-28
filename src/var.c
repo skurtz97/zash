@@ -653,6 +653,7 @@ void var_init(char **envp) {
     static char ifs[] = "IFS= \t\n";
     static char ps1[] = "PS1=$ ";
     static char ps2[] = "PS2=> ";
+    static char ps3[] = "PS3=#? ";
     static char ps4[] = "PS4=+ ";
     static char optind1[] = "OPTIND=1";
     static char lineno[] = "LINENO=";
@@ -680,6 +681,7 @@ void var_init(char **envp) {
 
     set_default(ps1);
     set_default(ps2);
+    set_default(ps3);
     set_default(ps4);
     set_default(optind1);
     set_dynamic(lineno, get_lineno);
@@ -711,10 +713,30 @@ void var_init(char **envp) {
 /* ---- positional parameters ------------------------------------------- */
 
 /**
+ * @brief Header of the heap block holding a set of positional parameters.
+ *
+ * It carries a reference count so that a `for` loop iterating over the
+ * parameters keeps them alive across a `set --` in the loop body.
+ */
+struct paramblk {
+    int refs; /**< number of shparam copies owning this block */
+    char **p; /**< the argument vector, inside the same allocation */
+};
+
+/**
+ * @brief Take another reference to a block of positional parameters.
+ */
+void params_hold(shparam *sp) {
+    if (sp->base)
+        sp->base->refs++;
+}
+
+/**
  * @brief Free a heap copy of positional parameters.
  */
 void params_free(shparam *sp) {
-    free(sp->base);
+    if (sp->base && --sp->base->refs <= 0)
+        free(sp->base);
     sp->base = nullptr;
 }
 
@@ -723,10 +745,13 @@ void params_free(shparam *sp) {
  */
 void params_set(char **argv, int n) {
     size_t bytes = ((size_t)n + 1) * sizeof(char *);
-    size_t total = bytes;
+    size_t total = sizeof(struct paramblk) + bytes;
     for (int i = 0; i < n; i++)
         total += strlen(argv[i]) + 1;
-    char **p = xmalloc(total);
+    struct paramblk *b = xmalloc(total);
+    b->refs = 1;
+    char **p = (char **)(b + 1);
+    b->p = p;
     char *s = (char *)p + bytes;
     for (int i = 0; i < n; i++) {
         size_t len = strlen(argv[i]) + 1;
@@ -735,5 +760,5 @@ void params_set(char **argv, int n) {
     }
     p[n] = nullptr;
     params_free(&shellparam);
-    shellparam = (shparam){n, p, p};
+    shellparam = (shparam){n, p, b};
 }
