@@ -110,6 +110,7 @@ enum {
 };
 
 void find_command(const char *name, cmdinfo *ci, unsigned flags);
+void curdir_invalidate(void);
 void func_define(const char *name, node *body, arena *owner);
 bool func_unset(const char *name);
 void func_each(void (*fn)(const char *name, void *arg), void *arg);
