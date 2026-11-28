@@ -10,4 +10,8 @@ assigned-in-stage
 [unset]
 [unset] [last]
 set
+SCRIPT: line 16: boom: fatal
+after fatal: 2
+SCRIPT: line 19: syntax error: unexpected 'end of file'
+after syntax: 2
 [status 3]

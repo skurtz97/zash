@@ -373,6 +373,20 @@ overflows into the common page data set (`ILR005E`). That is a system to
 clean up rather than a reason to skip the add: the add put 12 MB into the
 common area, which had 255 MB free.
 
+### zopen / ASCII builds: avoid double pipe conversion
+
+An ASCII build tags pipes IBM-1047 (EBCDIC) so that EBCDIC readers see
+EBCDIC. Between two ASCII programs that costs two conversions per byte —
+write through the tag to 1047, then read through it back to ASCII.
+`set +o pipetag` avoids both conversions when no EBCDIC tool is in the
+pipeline. The setting can go in `.profile` or a per-script `set +o
+pipetag` at the top.
+
+```sh
+# In an ASCII build, make pipes between ASCII tools pay zero conversion:
+set +o pipetag
+```
+
 ## Roadmap
 
 Linux is feature-complete for the first release (see [Status](#status)).

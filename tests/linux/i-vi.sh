@@ -25,5 +25,20 @@ expect ech count
 send echo comment\x1b#
 send echo done\r
 expect done
+# `.` repeats the last change, insert mode and all
+send echo abcdef\x1b0wx..\r
+expect echo def
+send echo one two three\x1b0dw.\r
+expect two three
+send echo one two three\x1b0cwZZ\x1bw.\r
+expect ZZ ZZ two three
+# ... and a count repeats it that many times, on top of the change's own
+send echo abcdef\x1b0x3.\r
+expect  abcdef
+# a motion is not a change: `.` still repeats the last real one
+send echo abcdef\x1b0wx
+send l.
+send \r
+expect echo bdef
 send exit\r
 END
