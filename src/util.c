@@ -156,6 +156,8 @@ static void arena_drop_chunk(arena *a, arena_chunk *c) {
 static void arena_add_chunk(arena *a, size_t need) {
     size_t size = ARENA_CHUNK - sizeof(arena_chunk);
     arena_chunk *c;
+    if (need > SIZE_MAX / 2) /* sizeof *c + size must not wrap */
+        out_of_memory();
     if (need <= size && a->spare) {
         c = a->spare;
         a->spare = nullptr;
@@ -183,6 +185,8 @@ static void arena_add_chunk(arena *a, size_t need) {
  * @return Uninitialised memory aligned for any object.
  */
 void *arena_alloc(arena *a, size_t n) {
+    if (n > SIZE_MAX / 2) /* align_up() must not wrap */
+        out_of_memory();
     n = align_up(n);
     if ((size_t)(a->end - a->next) < n)
         arena_add_chunk(a, n);
