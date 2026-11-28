@@ -27,6 +27,7 @@ for c in a i j r s z; do case $c in [a-i]) echo "$c in a-i" ;; [j-r]) echo "$c i
 case j in [i-j]) echo "j in i-j" ;; esac
 case k in [!a-j]) echo "k not in a-j" ;; esac
 case B in [a-z]) echo "B wrongly lower" ;; *) echo "case sensitive" ;; esac
+case m in [z-a]) echo "reversed range matched: $m" ;; *) echo "reversed range matches nothing" ;; esac
 case _ in [[:alpha:]]) echo no ;; [[:punct:]]) echo "punct class" ;; esac
 case x in [[:alpha:]]) echo "alpha class" ;; esac
 case 5 in [[:digit:]]) echo "digit class" ;; esac
