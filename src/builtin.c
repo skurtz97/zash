@@ -672,11 +672,6 @@ static const char *get_curdir(void) {
     return curdir;
 }
 
-void curdir_invalidate(void) {
-    free(curdir);
-    curdir = nullptr;
-}
-
 /**
  * @brief Remove `.`, `..` and repeated slashes from an absolute path, textually
  * (the logical view `cd -L` uses).
@@ -816,6 +811,61 @@ static int b_cd(int argc, char **argv) {
     if (print)
         out_printf(&out1, "%s\n", target);
     return 0;
+}
+
+/**
+ * @brief Run `cd` in this process and put the shell back where it was.
+ *
+ * A subshell only needs the directory change to be invisible to its parent.
+ * Saving the open directory, `PWD`, `OLDPWD` and the logical directory cache
+ * lets `( cd dir )` skip the fork that z/OS makes expensive.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments.
+ * @param status  Where the `cd` status goes.
+ */
+void builtin_cd_isolated(int argc, char **argv, int *status) {
+    int cwd = open(".", O_RDONLY);
+    char path[PATH_MAX];
+    bool have_path = getcwd(path, sizeof path) != nullptr;
+    char *saved = xstrdup(get_curdir());
+    bool had_pwd = var_get("PWD") != nullptr;
+    bool had_oldpwd = var_get("OLDPWD") != nullptr;
+    char *pwd = had_pwd ? xstrdup(var_get("PWD")) : nullptr;
+    char *oldpwd = had_oldpwd ? xstrdup(var_get("OLDPWD")) : nullptr;
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    int result;
+
+    if (setjmp(jl.buf) == 0) {
+        exc_handler = &jl;
+        result = b_cd(argc, argv);
+    } else {
+        /* b_cd raised; the directory may still have moved. */
+        result = exitstatus ? exitstatus : 2;
+    }
+    exc_handler = prev;
+
+    bool restored = cwd >= 0 && fchdir(cwd) == 0;
+    if (cwd >= 0)
+        close(cwd);
+    if (!restored)
+        restored = chdir(saved) == 0;
+    if (!restored && have_path)
+        (void)chdir(path);
+    if (had_pwd)
+        var_set("PWD", pwd, V_EXPORT);
+    else
+        var_unset("PWD");
+    if (had_oldpwd)
+        var_set("OLDPWD", oldpwd, V_EXPORT);
+    else
+        var_unset("OLDPWD");
+    free(curdir);
+    curdir = saved;
+    free(pwd);
+    free(oldpwd);
+    *status = result;
 }
 
 /**
@@ -1120,8 +1170,8 @@ const builtin builtins[] = {
     {"bg", builtin_bg, 0},
     {"bind", b_bind, 0},
     {"break", b_break, BI_SPECIAL},
-    {"cd", b_cd, 0},
-    {"chdir", b_cd, 0},
+    {"cd", b_cd, BI_CD},
+    {"chdir", b_cd, BI_CD},
     {"command", builtin_command, 0},
     {"continue", b_continue, BI_SPECIAL},
     {"echo", b_echo, BI_PURE},

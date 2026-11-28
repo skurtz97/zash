@@ -67,6 +67,7 @@ const char *var_get_n(const char *name, size_t nlen);
 var *var_find(const char *name, size_t nlen, bool create);
 
 void var_set(const char *name, const char *value, unsigned flags);
+bool var_is_plain(const char *name);
 void var_set_n(const char *name, size_t nlen, const char *value,
                unsigned flags);
 void var_set_long(const char *name, long value);
