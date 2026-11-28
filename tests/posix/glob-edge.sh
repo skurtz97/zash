@@ -1,5 +1,7 @@
 # Pathname expansion.
 mkdir sub; touch a1 a2 b1 .hidden 'sp ace' sub/x sub/y '[x]' 'q?'
+mkdir deep; mkdir deep/sub; ln -s a deep/link; ln -s nowhere deep/broken; touch deep/a
+echo deep/* | tr ' ' '\n' | sort | tr '\n' ' '; echo
 echo a*
 echo *1
 echo ?1 | tr ' ' '\n' | sort | tr '\n' ' '; echo

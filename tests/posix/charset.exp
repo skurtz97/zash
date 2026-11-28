@@ -10,6 +10,7 @@ z in s-z
 j in i-j
 k not in a-j
 case sensitive
+reversed range matches nothing
 punct class
 alpha class
 digit class

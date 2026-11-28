@@ -19,6 +19,7 @@ printf '%d\n' abc 2>/dev/null; echo "nan=$?"
 printf '%f\n' xyz 2>/dev/null; echo "nanf=$?"
 printf '%d\n' 0x1f 010 -0
 printf '%.3s|%10.4s|\n' abcdef abcdef
+long=$(awk 'BEGIN { for (i = 0; i < 5000; i++) printf "x" }'); printf '%s' "$long" | wc -c
 printf '%s\n' -n
 printf -- '--\n'
 printf '\101\102\n'
