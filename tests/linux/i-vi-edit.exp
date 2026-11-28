@@ -1,0 +1,10 @@
+$ echo visual 'echo one'
+visual echo one
+$ exit
+$ echo edited 'echo two'
+edited echo two
+$ exit
+$ echo keep me
+keep me
+$ exit
+[status 0]
