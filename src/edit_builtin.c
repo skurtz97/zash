@@ -994,13 +994,31 @@ static void edit_external(void) {
         editor = var_get("EDITOR");
     if (!editor || !*editor)
         editor = "vi";
-    char *cmd = xmalloc(strlen(editor) + sizeof file + 2);
-    sprintf(cmd, "%s %s", editor, file);
+    /* The editor is a shell command, the file name is a word: quote it, so
+     * a TMPDIR with a space or a `$` in it still names the file. */
+    output cmd = {.fd = OUT_MEM};
+    out_puts(&cmd, editor);
+    out_putc(&cmd, ' ');
+    out_quote(&cmd, file);
+    out_write(&cmd, "", 1); /* the NUL */
     raw_off();
     ob_flush();
-    int status = eval_string(cmd, 0);
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    int status;
+    if (setjmp(jl.buf)) {
+        /* The editor command raised: the file must not be left behind. */
+        exc_handler = prev;
+        raw_on();
+        free(cmd.buf);
+        unlink(file);
+        exc_raise(exc_code);
+    }
+    exc_catch(&jl);
+    status = eval_string(cmd.buf, 0);
+    exc_handler = prev;
     raw_on();
-    free(cmd);
+    free(cmd.buf);
     char *text = nullptr;
     size_t nread = 0;
     if (status == 0 && wrote && (fd = open(file, O_RDONLY)) >= 0) {

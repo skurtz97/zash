@@ -291,14 +291,33 @@ static int fc_edit(const char *editor, int lo, int hi) {
             break;
     }
     out_flush(&o);
+    if (o.err) {
+        close(fd);
+        unlink(file);
+        sh_warn("fc: write error: %s", strerror(o.err));
+        return 1;
+    }
     close(fd);
 
-    strbuf cmd;
-    sb_init(&cmd, &scratch);
-    sb_puts(&cmd, editor);
-    sb_putc(&cmd, ' ');
-    sb_puts(&cmd, file);
-    int status = eval_string(sb_cstr(&cmd), 0);
+    output cmd = {.fd = OUT_MEM};
+    out_puts(&cmd, editor);
+    out_putc(&cmd, ' ');
+    out_quote(&cmd, file); /* TMPDIR may hold a space or a `$` */
+    out_write(&cmd, "", 1);
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    int status;
+    if (setjmp(jl.buf)) {
+        /* The editor command raised: the file must not be left behind. */
+        exc_handler = prev;
+        free(cmd.buf);
+        unlink(file);
+        exc_raise(exc_code);
+    }
+    exc_catch(&jl);
+    status = eval_string(cmd.buf, 0);
+    exc_handler = prev;
+    free(cmd.buf);
     size_t len = 0;
     char *text = status == 0 ? read_file(file, &len) : nullptr;
     unlink(file);
