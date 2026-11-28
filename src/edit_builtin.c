@@ -370,11 +370,23 @@ static void reserve(size_t extra) {
  * @param n How many.
  */
 static void insert(const char *s, size_t n) {
+    if (!n) /* `y` over an empty range has no kill buffer to paste */
+        return;
     reserve(n);
     memmove(ed.buf + ed.pos + n, ed.buf + ed.pos, ed.len - ed.pos);
     memcpy(ed.buf + ed.pos, s, n);
     ed.len += n;
     ed.pos += n;
+}
+
+/** @brief Make the bytes in [from, to) the kill buffer. */
+static void kill_set(size_t from, size_t to) {
+    if (from >= to)
+        return;
+    free(ed.kill);
+    ed.kill_len = to - from;
+    ed.kill = xmalloc(ed.kill_len);
+    memcpy(ed.kill, ed.buf + from, ed.kill_len);
 }
 
 /**
@@ -386,12 +398,8 @@ static void insert(const char *s, size_t n) {
 static void remove_range(size_t from, size_t to, bool save) {
     if (from >= to)
         return;
-    if (save) {
-        free(ed.kill);
-        ed.kill_len = to - from;
-        ed.kill = xmalloc(ed.kill_len);
-        memcpy(ed.kill, ed.buf + from, ed.kill_len);
-    }
+    if (save)
+        kill_set(from, to);
     memmove(ed.buf + from, ed.buf + to, ed.len - to);
     ed.len -= to - from;
     ed.pos = from;
@@ -1281,11 +1289,11 @@ static bool vi_command(int key) {
             }
         }
         if (key == 'y') {
-            size_t keep = ed.pos;
-            vi_save_undo();
-            remove_range(from, to, true);
-            insert(ed.kill, ed.kill_len);
-            ed.pos = keep < from ? keep : from;
+            /* Yank: the text becomes the kill buffer and stays put.  Going
+             * through remove_range() and inserting it back pasted an older
+             * kill buffer when the range was empty (`y0` at column 0). */
+            kill_set(from, to);
+            ed.pos = from;
             break;
         }
         vi_save_undo();

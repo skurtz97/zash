@@ -32,6 +32,10 @@ send echo one two three\x1b0dw.\r
 expect two three
 send echo one two three\x1b0cwZZ\x1bw.\r
 expect ZZ ZZ two three
+# `y` over an empty range, with nothing killed yet: nothing is pasted and
+# no null buffer reaches memcpy (ASan sees that one).
+send \x15echo yank\x1b0y0\r
+expect echo yank
 # ... and a count repeats it that many times, on top of the change's own
 send echo abcdef\x1b0x3.\r
 expect  abcdef
