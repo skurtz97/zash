@@ -99,6 +99,7 @@
   "function",
   "if",
   "in",
+  "select",
   "then",
   "time",
   "until",
@@ -273,7 +274,9 @@ formalisation will encode each rule as a definition or a theorem.
 The base is the Shell Command Language of POSIX.1-2024 (XCU chapter 2).
 Where this document is silent, POSIX applies. Where zash differs from
 POSIX or extends it, the rule says so and is listed again in
-@differences.
+@differences. The Korn shell constructs the z/OS `/bin/sh` (of the ksh88
+line) offers are part of the language too, because zash is that shell's
+successor; each is a rule of its own, marked with zash's status.
 
 == Scope
 
@@ -443,15 +446,15 @@ expansion have used it (@expansion); nothing is encoded in the text.
 
   ```
   !  {  }  case  do  done  elif  else  esac  fi  for  function  if  in
-  then  time  until  while  [[  ]]
+  select  then  time  until  while  [[  ]]
   ```
 
   A word is recognised as reserved only when it is unquoted, is the whole
   token and appears where @grammar expects that reserved word (in
   particular, as the first word of a command, or `in`/`do` in the
   positions of `for` and `case`). Elsewhere it is an ordinary word.
-  _Difference: `function`, `time`, `[[` and `]]` are reserved in zash, so
-  no command can be named `function`._
+  _Difference: `function`, `select`, `time`, `[[` and `]]` are reserved in
+  zash, so no command can be named `function`._
 ]
 
 == Here-documents
@@ -549,7 +552,7 @@ subshell       = '(' compound_list ')' ;
 arith_command  = '((' ARITH_TEXT '))' ;            (* see the (( rule *)
 cond_command   = '[[' cond_expr ']]' ;              (* see the [[ ]] chapter *)
 
-for_clause     = 'for' NAME linebreak
+for_clause     = ( 'for' | 'select' ) NAME linebreak
                  [ 'in' { WORD } sequential_sep ] do_group ;
 case_clause    = 'case' WORD linebreak 'in' linebreak
                  { case_item } 'esac' ;
@@ -589,7 +592,8 @@ newline_list   = NEWLINE { NEWLINE } ;
 #rule("GRM", tests: ("posix/syntax",))[
   The grammar above is that of POSIX XCU 2.10 with these changes:
   `time` and `!` prefixes on a pipeline, the `function` form of a
-  function definition, `arith_command` and `cond_command`. A program
+  function definition, `arith_command`, `cond_command` and `select` in
+  place of `for`. A program
   that the grammar does not derive is a syntax error (@errors).
 ]
 
@@ -614,6 +618,26 @@ newline_list   = NEWLINE { NEWLINE } ;
 #rule("GRM")[
   `for NAME do ...` and `for NAME; do ...` without `in` iterate over the
   positional parameters as they were when the loop started (@commands).
+]
+
+#rule("GRM", status: "zash", tests: ("zash/select",), key: "select")[
+  `select NAME [in WORD ...] do LIST done` is the ksh88 menu loop, and
+  zash is that shell's successor, so it is part of the language. It is
+  the `for_clause` with `select` in place of `for`, and it repeats:
+
+  + write the words to standard error, one per line, as the number of the
+    word, a tab, and the word;
+  + write the value of `PS3` (default `#? `) to standard error, with no
+    newline, and flush;
+  + read one line from standard input into `REPLY`, with the rules of
+    `read` without `-r`; end of input ends the loop;
+  + if the line is empty, repeat from the top;
+  + if the line is a number in range, assign that word to `NAME`;
+    otherwise assign the empty string;
+  + run the list.
+
+  The menu is written again before every prompt, not once per loop.
+  _Difference: no other shell in scope has `select`._
 ]
 
 #rule("GRM", tests: ("zash/arith-ext", "posix/subshell-edge"), key: "dparen")[

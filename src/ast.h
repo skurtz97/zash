@@ -234,6 +234,7 @@ typedef struct node {
             const char *var;
             word *words;
             bool has_in;
+            bool menu; /**< `select` rather than `for` */
             struct node *body;
         } for_;
         struct {

@@ -453,23 +453,24 @@ docs: doc webdocs
 
 # The website's copy of the documents, for the Hugo site in web/ (see
 # web/README.md).  README.md and DESIGN.md are already markdown, so they are
-# copied rather than converted, with a front-matter block in front.  The
-# logo block and the document's own contents list are dropped: the site has a
-# logo in its header and a contents list in the sidebar, and the page title
-# comes from the front matter.  The specification
-# is converted from typst's HTML export by web/spec-md.py, which keeps the
-# heading ids the spec cross-references and carries the MathML over; the PDF
-# is copied too, and the Doxygen HTML that `doc` wrote is copied to
-# web/static/reference.
+# copied rather than converted, with a front-matter block in front:
+# web/site-page.sh drops the logo block, the author line, the document's own
+# contents list and its `# ` heading (the site has a logo in its header, a
+# contents list in the sidebar and the title in the front matter) and rewrites
+# the links -- one document into the other becomes a link to that page, any
+# other file in the tree becomes a link into GitHub.  That is a script and not
+# an awk program in this recipe because make reads a `$` in a recipe as a
+# variable reference: it ate the awk `$/` and `$0`, the page came out empty,
+# and nothing noticed.  tests/scripts/webdocs.sh checks the result.
+# The specification is converted from typst's HTML export by web/spec-md.py,
+# which keeps the heading ids the spec cross-references and carries the MathML
+# over; the PDF is copied too, and the Doxygen HTML that `doc` wrote is copied
+# to web/static/reference.
 # Nothing is committed: the pages feed `hugo --source web`, and
 # `make clean` removes them.  WEBDOCS is source:weight:title.
 #
 # doc is a prerequisite because the source reference is copied from what it
 # writes; the rest of the target does not need it.
-#
-# The links are rewritten on the way: a link from one document into the other
-# becomes a link to the other page, and a link to any other file in the tree
-# becomes a link to that file on GitHub, which is where it can be read.
 REPOURL = https://github.com/skurtz97/zash/blob/main
 WEBDOCS = README:40:README DESIGN:50:Design
 webdocs: doc
@@ -478,26 +479,9 @@ webdocs: doc
 	    src=$${d%%:*}; rest=$${d#*:}; \
 	    weight=$${rest%%:*}; title=$${rest#*:}; \
 	    page=$$(echo "$$src" | tr 'A-Z' 'a-z'); \
-	    { printf '%s\n' '---' "title: $$title" "weight: $$weight" \
-	        "source: $$src.md" '---' ''; \
-	      awk '\
-	          /^<p align="center">Sean Kurtz<\/p>$/ { next }\
-	          /^<p align="center">$/ { logo = 1; next }\
-	          logo { if ($0 == "</p>") { logo = 0 }; next }\
-	          /^## Contents$/ { toc = 1; next }\
-	          toc && /^## / { toc = 0 }\
-	          toc { next }\
-	          !h1 && /^# / { h1 = 1; next }\
-	          { print }\
-	      ' $$src.md | \
-	      sed -e 's|](DESIGN.md#|](../design/#|g' \
-	          -e 's|](README.md#|](../readme/#|g' \
-	          -e 's|](DESIGN.md)|](../design/)|g' \
-	          -e 's|](README.md)|](../readme/)|g' \
-	          -e 's|](\([A-Za-z][A-Za-z0-9_/.-]*\.md\)#|]($(REPOURL)/\1#|g' \
-	          -e 's|](\([A-Za-z][A-Za-z0-9_/.-]*\.md\))|]($(REPOURL)/\1)|g' \
-	          -e 's|](LICENSE)|]($(REPOURL)/LICENSE)|g'; \
-	    } > web/content/docs/$$page.md || exit 1; \
+	    sh web/site-page.sh "$$src.md" "$$weight" "$$title" "$(REPOURL)" \
+	        > web/content/docs/$$page.md || exit 1; \
+	    [ -s web/content/docs/$$page.md ] || exit 1; \
 	    echo "web/content/docs/$$page.md"; \
 	done
 	@if command -v typst >/dev/null 2>&1; then \
