@@ -112,13 +112,13 @@ static heredoc *here_head;
 /**
  * @brief Where the next pending here-document is linked.
  */
+static heredoc **here_tail = &here_head;
+
 /**
  * @brief The lexer is inside `[[ ]]`, where `<` and `>` are comparison
  * operators, not redirections.
  */
 static bool in_cond;
-
-static heredoc **here_tail = &here_head;
 
 /**
  * @brief Set by input_fill() when an alias whose value ends in a blank runs
@@ -2139,6 +2139,8 @@ typedef struct parser_state {
     bool tok_pushed;
     heredoc *here_head;
     heredoc **here_tail;
+    bool in_cond;
+    bool alias_ended_blank;
 } parser_state;
 
 static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
@@ -2150,7 +2152,8 @@ static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
  */
 void parser_save(void *state) {
     parser_state *ps = state;
-    *ps = (parser_state){pa, tok, tok_pushed, here_head, here_tail};
+    *ps = (parser_state){pa, tok, tok_pushed, here_head, here_tail, in_cond,
+                         alias_ended_blank};
     if (here_tail == &here_head)
         ps->here_tail = nullptr;
     parser_reset();
@@ -2166,4 +2169,6 @@ void parser_restore(const void *state) {
     tok_pushed = ps->tok_pushed;
     here_head = ps->here_head;
     here_tail = ps->here_tail ? ps->here_tail : &here_head;
+    in_cond = ps->in_cond;
+    alias_ended_blank = ps->alias_ended_blank;
 }

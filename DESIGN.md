@@ -952,6 +952,7 @@ nothing measurable. Concretely:
 | `set -o` `notify trackall nolog ignoreeof emacs vi` | both | the first three are accepted and have no effect |
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
 | `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
+| `base#number` | bash, ksh93 | 2 to 64, digits `0-9` `a-z` `A-Z` `@` `_` |
 
 ### Deferred or declined
 

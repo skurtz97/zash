@@ -110,6 +110,7 @@ enum {
 };
 
 void find_command(const char *name, cmdinfo *ci, unsigned flags);
+void curdir_invalidate(void);
 void func_define(const char *name, node *body, arena *owner);
 bool func_unset(const char *name);
 void func_each(void (*fn)(const char *name, void *arg), void *arg);
@@ -214,6 +215,8 @@ void trap_poll(void);
 void trap_reset_child(void);
 void trap_reset_exec(void);
 bool trap_has_exit(void);
+void trap_sig_default(int sig);
+bool trap_after_last(void);
 void trap_run_exit(void);
 const sigset_t *trap_spawn_defaults(void);
 int builtin_trap(int argc, char **argv);
