@@ -377,16 +377,12 @@ int builtin_ulimit(int argc, char **argv) {
     }
     if (all) {
         for (size_t k = 0; k < ARRAY_LEN(limits); k++) {
-            char label[64];
             const limit *e = &limits[k];
-            size_t n = 0;
-            for (const char *s = e->name; *s; s++)
-                label[n++] = *s;
-            label[n] = '\0';
             if (e->unit)
-                out_printf(&out1, "%-20s (%s, -%c) ", label, e->unit, e->opt);
+                out_printf(&out1, "%-20s (%s, -%c) ", e->name, e->unit,
+                           e->opt);
             else
-                out_printf(&out1, "%-20s (-%c) ", label, e->opt);
+                out_printf(&out1, "%-20s (-%c) ", e->name, e->opt);
             limit_print(e, hard && !soft);
         }
         return 0;
@@ -396,6 +392,11 @@ int builtin_ulimit(int argc, char **argv) {
             if (limits[k].opt == 'f')
                 l = &limits[k];
         }
+    }
+    if (!l) {
+        /* Built without RLIMIT_FSIZE: there is no default resource. */
+        sh_warn("ulimit: -f: not supported here");
+        return 1;
     }
     if (i >= argc) {
         limit_print(l, hard && !soft);
@@ -417,7 +418,13 @@ int builtin_ulimit(int argc, char **argv) {
             sh_warn("ulimit: %s: bad limit", argv[i]);
             return 2;
         }
-        v = (rlim_t)n * l->scale;
+        /* n * scale may not wrap, and may not quietly mean "unlimited". */
+        if (n > RLIM_INFINITY / l->scale ||
+            n * l->scale == RLIM_INFINITY) {
+            sh_warn("ulimit: %s: limit out of range", argv[i]);
+            return 1;
+        }
+        v = (rlim_t)n * (rlim_t)l->scale;
     }
     if (hard || !soft)
         rl.rlim_max = v;
