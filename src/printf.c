@@ -240,6 +240,10 @@ static const char *convert(printf_state *pf, const char *f) {
     }
     case 's': {
         const char *s = next_arg(pf);
+        if (n == 1) { /* a bare "%s": there is nothing to pad or truncate */
+            out_puts(&out1, s ? s : "");
+            break;
+        }
         spec[n++] = 's';
         spec[n] = '\0';
         out_printf(&out1, spec, s ? s : "");
