@@ -957,7 +957,7 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
         plan_close(&plan);
         return 2;
     }
-    if ((flags & EV_EXIT) && !async && !trap_has_exit()) {
+    if ((flags & EV_EXIT) && !async && !trap_after_last()) {
         /* Nothing comes after this command: become it. */
         plan_apply(&plan);
         exec_path(sc->cmd.path, sc->argv, envp);
@@ -1908,7 +1908,7 @@ static int eval_case(node *n, unsigned flags) {
  * the shell was about to exit anyway.
  */
 static int eval_subshell(node *n, unsigned flags) {
-    if (!(flags & EV_EXIT) || trap_has_exit()) {
+    if (!(flags & EV_EXIT) || trap_after_last()) {
         if (!job_launching && !opt.errexit && subshell_in_process(n)) {
             simple_cmd sc;
             varscope vs;
