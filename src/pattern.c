@@ -255,7 +255,12 @@ static void glob_from(globber *g, const char *pat) {
                 continue;
             g->path.len = dirlen;
             sb_puts(&g->path, name);
-            glob_from(g, rest);
+            /* readdir() already named this entry: the last component needs
+             * no lstat(), only a literal tail or a trailing `/` does. */
+            if (!*rest)
+                g->add(g->ctx, sb_cstr(&g->path));
+            else
+                glob_from(g, rest);
         }
         closedir(dir);
     }
