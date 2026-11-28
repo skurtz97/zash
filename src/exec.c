@@ -1235,11 +1235,11 @@ static int run_pure(simple_cmd *sc, output *o) {
  * @brief Can a subshell run without a process of its own?
  *
  * Its body has to be one command whose name is written literally, that
- * name has to be a builtin which only writes output, and neither the
- * subshell nor the command may redirect or assign. Then nothing the
- * parent can see can change. A `fork()` copies the address space on
- * z/OS, 4.7 ms against 0.3 ms for a `spawn()`, and ksh88 does not pay it
- * for `( : )` either.
+ * name has to be a builtin which only writes output or changes directory
+ * state that can be restored, and neither the subshell nor the command may
+ * redirect or assign. Then nothing the parent can see can change. A
+ * `fork()` copies the address space on z/OS, 4.7 ms against 0.3 ms for a
+ * `spawn()`, and ksh88 does not pay it for `( : )` either.
  */
 static bool subshell_in_process(const node *n) {
     const node *b = n->u.body;
@@ -1250,10 +1250,9 @@ static bool subshell_in_process(const node *n) {
     find_command(b->u.simple.args->plain, &ci, 0);
     if (ci.kind != C_BUILTIN)
         return false;
-    if (ci.bi->flags & BI_PURE)
-        return true;
-    /* cd / chdir: can run in-process if the cwd is saved and restored */
-    return !strcmp(ci.bi->name, "cd") || !strcmp(ci.bi->name, "chdir");
+    if (ci.bi->flags & BI_CD)
+        return var_is_plain("PWD") && var_is_plain("OLDPWD");
+    return (ci.bi->flags & BI_PURE) != 0;
 }
 
 /* ---- pipelines ------------------------------------------------------- */
@@ -1920,21 +1919,10 @@ static int eval_subshell(node *n, unsigned flags) {
                 scope_pop();
                 return status;
             }
-            /* cd / chdir: save cwd, run in-process, restore */
-            if (ok && sc.cmd.kind == C_BUILTIN &&
-                (!strcmp(sc.cmd.bi->name, "cd") ||
-                 !strcmp(sc.cmd.bi->name, "chdir"))) {
-                int cwd_fd = open(".", O_RDONLY | O_CLOEXEC);
-                if (cwd_fd < 0) {
-                    scope_pop();
-                    return 1;
-                }
-                int status = sc.cmd.bi->fn(sc.argc, sc.argv);
-                if (fchdir(cwd_fd) < 0)
-                    sh_error("cannot restore working directory");
-                close(cwd_fd);
+            if (ok && (sc.cmd.bi->flags & BI_CD)) {
+                int status;
+                builtin_cd_isolated(sc.argc, sc.argv, &status);
                 scope_pop();
-                curdir_invalidate();
                 return status;
             }
             scope_pop();
