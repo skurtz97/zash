@@ -12,6 +12,8 @@
 #include "charset.h"
 
 #include <ctype.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -58,6 +60,7 @@ typedef enum keyword {
     KW_BANG,
     KW_FUNCTION,
     KW_TIME,
+    KW_SELECT,
     KW_DLBRACKET, /**< [[ */
     KW_DRBRACKET, /**< ]] */
 } keyword;
@@ -109,13 +112,13 @@ static heredoc *here_head;
 /**
  * @brief Where the next pending here-document is linked.
  */
+static heredoc **here_tail = &here_head;
+
 /**
  * @brief The lexer is inside `[[ ]]`, where `<` and `>` are comparison
  * operators, not redirections.
  */
 static bool in_cond;
-
-static heredoc **here_tail = &here_head;
 
 /**
  * @brief Set by input_fill() when an alias whose value ends in a blank runs
@@ -279,7 +282,12 @@ static param *new_param(const char *name, size_t nlen) {
     pm->op = PS_NORMAL;
     if (isdigit((unsigned char)name[0])) {
         pm->type = PT_POS;
-        pm->pos = atoi(name);
+        /* A number too large for any parameter list is simply unset; INT_MAX
+         * is not a valid index, so the range check in param_value rejects it.
+         */
+        errno = 0;
+        long v = strtol(name, nullptr, 10);
+        pm->pos = errno == 0 && v <= INT_MAX ? (int)v : INT_MAX;
     } else if (is_special_param((unsigned char)name[0])) {
         pm->type = PT_SPECIAL;
         pm->special = name[0];
@@ -794,6 +802,7 @@ static keyword keyword_lookup(const char *s) {
         {"!", KW_BANG},
         {"function", KW_FUNCTION},
         {"time", KW_TIME},
+        {"select", KW_SELECT},
         {"[[", KW_DLBRACKET},
         {"]]", KW_DRBRACKET},
     };
@@ -934,6 +943,11 @@ static void lex_token(void) {
     tok.kw = KW_NONE;
     switch (c) {
     case PEOF:
+        /* A here-document with no body before the end of input has an empty
+         * body, not the delimiter as its body.  Read it so the delimiter
+         * word never stands in for one. */
+        if (here_head)
+            read_heredocs();
         tok.t = T_EOF;
         return;
     case '\n':
@@ -1029,7 +1043,7 @@ static bool alias_expand(void) {
     if (!alias_count || !tok.bare)
         return false;
     alias *a = alias_find(tok.word->parts->u.lit.s);
-    if (!a || a->in_use)
+    if (!a || input_alias_active(a))
         return false;
     tok_pushed = false;
     input_push_alias(a);
@@ -1374,10 +1388,17 @@ static node *parse_loop(node_kind kind) {
 }
 
 /**
- * @brief Parse `for name [in words]; do ... done`.
+ * @brief Parse `for name [in words]` or `select name [in words]`.
+ *
+ * The two differ only in what the loop body sees and what it does with
+ * the input, so the tree is the same and `menu` records which was read.
+ *
+ * @param menu True for `select`.
+ * @return The node, an N_FOR in both cases.
  */
-static node *parse_for(void) {
+static node *parse_for(bool menu) {
     node *n = new_node(N_FOR);
+    n->u.for_.menu = menu;
     next_token();
     if (tok.t != T_WORD || !tok.word->plain || !is_name(tok.word->plain))
         syntax_error("bad for loop variable");
@@ -1860,7 +1881,10 @@ static node *parse_command_node(void) {
             n = parse_loop(N_UNTIL);
             break;
         case KW_FOR:
-            n = parse_for();
+            n = parse_for(false);
+            break;
+        case KW_SELECT:
+            n = parse_for(true);
             break;
         case KW_CASE:
             n = parse_case();
@@ -2115,10 +2139,12 @@ typedef struct parser_state {
     bool tok_pushed;
     heredoc *here_head;
     heredoc **here_tail;
+    bool in_cond;
+    bool alias_ended_blank;
 } parser_state;
 
 static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
-               "PARSER_STATE_SIZE in parser.h is too small");
+              "PARSER_STATE_SIZE in parser.h is too small");
 
 /**
  * @brief Save the parser's state and reset it.
@@ -2126,7 +2152,8 @@ static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
  */
 void parser_save(void *state) {
     parser_state *ps = state;
-    *ps = (parser_state){pa, tok, tok_pushed, here_head, here_tail};
+    *ps = (parser_state){pa, tok, tok_pushed, here_head, here_tail, in_cond,
+                         alias_ended_blank};
     if (here_tail == &here_head)
         ps->here_tail = nullptr;
     parser_reset();
@@ -2142,4 +2169,6 @@ void parser_restore(const void *state) {
     tok_pushed = ps->tok_pushed;
     here_head = ps->here_head;
     here_tail = ps->here_tail ? ps->here_tail : &here_head;
+    in_cond = ps->in_cond;
+    alias_ended_blank = ps->alias_ended_blank;
 }

@@ -1,0 +1,18 @@
+255 10 35 15
+8
+rc=2
+arithmetic: bad number base: "1#0"
+rc=2
+arithmetic: bad number base: "99999999999999999999#1"
+rc=2
+arithmetic: bad number: "16# f"
+rc=2
+arithmetic: bad number: "16#0x10"
+rc=2
+arithmetic: bad number: "2#2"
+rc=2
+arithmetic: bad number: "36#zzzzzzzzzzzzzz"
+rc=2
+arithmetic: bad number: "16#"
+35 63 61 62
+[status 0]

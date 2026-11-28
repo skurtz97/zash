@@ -293,7 +293,7 @@ static void put_node(strbuf *sb, const node *n) {
         sb_puts(sb, "; done");
         break;
     case N_FOR:
-        sb_puts(sb, "for ");
+        sb_puts(sb, n->u.for_.menu ? "select " : "for ");
         sb_puts(sb, n->u.for_.var);
         if (n->u.for_.has_in) {
             sb_puts(sb, " in");

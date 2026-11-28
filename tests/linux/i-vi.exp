@@ -23,5 +23,25 @@ SHELL: ech: not found
 $ #echo comment
 $ echo done
 done
+$ echo def
+def
+$ two three
+SHELL: two: not found
+$ ZZ ZZ two three
+SHELL: ZZ: not found
+$ echo yank
+yank
+$  abcdef
+SHELL: abcdef: not found
+$ echo bdef
+bdef
+$ echo apple
+apple
+$ echo banana
+banana
+$ echo apple
+apple
+$ echo apple
+apple
 $ exit
 [status 0]

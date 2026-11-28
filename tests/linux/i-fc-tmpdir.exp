@@ -1,0 +1,11 @@
+$ echo hello
+hello
+$ fc -e "$PWD/ed.sh"
+echo fc-edited
+fc-edited
+$ echo vi-edited
+vi-edited
+$ fc -e 'echo ('
+SHELL: syntax error: unexpected 'WORK/tmp dir$x/zash-fc.XXXX'
+$ exit
+[status 0]

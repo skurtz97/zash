@@ -338,6 +338,9 @@ static void emit_assign_lit(expansion *x, const char *s, size_t n,
 
 /* ---- parameters ------------------------------------------------------ */
 
+static const char *trim(const char *val, const char *pat, param_op op,
+                        size_t *lenp);
+
 /**
  * @brief Join the positional parameters into one string.
  * @param sep Separator, or NUL for none.
@@ -355,6 +358,27 @@ static const char *join_params(char sep) {
 }
 
 /**
+ * @brief Join the positional parameters after trimming each one.
+ * @param sep Separator, or NUL for none.
+ * @param pat Pattern for trim().
+ * @param op  Which trim.
+ * @return The joined string, in scratch memory.
+ */
+static const char *join_params_trimmed(char sep, const char *pat,
+                                       param_op op) {
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    for (int i = 0; i < shellparam.n; i++) {
+        if (i && sep)
+            sb_putc(&sb, sep);
+        size_t len;
+        const char *s = trim(shellparam.p[i], pat, op, &len);
+        sb_put(&sb, s, len);
+    }
+    return sb_cstr(&sb);
+}
+
+/**
  * @brief Expand `$@` or `$*` with no operator.
  *
  * `"$@"` gives one field per parameter, even an empty one. `"$*"` gives
@@ -363,27 +387,38 @@ static const char *join_params(char sep) {
  * @param x      Expansion state.
  * @param which  `@` or `*`.
  * @param quoted Whether the expansion is inside double quotes.
+ * @param pat    Pattern for `${@#pat}`, or nullptr for plain `$@`.
+ * @param op     Which trim, when `pat` is not nullptr.
  */
-static void expand_all_params(expansion *x, char which, bool quoted) {
+static void expand_all_params(expansion *x, char which, bool quoted,
+                              const char *pat, param_op op) {
     int n = shellparam.n;
     char **p = shellparam.p;
     if (x->mode != X_FIELDS) {
-        const char *s = join_params(which == '*' ? ifs_first : ' ');
+        const char *s =
+            pat ? join_params_trimmed(which == '*' ? ifs_first : ' ', pat, op)
+                : join_params(which == '*' ? ifs_first : ' ');
         emit(x, s, strlen(s), quoted);
         return;
     }
     if (quoted && which == '*') {
-        const char *s = join_params(ifs_first);
+        const char *s =
+            pat ? join_params_trimmed(ifs_first, pat, op)
+                : join_params(ifs_first);
         emit_quoted(x, s, strlen(s));
         return;
     }
     for (int i = 0; i < n; i++) {
+        const char *s = p[i];
+        size_t len = strlen(s);
+        if (pat)
+            s = trim(s, pat, op, &len);
         if (quoted) { /* "$@": one field per parameter, even if empty */
-            emit_quoted(x, p[i], strlen(p[i]));
+            emit_quoted(x, s, len);
             if (i < n - 1)
                 field_end(x);
         } else {
-            emit_split(x, p[i], strlen(p[i]));
+            emit_split(x, s, len);
             if (i < n - 1 && x->have) {
                 field_end(x);
                 x->sep = SEP_SPACE;
@@ -431,7 +466,9 @@ static const char *param_value(const param *pm, char *buf, size_t size) {
     case PT_POS:
         if (pm->pos == 0)
             return arg0;
-        return pm->pos <= shellparam.n ? shellparam.p[pm->pos - 1] : nullptr;
+        if (pm->pos < 1 || pm->pos > shellparam.n)
+            return nullptr;
+        return shellparam.p[pm->pos - 1];
     case PT_SPECIAL:
         return special_value(pm->special, buf, size);
     }
@@ -519,7 +556,7 @@ static void expand_param(expansion *x, const param *pm, bool quoted) {
 
     if (all) {
         if (pm->op == PS_NORMAL) {
-            expand_all_params(x, pm->special, quoted);
+            expand_all_params(x, pm->special, quoted, nullptr, PS_NORMAL);
             return;
         }
         val = shellparam.n ? join_params(pm->special == '*' ? ifs_first : ' ')
@@ -567,7 +604,21 @@ static void expand_param(expansion *x, const param *pm, bool quoted) {
 
     if (all && !missing && pm->op != PS_LENGTH && pm->op < PS_TRIML) {
         /* "${@-word}" with parameters set is just "$@". */
-        expand_all_params(x, pm->special, quoted);
+        expand_all_params(x, pm->special, quoted, nullptr, PS_NORMAL);
+        return;
+    }
+
+    if (all && pm->op == PS_LENGTH) {
+        /* "${#@}" and "${#*}" count the parameters, as ksh has it. */
+        snprintf(buf, sizeof buf, "%d", shellparam.n);
+        emit(x, buf, strlen(buf), quoted);
+        return;
+    }
+
+    if (all && pm->op >= PS_TRIML) {
+        /* "${@#pat}" trims each parameter; "$@" / "$*" rules follow. */
+        expand_all_params(x, pm->special, quoted, expand_pattern(pm->arg),
+                          pm->op);
         return;
     }
 

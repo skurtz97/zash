@@ -157,13 +157,15 @@ static constexpr unsigned CSIREQLN = 4; /**< length of the entry that failed */
  * reserved bytes, one length per field and the fields.
  */
 static constexpr unsigned CSIUSDLN = 8; /**< bytes of return information used */
-static constexpr unsigned CSI_FIRST = 14; /**< offset of the first entry */
-static constexpr unsigned CSIE_NAME = 2;  /**< name, within an entry */
+static constexpr unsigned CSI_FIRST = 14;  /**< offset of the first entry */
+static constexpr unsigned CSIE_NAME = 2;   /**< name, within an entry */
 static constexpr unsigned CSIE_FIXED = 46; /**< bytes before the lengths */
-static constexpr unsigned CSIE_RETINFO = 50; /**< bytes of an entry with return info */
-static constexpr unsigned char CSIENTER = 0x40; /**< CSIEFLAG: error, return info follows */
-#define EB_ZERO 0xf0  /* CSIETYPE of a catalog entry, EBCDIC '0' */
-#define EB_Y 0xe8     /* EBCDIC 'Y' */
+static constexpr unsigned CSIE_RETINFO =
+    50; /**< bytes of an entry with return info */
+static constexpr unsigned char CSIENTER =
+    0x40;            /**< CSIEFLAG: error, return info follows */
+#define EB_ZERO 0xf0 /* CSIETYPE of a catalog entry, EBCDIC '0' */
+#define EB_Y 0xe8    /* EBCDIC 'Y' */
 
 /**
  * @brief Is this a filter key the CSI accepts?
@@ -281,7 +283,8 @@ bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
             return false; /* also guarantees progress */
         char name[MVS_DSN_MAX + 1];
         mvs_name(e + CSIE_NAME, MVS_DSN_MAX, name);
-        char type = (char)mvs_e2a[e[1]];
+        /* In an EBCDIC build the byte already is the character. */
+        char type = ZASH_ASCII ? (char)mvs_e2a[e[1]] : (char)e[1];
         if (type != 'U' && name[0])
             fn(name, type, arg);
         off += CSIE_FIXED + total;
@@ -361,8 +364,9 @@ bool pds_parse_block(const unsigned char *blk, mvs_name_fn *fn, void *arg,
         if (used - off < 8)
             return false;
         const unsigned char *e = blk + off;
-        static const unsigned char last[8] = {0xff, 0xff, 0xff, 0xff,
-                                              0xff, 0xff, 0xff, 0xff,};
+        static const unsigned char last[8] = {
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        };
         if (!memcmp(e, last, 8)) {
             *end = true;
             return true;

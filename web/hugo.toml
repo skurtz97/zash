@@ -16,6 +16,13 @@ disableKinds = ["taxonomy", "term"]
 [markup.goldmark.renderer]
   unsafe = true
 
+# The sidebar lists a page's own headings.  Two levels: the documents use
+# section headings for chapters, and the third level is too long for a column.
+[markup.tableOfContents]
+  startLevel = 2
+  endLevel = 2
+  ordered = false
+
 # Classes, not inline styles: assets/css/chroma.css is generated from the same
 # style, so a code block sits in the page instead of a monokai box.
 [markup.highlight]

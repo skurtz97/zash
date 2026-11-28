@@ -40,8 +40,7 @@ Checks: >
   -readability-uppercase-literal-suffix,
   -readability-math-missing-parentheses,
   -bugprone-suspicious-string-compare,
-  -bugprone-not-null-terminated-result,
-  -clang-analyzer-security.insecureAPI.strcpy,
+
   -cert-err33-c,
   -cert-str34-c,
   -bugprone-signal-handler,

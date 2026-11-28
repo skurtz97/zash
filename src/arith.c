@@ -94,7 +94,7 @@ static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
         depth = 0;
         exc_raise(exc_code);
     }
-    exc_handler = &jl;
+    exc_catch(&jl);
     intmax_t v = arith_eval(s);
     exc_handler = prev;
     depth--;
@@ -258,6 +258,48 @@ static intmax_t apply(const arith *a, binop op, intmax_t x, intmax_t y) {
 }
 
 /**
+ * @brief Parse `base#digits`, the way ksh and bash write a number in a base.
+ * @param a    The arithmetic state.
+ * @param p    Start of the base digits.
+ * @param hash The `#` that ends them.
+ * @return The value.
+ */
+static intmax_t parse_based(arith *a, const char *p, const char *hash) {
+    int base = 0;
+    for (const char *q = p; q < hash; q++) {
+        base = base * 10 + (*q - '0');
+        if (base > 64)
+            arith_error(a, "bad number base");
+    }
+    if (base < 2)
+        arith_error(a, "bad number base");
+    /*
+     * The digit set of ksh and bash.  Spelling it out beats arithmetic on
+     * character codes: the letters are not contiguous in EBCDIC.
+     */
+    static const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyz"
+                                 "ABCDEFGHIJKLMNOPQRSTUVWXYZ@_";
+    uintmax_t v = 0;
+    const char *q = hash + 1;
+    for (; *q; q++) {
+        const char *d = strchr(digits, *q);
+        if (!d)
+            break;
+        uintmax_t dv = (uintmax_t)(d - digits);
+        if (dv >= (uintmax_t)base)
+            break;
+        if (v > (UINTMAX_MAX - dv) / (uintmax_t)base)
+            arith_error(a, "bad number");
+        v = v * base + dv;
+    }
+    /* No digits, or a digit the base does not have (16#0x10, 16# f). */
+    if (q == hash + 1 || (*q && strchr(digits, *q)))
+        arith_error(a, "bad number");
+    a->p = q;
+    return (intmax_t)v;
+}
+
+/**
  * @brief Parse a number, a variable, or a parenthesised expression.
  * @return Its value.
  */
@@ -274,6 +316,11 @@ static intmax_t parse_primary(arith *a) {
         return v;
     }
     if (is_digit(*p)) {
+        const char *hash = p;
+        while (is_digit(*hash))
+            hash++;
+        if (*hash == '#')
+            return parse_based(a, p, hash);
         if (*p != '0') { /* decimal: no need for strtoumax() */
             intmax_t v = 0;
             int n = 0;
@@ -312,6 +359,9 @@ static intmax_t parse_primary(arith *a) {
  * @return Its value.
  */
 static intmax_t parse_unary(arith *a) {
+    /* Every recursion in the grammar passes through here. */
+    if (stack_low())
+        arith_error(a, "expression nested too deeply");
     skip_space(a);
     const char *p = a->p;
     if ((p[0] == '+' || p[0] == '-') && p[1] == p[0] &&

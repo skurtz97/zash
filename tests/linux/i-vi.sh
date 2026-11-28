@@ -25,5 +25,34 @@ expect ech count
 send echo comment\x1b#
 send echo done\r
 expect done
+# `.` repeats the last change, insert mode and all
+send echo abcdef\x1b0wx..\r
+expect echo def
+send echo one two three\x1b0dw.\r
+expect two three
+send echo one two three\x1b0cwZZ\x1bw.\r
+expect ZZ ZZ two three
+# `y` over an empty range, with nothing killed yet: nothing is pasted and
+# no null buffer reaches memcpy (ASan sees that one).
+send \x15echo yank\x1b0y0\r
+expect echo yank
+# ... and a count repeats it that many times, on top of the change's own
+send echo abcdef\x1b0x3.\r
+expect  abcdef
+# a motion is not a change: `.` still repeats the last real one
+send echo abcdef\x1b0wx
+send l.
+send \r
+expect echo bdef
+# `/` typed over the previous pattern and backspaced to empty repeats the
+# previous search, not a mix of the two patterns.
+send echo apple\r
+expect apple
+send echo banana\r
+expect banana
+send \x1b/apple\r\r
+expect echo apple
+send \x1b/ban\x7f\x7f\x7f\r\r
+expect echo apple
 send exit\r
 END

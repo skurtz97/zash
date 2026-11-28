@@ -11,4 +11,10 @@ q=1; q=2 | true; echo $q
 echo "${m=assigned-in-stage}" | cat; echo "[${m-unset}]"
 : "${k=assigned-in-last}" | : "${k2=last}"; echo "[${k-unset}] [${k2-unset}]"
 f() { fv=set; }; echo | f; echo $fv
+# A fatal error in the last stage ends that stage, not the script: ksh93
+# and dash both run on.  The `exit` below is the one that does not.
+echo a | echo "${boom:?fatal}"
+echo "after fatal: $?"
+echo a | eval '('
+echo "after syntax: $?"
 echo skip | exit 3; echo "exit in last stage exits: no"

@@ -62,7 +62,7 @@ creation and character encoding.
   `-std=c23`, so there is nothing left to hold back for.
 - Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS. The tree
   also builds cleanly with GCC (`-std=c2x -pedantic -Wall -Wextra`),
-  which is checked from time to time to keep the code honest. The legacy
+  which is checked from time to time to keep the code honest. The
   z/OS XL C/C++ (`xlc`) is not a target.
 - What the code uses from C23: `[[noreturn]]`, `[[nodiscard]]`,
   `[[fallthrough]]`, `static_assert`, `alignas`, `<stdbool.h>`,
@@ -138,7 +138,6 @@ One directory, one module per file, each with a narrow header.
 | `interact.c`, `interact.h` | prompts and reading lines from a terminal |
 | `history.c` | history list, `HISTFILE`, `fc` |
 | `edit_builtin.c` | the built-in line editor (emacs and vi modes) |
-| `edit_libedit.c` | the same interface on top of libedit (optional) |
 | `complete.c` | completion candidates for the built-in editor |
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the only platform-specific code |
 | `main.c` | startup, options, exit |
@@ -326,6 +325,25 @@ never assumes either:
   searched in source order, because collation differs.
 - Character literals only. Never a numeric code for a character.
 
+zash copies bytes and transcodes nothing, the way `/bin/sh` does.  On
+z/OS the conversion is the runtime's, driven by the file's tag: the ASCII
+build turns automatic conversion on for itself and tags its pipes EBCDIC,
+while the EBCDIC build leaves the process setting alone.  The repository
+follows the zopen convention, which codes to CCSID 819 (ISO8859-1) and
+has git check text out tagged `ISO8859-1`; `.gitattributes` names the few
+files whose text is not representable in Latin-1 so they are checked out
+as UTF-8 instead.  A tag is file-system metadata, so a file whose bytes
+and tag disagree is read as the tag says: `cat -W
+filecodeset=UTF-8,pgmcodeset=IBM-1047` reads such a file correctly, and
+`cat -B` turns conversion off for one command.
+
+The line editor is the one place that looks at encoding: an ASCII build
+treats UTF-8 continuation bytes as part of the character before them, so
+cursor motion, deletion and redraw keep a multi-byte character whole.
+It assumes single-width characters; double-width (CJK) text and
+combining marks are not measured.  The EBCDIC build is single-byte
+throughout, which is what IBM-1047 is.
+
 ## Memory
 
 - `scratch`: a bump arena used as a stack. A command takes a mark,
@@ -502,7 +520,7 @@ adds what it needs to work beside EBCDIC programs.
 
 | Situation | EBCDIC build | ASCII build |
 | --- | --- | --- |
-| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | nothing (as `/bin/sh`) | deferred text tag: CCSID of the first writer |
+| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | nothing (as `/bin/sh`) | new or empty target: tagged IBM-1047 text, the shell's writes converted; target with data: tag left alone, writes still converted |
 | `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN`, untagged empty target on fd 1 / 2 | deferred tag, text flag on / off | same |
 | target already tagged, or has data, or is a device | left alone | left alone |
 | `_TAG_REDIR_IN=TXT`, tagged input on fd 0 | `F_CONTROL_CVT` `SETCVTON` from the tag | same |
@@ -512,6 +530,7 @@ adds what it needs to work beside EBCDIC programs.
 | here-document temp file | nothing | tagged IBM-1047 text |
 | script, `.` file, profile, `ENV` tagged in the other CCSID | conversion on for the descriptor | same |
 | untagged script | first 512 bytes sniffed (0x15 vs 0x0A newlines) | same |
+| standard output or error inherited untagged, not a terminal | nothing (as `/bin/sh`) | tagged IBM-1047 text, conversion on |
 | process start | autoconvert left as the user set it | autoconvert switched on if off |
 
 Decisions and reasons:
@@ -524,10 +543,21 @@ Decisions and reasons:
 - Pipeline stages. A prefix on a stage tags that stage's pipe end:
   `_TAG_REDIR_OUT=TXT a | b` tags `a`'s output, as documented for
   `/bin/sh`.
-- The tag follows the writer. A deferred tag takes the CCSID of the
-  first program that writes, so an EBCDIC tool behind `>` in an ASCII
-  shell still produces a correctly tagged IBM-1047 file.
-- Pipes in ASCII builds are IBM-1047. If they were tagged 819 (as
+- The tag follows the writer, where the tag is deferred. A deferred tag
+  (the `_TAG_REDIR_*` cases) takes the CCSID of the first program that
+  writes, so an EBCDIC tool behind `>` in an ASCII shell still produces a
+  correctly tagged IBM-1047 file.
+- The shell's own redirections write IBM-1047. In an ASCII build the file
+  a `>` creates, and an inherited standard output that is a file, are
+  tagged IBM-1047 and the shell's own writes are converted, so `echo x >f`
+  leaves the EBCDIC text `/bin/sh` would have left, and an ASCII reader
+  gets it back through the tag. That conversion is on the descriptor, so it
+  is the one thing a child could inherit that it does not want: a program
+  that writes binary turns conversion off for its own descriptor (gzip
+  does), and `tests/zos/tagging.sh` checks that an archive made through
+  zash is byte for byte the archive made without it.
+- What is left of a file is only touched when it is untagged: a target
+  that already has a tag, or is a device, keeps its own.- Pipes in ASCII builds are IBM-1047. If they were tagged 819 (as
   zoslib does) an EBCDIC reader would see ASCII. Tagged 1047, ASCII
   writers are converted on write and ASCII readers on read. Between two
   ASCII programs that costs two conversions per byte. `set +o pipetag`
@@ -808,6 +838,16 @@ Rules:
 
 ## Deliberate differences from other shells
 
+zash is the successor to the shell it replaces as well as a POSIX `sh`.
+IBM's `/bin/sh` is of the KornShell (ksh88) line, and the constructs its
+scripts use are all accepted here -- `print`, `whence`, `typeset`,
+`function f { }`, `[[ ]]`, `(( ))`, `let`, aliases, `trap ... ERR`,
+`read -t`, `select` -- so a script written for the IBM shell runs under
+zash. What is left below falls into two kinds: places where the IBM shell
+departs from POSIX, where zash follows POSIX, and the few ksh88 features
+zash declines ([Deferred or declined](#deferred-or-declined)). A script
+can only notice either kind if it was testing the quirk.
+
 - The last stage of a pipeline runs in the current shell when it is
   not an external command, as in ksh and the z/OS `/bin/sh` (unlike dash
   and bash). `cmd | while read x; do ...; done` therefore needs no
@@ -835,6 +875,21 @@ Rules:
   not).
 - Exit statuses follow the ash family: 2 for a failed redirection,
   127 from `type` and `command -v` for an unknown name.
+- Where the z/OS `/bin/sh` and POSIX disagree, zash follows POSIX, so a
+  ksh88 script written against the IBM shell can tell in these places:
+  `[ a \< b ]` (POSIX requires it, IBM's shell rejects it), `fc` (a POSIX
+  special builtin, absent there), arithmetic across a newline, an
+  unterminated here-document, unquoted `$@` keeping empty fields, and
+  `command eval` ending the script on an error (POSIX says it must not).
+  `bench/README.md` classifies every difference the two shells show on
+  the `tests/posix` corpus, and none of them is a zash bug.
+- The rule behind those two bullets: where zash and the z/OS `/bin/sh`
+  disagree, zash keeps the better behaviour as long as a script written
+  for IBM's ksh88 cannot tell the difference. The one case where it can
+  is the status of a failed redirection, assignment or `read`: 2 here
+  and 1 there. That stays, because POSIX does not pin the value and the
+  shells disagree among themselves (bash says 1, dash and FreeBSD sh
+  say 2), so no portable script can test for it.
 - An expansion error in a command the shell prepares for a child
   (a pipeline stage, `&`, `$( )`) is reported on the shell's stderr, not
   on the stderr that command would have had.
@@ -847,9 +902,10 @@ Rules:
 
 Features beyond POSIX `sh`, taken from FreeBSD `sh` and the Korn shell.
 The z/OS `/bin/sh` is described by IBM as based on the KornShell and
-conforming to POSIX 1003.2-1992. Scripts written for it use `print`,
-`whence`, `typeset`, `alias` and `function name { }`. The Korn items are
-here to keep those scripts running.
+conforming to POSIX 1003.2-1992, and scripts written for it use `print`,
+`whence`, `typeset`, `alias`, `function name { }` and `select`. zash is
+the successor to that shell, not a different language, so the Korn items
+are here to keep those scripts running unchanged.
 
 ### The performance rule
 
@@ -896,6 +952,7 @@ nothing measurable. Concretely:
 | `set -o` `notify trackall nolog ignoreeof emacs vi` | both | the first three are accepted and have no effect |
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
 | `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
+| `base#number` | bash, ksh93 | 2 to 64, digits `0-9` `a-z` `A-Z` `@` `_` |
 
 ### Deferred or declined
 
@@ -903,10 +960,13 @@ nothing measurable. Concretely:
   and `expand.c` on the hot path. Only if real scripts need them, and
   measured first.
 - Extended globbing (`@(a|b)`, `*(x)`), co-processes (`|&`,
-  `print -p`), `typeset -u/-l/-L/-R`, `select`.
+  `print -p`), `typeset -u/-l/-L/-R`.
 - ksh93 and bash extras: associative arrays, `${v/pat/repl}`,
   `${v:off:len}`, floating point, process substitution.
-- `MAIL` checking, `bind`, and FreeBSD's `-p` privileged mode.
+- `MAIL` checking, `bind`, and FreeBSD's `-p` privileged mode. IBM's
+  `/bin/sh` also takes the `-k`, `-K`, `-L` and `-t` letters, which zash
+  does not: no script in the corpus uses them, and `-p` would have to
+  ignore `ENV`, `PATH` and the exported environment to mean anything.
 
 ## The interactive layer
 
@@ -927,9 +987,24 @@ interactive shell?"
   has insert and command modes with counts, the common motions, `d c y`
   with motions, `x X r ~ D C S p P u`, history with `k j G / ? n N`.
   UTF-8 is handled as far as single-width characters.
-- libedit (`edit_libedit.c`) implements the same two functions:
-  `make EDIT=libedit LDLIBS=-ledit`. The shell's own history list stays
-  authoritative and is copied into libedit before each line.
+- Prompt width (`esc_seq_len()` in `interact.c`). A prompt is measured by
+  skipping the sequences a terminal understands, so that colour and
+  titles take no columns. That is more than CSI: an OSC title or
+  hyperlink runs to BEL or `ESC \`, DCS runs the same way, and
+  `tput sgr0` is the three-byte `ESC ( B` before `ESC [ m`, so a prompt
+  built with `$(tput ...)` is measured right.
+- One editor, linked in, no library. libedit was a compile-time
+  alternative (`make EDIT=libedit`) and was dropped: FreeBSD and NetBSD
+  `sh` use it because it is in their base system, which is not the case
+  on z/OS, and it cost about a third of a millisecond at start (three
+  more shared libraries, `el_init()`, an `~/.editrc` read, a copy of the
+  history) against the same cost per key. `bench/README.md` has the
+  measurement. What it bought was `~/.editrc` bindings and a kill ring,
+  which `bind` and the built-in editor's own bindings cover.
+- Completion is split by what it needs. `complete.c` finds candidates,
+  escapes them (`complete_escaped()`) and lays out a listing
+  (`complete_listing()`); the editor decides where the word starts and
+  redraws, since a completion replaces the middle of the line.
 - Completion (`complete.c`) covers variables after `$`, aliases,
   functions, builtins and `PATH` programs in command position, and files
   elsewhere, with `/` after a directory. Completed text is

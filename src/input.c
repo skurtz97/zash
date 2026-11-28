@@ -81,18 +81,40 @@ void input_push_string(const char *s, size_t len) {
 }
 
 /**
+ * @brief Is this alias's text still being read?
+ * @param a The alias.
+ * @return true while some input source is reading it.
+ */
+bool input_alias_active(const alias *a) {
+    for (const input_src *in = input; in; in = in->prev) {
+        if (in->alias == a)
+            return true;
+    }
+    return false;
+}
+
+/**
  * @brief Push the text of an alias as input.
  *
  * The input removes itself when it runs out (see input_fill()), so the
- * lexer carries straight on with whatever followed the alias name.
+ * lexer carries straight on with whatever followed the alias name.  The
+ * text is copied: the alias itself may be redefined or removed while it
+ * is being read.
  *
- * @param a The alias. Marked in use until its text has been read.
+ * @param a The alias.
  */
 void input_push_alias(alias *a) {
-    input_push_string(a->value, strlen(a->value));
-    input->autopop = true;
-    input->alias = a;
-    a->in_use = true;
+    size_t n = strlen(a->value);
+    input_push_string(a->value, n);
+    input_src *in = input;
+    /* The input owns a copy: this very command line may redefine or remove
+     * the alias while its text is still being read. */
+    in->buf = xmalloc(n + 1);
+    memcpy(in->buf, a->value, n + 1);
+    in->p = in->buf;
+    in->end = in->buf + n;
+    in->autopop = true;
+    in->alias = a;
 }
 
 /**
@@ -115,9 +137,7 @@ void input_push_back(const char *s, size_t len) {
 void input_pop(void) {
     input_src *in = input;
     input = in->prev;
-    if (in->alias)
-        in->alias->in_use = false;
-    else if (in->autopop && input)
+    if (!in->alias && in->autopop && input)
         input->lineno = in->lineno;
     if (in->fd > 2) /* a script or dot file we opened */
         close(in->fd);
@@ -142,8 +162,10 @@ int input_fill(void) {
     if (in->autopop) {
         /* Alias or pushed-back text has run out: carry on underneath. */
         if (in->alias) {
-            size_t n = strlen(in->alias->value);
-            char last = n ? in->alias->value[n - 1] : '\0';
+            /* POSIX: a value ending in a blank lets the next word be
+             * expanded too.  The text read decides, not the alias it came
+             * from, which may have been replaced by now. */
+            char last = in->end > in->buf ? in->end[-1] : '\0';
             alias_ended_blank = last == ' ' || last == '\t';
         }
         input_pop();
@@ -168,6 +190,13 @@ int input_fill(void) {
         if (errno != EINTR)
             break;
         trap_poll();
+    }
+    if (n < 0) {
+        /* A read error is not the end of the input.  At the outermost level
+         * nothing can recover from it, so the shell fails. */
+        if (!in->prev)
+            sh_error("cannot read input: %s", strerror(errno));
+        sh_warn("cannot read input: %s", strerror(errno));
     }
     if (n <= 0) {
         in->eof = true;
