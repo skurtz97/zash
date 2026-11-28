@@ -132,6 +132,17 @@ static void set_handler(int sig, void (*handler)(int)) {
 }
 
 /**
+ * @brief Put a signal back to SIG_DFL.
+ *
+ * For the two places that must not inherit or keep a handler: a parent's
+ * ignored SIGCHLD (waitpid then fails with ECHILD for every child) and a
+ * pipeline child that must die on SIGPIPE.
+ *
+ * @param sig The signal.
+ */
+void trap_sig_default(int sig) { set_handler(sig, SIG_DFL); }
+
+/**
  * @brief What a signal does in this shell when no trap is set for it.
  */
 static void (*default_handler(int sig))(int) {

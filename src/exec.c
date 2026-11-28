@@ -1372,7 +1372,7 @@ static void run_deferred(stage *st, int nc, int i, bool stream) {
             s->out = -1;
             for (int j = 0; j < nc; j++)
                 close_stage(&st[j]); /* or we would never see EPIPE */
-            signal(SIGPIPE, SIG_DFL);
+            trap_sig_default(SIGPIPE);
             output direct = {o.buf, o.len, o.len, out, 0};
             out_flush(&direct);
             _exit(0);
