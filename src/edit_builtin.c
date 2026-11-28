@@ -1161,11 +1161,14 @@ static bool vi_search(bool backwards) {
  * @return false if the user gave up with ESC or an interrupt.
  */
 static bool vi_read_pattern(char lead) {
+    /* Read into a buffer of its own: typing over the old pattern and then
+     * backspacing past it would otherwise leave a mix of two patterns. */
+    char pat[sizeof ed.search];
     size_t n = 0;
     for (;;) {
         ob_putc('\r');
         ob_putc(lead);
-        ob_put(ed.search, n);
+        ob_put(pat, n);
         ob_csi(0, 'K');
         ob_flush();
         int k = read_key();
@@ -1179,12 +1182,14 @@ static bool vi_read_pattern(char lead) {
         if (k == CH_DEL || k == CH_CTRL_H) {
             if (n)
                 n--;
-        } else if (k < 0x100 && !iscntrl(k) && n + 1 < sizeof ed.search) {
-            ed.search[n++] = (char)k;
+        } else if (k < 0x100 && !iscntrl(k) && n + 1 < sizeof pat) {
+            pat[n++] = (char)k;
         }
     }
-    if (n) /* an empty pattern repeats the previous search */
+    if (n) { /* an empty pattern repeats the previous search */
+        memcpy(ed.search, pat, n);
         ed.search[n] = '\0';
+    }
     return ed.search[0] != '\0';
 }
 
