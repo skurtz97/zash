@@ -642,6 +642,7 @@ void var_init(char **envp) {
     static char ifs[] = "IFS= \t\n";
     static char ps1[] = "PS1=$ ";
     static char ps2[] = "PS2=> ";
+    static char ps3[] = "PS3=#? ";
     static char ps4[] = "PS4=+ ";
     static char optind1[] = "OPTIND=1";
     static char lineno[] = "LINENO=";
@@ -669,6 +670,7 @@ void var_init(char **envp) {
 
     set_default(ps1);
     set_default(ps2);
+    set_default(ps3);
     set_default(ps4);
     set_default(optind1);
     set_dynamic(lineno, get_lineno);
