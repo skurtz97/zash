@@ -1802,7 +1802,42 @@ static int eval_loop(node *n, unsigned flags) {
 }
 
 /**
- * @brief Run a `for` loop.
+ * @brief Run one `select` pass: menu, prompt, one line of answer.
+ *
+ * Kept apart from eval_for() only so the `for` case stays readable.
+ *
+ * @param n   The loop node.
+ * @param flags Evaluation flags.
+ * @param words The words the menu offers.
+ * @param count How many there are.
+ * @return The status of the last command run in the body.
+ */
+static int select_loop(node *n, unsigned flags, char **words, int count) {
+    int status = 0;
+    for (;;) {
+        for (int i = 0; i < count; i++)
+            out_printf(&out2, "%d\t%s\n", i + 1, words[i]);
+        const char *ps3 = var_get("PS3");
+        out_puts(&out2, ps3 ? ps3 : "#? ");
+        out_flush(&out2);
+        if (builtin_read_reply() != 0) /* end of input ends the loop */
+            break;
+        const char *reply = var_get("REPLY");
+        if (!reply || !*reply) /* a blank line only prompts again */
+            continue;
+        char *end;
+        long pick = strtol(reply, &end, 10);
+        bool chosen = *end == '\0' && pick >= 1 && pick <= count;
+        var_set(n->u.for_.var, chosen ? words[pick - 1] : "", 0);
+        status = eval_node(n->u.for_.body, flags & EV_TESTED);
+        if (loop_should_stop())
+            break;
+    }
+    return status;
+}
+
+/**
+ * @brief Run a `for` or `select` loop.
  */
 static int eval_for(node *n, unsigned flags) {
     int count;
@@ -1826,11 +1861,15 @@ static int eval_for(node *n, unsigned flags) {
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);
         loop_depth++;
-        for (int i = 0; i < count; i++) {
-            var_set(n->u.for_.var, words[i], 0);
-            status = eval_node(n->u.for_.body, flags & EV_TESTED);
-            if (loop_should_stop())
-                break;
+        if (n->u.for_.menu) {
+            status = select_loop(n, flags, words, count);
+        } else {
+            for (int i = 0; i < count; i++) {
+                var_set(n->u.for_.var, words[i], 0);
+                status = eval_node(n->u.for_.body, flags & EV_TESTED);
+                if (loop_should_stop())
+                    break;
+            }
         }
         loop_depth--;
     } else {

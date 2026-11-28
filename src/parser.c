@@ -60,6 +60,7 @@ typedef enum keyword {
     KW_BANG,
     KW_FUNCTION,
     KW_TIME,
+    KW_SELECT,
     KW_DLBRACKET, /**< [[ */
     KW_DRBRACKET, /**< ]] */
 } keyword;
@@ -801,6 +802,7 @@ static keyword keyword_lookup(const char *s) {
         {"!", KW_BANG},
         {"function", KW_FUNCTION},
         {"time", KW_TIME},
+        {"select", KW_SELECT},
         {"[[", KW_DLBRACKET},
         {"]]", KW_DRBRACKET},
     };
@@ -1386,10 +1388,17 @@ static node *parse_loop(node_kind kind) {
 }
 
 /**
- * @brief Parse `for name [in words]; do ... done`.
+ * @brief Parse `for name [in words]` or `select name [in words]`.
+ *
+ * The two differ only in what the loop body sees and what it does with
+ * the input, so the tree is the same and `menu` records which was read.
+ *
+ * @param menu True for `select`.
+ * @return The node, an N_FOR in both cases.
  */
-static node *parse_for(void) {
+static node *parse_for(bool menu) {
     node *n = new_node(N_FOR);
+    n->u.for_.menu = menu;
     next_token();
     if (tok.t != T_WORD || !tok.word->plain || !is_name(tok.word->plain))
         syntax_error("bad for loop variable");
@@ -1872,7 +1881,10 @@ static node *parse_command_node(void) {
             n = parse_loop(N_UNTIL);
             break;
         case KW_FOR:
-            n = parse_for();
+            n = parse_for(false);
+            break;
+        case KW_SELECT:
+            n = parse_for(true);
             break;
         case KW_CASE:
             n = parse_case();
