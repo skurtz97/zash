@@ -398,6 +398,19 @@ bool trap_has_exit(void) {
 }
 
 /**
+ * @brief Must something run after the last command?
+ *
+ * The EXIT trap and the ERR trap both run after the command that ends the
+ * shell, so when either is set the last command may not replace the
+ * shell: the process would be gone before the trap could run.
+ *
+ * @return true if the EXIT or the ERR trap is set.
+ */
+bool trap_after_last(void) {
+    return trap_has_exit() || trap_err_set;
+}
+
+/**
  * @brief Run the EXIT trap, once.
  */
 void trap_run_exit(void) {
