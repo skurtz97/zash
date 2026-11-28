@@ -215,6 +215,7 @@ void trap_poll(void);
 void trap_reset_child(void);
 void trap_reset_exec(void);
 bool trap_has_exit(void);
+void trap_sig_default(int sig);
 bool trap_after_last(void);
 void trap_run_exit(void);
 const sigset_t *trap_spawn_defaults(void);

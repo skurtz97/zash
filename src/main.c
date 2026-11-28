@@ -426,7 +426,7 @@ int main(int argc, char **argv) {
     stack_init();
     /* A parent may leave SIGCHLD ignored, and then waitpid fails with ECHILD
      * for every child: reset it before anything is spawned. */
-    signal(SIGCHLD, SIG_DFL);
+    trap_sig_default(SIGCHLD);
     invoked_as = argv[0] ? argv[0] : "zash";
     arg0 = invoked_as[0] == '-' ? invoked_as + 1 : invoked_as;
     if (arg0[0] != '/' && strchr(arg0, '/')) {
