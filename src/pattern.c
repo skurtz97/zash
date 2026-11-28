@@ -30,6 +30,10 @@ static int index_in(const char *set, unsigned char c) {
  * alphabet. Any other range is by character code.
  */
 static bool in_range(unsigned char lo, unsigned char hi, unsigned char c) {
+#if ZASH_ASCII
+    /* Code order is alphabet order here: one comparison, no table. */
+    return lo <= c && c <= hi;
+#else
     static const char *const sets[] = {
         "abcdefghijklmnopqrstuvwxyz",
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -44,6 +48,7 @@ static bool in_range(unsigned char lo, unsigned char hi, unsigned char c) {
         }
     }
     return lo <= c && c <= hi;
+#endif
 }
 
 /**
