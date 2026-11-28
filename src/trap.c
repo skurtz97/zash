@@ -132,6 +132,17 @@ static void set_handler(int sig, void (*handler)(int)) {
 }
 
 /**
+ * @brief Put a signal back to SIG_DFL.
+ *
+ * For the two places that must not inherit or keep a handler: a parent's
+ * ignored SIGCHLD (waitpid then fails with ECHILD for every child) and a
+ * pipeline child that must die on SIGPIPE.
+ *
+ * @param sig The signal.
+ */
+void trap_sig_default(int sig) { set_handler(sig, SIG_DFL); }
+
+/**
  * @brief What a signal does in this shell when no trap is set for it.
  */
 static void (*default_handler(int sig))(int) {
@@ -395,6 +406,19 @@ void trap_run_err(void) {
  */
 bool trap_has_exit(void) {
     return trap_action[0] && *trap_action[0];
+}
+
+/**
+ * @brief Must something run after the last command?
+ *
+ * The EXIT trap and the ERR trap both run after the command that ends the
+ * shell, so when either is set the last command may not replace the
+ * shell: the process would be gone before the trap could run.
+ *
+ * @return true if the EXIT or the ERR trap is set.
+ */
+bool trap_after_last(void) {
+    return trap_has_exit() || trap_err_set;
 }
 
 /**

@@ -9,4 +9,6 @@ same
 status=2
 status=2
 0
+status=1
+ulimit: 18014398509481984: limit out of range
 [status 0]

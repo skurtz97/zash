@@ -109,7 +109,10 @@ static int heredoc_open(const redir *r) {
     }
     const char *dir = var_get("TMPDIR");
     char path[PATH_MAX];
-    snprintf(path, sizeof path, "%s/zashXXXXXX", dir && *dir ? dir : "/tmp");
+    int n = snprintf(path, sizeof path, "%s/zashXXXXXX",
+                     dir && *dir ? dir : "/tmp");
+    if (n < 0 || (size_t)n >= sizeof path) /* a TMPDIR longer than PATH_MAX */
+        return -1;
     int fd = mkstemp(path);
     if (fd < 0)
         return -1;

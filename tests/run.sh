@@ -10,6 +10,8 @@
 # tests/zash/*.sh   behaviour specific to zash
 # tests/proc/*.sh   process accounting: how many spawns and forks a script
 #                   costs (the last line of .exp is the expected count)
+# tests/perf/*.sh   performance guards: a start-up cost target, and others
+#                   that fail when the measured cost is gone (see each file)
 # tests/linux/*.sh  run only on Linux (error text, /dev/full)
 # tests/zos/*.sh    run only on z/OS (spawn() and BPX environment)
 #
@@ -100,7 +102,7 @@ pass=0
 fail=0
 skip=0
 for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
-    "$here"/proc/*.sh "$here/$platform"/*.sh; do
+    "$here"/proc/*.sh "$here"/perf/*.sh "$here/$platform"/*.sh; do
     [ -f "$t" ] || continue
     case $t in
     *.ascii.sh) [ "$ascii" = 1 ] || continue ;;

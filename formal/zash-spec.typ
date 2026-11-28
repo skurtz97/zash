@@ -772,7 +772,8 @@ $pi_1$ from $Q^*$ to $B^*$ applied to every resulting field.
   `${#*}` and `${#@}` are the number of positional parameters.
 ]
 
-#rule("EXP", tests: ("posix/params", "zash/trim-long"), key: "trim")[
+#rule("EXP", tests: ("posix/params", "zash/trim-long", "zash/trim-all"),
+    key: "trim")[
   *Trimming.* For a pattern $p$ (the word, expanded, with its quoted bytes
   literal):
 
@@ -783,6 +784,12 @@ $pi_1$ from $Q^*$ to $B^*$ applied to every resulting field.
 
   If no prefix (suffix) matches, the value is unchanged. Matching is that
   of @patterns, applied to the whole candidate prefix or suffix.
+
+  For `${@#p}`, `${*#p}` and the other three operators the trim applies to
+  each positional parameter on its own, before the results are joined the
+  way `$@` and `$*` are joined below: quoted `@` gives one field per
+  parameter, quoted `*` joins them with the first character of `IFS`, and
+  an unquoted expansion is split.
 ]
 
 #note[
@@ -1007,6 +1014,15 @@ Blanks and newlines between tokens are ignored.
 #rule("ARI", tests: ("posix/arith-edge",))[
   A `NUMBER` that does not fit in 64 bits, or text that the syntax does
   not derive, is an error.
+]
+
+#rule("ARI", tests: ("zash/arith-base",), key: "aribase")[
+  _Extension._ `base#number`, as in `bash` and `ksh93`: the number is read
+  in `base`, 2 to 64, with the digits `0`-`9` (0 to 9), `a`-`z` (10 to
+  35), `A`-`Z` (36 to 61), `@` (62) and `_` (63). A base outside 2 to 64,
+  no digits at all, a digit not in the base, or a number that does not fit
+  in 64 bits is an error. POSIX requires none of this; `16#ff` is the form
+  scripts use.
 ]
 
 #pagebreak()

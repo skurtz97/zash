@@ -672,6 +672,11 @@ static const char *get_curdir(void) {
     return curdir;
 }
 
+void curdir_invalidate(void) {
+    free(curdir);
+    curdir = nullptr;
+}
+
 /**
  * @brief Remove `.`, `..` and repeated slashes from an absolute path, textually
  * (the logical view `cd -L` uses).
