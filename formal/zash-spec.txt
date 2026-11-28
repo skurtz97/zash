@@ -511,7 +511,13 @@ bytes literal):
 
 If no prefix (suffix) matches, the value is unchanged. Matching is that
 of Section 6, applied to the whole candidate prefix or suffix.
-Tests: posix/params, zash/trim-long
+
+For ${@#p}, ${*#p} and the other three operators the trim applies to
+each positional parameter on its own, before the results are joined the
+way $@ and $* are joined below: quoted @ gives one field per parameter,
+quoted * joins them with the first character of IFS, and an unquoted
+expansion is split.
+Tests: posix/params, zash/trim-long, zash/trim-all
 
 Note. zash computes a trim in one pass for patterns of up to 63 elements
 and tries each length otherwise. Both methods must give the shortest or
@@ -710,6 +716,13 @@ Tests: zash/arith-ext
 R-ARI-7 A NUMBER that does not fit in 64 bits, or text that the syntax
 does not derive, is an error.
 Tests: posix/arith-edge
+
+R-ARI-8 Extension. base#number, as in bash and ksh93: the number is read
+in base, 2 to 64, with the digits 0-9 (0 to 9), a-z (10 to 35), A-Z (36
+to 61), @ (62) and _ (63). A base outside 2 to 64, no digits at all, a
+digit not in the base, or a number that does not fit in 64 bits is an
+error. POSIX requires none of this; 16#ff is the form scripts use.
+Tests: zash/arith-base
 
 8 Commands
 
