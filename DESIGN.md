@@ -838,6 +838,16 @@ Rules:
 
 ## Deliberate differences from other shells
 
+zash is the successor to the shell it replaces as well as a POSIX `sh`.
+IBM's `/bin/sh` is of the KornShell (ksh88) line, and the constructs its
+scripts use are all accepted here -- `print`, `whence`, `typeset`,
+`function f { }`, `[[ ]]`, `(( ))`, `let`, aliases, `trap ... ERR`,
+`read -t`, `select` -- so a script written for the IBM shell runs under
+zash. What is left below falls into two kinds: places where the IBM shell
+departs from POSIX, where zash follows POSIX, and the few ksh88 features
+zash declines ([Deferred or declined](#deferred-or-declined)). A script
+can only notice either kind if it was testing the quirk.
+
 - The last stage of a pipeline runs in the current shell when it is
   not an external command, as in ksh and the z/OS `/bin/sh` (unlike dash
   and bash). `cmd | while read x; do ...; done` therefore needs no
@@ -865,12 +875,14 @@ Rules:
   not).
 - Exit statuses follow the ash family: 2 for a failed redirection,
   127 from `type` and `command -v` for an unknown name.
-- The z/OS `/bin/sh`'s semantics are not emulated where it departs from
-  POSIX and every other shell: `[ a \< b ]`, `fc`, arithmetic across a
-  newline, an unterminated here-document, unquoted `$@` keeping empty
-  fields, and `command eval` still exiting on an error. `bench/README.md`
-  classifies every difference the two shells show on the `tests/posix`
-  corpus, and none of them is a zash bug.
+- Where the z/OS `/bin/sh` and POSIX disagree, zash follows POSIX, so a
+  ksh88 script written against the IBM shell can tell in these places:
+  `[ a \< b ]` (POSIX requires it, IBM's shell rejects it), `fc` (a POSIX
+  special builtin, absent there), arithmetic across a newline, an
+  unterminated here-document, unquoted `$@` keeping empty fields, and
+  `command eval` ending the script on an error (POSIX says it must not).
+  `bench/README.md` classifies every difference the two shells show on
+  the `tests/posix` corpus, and none of them is a zash bug.
 - The rule behind those two bullets: where zash and the z/OS `/bin/sh`
   disagree, zash keeps the better behaviour as long as a script written
   for IBM's ksh88 cannot tell the difference. The one case where it can
@@ -890,9 +902,10 @@ Rules:
 
 Features beyond POSIX `sh`, taken from FreeBSD `sh` and the Korn shell.
 The z/OS `/bin/sh` is described by IBM as based on the KornShell and
-conforming to POSIX 1003.2-1992. Scripts written for it use `print`,
-`whence`, `typeset`, `alias` and `function name { }`. The Korn items are
-here to keep those scripts running.
+conforming to POSIX 1003.2-1992, and scripts written for it use `print`,
+`whence`, `typeset`, `alias`, `function name { }` and `select`. zash is
+the successor to that shell, not a different language, so the Korn items
+are here to keep those scripts running unchanged.
 
 ### The performance rule
 
@@ -946,10 +959,13 @@ nothing measurable. Concretely:
   and `expand.c` on the hot path. Only if real scripts need them, and
   measured first.
 - Extended globbing (`@(a|b)`, `*(x)`), co-processes (`|&`,
-  `print -p`), `typeset -u/-l/-L/-R`, `select`.
+  `print -p`), `typeset -u/-l/-L/-R`.
 - ksh93 and bash extras: associative arrays, `${v/pat/repl}`,
   `${v:off:len}`, floating point, process substitution.
-- `MAIL` checking, `bind`, and FreeBSD's `-p` privileged mode.
+- `MAIL` checking, `bind`, and FreeBSD's `-p` privileged mode. IBM's
+  `/bin/sh` also takes the `-k`, `-K`, `-L` and `-t` letters, which zash
+  does not: no script in the corpus uses them, and `-p` would have to
+  ignore `ENV`, `PATH` and the exported environment to mean anything.
 
 ## The interactive layer
 

@@ -45,13 +45,23 @@ zash is for shops that care about that:
 - People who type at it. File and command completion, history and line
   editing are in scope, provided they cost a script nothing.
 
-It aims to be the dash of z/OS, but more usable interactively.
+It aims to be the dash of z/OS, but more usable interactively, and the
+successor to the shell it replaces: IBM's `/bin/sh` is of the KornShell
+line, and the ksh88 constructs z/OS scripts use -- `print`, `whence`,
+`typeset`, `function f { }`, `[[ ]]`, `(( ))`, `let`, aliases, `trap ...
+ERR`, `read -t` -- are all here, so a script written for the IBM shell
+runs under zash unchanged. Where the two do differ, it is because the IBM
+shell departs from POSIX, or because the feature is one zash declines;
+[Deliberate differences](DESIGN.md#deliberate-differences-from-other-shells)
+says which, and `bench/README.md` records every difference the two shells
+show on the POSIX test corpus.
 
 ## Goals
 
-1. A drop-in replacement for the z/OS `/bin/sh` for POSIX scripts,
-   including the z/OS behaviours scripts rely on (`_BPX_SHAREAS`,
-   `_BPX_SPAWN_SCRIPT`, `STEPLIB`, file tagging).
+1. A drop-in replacement for the z/OS `/bin/sh` for POSIX scripts and
+   for the ksh88 constructs those scripts use, including the z/OS
+   behaviours scripts rely on (`_BPX_SHAREAS`, `_BPX_SPAWN_SCRIPT`,
+   `STEPLIB`, file tagging).
 2. Script performance at least equal to `/bin/sh`, measured on z/OS,
    by using `spawn()` instead of `fork()` and by not creating a process at
    all for builtins, even in pipelines and command substitutions.
