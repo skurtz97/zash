@@ -19,18 +19,20 @@ UPPER
 $ echo BYE world
 BYE world
 $ ech count
-/home/skurtz/src/zash/zash: ech: not found
+SHELL: ech: not found
 $ #echo comment
 $ echo done
 done
 $ echo def
 def
 $ two three
-/home/skurtz/src/zash/zash: two: not found
+SHELL: two: not found
 $ ZZ ZZ two three
-/home/skurtz/src/zash/zash: ZZ: not found
+SHELL: ZZ: not found
+$ echo yank
+yank
 $  abcdef
-/home/skurtz/src/zash/zash: abcdef: not found
+SHELL: abcdef: not found
 $ echo bdef
 bdef
 $ exit
