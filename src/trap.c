@@ -140,7 +140,9 @@ static void set_handler(int sig, void (*handler)(int)) {
  *
  * @param sig The signal.
  */
-void trap_sig_default(int sig) { set_handler(sig, SIG_DFL); }
+void trap_sig_default(int sig) {
+    set_handler(sig, SIG_DFL);
+}
 
 /**
  * @brief What a signal does in this shell when no trap is set for it.
@@ -292,7 +294,7 @@ void trap_poll(void) {
                 } else {
                     exc_handler = prev;
                     running = false;
-                    for (int s = sig; s <= MAXSIG; s++)
+                    for (int s = 1; s <= MAXSIG; s++)
                         if (got_signal[s]) {
                             trap_pending = (sig_atomic_t)s;
                             break;
@@ -338,7 +340,8 @@ void trap_reset_child(void) {
     show_parent = true;
     trap_err_set = false;
     if (have_shell_ignored) {
-        set_handler(SIGINT, SIG_DFL);
+        if (!trap_action[SIGINT])
+            set_handler(SIGINT, SIG_DFL);
         for (int sig = 1; sig <= MAXSIG; sig++) {
             if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig])
                 set_handler(sig, SIG_DFL);
@@ -361,7 +364,8 @@ void trap_reset_child(void) {
 void trap_reset_exec(void) {
     if (!have_shell_ignored)
         return;
-    set_handler(SIGINT, SIG_DFL);
+    if (!trap_action[SIGINT])
+        set_handler(SIGINT, SIG_DFL);
     for (int sig = 1; sig <= MAXSIG; sig++) {
         if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig])
             set_handler(sig, SIG_DFL);
@@ -576,11 +580,15 @@ int builtin_kill(int argc, char **argv) {
     if (i < argc && !strcmp(argv[i], "-s")) {
         sig = i + 1 < argc ? signal_number(argv[i + 1]) : -1;
         i += 2;
+        if (i < argc && !strcmp(argv[i], "--"))
+            i++;
     } else if (i < argc && !strcmp(argv[i], "--")) {
         i++;
     } else if (i < argc && argv[i][0] == '-' && argv[i][1]) {
         sig = signal_number(argv[i] + 1);
         i++;
+        if (i < argc && !strcmp(argv[i], "--"))
+            i++;
     }
     if (sig < 0 || sig > MAXSIG) {
         sh_warn("kill: bad signal");
