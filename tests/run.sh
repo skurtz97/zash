@@ -62,9 +62,9 @@ esac
 # links, not shell scripts: a script found on PATH loses its stdin pipe
 # inside a z/OS spawn-script.
 if [ "$platform" = zos ]; then
-    # /etc/profile exports these for every login; the tests start from the
-    # state the manual describes, where only `set -o` puts them there.
-    unset _BPX_SHAREAS _BPX_SPAWN_SCRIPT
+    # /etc/profile and zopen export these; the tests start from the state
+    # the manual describes, where only `set -o` or the test sets them.
+    unset _BPX_SHAREAS _BPX_SPAWN_SCRIPT _TAG_REDIR_IN _TAG_REDIR_OUT _TAG_REDIR_ERR
     mkdir -p "$work/gnu"
     for t in sleep wc sort tr od; do
         g=$(command -v "g$t") && ln -s "$g" "$work/gnu/$t"
