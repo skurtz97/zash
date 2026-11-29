@@ -20,20 +20,25 @@
       <span class="dot"></span><span class="dot"></span><span class="dot"></span>
       <span class="title">zos: ~/src/zash &mdash; 10 000 command substitutions</span>
     </div>
-    <pre><code><span class="cmd">time dash -c 'i=0; while [ $i -lt 10000 ]; do x=$(echo hi); i=$((i+1)); done'</span>
-<span class="out">real</span>    0m4.54s
-<span class="out">user</span>    0m2.16s
-<span class="out">sys</span>     0m2.86s
+    <pre><code><span class="cmd">time bash -c 'i=0; while [ $i -lt 10000 ]; do x=$(echo hi); i=$((i+1)); done'</span>
+<span class="out">real</span>    0m37.12s
+<span class="out">user</span>    0m20.32s
+<span class="out">sys</span>     0m6.77s
+
+<span class="cmd">time /bin/sh -c 'i=0; while [ $i -lt 10000 ]; do x=$(echo hi); i=$((i+1)); done'</span>
+<span class="out">real</span>    0m12.54s
+<span class="out">user</span>    0m3.67s
+<span class="out">sys</span>     0m1.22s
 
 <span class="cmd">time ./zash -c 'i=0; while [ $i -lt 10000 ]; do x=$(echo hi); i=$((i+1)); done'</span>
 <span class="out">real</span>    <span class="ok">0m0.01s</span>
 <span class="out">user</span>    <span class="ok">0m0.01s</span>
-<span class="out">sys</span>     0m0.00s<span class="cursor"></span></code></pre>
+<span class="out">sys</span>     <span class="ok">0m0.01s</span><span class="cursor"></span></code></pre>
   </div>
   <p class="caption">
-    Every <code>$( )</code> starts a process in dash and none in zash. One run
-    on Linux x86-64; <code>make bench</code> repeats each case and checks the
-    answers.
+    Every <code>$( )</code> starts a process in bash and <code>/bin/sh</code>,
+    and none in zash. One run on z/OS; <code>make bench</code> repeats each
+    case and checks the answers.
   </p>
   <div class="spec-strip">
     <span>C23</span>
