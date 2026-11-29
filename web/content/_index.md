@@ -23,8 +23,7 @@ billed, and every `fork()` copies an address space.
     <h3>sh scripts, not a dialect</h3>
     <p>Scripts written for zash run under the existing <code>/bin/sh</code>,
     dash, FreeBSD sh and bash. zash is the successor to IBM's KornShell-line
-    <code>/bin/sh</code>, not a new language: the Korn features those scripts
-    use are there, where they cost other scripts nothing.</p>
+    <code>/bin/sh</code>, not a new language.</p>
   </li>
   <li>
     <span class="n">03</span>
