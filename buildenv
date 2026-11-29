@@ -7,8 +7,10 @@ ZASH_VERSION="0.1.0"
 export ZOPEN_PROJECT_NAME="zash"
 export ZOPEN_BUILD_LINE="DEV"
 export ZOPEN_TYPE="LOCAL"
-export ZOPEN_DEV_DEPS="make"
-export ZOPEN_STABLE_DEPS="make"
+# Build and test dependencies only (not runtime): tests/run.sh uses GNU
+# coreutils/diffutils, and tests/zos/tagging.sh uses gzip.
+export ZOPEN_DEV_DEPS="make coreutils diffutils gzip"
+export ZOPEN_STABLE_DEPS="make coreutils diffutils gzip"
 export ZOPEN_CATEGORIES="shell"
 export ZOPEN_COMP="CLANG"
 # zash uses only POSIX/POSIX-adjacent libc calls; zoslib would add a runtime
