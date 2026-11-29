@@ -514,7 +514,7 @@ static int ctrl_byte(unsigned char d) {
     d = (unsigned char)toupper(d);
 #if ZASH_ASCII
     if (d >= '@' && d <= '_')
-        return d & 0x1f;
+        return (int)((unsigned)d & 0x1fu);
     return -1;
 #else
     static const char letters[] = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_";
@@ -1017,7 +1017,7 @@ static void edit_external(void) {
     ssize_t nl = -1;
     while (off == ed.len && (nl = write(fd, "\n", 1)) < 0 && errno == EINTR)
         ;
-    bool wrote = off == ed.len && nl == 1;
+    bool wrote = (off == ed.len) && (nl == 1);
     close(fd);
     const char *editor = var_get("VISUAL");
     if (!editor || !*editor)

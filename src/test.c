@@ -88,7 +88,7 @@ bool test_unary(char op, const char *arg) {
     case 't': {
         long fd;
         return parse_long(arg, &fd) && fd >= 0 && fd <= INT_MAX &&
-               isatty((int)fd);
+               isatty((int)fd) != 0;
     }
     case 'r':
         return access(arg, R_OK) == 0;
@@ -291,14 +291,14 @@ static bool eval_2(test_state *t, const char *a, const char *b) {
 static bool eval_3(test_state *t, const char *a, const char *b, const char *c) {
     if (is_binary_op(b))
         return eval_binary(t, a, b, c);
-    if (!strcmp(a, "!"))
+    if (strcmp(a, "!") == 0)
         return !eval_2(t, b, c);
-    if (!strcmp(a, "(") && !strcmp(c, ")"))
+    if (strcmp(a, "(") == 0 && strcmp(c, ")") == 0)
         return *b != '\0';
-    if (!strcmp(b, "-a"))
-        return *a != '\0' && *c != '\0';
-    if (!strcmp(b, "-o"))
-        return *a != '\0' || *c != '\0';
+    if (strcmp(b, "-a") == 0)
+        return (*a != '\0') && (*c != '\0');
+    if (strcmp(b, "-o") == 0)
+        return (*a != '\0') || (*c != '\0');
     sh_warn("test: %s: unexpected operator", b);
     t->error = true;
     return false;
@@ -332,9 +332,10 @@ int builtin_test(int argc, char **argv) {
         v = eval_2(&t, argv[1], argv[2]);
     } else if (n == 3) {
         v = eval_3(&t, argv[1], argv[2], argv[3]);
-    } else if (n == 4 && !strcmp(argv[1], "!")) {
+    } else if (n == 4 && strcmp(argv[1], "!") == 0) {
         v = !eval_3(&t, argv[2], argv[3], argv[4]);
-    } else if (n == 4 && !strcmp(argv[1], "(") && !strcmp(argv[4], ")")) {
+    } else if (n == 4 && strcmp(argv[1], "(") == 0 &&
+               strcmp(argv[4], ")") == 0) {
         v = eval_2(&t, argv[2], argv[3]);
     } else {
         v = parse_or(&t);
