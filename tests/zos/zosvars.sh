@@ -36,4 +36,8 @@ esac
 # ZOS_SYSNAME handed in by a parent cannot outrank the one the shell
 # computes for itself.
 env | grep -q '^ZOS_' && echo "exported" || echo "not exported"
-echo "inherited: $(ZOS_SYSNAME=WRONG "$TSH" -c 'echo "$ZOS_SYSNAME"')"
+if [ "$(ZOS_SYSNAME=WRONG "$TSH" -c 'echo "$ZOS_SYSNAME"')" = "$ZOS_SYSNAME" ]; then
+    echo "inherited: ignored"
+else
+    echo "inherited: kept"
+fi
