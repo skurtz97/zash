@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -108,7 +109,7 @@ static const char *next_arg(printf_state *pf) {
  * A leading quote means "the code of the next character".  A bad number is
  * reported and makes the exit status 1, but printing continues.
  */
-static intmax_t arg_int(printf_state *pf) {
+static intmax_t arg_int(printf_state *pf, bool is_unsigned) {
     const char *s = next_arg(pf);
     if (!s)
         return 0;
@@ -116,11 +117,13 @@ static intmax_t arg_int(printf_state *pf) {
         return (unsigned char)s[1];
     char *end;
     errno = 0;
-    intmax_t v = strtoimax(s, &end, 0);
-    if (errno == ERANGE && *s != '-')
-        v = (intmax_t)strtoumax(s, &end, 0);
+    intmax_t v =
+        is_unsigned ? (intmax_t)strtoumax(s, &end, 0) : strtoimax(s, &end, 0);
     if (end == s || *end) {
         sh_warn("printf: %s: expected numeric value", s);
+        pf->status = 1;
+    } else if (errno == ERANGE) {
+        sh_warn("printf: %s: out of range", s);
         pf->status = 1;
     }
     return v;
@@ -136,9 +139,13 @@ static double arg_double(printf_state *pf) {
     if (*s == '\'' || *s == '"')
         return (unsigned char)s[1];
     char *end;
+    errno = 0;
     double v = strtod(s, &end);
     if (end == s || *end) {
         sh_warn("printf: %s: expected numeric value", s);
+        pf->status = 1;
+    } else if (errno == ERANGE && (v == HUGE_VAL || v == -HUGE_VAL)) {
+        sh_warn("printf: %s: out of range", s);
         pf->status = 1;
     }
     return v;
@@ -157,7 +164,7 @@ static double arg_double(printf_state *pf) {
 static const char *copy_number(printf_state *pf, const char *f, char *spec,
                                size_t *n, size_t dot) {
     if (*f == '*') {
-        intmax_t v = arg_int(pf);
+        intmax_t v = arg_int(pf, false);
         /*
          * C99: a negative precision is as if the precision were omitted,
          * so drop the '.' as well; a negative width is a '-' flag, which
@@ -207,7 +214,7 @@ static const char *convert(printf_state *pf, const char *f) {
         spec[n++] = 'j';
         spec[n++] = 'd';
         spec[n] = '\0';
-        out_printf(&out1, spec, arg_int(pf));
+        out_printf(&out1, spec, arg_int(pf, false));
         break;
     case 'u':
     case 'o':
@@ -216,7 +223,7 @@ static const char *convert(printf_state *pf, const char *f) {
         spec[n++] = 'j';
         spec[n++] = *f;
         spec[n] = '\0';
-        out_printf(&out1, spec, (uintmax_t)arg_int(pf));
+        out_printf(&out1, spec, (uintmax_t)arg_int(pf, true));
         break;
     case 'e':
     case 'E':
@@ -253,10 +260,14 @@ static const char *convert(printf_state *pf, const char *f) {
         const char *s = next_arg(pf);
         output mem = {.fd = OUT_MEM};
         bool more = out_escaped(&mem, s ? s : "", true);
-        out_putc(&mem, '\0');
-        spec[n++] = 's';
-        spec[n] = '\0';
-        out_printf(&out1, spec, mem.buf);
+        if (n == 1) {
+            out_write(&out1, mem.buf, mem.len);
+        } else {
+            out_putc(&mem, '\0');
+            spec[n++] = 's';
+            spec[n] = '\0';
+            out_printf(&out1, spec, mem.buf);
+        }
         free(mem.buf);
         if (!more)
             return nullptr;

@@ -4,6 +4,7 @@
  */
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -86,7 +87,8 @@ bool test_unary(char op, const char *arg) {
         return *arg == '\0';
     case 't': {
         long fd;
-        return parse_long(arg, &fd) && isatty((int)fd);
+        return parse_long(arg, &fd) && fd >= 0 && fd <= INT_MAX &&
+               isatty((int)fd);
     }
     case 'r':
         return access(arg, R_OK) == 0;
@@ -271,6 +273,38 @@ static bool parse_or(test_state *t) {
 }
 
 /**
+ * @brief Evaluate the POSIX two-argument `test` rule.
+ */
+static bool eval_2(test_state *t, const char *a, const char *b) {
+    if (!strcmp(a, "!"))
+        return *b == '\0';
+    if (is_unary_op(a))
+        return test_unary(a[1], b);
+    sh_warn("test: %s: unary operator expected", a);
+    t->error = true;
+    return false;
+}
+
+/**
+ * @brief Evaluate the POSIX three-argument `test` rule (plus XSI `-a`/`-o`).
+ */
+static bool eval_3(test_state *t, const char *a, const char *b, const char *c) {
+    if (is_binary_op(b))
+        return eval_binary(t, a, b, c);
+    if (!strcmp(a, "!"))
+        return !eval_2(t, b, c);
+    if (!strcmp(a, "(") && !strcmp(c, ")"))
+        return *b != '\0';
+    if (!strcmp(b, "-a"))
+        return *a != '\0' && *c != '\0';
+    if (!strcmp(b, "-o"))
+        return *a != '\0' || *c != '\0';
+    sh_warn("test: %s: unexpected operator", b);
+    t->error = true;
+    return false;
+}
+
+/**
  * @brief The `test` and `[` builtins.
  *
  * With up to four arguments the POSIX rules by argument count are
@@ -287,13 +321,27 @@ int builtin_test(int argc, char **argv) {
         }
         argc--;
     }
-    if (argc == 1)
+    int n = argc - 1;
+    if (n == 0)
         return 1;
+    if (n == 1)
+        return argv[1][0] != '\0' ? 0 : 1;
     test_state t = {.argv = argv, .pos = 1, .argc = argc};
-    bool v = parse_or(&t);
-    if (!t.error && remaining(&t) > 0) {
-        sh_warn("test: %s: unexpected operator", t.argv[t.pos]);
-        t.error = true;
+    bool v;
+    if (n == 2) {
+        v = eval_2(&t, argv[1], argv[2]);
+    } else if (n == 3) {
+        v = eval_3(&t, argv[1], argv[2], argv[3]);
+    } else if (n == 4 && !strcmp(argv[1], "!")) {
+        v = !eval_3(&t, argv[2], argv[3], argv[4]);
+    } else if (n == 4 && !strcmp(argv[1], "(") && !strcmp(argv[4], ")")) {
+        v = eval_2(&t, argv[2], argv[3]);
+    } else {
+        v = parse_or(&t);
+        if (!t.error && remaining(&t) > 0) {
+            sh_warn("test: %s: unexpected operator", t.argv[t.pos]);
+            t.error = true;
+        }
     }
     if (t.error)
         return 2;
