@@ -125,6 +125,10 @@ pid_t sys_spawn(const spawn_req *rq) {
 
     if (need_fa) {
         rc = posix_spawn_file_actions_init(&fa);
+        if (rc) {
+            errno = rc;
+            return -1;
+        }
 #if HAVE_SPAWN_TCSETPGRP
         /*
          * Runs in the child after it has joined its process group and
@@ -132,12 +136,13 @@ pid_t sys_spawn(const spawn_req *rq) {
          * terminal before its first instruction and cannot be stopped by
          * SIGTTOU for asking.
          */
-        if (!rc && rq->tty_fd >= 0)
+        if (rq->tty_fd >= 0)
             rc = posix_spawn_file_actions_addtcsetpgrp_np(&fa, rq->tty_fd);
 #endif
         if (!rc)
             rc = add_fd_actions(&fa, rq->fdmap);
         if (rc) {
+            posix_spawn_file_actions_destroy(&fa);
             errno = rc;
             return -1;
         }
@@ -399,8 +404,11 @@ static void put32(unsigned char *p, size_t v) {
 
 /** @brief Store a name, blank-padded, in EBCDIC. */
 static void put_name(unsigned char *p, const char *name, size_t n) {
+    size_t len = strlen(name);
+    if (len > n)
+        len = n;
     memset(p, ' ', n);
-    memcpy(p, name, strlen(name));
+    memcpy(p, name, len);
     mvs_to_ebcdic((char *)p, n);
 }
 

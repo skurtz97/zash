@@ -607,7 +607,11 @@ typedef struct csi_req {
 } csi_req;
 
 typedef int iggcsi_fn(void *reason, void *field, void *work);
+#ifdef _LP64
 #pragma linkage(iggcsi_fn, OS)
+#else
+#pragma linkage(iggcsi_fn, OS_UPSTACK)
+#endif
 
 static iggcsi_fn *csi_ep;  /**< from fetch(), nullptr until loaded */
 static bool csi_dead;      /**< fetch failed or a call abended */
@@ -640,9 +644,9 @@ static int csi_call(csi_area *a, void *ctx) {
         sigaction(sigs[i], &sa, &old[i]);
     volatile int rc;
     if (sigsetjmp(csi_jb, 1) == 0) {
-        /* VL bit on the last address; harmless if the compiler sets it. */
-        void *work = (void *)((uintptr_t)a->work |
-                              ((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1)));
+        /* VL bit (bit 31) on the last 31-bit address; harmless if the
+         * compiler sets it. */
+        void *work = (void *)((uintptr_t)a->work | (uintptr_t)0x80000000u);
         rc = csi_ep(a->reason, a->field, work);
     } else {
         *abended = true;
@@ -680,7 +684,8 @@ bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
             return false;
         }
     }
-    csi_req *r = malloc(sizeof *r);
+    /* IGGCSI00 is AMODE 31, so all three areas must live below 2 GB. */
+    csi_req *r = __malloc31(sizeof *r);
     if (!r)
         return false; /* not sticky: storage may come back */
     csi_area a = {r->reason, r->field, r->work, CSI_WORK};
@@ -752,7 +757,11 @@ bool sys_dd_names(mvs_name_fn *fn, void *arg) {
 /* ---- dynamic allocation ------------------------------------------------ */
 
 typedef int bpxwdyn_fn(char *);
+#ifdef _LP64
 #pragma linkage(bpxwdyn_fn, OS)
+#else
+#pragma linkage(bpxwdyn_fn, OS_UPSTACK)
+#endif
 
 /**
  * @brief Issue a BPXWDYN request, such as `alloc dd(in) da(x.y) shr`.
@@ -779,7 +788,8 @@ int sys_dynalloc(const char *request, char *msg, size_t msglen) {
         return -1;
     }
     size_t len = strlen(request);
-    char *text = malloc(len + 1);
+    /* BPXWDY2 is AMODE 31, so the request string must live below 2 GB. */
+    char *text = __malloc31(len + 1);
     if (!text) {
         snprintf(msg, msglen, "out of storage");
         return -1;
