@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "exec.h"
@@ -55,7 +56,7 @@ int builtin_print(int argc, char **argv) {
                 raw = stop = true;
             } else if (*p == 'u') {
                 const char *num = p[1] ? p + 1 : i + 1 < argc ? argv[++i] : "";
-                if (!parse_long(num, &fd) || fd < 0) {
+                if (!parse_long(num, &fd) || fd < 0 || fd >= SYS_NFD) {
                     sh_warn("print: -u: bad file descriptor");
                     return 2;
                 }
@@ -144,10 +145,15 @@ int builtin_whence(int argc, char **argv) {
             continue;
         }
         const char *path = var_get("PATH");
-        const char *full =
-            strchr(argv[i], '/')
-                ? (access(argv[i], X_OK) == 0 ? argv[i] : nullptr)
-                : path_search(argv[i], path ? path : "", true);
+        const char *full = nullptr;
+        if (strchr(argv[i], '/')) {
+            struct stat st;
+            if (stat(argv[i], &st) == 0 && S_ISREG(st.st_mode) &&
+                access(argv[i], X_OK) == 0)
+                full = argv[i];
+        } else {
+            full = path_search(argv[i], path ? path : "", true);
+        }
         if (full)
             out_printf(&out1, "%s\n", full);
         else
@@ -379,8 +385,7 @@ int builtin_ulimit(int argc, char **argv) {
         for (size_t k = 0; k < ARRAY_LEN(limits); k++) {
             const limit *e = &limits[k];
             if (e->unit)
-                out_printf(&out1, "%-20s (%s, -%c) ", e->name, e->unit,
-                           e->opt);
+                out_printf(&out1, "%-20s (%s, -%c) ", e->name, e->unit, e->opt);
             else
                 out_printf(&out1, "%-20s (-%c) ", e->name, e->opt);
             limit_print(e, hard && !soft);
@@ -419,8 +424,7 @@ int builtin_ulimit(int argc, char **argv) {
             return 2;
         }
         /* n * scale may not wrap, and may not quietly mean "unlimited". */
-        if (n > RLIM_INFINITY / l->scale ||
-            n * l->scale == RLIM_INFINITY) {
+        if (n > RLIM_INFINITY / l->scale || n * l->scale == RLIM_INFINITY) {
             sh_warn("ulimit: %s: limit out of range", argv[i]);
             return 1;
         }

@@ -190,9 +190,9 @@ static bool hlq_ok(const char *p, size_t len) {
     if (len == 0 || len > 8)
         return false;
     for (size_t i = 0; i < len; i++) {
-        char c = p[i];
-        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '@' ||
-              c == '#' || c == '$' || c == '-'))
+        unsigned char c = (unsigned char)p[i];
+        if (!(isupper(c) || isdigit(c) || c == '@' || c == '#' || c == '$' ||
+              c == '-'))
             return false;
     }
     return true;

@@ -499,26 +499,49 @@ static int bind_key(int k, const char *seq, size_t n) {
 }
 
 /**
+ * @brief Decode the character after `^` in a `bind` key specification.
+ *
+ * `^[` is Escape, `^?` is Delete, and `^@`..`^_` (letters case-insensitive)
+ * map to their control codes in the build's character set.
+ *
+ * @return The control byte, or -1 if `d` does not name one.
+ */
+static int ctrl_byte(unsigned char d) {
+    if (d == '[')
+        return CH_ESC;
+    if (d == '?')
+        return CH_DEL;
+    d = (unsigned char)toupper(d);
+#if ZASH_ASCII
+    if (d >= '@' && d <= '_')
+        return (int)((unsigned)d & 0x1fu);
+    return -1;
+#else
+    static const char letters[] = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_";
+    const char *at = strchr(letters, (char)d);
+    if (!at)
+        return -1;
+    return mvs_a2e[(size_t)(at - letters)];
+#endif
+}
+
+/**
  * @brief Turn the key notation of a `bind` line into bytes.
  *
  * `^X` is a control key, `^[` is Escape and `^?` is Delete. Anything else
- * stands for itself.  The `& 0x3f` that makes `^A` into 0x01 also works on
- * an EBCDIC letter, where 'A' is 0xC1.
+ * stands for itself.
  *
- * @return 0, or -1 if the notation does not fit BIND_SEQ_MAX bytes.
+ * @return 0, or -1 if the notation is invalid or does not fit BIND_SEQ_MAX.
  */
 static int bind_keys(const char *s, size_t len, char *out, size_t *outlen) {
     size_t n = 0;
     for (size_t i = 0; i < len; i++) {
         unsigned char c = (unsigned char)s[i];
         if (c == '^' && i + 1 < len) {
-            unsigned char d = (unsigned char)s[++i];
-            if (d == '[')
-                c = CH_ESC;
-            else if (d == '?')
-                c = CH_DEL;
-            else
-                c = (unsigned char)(d & 0x3f);
+            int cb = ctrl_byte((unsigned char)s[++i]);
+            if (cb < 0)
+                return -1;
+            c = (unsigned char)cb;
         }
         if (n == BIND_SEQ_MAX)
             return -1;
@@ -572,8 +595,7 @@ int edit_bind(const char *spec) {
 
 void edit_bind_list(void) {
     for (size_t i = 0; i < sizeof bind_actions / sizeof bind_actions[0]; i++)
-        printf("%s\n", bind_actions[i].name);
-    fflush(stdout);
+        out_printf(&out1, "%s\n", bind_actions[i].name);
 }
 
 /* ---- reading keys ---------------------------------------------------- */
@@ -637,7 +659,8 @@ static int read_key_raw(void) {
         if (n < BIND_SEQ_MAX)
             seq[n++] = (char)c;
         if (isdigit(c)) {
-            args[np] = args[np] * 10 + (c - '0');
+            if (args[np] < 100000)
+                args[np] = args[np] * 10 + (c - '0');
         } else if (c == ';') {
             if (np < 1)
                 np++;
@@ -980,14 +1003,21 @@ static void edit_external(void) {
         ob_flush();
         return;
     }
+    if (SYS_MVS)
+        sys_tmp_tag(fd);
     size_t off = 0;
     while (off < ed.len) {
         ssize_t w = write(fd, ed.buf + off, ed.len - off);
+        if (w < 0 && errno == EINTR)
+            continue;
         if (w <= 0)
             break;
         off += (size_t)w;
     }
-    bool wrote = off == ed.len && write(fd, "\n", 1) == 1;
+    ssize_t nl = -1;
+    while (off == ed.len && (nl = write(fd, "\n", 1)) < 0 && errno == EINTR)
+        ;
+    bool wrote = (off == ed.len) && (nl == 1);
     close(fd);
     const char *editor = var_get("VISUAL");
     if (!editor || !*editor)
@@ -1025,8 +1055,12 @@ static void edit_external(void) {
         text = xmalloc(256);
         size_t cap = 256;
         ssize_t r;
-        while (nread + 1 < cap &&
-               (r = read(fd, text + nread, cap - nread - 1)) > 0) {
+        while (nread + 1 < cap) {
+            r = read(fd, text + nread, cap - nread - 1);
+            if (r < 0 && errno == EINTR)
+                continue;
+            if (r <= 0)
+                break;
             nread += (size_t)r;
             if (nread + 1 == cap) {
                 cap *= 2;
@@ -1208,7 +1242,8 @@ static bool vi_read_pattern(char lead) {
 static bool vi_command(int key) {
     int count = 0;
     while ((key >= '1' && key <= '9') || (count && key == '0')) {
-        count = count * 10 + (key - '0');
+        if (count < 100000)
+            count = count * 10 + (key - '0');
         key = read_key();
     }
     bool counted = count > 0;

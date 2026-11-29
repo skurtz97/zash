@@ -1,0 +1,39 @@
+base:255 35 35 61
+dup-closed-ext:2
+dup-closed-spawn:2
+cond-cmdsub:0
+outer
+qbrace:a}b
+for-semi-in:2
+env:2
+1
++ tag: : ok
+subshell-werr:1
+pipe-loop:1
+pipe-loop:2
+set-plus-o:0
+t1:0
+t2:0
+t3:0
+t4:0
+t5:0
+t6:0
+t7:1
+t8:1
+print-u-oob:2
+whence-dir:1
+pf-hi:1
+pf-lo:1
+pf-dbl:1
+3
+time
+select
+eval-dd:ok
+export-dd:ok
+ro-dd:ok
+0022
+keep=yes
+wait-dd:0
+kill-dd:0
+read-t0:0:ready
+[status 0]
