@@ -408,7 +408,8 @@ static void put_name(unsigned char *p, const char *name, size_t n) {
     if (len > n)
         len = n;
     memset(p, ' ', n);
-    memcpy(p, name, len);
+    memcpy(p, name, len); // NOLINT(bugprone-not-null-terminated-result):
+                          // fixed-width MVS field
     mvs_to_ebcdic((char *)p, n);
 }
 

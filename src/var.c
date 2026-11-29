@@ -420,7 +420,7 @@ char **var_environ_with(char **extra, int nextra) {
         size_t nlen = (size_t)(strchr(extra[i], '=') - extra[i]) + 1;
         bool shadowed = false;
         for (int j = i + 1; j < nextra && !shadowed; j++)
-            shadowed = !strncmp(extra[i], extra[j], nlen);
+            shadowed = strncmp(extra[i], extra[j], nlen) == 0;
         if (!shadowed)
             env[k++] = extra[i];
     }
