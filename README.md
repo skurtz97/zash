@@ -6,6 +6,8 @@
 
 <p align="center">Sean Kurtz</p>
 
+[![CI](https://github.com/skurtz97/zash/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/skurtz97/zash/actions/workflows/ci.yml)
+
 A small, fast POSIX shell for z/OS UNIX System Services, in the Almquist
 (ash) tradition. zash aims to be for z/OS what FreeBSD's `sh` is for
 FreeBSD: a lean, standards-following `/bin/sh` that is quick at running

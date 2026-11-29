@@ -4,5 +4,5 @@ jobname: 1 to 8 characters
 release: two digits per field
 asid: four hex digits
 not exported
-inherited: CBT
+inherited: ignored
 [status 0]
