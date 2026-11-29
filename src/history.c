@@ -281,6 +281,8 @@ static int fc_edit(const char *editor, int lo, int hi) {
         sh_warn("fc: cannot create a temporary file: %s", strerror(errno));
         return 1;
     }
+    if (SYS_MVS)
+        sys_tmp_tag(fd);
     char buf[1024];
     output o = {buf, 0, sizeof buf, fd, 0};
     int step = lo <= hi ? 1 : -1;

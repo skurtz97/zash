@@ -192,16 +192,30 @@ int builtin_alias(int argc, char **argv) {
  * @return 0, or 1 if a name was not an alias.
  */
 int builtin_unalias(int argc, char **argv) {
-    int status = 0;
-    for (int i = 1; i < argc; i++) {
+    bool all = false;
+    int i = 1;
+    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
+        if (!strcmp(argv[i], "--")) {
+            i++;
+            break;
+        }
         if (!strcmp(argv[i], "-a")) {
-            for (size_t b = 0; b < ATAB_SIZE; b++) {
-                while (atab[b])
-                    alias_remove(atab[b]->name);
-            }
-        } else if (!strcmp(argv[i], "--")) {
-            continue;
-        } else if (!alias_remove(argv[i])) {
+            all = true;
+        } else {
+            sh_warn("unalias: %s: bad option", argv[i]);
+            return 2;
+        }
+    }
+    if (all) {
+        for (size_t b = 0; b < ATAB_SIZE; b++) {
+            while (atab[b])
+                alias_remove(atab[b]->name);
+        }
+        return 0;
+    }
+    int status = 0;
+    for (; i < argc; i++) {
+        if (!alias_remove(argv[i])) {
             sh_warn("unalias: %s: not found", argv[i]);
             status = 1;
         }

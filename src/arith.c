@@ -282,7 +282,10 @@ static intmax_t parse_based(arith *a, const char *p, const char *hash) {
     uintmax_t v = 0;
     const char *q = hash + 1;
     for (; *q; q++) {
-        const char *d = strchr(digits, *q);
+        int ch = (unsigned char)*q;
+        if (base <= 36)
+            ch = tolower(ch);
+        const char *d = strchr(digits, ch);
         if (!d)
             break;
         uintmax_t dv = (uintmax_t)(d - digits);

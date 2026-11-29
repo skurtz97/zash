@@ -825,7 +825,10 @@ static int job_wait(job *j) {
  * that is not a child of this shell.
  */
 int builtin_wait(int argc, char **argv) {
-    if (argc < 2) {
+    int i = 1;
+    if (i < argc && !strcmp(argv[i], "--"))
+        i++;
+    if (i >= argc) {
         for (job *j = job_list, *next; j; j = next) {
             next = j->next;
             if (job_get_state(j) == JOB_STOPPED)
@@ -840,7 +843,7 @@ int builtin_wait(int argc, char **argv) {
         return 0;
     }
     int status = 0;
-    for (int i = 1; i < argc; i++) {
+    for (; i < argc; i++) {
         job *j = nullptr;
         long pid = 0;
         if (argv[i][0] == '%') {
@@ -863,6 +866,8 @@ int builtin_wait(int argc, char **argv) {
             continue;
         }
         status = job_wait(j);
+        if (job_get_state(j) == JOB_RUNNING)
+            return status; /* interrupted by a trapped signal */
         if (job_get_state(j) == JOB_DONE)
             job_free(j);
     }
@@ -960,9 +965,13 @@ int builtin_fg(int argc, char **argv) {
         sh_warn("fg: no job control");
         return 2;
     }
-    job *j = job_find(argc > 1 ? argv[1] : nullptr);
+    int i = 1;
+    if (i < argc && !strcmp(argv[i], "--"))
+        i++;
+    jobs_reap();
+    job *j = job_find(i < argc ? argv[i] : nullptr);
     if (!j || job_get_state(j) == JOB_DONE) {
-        sh_warn("fg: %s: no such job", argc > 1 ? argv[1] : "current");
+        sh_warn("fg: %s: no such job", i < argc ? argv[i] : "current");
         return 1;
     }
     job_make_current(j);
@@ -991,6 +1000,9 @@ int builtin_bg(int argc, char **argv) {
     }
     int status = 0;
     int i = 1;
+    if (i < argc && !strcmp(argv[i], "--"))
+        i++;
+    jobs_reap();
     do {
         job *j = job_find(i < argc ? argv[i] : nullptr);
         if (!j || job_get_state(j) == JOB_DONE) {

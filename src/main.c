@@ -169,6 +169,8 @@ int option_is_set(const char *name) {
  */
 void options_print(bool as_commands) {
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
+        if (as_commands && option_table[i].startup_only)
+            continue;
         bool on = *option_table[i].value;
         if (as_commands)
             out_printf(&out1, "set %co %s\n", on ? '-' : '+',

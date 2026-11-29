@@ -154,12 +154,15 @@ static int b_continue(int argc, char **argv) {
  * @brief The `eval` builtin: join the arguments with spaces and run the result.
  */
 static int b_eval(int argc, char **argv) {
-    if (argc < 2)
+    int i = 1;
+    if (i < argc && !strcmp(argv[i], "--"))
+        i++;
+    if (i >= argc)
         return 0;
     strbuf sb;
     sb_init(&sb, &scratch);
-    for (int i = 1; i < argc; i++) {
-        if (i > 1)
+    for (int first = i; i < argc; i++) {
+        if (i > first)
             sb_putc(&sb, ' ');
         sb_puts(&sb, argv[i]);
     }
@@ -186,6 +189,8 @@ static int b_dot(int argc, char **argv) {
         sh_error(".: %s: not found", argv[1]);
     int high = sys_dupfd(fd, SYS_NFD);
     close(fd);
+    if (high < 0)
+        sh_error(".: %s: %s", argv[1], strerror(errno));
 
     input_push_fd(high, false);
     dot_depth++;
@@ -225,8 +230,15 @@ int builtin_exec(int argc, char **argv) {
  */
 static int export_or_readonly(int argc, char **argv, unsigned flag) {
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "-p"))
-        i++;
+    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
+        if (!strcmp(argv[i], "--")) {
+            i++;
+            break;
+        }
+        if (!strcmp(argv[i], "-p"))
+            continue;
+        sh_error("%s: %s: bad option", argv[0], argv[i]);
+    }
     if (i >= argc) {
         var_print_all(flag, flag == V_EXPORT ? "export " : "readonly ");
         return 0;
@@ -434,8 +446,8 @@ static int b_read(int argc, char **argv) {
                 int ready = 1;
                 if (!always_ready)
                     ready =
-                        ms > 0 ? poll(&pfd, 1, ms < INT_MAX ? (int)ms : INT_MAX)
-                               : 0;
+                        poll(&pfd, 1,
+                             ms > 0 ? (ms < INT_MAX ? (int)ms : INT_MAX) : 0);
                 if (ready == 0)
                     return 128 + SIGALRM;
                 if (ready < 0 && errno == EINTR) {
@@ -838,7 +850,7 @@ void builtin_cd_isolated(int argc, char **argv, int *status) {
     int result;
 
     if (setjmp(jl.buf) == 0) {
-        exc_handler = &jl;
+        exc_catch(&jl);
         result = b_cd(argc, argv);
     } else {
         /* b_cd raised; the directory may still have moved. */
@@ -892,9 +904,9 @@ static int b_pwd(int argc, char **argv) {
  */
 static bool is_keyword(const char *s) {
     static const char *const words[] = {
-        "if",   "then", "else",     "elif",  "fi",  "do", "done",
-        "case", "esac", "while",    "until", "for", "in", "{",
-        "}",    "!",    "function", "[[",    "]]",
+        "if",   "then", "else",     "elif",  "fi",  "do",   "done",
+        "case", "esac", "while",    "until", "for", "in",   "{",
+        "}",    "!",    "function", "[[",    "]]",  "time", "select",
     };
     for (size_t i = 0; i < ARRAY_LEN(words); i++) {
         if (!strcmp(s, words[i]))
@@ -1110,6 +1122,8 @@ static int b_umask(int argc, char **argv) {
         symbolic = true;
         i++;
     }
+    if (i < argc && !strcmp(argv[i], "--"))
+        i++;
     mode_t mask = umask(0);
     umask(mask);
     if (i >= argc) {
