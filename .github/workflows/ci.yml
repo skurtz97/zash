@@ -28,7 +28,7 @@ jobs:
           done
           if [ -z "$cc" ]; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends clang-19
+            sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev
             cc="clang-19"
           fi
           "$cc" --version
