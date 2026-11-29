@@ -269,14 +269,23 @@ static bool is_saved(const redirsave *sv, int fd) {
  * @param sv         The save set.
  * @param fd         The descriptor about to be changed.
  * @param was_closed It is not open now, so "putting it back" means closing.
+ * @return false if the descriptor could not be duplicated (e.g. EMFILE).
  */
-static void save_fd(redirsave *sv, int fd, bool was_closed) {
+static bool save_fd(redirsave *sv, int fd, bool was_closed) {
     if (is_saved(sv, fd))
-        return;
-    int copy = was_closed ? -1 : sys_dupfd(fd, PRIVATE_FD);
+        return true;
+    int copy = -1;
+    if (!was_closed) {
+        copy = sys_dupfd(fd, PRIVATE_FD);
+        if (copy < 0 && errno != EBADF) {
+            sh_warn("%d: cannot save descriptor: %s", fd, strerror(errno));
+            return false;
+        }
+    }
     sv->e[sv->n].fd = fd;
     sv->e[sv->n].copy = copy;
     sv->n++;
+    return true;
 }
 
 /**
@@ -312,12 +321,16 @@ bool redir_push(const redir *list, redirsave *sv) {
         if (k == RK_FD && src == r->fd) {
             /* open() returned the very descriptor wanted, so it was
              * closed before. It only needs close-on-exec cleared. */
-            save_fd(sv, r->fd, true);
+            (void)save_fd(sv, r->fd, true);
             fcntl(src, F_SETFD, 0);
             note_fd(r->fd, true);
             continue;
         }
-        save_fd(sv, r->fd, false);
+        if (!save_fd(sv, r->fd, false)) {
+            if (k == RK_FD)
+                close(src);
+            goto fail;
+        }
         if (k == RK_CLOSE) {
             close(r->fd);
             note_fd(r->fd, false);
@@ -347,7 +360,11 @@ fail:
  */
 void redir_push_fd(redirsave *sv, int fd, int src) {
     begin_save(sv, 1);
-    save_fd(sv, fd, false);
+    if (!save_fd(sv, fd, false)) {
+        close(src);
+        redir_pop(false);
+        sh_error("%d: cannot redirect descriptor", fd);
+    }
     dup2(src, fd);
     close(src);
     note_fd(fd, true);
@@ -430,6 +447,13 @@ bool plan_redirs(fdplan *p, const redir *list) {
                 /* Keep plan sources distinct from the slots they fill, so
                  * "inherit descriptor n" never means a temporary. */
                 int moved = sys_dupfd(src, PRIVATE_FD);
+                if (moved < 0) {
+                    int err = errno;
+                    close(src);
+                    sh_warn("%d: cannot duplicate descriptor: %s", r->fd,
+                            strerror(err));
+                    return false;
+                }
                 close(src);
                 src = moved;
             }
@@ -437,6 +461,13 @@ bool plan_redirs(fdplan *p, const redir *list) {
             p->map[r->fd] = src;
             break;
         case RK_DUP:
+            if (src == r->fd)
+                break;
+            if (p->map[src] == FD_CLOSED ||
+                (p->map[src] == src && fcntl(src, F_GETFD) < 0)) {
+                sh_warn("%d: bad file descriptor", src);
+                return false;
+            }
             p->map[r->fd] = p->map[src];
             break;
         case RK_CLOSE:
@@ -470,6 +501,8 @@ void plan_apply(fdplan *p) {
         if (src == i || src < 0 || src >= SYS_NFD)
             continue;
         int moved = sys_dupfd(src, PRIVATE_FD);
+        if (moved < 0)
+            continue;
         for (int j = i; j < SYS_NFD; j++) {
             if (p->map[j] == src)
                 p->map[j] = moved;

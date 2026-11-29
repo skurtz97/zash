@@ -416,8 +416,14 @@ char **var_environ_with(char **extra, int nextra) {
         n++;
     char **env = arena_alloc(&scratch, (n + (size_t)nextra + 1) * sizeof *env);
     size_t k = 0;
-    for (int i = 0; i < nextra; i++)
-        env[k++] = extra[i];
+    for (int i = 0; i < nextra; i++) {
+        size_t nlen = (size_t)(strchr(extra[i], '=') - extra[i]) + 1;
+        bool shadowed = false;
+        for (int j = i + 1; j < nextra && !shadowed; j++)
+            shadowed = !strncmp(extra[i], extra[j], nlen);
+        if (!shadowed)
+            env[k++] = extra[i];
+    }
     for (size_t i = 0; i < n; i++) {
         size_t nlen = (size_t)(strchr(base[i], '=') - base[i]) + 1;
         bool shadowed = false;
