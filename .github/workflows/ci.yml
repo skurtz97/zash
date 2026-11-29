@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux build, z/OS lint, check, ASan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Clang 19+ (C23 constexpr)
+        run: |
+          cc=""
+          for c in clang-21 clang-20 clang-19; do
+            if command -v "$c" >/dev/null 2>&1; then
+              cc="$c"
+              break
+            fi
+          done
+          if [ -z "$cc" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev
+            cc="clang-19"
+          fi
+          "$cc" --version
+          echo "CC=$cc" >> "$GITHUB_ENV"
+
+      - name: Build (C23, warnings clean)
+        run: make CC="$CC"
+
+      - name: Lint z/OS code paths and POSIX Makefile
+        run: make zos-lint CC="$CC"
+
+      - name: Run functional and interactive test suite
+        env:
+          ZASH_TEST_SKIP: perf/startup
+        run: make check CC="$CC"
+
+      - name: Run test suite under ASan + UBSan + LSan
+        run: make asan CC="$CC"
+
+      - name: Verify staged install
+        run: |
+          make install DESTDIR="$RUNNER_TEMP/stage" PREFIX=/usr/local
+          "$RUNNER_TEMP/stage/usr/local/bin/zash" -c 'echo "install:$((16#FF))"'

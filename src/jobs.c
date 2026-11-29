@@ -868,8 +868,10 @@ int builtin_wait(int argc, char **argv) {
         status = job_wait(j);
         if (job_get_state(j) == JOB_RUNNING)
             return status; /* interrupted by a trapped signal */
-        if (job_get_state(j) == JOB_DONE)
+        if (job_get_state(j) == JOB_DONE) {
+            reaped_add(j->procs[j->nprocs - 1].pid, status);
             job_free(j);
+        }
     }
     return status;
 }
