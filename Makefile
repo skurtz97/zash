@@ -29,8 +29,7 @@
 #   make spec             typeset formal/zash-spec.pdf with typst
 #   make doc              the source reference, Doxygen into doc/
 #   make other-docs       spec and doc: the documentation tools z/OS lacks
-#   make docs             HTML and PDF of README.md and DESIGN.md, in docs/,
-#                         and the pages for the website, via webdocs
+#   make docs             HTML and PDF of README.md and DESIGN.md, in docs/
 #
 #   make zos-ascii        z/OS default: 64-bit ASCII build of ./zash (IBM Open XL)
 #   make zos-ebcdic       z/OS EBCDIC build of ./zash-ebcdic
@@ -402,8 +401,7 @@ doc:
 	    echo "doc: pdflatex not found, docs/html only"; \
 	fi
 
-# HTML and PDF of the two documents, in docs/ (which is not committed),
-# plus webdocs for the website.
+# HTML and PDF of the two documents, in docs/ (which is not committed).
 # The PDF comes from the HTML through a headless browser, so no LaTeX
 # installation is needed; without one, the HTML is still written.
 # The colours are the ones formal/zash-spec.typ uses.
@@ -412,7 +410,7 @@ doc:
 DOCS = README DESIGN
 CHROME =
 
-docs: doc webdocs
+docs: doc
 	@mkdir -p docs
 	printf '%s\n' \
 	    'body { max-width: 46em; margin: 2em auto; padding: 0 1em;' \
@@ -451,62 +449,6 @@ docs: doc webdocs
 	    fi; \
 	done
 
-# The website's copy of the documents, for the Hugo site in web/ (see
-# web/README.md).  README.md and DESIGN.md are already markdown, so they are
-# copied rather than converted, with a front-matter block in front:
-# web/site-page.sh drops the logo block, the author line, the document's own
-# contents list and its `# ` heading (the site has a logo in its header, a
-# contents list in the sidebar and the title in the front matter) and rewrites
-# the links -- one document into the other becomes a link to that page, any
-# other file in the tree becomes a link into GitHub.  That is a script and not
-# an awk program in this recipe because make reads a `$` in a recipe as a
-# variable reference: it ate the awk `$/` and `$0`, the page came out empty,
-# and nothing noticed.  tests/scripts/webdocs.sh checks the result.
-# The specification is converted from typst's HTML export by web/spec-md.py,
-# which keeps the heading ids the spec cross-references and carries the MathML
-# over; the PDF is copied too, and the Doxygen HTML that `doc` wrote is copied
-# to web/static/reference.
-# Nothing is committed: the pages feed `hugo --source web`, and
-# `make clean` removes them.  WEBDOCS is source:weight:title.
-#
-# doc is a prerequisite because the source reference is copied from what it
-# writes; the rest of the target does not need it.
-REPOURL = https://github.com/skurtz97/zash/blob/main
-WEBDOCS = README:40:README DESIGN:50:Design
-webdocs: doc
-	@mkdir -p web/content/docs web/static
-	@for d in $(WEBDOCS); do \
-	    src=$${d%%:*}; rest=$${d#*:}; \
-	    weight=$${rest%%:*}; title=$${rest#*:}; \
-	    page=$$(echo "$$src" | tr 'A-Z' 'a-z'); \
-	    sh web/site-page.sh "$$src.md" "$$weight" "$$title" "$(REPOURL)" \
-	        > web/content/docs/$$page.md || exit 1; \
-	    [ -s web/content/docs/$$page.md ] || exit 1; \
-	    echo "web/content/docs/$$page.md"; \
-	done
-	@if command -v typst >/dev/null 2>&1; then \
-	    typst compile --root . --features html --format html \
-	        formal/zash-spec.typ web/static/zash-spec.html 2>/dev/null \
-	        || exit 1; \
-	    echo web/static/zash-spec.html; \
-	else \
-	    echo "webdocs: no typst, web/static/zash-spec.html not written"; \
-	fi
-	@if [ -f web/static/zash-spec.html ] && command -v pandoc >/dev/null 2>&1 \
-	    && command -v python3 >/dev/null 2>&1; then \
-	    python3 web/spec-md.py web/static/zash-spec.html \
-	        web/content/docs/specification.md || exit 1; \
-	    echo web/content/docs/specification.md; \
-	else \
-	    echo "webdocs: needs typst, pandoc and python3, specification.md not written"; \
-	fi
-	@cp formal/zash-spec.pdf web/static/zash-spec.pdf
-	@if [ -d docs/html ]; then \
-	    rm -rf web/static/reference \
-	        && cp -R docs/html web/static/reference || exit 1; \
-	    echo web/static/reference/index.html; \
-	fi
-
 # The language specification: formal/zash-spec.typ, typeset by typst.
 spec:
 	sh build/spec-pdf.sh
@@ -529,12 +471,8 @@ clean:
 	    src/*.o compile_commands.json
 	rm -f zash.amblist
 	rm -rf docs cov $(ZTOOLS)
-	rm -f web/content/docs/readme.md web/content/docs/design.md \
-	    web/content/docs/specification.md \
-	    web/static/zash-spec.html web/static/zash-spec.pdf
-	rm -rf web/static/reference
 
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
-        doc docs webdocs spec other-docs coverage install clean \
+        doc docs spec other-docs coverage install clean \
         zos-ascii zos-ebcdic zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist
