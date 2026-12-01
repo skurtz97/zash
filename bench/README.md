@@ -40,7 +40,7 @@ Three things about that line are not optional:
   goes.
 
 A full run takes about a minute and is best run detached
-(`nohup ... > bench.txt 2>&1 </dev/null &`); otherwise an interrupted
+(`nohup ... > bench.txt 2>&1 < /dev/null &`); otherwise an interrupted
 `ssh` session takes the run with it.
 
 The times in `run.sh`'s table are CPU seconds, user + sys, children
