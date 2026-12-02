@@ -1,0 +1,10 @@
+<4:[a][b][][c]>
+<2:[][]>
+<2:[][]>
+<3:[a][b][c]>
+star=one:two:three
+<1:[  a  b  ]>
+empty-star=onetwothree
+<3:[a][b][c]>
+unset-star=one two three
+[status 0]

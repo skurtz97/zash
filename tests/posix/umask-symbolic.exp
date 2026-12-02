@@ -1,0 +1,7 @@
+u=rwx,g=rx,o=rx
+u=rwx,g=,o=
+u=rwx,g=rx,o=
+u=rwx,g=rwx,o=r
+u=rwx,g=r,o=
+0022
+[status 0]
