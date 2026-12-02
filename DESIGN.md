@@ -329,7 +329,7 @@ zash copies bytes and transcodes nothing, the way `/bin/sh` does.  On
 z/OS it builds 64-bit ASCII (`-fzos-le-char-mode=ascii`); conversion is
 the runtime's, driven by the file's tag.  The shell turns automatic
 conversion on for itself and tags its pipes EBCDIC so EBCDIC utilities
-read them seamlessly (EBCDIC builds of zash are deprecated and removed).
+can read them directly (EBCDIC builds of zash are deprecated and removed).
 The repository follows the zopen convention, which codes to CCSID 819
 (ISO8859-1) and has git check text out tagged `ISO8859-1`;
 `.gitattributes` names the few files whose text is not representable in
@@ -516,7 +516,7 @@ the source:
 
 The z/OS shell's rules (z/OS UNIX Command Reference, `sh`, "Shell
 variables for automatic conversion") are followed, adding what an ASCII
-shell needs to work seamlessly beside EBCDIC programs.
+shell needs to work beside EBCDIC programs.
 
 | Situation | Behaviour (ASCII build) |
 | --- | --- |
@@ -634,7 +634,7 @@ The searches are narrow on purpose:
   to keep CAS load minimal.
 - The request asks for one field, `VOLSER`, as IBM's samples do. Catalog
   entries (type `0`) and entries in error (flag X'40') are skipped.
-- **Failure is final.** `csi_call()` catches `SIGABND`, `SIGSEGV`,
+- Failure is final. `csi_call()` catches `SIGABND`, `SIGSEGV`,
   `SIGILL`, `SIGFPE` and `SIGBUS` via `sigsetjmp(..., 1)` for the
   duration of the call; an abend retires `csi_dead` so later Tabs
   return immediately without retrying.
@@ -717,10 +717,10 @@ Policy:
 4. The choice is made at build time. The default build is pure C.
 
 The only assembler file in the tree is `src/zos_os31.S` (`ZASHOS31`),
-which is not an optimisation but a required AMODE 64-to-31 `BASSM` thunk
-for calling AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) from
-the 64-bit XPLINK shell. No hot-path C routine has been rewritten in
-HLASM; the policy above stands for any future candidate.
+an AMODE 64-to-31 `BASSM` thunk required for calling AMODE 31 OS-linkage
+services (`IGGCSI00`, `BPXWDY2`) from the 64-bit XPLINK shell. No hot-path
+C routine has been rewritten in HLASM; the policy above stands for any
+future candidate.
 
 ## Testing
 
@@ -778,9 +778,9 @@ Rules:
 
 zash is the successor to the shell it replaces as well as a POSIX `sh`.
 IBM's `/bin/sh` is of the KornShell (ksh88) line, and the constructs its
-scripts use are all accepted here -- `print`, `whence`, `typeset`,
+scripts use are all accepted here (`print`, `whence`, `typeset`,
 `function f { }`, `[[ ]]`, `(( ))`, `let`, aliases, `trap ... ERR`,
-`read -t`, `select` -- so a script written for the IBM shell runs under
+`read -t`, `select`), so a script written for the IBM shell runs under
 zash. What is left below falls into two kinds: places where the IBM shell
 departs from POSIX, where zash follows POSIX, and the few ksh88 features
 zash declines ([Deferred or declined](#deferred-or-declined)). A script

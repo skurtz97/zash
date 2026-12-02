@@ -49,9 +49,9 @@ zash is for shops that care about that:
 
 It aims to be the dash of z/OS, but more usable interactively, and the
 successor to the shell it replaces: IBM's `/bin/sh` is of the KornShell
-line, and the ksh88 constructs z/OS scripts use -- `print`, `whence`,
+line, and the ksh88 constructs z/OS scripts use (`print`, `whence`,
 `typeset`, `function f { }`, `[[ ]]`, `(( ))`, `let`, aliases, `trap ...
-ERR`, `read -t` -- are all here, so a script written for the IBM shell
+ERR`, `read -t`) are all here, so a script written for the IBM shell
 runs under zash unchanged. Where the two do differ, it is because the IBM
 shell departs from POSIX, or because the feature is one zash declines;
 [Deliberate differences](DESIGN.md#deliberate-differences-from-other-shells)
@@ -349,7 +349,7 @@ SETPROG LPA,ADD,MODNAME=CELQLIB,DSNAME=CEE.SCEERUN2
 ```
 
 and the same for `CELQDCPP`, `CELQDEST`, `CELQDMNP`, `CELQDSNF`,
-`CELQIOTD`, `CELQMCHK`, `CELQV004` and `IBMHV011` --- about 14 MB in all.
+`CELQIOTD`, `CELQMCHK`, `CELQV004` and `IBMHV011`, about 14 MB in all.
 The permanent form is an `LPA ADD` in the PROGxx member that `PROG=` in
 `IEASYSxx` names:
 
@@ -374,7 +374,7 @@ common area, which had 255 MB free.
 
 By default `zash` tags pipes IBM-1047 (EBCDIC) so that EBCDIC readers see
 EBCDIC. Between two ASCII programs (such as zopen utilities) that costs
-two conversions per byte -- write through the tag to 1047, then read
+two conversions per byte: write through the tag to 1047, then read
 through it back to ASCII. `set +o pipetag` avoids both conversions when
 no EBCDIC tool is in the pipeline. The setting can go in `.profile` or a
 per-script `set +o pipetag` at the top.
