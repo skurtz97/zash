@@ -381,11 +381,10 @@ valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit perf/startup" \
 	    ./$(ZTOOLS)/runtest ./zash
 
-# z/OS: behaviour only (no sanitizers or Valgrind there), against the
-# ./zash that zos-ascii or zos-ebcdic built.
-zos-check: zos-ascii zos-ebcdic $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
+# z/OS: 64-bit ASCII build (the EBCDIC build is being phased out; run
+# `make zos-ebcdic` explicitly if needed).
+zos-check: zos-ascii $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
-	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash-ebcdic zos/ebcdic
 
 bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn
 	sh bench/run.sh $$(pwd)/zash
