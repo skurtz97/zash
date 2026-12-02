@@ -481,9 +481,8 @@ tidy: compdb
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
 install:
-	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1
+	mkdir -p $(DESTDIR)$(BINDIR)
 	cp zash $(DESTDIR)$(BINDIR)/zash
-	cp man/zash.1 man/zashbuiltins.1 $(DESTDIR)$(MANDIR)/man1
 
 # Everything a build writes is under build/, docs/, cov/, tests/out/,
 # fuzz/corpus/, named zash*, or a .o/.txt in the tree root, so clean
