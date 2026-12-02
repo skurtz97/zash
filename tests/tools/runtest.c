@@ -9,6 +9,9 @@
  * rm/mkdir/sed/tail/cmp subprocesses).  Normalizes output and compares
  * against .exp files in memory, invoking diff only on failure.
  */
+#ifdef __MVS__
+#include <_Nascii.h>
+#endif
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -449,6 +452,8 @@ int main(int argc, char **argv) {
     signal(SIGTERM, on_signal);
 
 #ifdef __MVS__
+    if (__ae_autoconvert_state(_CVTSTATE_QUERY) == _CVTSTATE_OFF)
+        __ae_autoconvert_state(_CVTSTATE_ON);
     const bool is_zos = true;
     const char *platform = "zos";
     unsetenv("_BPX_SHAREAS");
