@@ -1,0 +1,11 @@
+[one] 0
+[two] 0
+[three] 0
+[four] 0
+[] 1
+SCRIPT: line 12: read: -u: 3: bad file descriptor
+closed 2
+SCRIPT: line 13: read: -u: 99: bad file descriptor
+bad 2
+[x][y] 0
+[status 0]
