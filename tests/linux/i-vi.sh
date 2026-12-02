@@ -1,6 +1,6 @@
 # Interactive: the built-in editor in vi mode.
-command -v python3 >/dev/null 2>&1 || exit 77
-PS1='$ ' ENV='' HISTFILE='' python3 "$TESTS/tools/ptydrive.py" "$TSH" -o vi <<'END'
+[ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
+PS1='$ ' ENV='' HISTFILE='' "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" -o vi <<'END'
 send echo hello world\x1b0wcwBYE\x1b\r
 expect BYE world
 send \x1bk\r

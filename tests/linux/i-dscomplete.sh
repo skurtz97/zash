@@ -2,7 +2,7 @@
 # Off z/OS the catalog is a stand-in (ZASH_TEST_CATALOG, see sys_posix.c)
 # that is turned into real CSI work areas, PDS directory blocks and TIOT
 # entries, so this drives the same decoding the z/OS build uses.
-command -v python3 >/dev/null 2>&1 || exit 77
+[ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
 {
     echo "X SYS1"
     echo "SYS1.MAC.A.B.C"
@@ -26,7 +26,7 @@ command -v python3 >/dev/null 2>&1 || exit 77
     done
 } >catalog
 PS1='$ ' ENV='' HISTFILE='' ZASH_TEST_CATALOG=$PWD/catalog \
-    python3 "$TESTS/tools/ptydrive.py" "$TSH" <<'END'
+    "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" <<'END'
 # quoted absolute name: full data set names in one CSI call, sorted closest
 # to the pattern first (exact, fewest qualifiers, shortest, alphabetical)
 send echo "//'sys1.mac\t\t

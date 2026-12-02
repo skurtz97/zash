@@ -1,8 +1,8 @@
 # Interactive: prompts.
-command -v python3 >/dev/null 2>&1 || exit 77
+[ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
 mkdir here && cd here || exit 1
 PS1='$ ' PS2='more> ' ENV='' HISTFILE='' HOME=$PWD \
-    python3 "$TESTS/tools/ptydrive.py" "$TSH" <<'END'
+    "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" <<'END'
 send PS1='[\\W:$?] '\r
 send false\r
 expect [here:1]

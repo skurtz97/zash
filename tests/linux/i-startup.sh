@@ -1,5 +1,5 @@
 # Interactive: login profiles, ENV (parameter-expanded), and prompt escapes.
-command -v python3 >/dev/null 2>&1 || exit 77
+[ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
 mkdir home
 printf 'echo "profile read"\nPROFILE_VAR=yes\nPS1="$ "\n' >home/.profile
 # /etc/profile comes first and a Linux distribution's version may be
@@ -8,7 +8,7 @@ printf 'echo "profile read"\nPROFILE_VAR=yes\nPS1="$ "\n' >home/.profile
 # and put USER back for the \u test (ENV is read after the profiles).
 printf 'echo "env file read"\nalias ll="echo aliased"\nUSER=tester\n' >home/envfile
 HOME=$PWD/home ENV='$HOME/envfile' PS1='$ ' HISTFILE='' USER=tester \
-    python3 "$TESTS/tools/ptydrive.py" "$TSH" -l >out 2>&1 <<'END'
+    "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" -l >out 2>&1 <<'END'
 expect env file read
 send echo "var=$PROFILE_VAR"\r
 expect var=yes
