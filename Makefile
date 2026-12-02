@@ -639,8 +639,9 @@ tidy: compdb
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
 install:
-	mkdir -p $(DESTDIR)$(BINDIR)
+	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1
 	cp zash $(DESTDIR)$(BINDIR)/zash
+	cp man/zash.1 man/zashbuiltins.1 $(DESTDIR)$(MANDIR)/man1/
 
 # Everything a build writes is under build/, docs/, cov/, tests/out/,
 # fuzz/corpus/, named zash*, or a .o/.txt in the tree root, so clean
@@ -654,7 +655,7 @@ clean:
 	rm -f zash* fuzz-mvsfmt compile_commands.json
 
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
-        doc docs spec other-docs coverage install clean \
+        doc docs spec man other-docs coverage install clean \
         zos-ascii zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \

@@ -1,0 +1,567 @@
+.\" SPDX-License-Identifier: MIT OR Apache-2.0 OR BSD-2-Clause
+.\" SPDX-FileCopyrightText: 2026 Sean Kurtz
+.Dd December 1, 2026
+.Dt ZASH 1
+.Os
+.Sh NAME
+.Nm zash
+.Nd a small, fast POSIX shell for z/OS UNIX
+.Sh SYNOPSIS
+.Nm
+.Op Fl Ns + Ns Ar CeVabefhilmnuvx
+.Op Fl Ns + Ns Ar o Ar option
+.Op Ar script Op Ar arg ...
+.br
+.Nm
+.Op Fl Ns + Ns Ar CeVabefhilmnuvx
+.Op Fl Ns + Ns Ar o Ar option
+.Fl c Ar command Op Ar name Op Ar arg ...
+.br
+.Nm
+.Op Fl Ns + Ns Ar CeVabefhilmnuvx
+.Op Fl Ns + Ns Ar o Ar option
+.Fl s Op Ar arg ...
+.Sh DESCRIPTION
+.Nm
+is a POSIX shell for z/OS UNIX System Services.
+It started as a port of the small ash family and grew the command
+language and interactive features a
+.Bx
+user of
+.Pa /bin/sh
+on z/OS expects: a line editor, history, job control, and the ksh
+builtins the shell scripts on that system already use.
+It runs on Linux as well, which is what lets the same test suite,
+sanitizers and Valgrind cover almost all of it.
+.Pp
+Commands come from the
+.Ar script
+operand, from the
+.Fl c
+string, or from standard input.
+.Nm
+is interactive when standard input is a terminal and neither a script
+nor
+.Fl c
+was given.
+.Pp
+The reference for the ksh-only part of the language is ksh88, the shell
+in
+.Pa /bin/sh
+on z/OS.
+Where ksh88 and POSIX disagree the shell follows POSIX, and
+.Pa DESIGN.md
+lists every such choice.
+.Pp
+One deliberate difference affects scripts: when the last stage of a
+pipeline is not an external command it runs in the current shell, so
+.Bd -literal -offset indent
+printf 'a\enb\en' | while read x; do count=$((count + 1)); done
+.Ed
+.Pp
+leaves
+.Va count
+set.
+With job control enabled every stage of a pipeline is a process, so
+the same line typed at an interactive prompt does not.
+.Sh OPTIONS
+Options are single letters, with
+.Fl
+turning one on and
+.Cm +
+turning it off, or they are long names given as
+.Fl o Ar option
+and
+.Cm +o Ar option .
+.Bl -tag -width Ds
+.It Fl a , Fl o Ar allexport
+Export every variable that is assigned.
+.It Fl b , Fl o Ar notify
+Report the completion of background jobs as soon as they end.
+.It Fl C , Fl o Ar noclobber
+A redirection with
+.Ql >
+does not overwrite an existing file; use
+.Ql >| .
+.It Fl e , Fl o Ar errexit
+Exit when a command fails (see
+.Sx EXIT STATUS ) .
+.It Fl E , Fl o Ar emacs
+Start the line editor in emacs mode.
+.It Fl f , Fl o Ar noglob
+Do not perform pathname expansion.
+.It Fl h , Fl o Ar trackall
+Remember the location of commands as they are first run.
+.It Fl i , Fl o Ar interactive
+Force interactive mode.
+Only meaningful on the command line.
+.It Fl l
+Login shell: read
+.Pa /etc/profile
+and
+.Pa ~/.profile .
+.It Fl m , Fl o Ar monitor
+Enable job control.
+On by default for an interactive shell.
+.It Fl n , Fl o Ar noexec
+Read commands but do not execute them.
+Used to check syntax.
+.It Fl s , Fl o Ar stdin
+Read commands from standard input.
+Only meaningful on the command line.
+.It Fl u , Fl o Ar nounset
+Report an error when an expansion names an unset variable.
+.It Fl v , Fl o Ar verbose
+Echo each line of input as it is read.
+.It Fl V , Fl o Ar vi
+Start the line editor in vi mode.
+.It Fl x , Fl o Ar xtrace
+Echo each command after expansion, prefixed with the value of
+.Ev PS4 .
+.It Fl o Ar option , Fl +o Ar option
+Set or clear a long option by name.
+With no argument,
+.Fl o
+prints the settings and
+.Cm +o
+prints them as commands that would restore them.
+.It Fl -help
+Print the usage summary and exit.
+.El
+.Pp
+These long options have no letter:
+.Bl -tag -width Ds
+.It Ar pipefail
+The status of a pipeline is that of its last stage that failed, not of
+its last stage.
+.It Ar jobnames
+Use the job name rather than the command text in messages about jobs.
+.It Ar shareas
+Run a foreground command in the shell's address space.
+z/OS only; see
+.Sx Z/OS .
+.It Ar pipetag
+Carry the pipeline tag of the caller into a command it runs.
+z/OS only.
+.It Ar msgid
+Keep message identifiers produced by the system.
+z/OS only.
+.It Ar ignoreeof
+An end of file at an interactive prompt does not end the shell; say
+.Ic exit .
+.It Ar nolog
+Opening an interactive shell does not list the history it read.
+.El
+.Sh OPERANDS
+.Bl -tag -width Ds
+.It Ar script
+A file of commands, relative to the current directory only: the
+search path is not used.
+.It Ar command
+The commands, one string, when
+.Fl c
+is given.
+.It Ar name
+The value of
+.Va $0
+inside
+.Fl c
+commands.
+.It Ar arg ...
+The positional parameters, starting with
+.Va $1 .
+.El
+.Sh STARTUP FILES
+.Bl -tag -width Ds
+.It Pa /etc/profile , ~/.profile
+Read, in that order, by a login shell.
+.It Pa $ENV
+Read by an interactive shell that is not a login shell.
+The value is expanded first, as a parameter expansion, and the file is
+not read when the effective and the real user IDs differ.
+.El
+.Sh SPECIAL PARAMETERS
+.Bl -tag -width Ds
+.It Va $*
+The positional parameters, joined and split again.
+.It Va $@
+The positional parameters, each as its own field when quoted.
+.It Va $#
+How many positional parameters there are.
+.It Va $?
+The status of the last command.
+.It Va $-
+The single-letter options currently set.
+.It Va $$
+The process ID of the shell.
+.It Va $!
+The process ID of the last background command.
+.It Va $0
+The name the shell was invoked with, or the
+.Ar name
+operand.
+.It Va $1 ...
+The positional parameters.
+.El
+.Sh SHELL VARIABLES
+.Bl -tag -width Ds
+.It Ev CDPATH
+Directories
+.Ic cd
+searches before the current one.
+.It Ev ENV
+See
+.Sx STARTUP FILES .
+.It Ev FCEDIT
+The editor
+.Ic fc
+uses; default
+.Ic ed .
+.It Ev HISTFILE
+The file history is read from and written to.
+.It Ev HISTSIZE
+How many history entries are kept.
+.It Ev HOME , Ev PATH , Ev PWD , Ev OLDPWD , Ev PPID
+As POSIX defines them.
+.It Ev IFS
+Field-splitting characters; default space, tab and newline.
+.It Ev LINENO
+The line number of the command being run, when tracing.
+.It Ev OPTARG , Ev OPTIND
+Set by
+.Ic getopts .
+.It Ev PS1
+The interactive prompt.
+.It Ev PS2
+The continuation prompt.
+.It Ev PS3
+The
+.Ic select
+prompt; default
+.Ql #? .
+.It Ev PS4
+The trace prefix; default
+.Ql + .
+.It Ev RANDOM
+A variable whose assignment seeds a pseudo-random generator that
+produces a number in 0 to 32767 on each reference.
+.It Ev REPLY
+Set by
+.Ic read
+and
+.Ic select .
+.It Ev SECONDS
+Seconds since the shell started.
+Assigning to it resets the count.
+.El
+.Pp
+In
+.Ev PS1
+to
+.Ev PS4
+these escapes are replaced:
+.Bl -tag -width Ds -compact
+.It Li \e\e
+A backslash.
+.It Li \e u
+The user's name.
+.It Li \e h
+The host name up to the first dot.
+.It Li \e H
+The full host name.
+.It Li \e w
+The working directory, with
+.Ev HOME
+written as
+.Ql ~ .
+.It Li \e W
+The last part of the working directory.
+.It Li \e$
+.Ql #
+for a privileged user,
+.Ql $
+otherwise.
+.It Li \e n
+A newline.
+.It Li \e e
+Esc.
+.It Li \e S
+The system name on z/OS, the short host name elsewhere.
+.El
+.Pp
+.Ql \e[
+and
+.Ql \e]
+are dropped.
+.Ev PS1
+and
+.Ev PS2
+are then expanded as a double-quoted word, so they may hold a parameter
+or a command substitution.
+.Sh QUOTING AND EXPANSION
+.Ss Quoting
+A backslash quotes one character.
+Single quotes quote every character, and a single quote cannot appear
+inside them.
+Double quotes quote everything except
+.Ql $ ,
+.Ql \` ,
+.Ql \e ,
+and, in some contexts,
+.Ql ! .
+.Ql $'...'
+interprets backslash escapes.
+.Ss Parameter expansion
+The forms
+.Ql ${name} ,
+.Ql ${name-word} ,
+.Ql ${name:-word} ,
+.Ql ${name=word} ,
+.Ql ${name:=word} ,
+.Ql ${name?word} ,
+.Ql ${name:?word} ,
+.Ql ${name+word} ,
+.Ql ${name:+word} ,
+.Ql ${#name} ,
+.Ql ${name#pat} ,
+.Ql ${name##pat} ,
+and
+.Ql ${name%%pat}
+are supported; a subscript or a length suffix is not.
+.Va ${#*}
+and
+.Va ${#@}
+give the number of positional parameters.
+.Ss Command substitution
+.Ql $( command )
+and
+.Ql \` command \`
+are equivalent; trailing newlines are removed.
+.Ss Arithmetic expansion
+.Ql $(( expression ))
+evaluates with 64-bit wrapping integers.
+Operators, from tightest: unary
+.Ql ++ -- ! ~ + - ,
+.Ql ** ,
+.Ql * / % ,
+.Ql + - ,
+.Ql << >> ,
+.Ql < <= > >= ,
+.Ql == != ,
+.Ql & ,
+.Ql ^ ,
+.Ql | ,
+.Ql && ,
+.Ql || ,
+.Ql ?: ,
+and assignment.
+.Ql **
+groups to the right and a negative exponent truncates to 0 unless the
+base is
+.Ql 1
+or
+.Ql -1 .
+A number may be written
+.Ql base#digits .
+.Ss Field splitting
+The result of an unquoted expansion is split on
+.Ev IFS .
+.Ss Pathname expansion
+.Ql * , ? , and [ ... ]
+match file names unless
+.Fl f
+is set.
+.Ss Tilde expansion
+.Ql ~
+and
+.Ql ~user
+expand to home directories, as a whole word or after an unquoted
+.Ql = .
+.Ss Aliases
+An alias is substituted for the command word of a simple command only,
+after its definition has been read.
+A trailing space in an alias value lets the next word be checked for an
+alias too.
+.Sh REDIRECTION
+.Bl -tag -width Ds
+.It Ar n Ns Ql > Ar word , Ql >> Ar word
+Write, truncating or appending.
+.It Ar n Ns Ql >| Ar word
+Write, even under
+.Fl C .
+.It Ar n Ns Ql < Ar word
+Read.
+.It Ar n Ns Ql <> Ar word
+Read and write.
+.It Ar n Ns Ql >& Ar word , Ar n Ns Ql <& Ar word
+Duplicate a descriptor;
+.Ql -
+closes it.
+.It Ql << Ar label , Ql <<- Ar label
+A here-document; with
+.Ql - ,
+leading tabs are removed.
+.El
+.Pp
+A descriptor number must be a single digit, so
+.Ql 3>file
+is understood and
+.Ql 11>file
+is a command named
+.Ql 11 .
+On z/OS these operators also accept the data set names the system uses;
+see
+.Sx Z/OS .
+.Sh COMPOUND COMMANDS
+.Bl -tag -width Ds -compact
+.It Ic if , Ic then , Ic elif , Ic else , Ic fi
+Conditional.
+.It Ic for Ar name Op Ic in Ar words ; Ic do ... ; Ic done
+Iteration over words.
+.It Ic while , Ic until
+Loop on a condition.
+.It Ic case Ar word Ic in Ar pattern ) Ar list Ns Ic ;; ... Ic esac
+Pattern matching.
+.It Ic select Ar name Op Ic in Ar words ; Ic do ... ; Ic done
+A numbered menu on standard error, with the answer in
+.Ev REPLY .
+.It Li { Ar list Ns Li ; }
+Group in the current shell.
+.It Li ( Ar list Li )
+Group in a subshell.
+.It Ic function Ar name Li { Ar list Li }
+Define a function with the ksh keyword.
+.It Ar name Li () { Ar list Li }
+Define a function.
+.It Li [[ Ar expression Li ]]
+A conditional expression with
+.Ql &&
+.Ql ||
+.Ql !
+.Ql <
+.Ql >
+.Ql =~ ,
+and pattern matching.
+.It Li (( Ar expression Li ))
+Arithmetic; true when the value is not zero.
+.El
+.Sh JOB CONTROL
+With
+.Fl m
+set, a command ended with
+.Ql &
+runs in the background, and
+.Ic jobs , fg , bg , wait
+and
+.Ic kill
+accept a job specification:
+.Ql %%
+or
+.Ql %+
+for the current job,
+.Ql %-
+for the previous one,
+.Ql %n
+for job number
+.Ar n ,
+and
+.Ql %?string
+or
+.Ql %string
+for the job whose command matches.
+.Ic fg
+and
+.Ic bg
+take
+.Ql %%
+when given no argument.
+An interactive shell turns job control on; a script must ask for it.
+.Sh Z/OS
+On z/OS
+.Nm
+builds 64-bit ASCII (ISO8859-1) and tags redirected files and pipes
+IBM-1047 so EBCDIC utilities read them directly.
+Redirections accept the MVS data set and DD forms
+.Pa //'DSN' ,
+.Pa //'PDS(MEM)' ,
+and
+.Pa //DD:NAME ;
+the conversion and allocation rules are in
+.Pa DESIGN.md
+and
+.Pa docs/mvs-redirection.md .
+.Ic tag
+inspects and sets file tags, and
+.Ic alloc
+and
+.Ic free
+allocate and release data sets via BPXWDYN.
+With
+.Ar shareas
+set, a foreground command runs as a task in the shell's address space
+instead of a new one.
+.Sh EXIT STATUS
+The status of a script, a
+.Fl c
+string or an interactive session is the status of the last command it
+ran, or the argument to
+.Ic exit .
+Under
+.Fl e
+the shell exits when a command fails, except where POSIX says it does
+not: the condition of
+.Ic if ,
+.Ic while
+and
+.Ic until ,
+the left operands of
+.Ql &&
+and
+.Ql || ,
+and any command whose status is inverted by
+.Ql ! .
+.Pp
+A command that is found but cannot be run gives 126; one that is not
+found gives 127.
+A redirection that fails and a usage error give 2.
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa /etc/profile
+Read by a login shell.
+.It Pa ~/.profile
+Read by a login shell.
+.It Pa $ENV
+Read by an interactive non-login shell.
+.It Pa $HISTFILE
+Interactive history.
+.El
+.Sh SEE ALSO
+.Xr sh 1 ,
+.Xr zashbuiltins 1
+.Pp
+.Pa DESIGN.md
+for the implementation and the deliberate differences,
+.Pa docs/zash-spec.txt
+for the normative rules.
+.Sh STANDARDS
+.Nm
+conforms to
+.St -p1003.1-2024 ,
+apart from the extensions listed in the builtin manual and
+.Pa DESIGN.md ,
+and follows ksh88 for the features that standard does not define.
+.Sh BUGS
+Where ksh88 and POSIX disagree the shell follows POSIX, so a script
+written for the IBM shell may see a different answer for
+.Ql [ a \&< b ] ,
+.Ic fc ,
+arithmetic across a newline, an unterminated here-document, unquoted
+.Ql $@ ,
+and
+.Ic command eval .
+.Pp
+The status of a failed redirection, assignment or
+.Ic read
+is 2, as it is in the
+.Bx
+shells, rather than 1.
