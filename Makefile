@@ -34,8 +34,7 @@
 #   make docs             HTML and PDF of README.md and DESIGN.md, in docs/
 #
 #   make zos-ascii        z/OS default: 64-bit ASCII build of ./zash (IBM Open XL)
-#   make zos-ebcdic       z/OS EBCDIC build of ./zash-ebcdic
-#   make zos-check        z/OS: the functional tests, then the EBCDIC ones
+#   make zos-check        z/OS: the functional test suite (64-bit ASCII)
 #   make zos-heapcheck    z/OS: the same tests under LE heap checking
 #   make zos-leakcheck    z/OS: the same tests, LE leak reports into build/leaks
 #   make zos-lint         compile the z/OS code paths on Linux, shim headers
@@ -49,7 +48,7 @@
 CC       = clang
 CSTD     = -std=c23
 WARN     = -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
-           -Wconversion -Wno-sign-conversion
+           -Wconversion -Wno-sign-conversion -Wpedantic
 # Release and fuzz builds at -O3.  The sanitizer and coverage builds stay
 # low on purpose: inlined frames make their reports harder to read than the
 # few percent they would gain.
@@ -193,8 +192,8 @@ zos-amblist: zos-ascii src/zos_os31.o
 
 # HLASM reads its source as EBCDIC records split at X'15'; the file in git
 # is ASCII (UTF-8), so convert a copy first.
-src/zos_os31.o: src/zos_os31.s
-	iconv -f UTF-8 -t IBM-1047 src/zos_os31.s > src/zos_os31.ebc.s
+src/zos_os31.o: src/zos_os31.S
+	iconv -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
 	$(ZAS) -mgoff -o src/zos_os31.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s
@@ -224,16 +223,9 @@ zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
 	    $(LDLIBS)
 
-# z/OS: ASCII is the build zopen uses, and the one ./zash is.  EBCDIC
-# goes to its own name so the two never overwrite each other: make would
-# otherwise call a rebuild of the other mode "up to date" and leave the
-# old one in place.
+# z/OS: 64-bit ASCII is the supported build (zopen and interactive UNIX).
 zos-ascii: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o zash \
-	    $(COMMON) src/sys_zos.c src/zos_os31.o $(LDLIBS)
-
-zos-ebcdic: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
-	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ebcdic -o zash-ebcdic \
 	    $(COMMON) src/sys_zos.c src/zos_os31.o $(LDLIBS)
 
 # /bin/sleep on z/OS takes whole seconds -- "0.3" is an error -- and the
@@ -273,20 +265,16 @@ $(ZTOOLS)/spawn: tests/tools/spawn.c
 	fi
 
 # A CSI work area read back through the shell's own decoder: tests/zos/
-# csi-parse.sh.  On z/OS it is built twice, because the character set is
-# chosen when src/mvsfmt.c is compiled and that choice is what the test is
-# about: an ASCII build converts the entry type byte from EBCDIC, an EBCDIC
-# build must use it as it is.
+# csi-parse.sh.
 $(ZTOOLS)/csi: tests/tools/csi.c src/mvsfmt.c src/mvsfmt.h src/charset.h
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra -Isrc \
-	        -o $@ tests/tools/csi.c src/mvsfmt.c; \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra -Isrc \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) -Isrc \
 	        -fzos-le-char-mode=ascii -o $@-ascii \
 	        tests/tools/csi.c src/mvsfmt.c; \
+	    cp $@-ascii $@; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -Isrc \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -Isrc \
 	        -o $@ tests/tools/csi.c src/mvsfmt.c; \
 	fi
 
@@ -517,5 +505,5 @@ clean:
 
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
         doc docs spec other-docs coverage install clean \
-        zos-ascii zos-ebcdic zos-check zos-heapcheck zos-leakcheck zos-debug \
+        zos-ascii zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist

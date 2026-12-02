@@ -17,7 +17,7 @@ int main(int argc, char **argv) {
     if (argc < 2)
         return 1;
     for (int i = 1; i < argc; i++) {
-        char *end = NULL;
+        char *end = nullptr;
         double seconds = strtod(argv[i], &end);
         if (end == argv[i] || *end != '\0' || seconds < 0)
             return 1;

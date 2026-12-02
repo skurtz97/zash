@@ -23,7 +23,7 @@
 * CSECT is RMODE 31 because SAM31 branches to the next instruction
 * with the address cut to 31 bits.
 *
-* Assemble:  as -mgoff -o src/zos_os31.o src/zos_os31.s
+* Assemble:  as -mgoff -o src/zos_os31.o src/zos_os31.S
 ***********************************************************************
 PARM     EQU   0                   3-word OS parameter list
 SAVE     EQU   12                  72-byte save area for callee
