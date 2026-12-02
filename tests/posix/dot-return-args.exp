@@ -1,0 +1,6 @@
+outer-before:alpha:beta
+inner:alpha:2
+outer-after:7:yes
+main:3:2:yes
+path:ok
+[status 0]
