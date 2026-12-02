@@ -1,0 +1,6 @@
+SCRIPT: line 9: nox: Permission denied
+status=126
+SCRIPT: line 10: adir: Permission denied
+status=126
+command-v=127
+[status 0]
