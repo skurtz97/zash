@@ -1,0 +1,42 @@
+# Proof for the OS-linkage thunk, from the repo root on z/OS:
+#
+#     make zos-thunkcheck
+#
+# Two stops inside ZASHOS31, so nothing but the thunk has run in between:
+#
+#   entry     the caller's `stg 4,32(2)` has run, so CEELCA_SAVSTACK
+#             (LCA+32) holds the caller's stack pointer.  "Saving the stack
+#             pointer" in the LE vendor interface guide is the contract: an
+#             ESPIE/ESTAE/SIR that takes over while it is non-zero builds on
+#             the caller's frame, not on ours.  The LCA is in no register at
+#             this point (R3 holds the module's PLT block, and its +32 is a
+#             different field): *(PSA+0x4b8) is the LAA, *(LAA+88) is the
+#             LCA, whose 'LCA ' eyecatcher sits at +0.  dbx cannot chain two
+#             loads, so only the LAA is printed; follow it up by hand.
+#
+#   +0x7c     the BASR, i.e. after the two chain-terminating stores at
+#             +0x2c/+0x30.  The 72-byte save area at R13 then has a zero
+#             back-chain (SAVE+4) and a zero forward-chain (SAVE+8), so a
+#             dump walk that follows the 31-bit chain stops here instead of
+#             walking into a stale frame.
+
+stopi at &ZASHOS31
+stopi at (&ZASHOS31+0x7c)
+run -c 'alloc "dd(ino) da(x.y) shr"'
+
+# --- entry: CEELCA_SAVSTACK set by the caller ---
+listi
+registers
+print $r4
+print "LAA: *(LAA+88) is the LCA, LCA+32 is CEELCA_SAVSTACK"
+(0x4b8)/2X
+
+cont
+
+# --- at the BASR: save area built, chain terminated ---
+listi
+print $r13
+($r13)/18X
+
+cont
+quit

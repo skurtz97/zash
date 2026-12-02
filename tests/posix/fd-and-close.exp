@@ -1,0 +1,11 @@
+both-lines: 2
+err
+only-out: [out]
+separate: [out] [err]
+fd3: [to-three]
+fd4: [to-three]
+write-closed: 1
+close-unused: 0
+empty-pipe-lines: 0
+HEREDOC INTO A PIPE
+[status 0]

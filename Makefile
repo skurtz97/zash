@@ -40,10 +40,15 @@
 #   make zos-lint         compile the z/OS code paths on Linux, shim headers
 #   make mvs-asan         the suite with SYS_MVS forced on, under ASan
 #   make zos-debug        z/OS debug build ./zash-dbg (dbx wants -g)
-#   make zos-dbx          z/OS: ./zash-dbg under dbx (ARGS='-c "echo hi"')
+#   make zos-dbx          z/OS: dbx on ./zash-dbg (BIN=zash-rdbg for the
+#                         optimised build, ARGS='-c "echo hi"')
 #   make zos-attach       z/OS: dbx -a $(PID)
 #   make zos-dump         z/OS: read an SVC or SYSMDUMP dump (DUMP=file)
 #   make zos-amblist      z/OS: map the program object's CSECTs with AMBLIST
+#   make dump             z/OS: assembly evidence + save-chain/SAVSTACK checks
+#   make listing          z/OS: the raw Open XL JSON listing, in build/listing/
+#   make zos-thunkcheck   z/OS: dbx proof of the SAVSTACK/save-chain contract
+#   make world            z/OS: every build, each with its listing (see below)
 
 CC       = clang
 CSTD     = -std=c23
@@ -87,11 +92,24 @@ DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer
 # dbx is what z/OS has; lldb and gdb are not there.  (`NAME = value` is
 # make syntax, as everywhere else in this file; z/OS make rejects `?=`.)
 DBX = dbx
+# dbx is a wrapper that loads dbx64.dll from /usr/lib; a zopen LIBPATH
+# replaces that directory, so 64-bit targets call dbx64 with it restored.
+DBX64 = LIBPATH=/usr/lib:$$LIBPATH /bin/dbx64
 # dbx needs -g and read/write load; no optimisation or inlining.
+# Release-Debug: optimised, but still names functions and lines in a dump.
+ZRELDBGFLAGS = -O3 -g1 -m64
 ZDBGFLAGS = -O0 -g3 -m64 -fno-omit-frame-pointer
 ARGS =
+# Which build dbx works on: zash-dbg (source, locals), zash-rdbg (optimised,
+# functions and lines named, no locals), zash (no debug data, addresses only).
+BIN = zash-dbg
 PID =
 DUMP =
+DUMPDIR = build/dump
+# Open XL listing output (-mzos-listing=json), and its formatter.
+# The listing is the disassembly: section offset, object code, pseudo assembly.
+LISTDIR  = build/listing
+ZLISTFMT = ibm-clang-listing-formatter
 # LISTLOAD|LISTIDR|LISTOBJ, see mvs-diagnosis-tools-and-aids for the syntax
 AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 
@@ -156,9 +174,48 @@ attach:
 # z/OS debug build: same sources, -O0 -g3, no inlining.
 zos-debug: zash-dbg
 
-zash-dbg: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
+zash-dbg: $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZDBGFLAGS) -fzos-le-char-mode=ascii \
-	    -o $@ $(COMMON) src/sys_zos.c src/zos_os31.o $(LDLIBS)
+	    -o $@ $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(LDLIBS)
+
+# Release-Debug: the shipped optimisation level with the debug data a dump
+# needs to name the frame it died in.  Bigger than the release build and
+# slower to start, so it is a diagnostic build, not the one that ships.
+zash-rdbg: $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(HDRS)
+	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZRELDBGFLAGS) -fzos-le-char-mode=ascii \
+	    -o $@ $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(LDLIBS)
+
+# One listing per build, beside its binary: every translation unit's compiler
+# listing concatenated in link order, then the HLASM thunk's own assembler
+# listing.  Offsets are section-relative; `make zos-amblist` maps a dump
+# address to the CSECT, and thence to the listing.  Release-Release gets no
+# listing, because it carries no debug data to line up against.
+# z/OS make has no pattern rules, hence the two shell loops.
+listings: zos-debug zash-rdbg
+	@for v in dbg rdbg; do \
+	  d=$(LISTDIR)/zash-$$v; mkdir -p $$d; \
+	  case $$v in dbg) F="$(ZDBGFLAGS)";; *) F="$(ZRELDBGFLAGS)";; esac; \
+	  for f in $(COMMON) src/sys_zos.c; do \
+	    b=`basename $$f .c`; \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $$F -fzos-le-char-mode=ascii \
+	        -mzos-listing=json -mzos-listing-file-name=$$d/$$b.json \
+	        -c $$f -o $$d/$$b.o || exit 1; \
+	    $(ZLISTFMT) -o $$d/$$b.lst $$d/$$b.json || exit 1; \
+	  done; \
+	  iconv -f UTF-8 -t IBM-1047 src/zos_os31.S > $$d/zos_os31.s && \
+	  chtag -tc IBM-1047 $$d/zos_os31.s && \
+	  $(ZAS) -aers=$$d/zos_os31.ebc.lst -o $$d/zos_os31.o $$d/zos_os31.s && \
+	  iconv -f IBM-1047 -t UTF-8 $$d/zos_os31.ebc.lst > $$d/zos_os31.lst || exit 1; \
+	  cat $$d/*.lst > zash-$$v.lst || exit 1; \
+	  echo "zash-$$v.lst"; \
+	done
+
+# The whole matrix.
+#   Debug-Debug      -O0 -g3   zash-dbg   dbx steps source
+#   Release-Debug    -O3 -g1   zash-rdbg  optimised, still debuggable
+#   Release-Release  -O3 -g0   zash       what ships: no debug data
+world: zos-ascii listings
+	@ls -l zash zash-rdbg zash-dbg zash-dbg.lst zash-rdbg.lst
 
 # make zos-dbx ARGS='-c "echo hi"'
 #
@@ -169,18 +226,18 @@ zash-dbg: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
 # next and where do report file and line.  A dump taken by the system is
 # read with `make zos-dump DUMP=file` (dbx reads SVC and SYSMDUMP dumps,
 # not SYSUDUMP or CEEDUMP).
-zos-dbx: zash-dbg
-	$(DBX) ./zash-dbg $(ARGS)
+zos-dbx: $(BIN)
+	$(DBX) ./$(BIN) $(ARGS)
 
 # make zos-attach PID=12345
-zos-attach: zash-dbg
+zos-attach: $(BIN)
 	@if [ -z "$(PID)" ]; then echo 'usage: make zos-attach PID=pid' >&2; exit 2; fi
-	$(DBX) -a $(PID) ./zash-dbg
+	$(DBX) -a $(PID) ./$(BIN)
 
 # make zos-dump DUMP=/tmp/sysmdu
-zos-dump: zash-dbg
+zos-dump: $(BIN)
 	@if [ -z "$(DUMP)" ]; then echo 'usage: make zos-dump DUMP=file' >&2; exit 2; fi
-	$(DBX) -C $(DUMP) ./zash-dbg
+	$(DBX) -C $(DUMP) ./$(BIN)
 
 # Map the CSECTs, AMODE/RMODE and entry points of the built program object.
 # amblist reads the control statement on stdin and needs a leading blank;
@@ -190,12 +247,106 @@ zos-amblist: zos-ascii src/zos_os31.o
 	echo ' $(AMBLIST_STMT)' | amblist ./zash > build/zash.amblist
 	echo ' LISTOBJ' | amblist src/zos_os31.o > build/zos_os31.amblist
 
+# The raw Open XL listing for the file that calls AMODE 31 code.  It is JSON:
+# ibm-clang-listing-formatter turns it into object code plus pseudo assembly.
+# -mzos-listing-file-name names the file; without it the compiler picks one.
+listing:
+	@mkdir -p $(LISTDIR)
+	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -mzos-listing=json \
+	    -mzos-listing-file-name=$(LISTDIR)/sys_zos.json \
+	    -c src/sys_zos.c -o $(LISTDIR)/sys_zos.o
+	@echo '$(LISTDIR)/sys_zos.json'
+
+# Assembly evidence for the ZASHOS31 OS-linkage thunk: the HLASM listing of
+# the stub, and the compiler's own assembly at the call site.  The checks
+# decide whether the thunk is LE-correct: the 31-bit save chain terminated
+# before the callee runs, caller registers restored after it, and
+# CEELCA_SAVSTACK stored immediately before the BALR that leaves 64-bit
+# LE and cleared immediately after it returns.  Artifacts stay in
+# build/dump/; a missing instruction fails the target.
+dump:
+	@mkdir -p $(DUMPDIR)
+	iconv -f UTF-8 -t IBM-1047 src/zos_os31.S > $(DUMPDIR)/zos_os31.ebc.s
+	chtag -tc IBM-1047 $(DUMPDIR)/zos_os31.ebc.s
+	$(ZAS) -mgoff -aers=$(DUMPDIR)/zos_os31.lst -o $(DUMPDIR)/zos_os31.o \
+	    $(DUMPDIR)/zos_os31.ebc.s
+	$(ZCC) -S $(ZCPPFLAGS) $(ZCFLAGS) src/sys_zos.c -o $(DUMPDIR)/sys_zos.s
+	@echo '== ZASHOS31: save chain, callee call, restore'
+	@grep -F -e 'STMG  R14,R13' -e 'ST    R0,4(R13)' -e 'ST    R0,8(R13)' \
+	    -e 'BASR  R14,R15' -e 'LMG   R0,R13' -e 'BR    R14' \
+	    $(DUMPDIR)/zos_os31.lst
+	@grep -F -q -e 'STMG  R14,R13,REGS(R15)' -e 'LMG   R0,R13,REGS+16(R15)' \
+	    $(DUMPDIR)/zos_os31.lst \
+	    && grep -F -q -e 'ST    R0,4(R13)' -e 'ST    R0,8(R13)' \
+	    $(DUMPDIR)/zos_os31.lst \
+	    && echo 'PASS 31-bit save chain terminated, caller registers restored' \
+	    || { echo 'FAIL save/restore sequence missing'; exit 1; }
+	@echo '== caller: CEELCA_SAVSTACK brackets the call'
+	@grep -n -E 'Load ZASHOS31|stg 4,32[(]2[)]|balr 14,15|mvghi 32[(]2[)],0' \
+	    $(DUMPDIR)/sys_zos.s
+	@awk '/stg 4,32[(]2[)]/{s=NR} /balr 14,15/{b=NR} /mvghi 32[(]2[)],0/{m=NR} \
+	    END{exit !(s && b && m && s<b && b<m)}' $(DUMPDIR)/sys_zos.s \
+	    && echo 'PASS SAVSTACK stored before the BALR, cleared after return' \
+	    || { echo 'FAIL CEELCA_SAVSTACK bracket'; exit 1; }
+
+# The same two claims, observed in a live call instead of read off a
+# listing: tests/zos/os31.dbx stops on ZASHOS31's first instruction and at
+# the BASR, and prints the registers the caller set up plus the save area
+# the stub built (zeroed back- and forward-chain).
+#
+# dbx exits with the program's return code and the probe command (`alloc` of
+# a data set that need not exist) fails on most systems, so PASS/FAIL comes
+# from the transcript: two stops fired, no unresolved symbol.
+THUNKLOG = build/thunkcheck.log
+
+# dbx reads its command file as EBCDIC records; the files in git are UTF-8.
+# It also prompts on stdin when a command fails, hence the </dev/null below.
+build/os31.ebc: tests/zos/os31.dbx
+	@mkdir -p build
+	iconv -f UTF-8 -t IBM-1047 $< > $@
+	chtag -tc IBM-1047 $@
+
+build/os31dump.ebc: tests/zos/os31dump.dbx
+	@mkdir -p build
+	iconv -f UTF-8 -t IBM-1047 $< > $@
+	chtag -tc IBM-1047 $@
+
+zos-thunkcheck: zos-debug build/os31.ebc
+	@test -f zos_os31.ebc.dbg || { \
+	    echo 'FAIL zos_os31.ebc.dbg missing: dbx needs the `as -g` side file'; \
+	    exit 1; }
+	-$(DBX64) -c build/os31.ebc ./zash-dbg < /dev/null > $(THUNKLOG) 2>&1
+	@n=$$(grep -c 'stopped in ZASHOS31' $(THUNKLOG)); \
+	 g=$$(grep -c 'is not defined' $(THUNKLOG)); \
+	 if [ $$n -eq 2 ] && [ $$g -eq 0 ]; then \
+	    echo "PASS 2 thunk stops, symbols loaded (transcript: $(THUNKLOG))"; \
+	 else \
+	    echo "FAIL stops=$$n unresolved=$$g"; tail -5 $(THUNKLOG); exit 1; \
+	 fi
+
+# Same stop, but it branches the callee address to 8 and lets LE take the
+# program check, so build/dump/ gets a CEEDUMP whose traceback is the thunk
+# and whose storage shows the frame ESPIE walked.
+zos-dump-live: zos-debug build/os31dump.ebc
+	@rm -f $(DUMPDIR)/CEEDUMP.*
+	_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP)' _CEE_DMPTARG=$$(pwd)/$(DUMPDIR) \
+	    $(DBX64) -c build/os31dump.ebc ./zash-dbg < /dev/null
+	@ls -l $(DUMPDIR)/CEEDUMP.*
+
 # HLASM reads its source as EBCDIC records split at X'15'; the file in git
 # is ASCII (UTF-8), so convert a copy first.
 src/zos_os31.o: src/zos_os31.S
 	iconv -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
 	$(ZAS) -mgoff -o src/zos_os31.o src/zos_os31.ebc.s
+	rm -f src/zos_os31.ebc.s
+
+# dbx resolves a CSECT name from DWARF, so the debug build assembles the same
+# source again with -g; the shipped object stays lean.
+src/zos_os31.dbg.o: src/zos_os31.S
+	iconv -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
+	chtag -tc IBM-1047 src/zos_os31.ebc.s
+	$(ZAS) -g -mgoff -o src/zos_os31.dbg.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s
 
 
@@ -505,4 +656,6 @@ clean:
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
         doc docs spec other-docs coverage install clean \
         zos-ascii zos-check zos-heapcheck zos-leakcheck zos-debug \
-        zos-dbx zos-attach zos-dump zos-amblist
+        zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
+        world \
+        zos-dump-live

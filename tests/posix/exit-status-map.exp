@@ -1,0 +1,17 @@
+exit-0: 0
+exit-1: 1
+exit-255: 255
+exit-256: 0
+exit-300: 44
+bare-exit-true: 0
+bare-exit-false: 1
+for: 1
+while-never: 0
+until-never: 0
+case-nomatch: 0
+if-false: 0
+not-true: 1
+not-false: 0
+and: 1
+or: 0
+[status 0]
