@@ -1,0 +1,15 @@
+strip: [a]
+all-newlines: []
+paren: [)paren]
+nested: deep
+two: one two
+backtick-multi: [back
+tick]
+backtick-nested: [inner]
+tab-kept: [x	y]
+status: 1
+lines: [a
+b]
+quoted: [sp]
+inner-space: [a  b]
+[status 0]

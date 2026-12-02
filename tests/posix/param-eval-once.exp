@@ -1,0 +1,9 @@
+default-used: [b] n=0
+default-skipped: [b] n=0
+default-skipped: [here] n=0
+assign: [b] n=0
+assign-again: [b] n=0
+plus: [b] n=0
+quoted-word: ["a b"] n=0
+at-not-resplit: [a b]
+[status 0]

@@ -9,3 +9,5 @@ fuzz/corpus/
 crash-*
 __pycache__/
 /build/
+*.dbg
+*.lst
