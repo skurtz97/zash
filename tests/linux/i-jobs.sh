@@ -1,6 +1,6 @@
 # Interactive: job control.
-command -v python3 >/dev/null 2>&1 || exit 77
-PS1='$ ' ENV='' HISTFILE='' python3 "$TESTS/tools/ptydrive.py" "$TSH" <<'END' |
+[ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
+PS1='$ ' ENV='' HISTFILE='' "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" <<'END' |
 send sleep 30\r
 wait 0.3
 send \x1a

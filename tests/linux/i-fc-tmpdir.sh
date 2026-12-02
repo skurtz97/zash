@@ -2,7 +2,7 @@
 # command line, so a TMPDIR with a space and a `$` in it has to survive
 # quoting.  Unquoted, the editor got a path cut at the space, and fc ran the
 # original commands again.
-command -v python3 >/dev/null 2>&1 || exit 77
+[ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
 mkdir -p 'tmp dir$x'
 cat >ed.sh <<'INS'
 #!/bin/sh
@@ -18,7 +18,7 @@ chmod +x ed.sh vis.sh
 # compared.
 {
 TMPDIR="$PWD/tmp dir\$x" PS1='$ ' ENV='' HISTFILE='' VISUAL="$PWD/vis.sh" \
-    python3 "$TESTS/tools/ptydrive.py" "$TSH" -o vi <<'END'
+    "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" -o vi <<'END'
 send echo hello\r
 expect hello
 send fc -e "$PWD/ed.sh"\r

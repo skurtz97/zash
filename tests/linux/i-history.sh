@@ -1,8 +1,8 @@
 # Interactive: history, fc, ^R, HISTFILE.
-command -v python3 >/dev/null 2>&1 || exit 77
+[ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
 printf 'echo from-file\n' >hist
 PS1='$ ' ENV='' HISTFILE=$PWD/hist HISTSIZE=50 \
-    python3 "$TESTS/tools/ptydrive.py" "$TSH" <<'END'
+    "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" <<'END'
 send \x1b[A\r
 expect from-file
 send echo one\r
