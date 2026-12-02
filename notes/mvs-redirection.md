@@ -39,7 +39,7 @@ level.
 - **Single 8 KB work area** (`CSI_WORK = 8192` in `src/sys_zos.c`),
   allocated with `__malloc31()` for the call and freed before returning:
   holds up to 162 full data set names in one CAS trip (`(8192 - 14 - 50) / 50`)
-  — well below 32 KB/64 KB — with zero persistent 31-bit storage held between
+  -- well below 32 KB/64 KB -- with zero persistent 31-bit storage held between
   searches.
 - **CAS rate-limit & short-lived cache**: `sys_catalog_list()` enforces a
   500 ms monotonic cooldown between live `IGGCSI00` calls, and `complete.c`
@@ -99,9 +99,9 @@ On z/OS UNIX:
 #### Input (`< "//'DSN'"`, `< "//'DSN(MEM)'"`, `< //DD:NAME`)
 
 1. `sys_mvs_open_in()` opens `fopen(path, "r")`.
-2. **Pipe fast path**: if the entire data set is ≤ 512 bytes (guaranteed ≤
+2. **Pipe fast path**: if the entire data set is <= 512 bytes (guaranteed <=
    `PIPE_BUF`), it writes the bytes into `sys_pipe(p)`, closes `p[1]` and
-   `FILE *`, and returns `p[0]` — zero temp files.
+   `FILE *`, and returns `p[0]` -- zero temp files.
 3. **Temp-file path**: for larger data sets, it spills to an unlinked temp file
    in `$TMPDIR` (fallback `/tmp`), tagged IBM-1047 text via `sys_tmp_tag()`,
    closes `FILE *`, rewinds to offset 0, and returns the fd.

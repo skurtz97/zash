@@ -187,8 +187,9 @@ zos-dump: zash-dbg
 # amblist reads the control statement on stdin and needs a leading blank;
 # the output is long, so it goes to a file.
 zos-amblist: zos-ascii src/zos_os31.o
-	echo ' $(AMBLIST_STMT)' | amblist ./zash > zash.amblist
-	echo ' LISTOBJ' | amblist src/zos_os31.o > zos_os31.amblist
+	mkdir -p build
+	echo ' $(AMBLIST_STMT)' | amblist ./zash > build/zash.amblist
+	echo ' LISTOBJ' | amblist src/zos_os31.o > build/zos_os31.amblist
 
 # HLASM reads its source as EBCDIC records split at X'15'; the file in git
 # is ASCII (UTF-8), so convert a copy first.
