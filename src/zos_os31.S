@@ -20,6 +20,23 @@
 *   +220  4-byte return code (R15 from callee, or NOLOAD)
 *   +224  8-byte module name in IBM-1047, blank-padded (for LOAD)
 *
+* LE safety and dump formatting:
+*   - ZASHOS31 is declared #pragma linkage(ZASHOS31, OS) in sys_zos.c.
+*     ibm-clang -m64 already saves the XPLINK stack pointer (R4) into
+*     CEELCA_SAVSTACK (PSALAA -> CEELAA_LCA64 -> CEELCA+X'20') before
+*     BALR 14,15 and clears it with MVGHI 32(R2),0 on return (z/OS LE
+*     Vendor Interfaces, ceev100_v3r2, Ch. 21 p. 693 & Ch. 25 p. 772).
+*     ZASHOS31 must not overwrite or zero CEELCA_SAVSTACK itself.
+*   - Caller's R13 is an above-the-bar 64-bit XPLINK address and cannot
+*     be chained into a 31-bit 72-byte OS save area without truncating.
+*     SAVE+4 (back-chain) and SAVE+8 (forward-chain) are explicitly
+*     zeroed on every call so IPCS/CEEDUMP terminates the 31-bit chain
+*     cleanly while LE unwinds the XPLINK stack via CEELCA_SAVSTACK.
+*   - R15 receives blk before STMG so caller's R8 is preserved intact.
+*     Null or >= 2 GB blocks return -1 before SAM31.  After SAM64,
+*     LLGTR clears any high-half residue left in R13 by an AMODE 31
+*     callee.
+*
 * CSECT is RMODE 31 because SAM31 branches to the next instruction
 * with the address cut to 31 bits.
 *
@@ -36,9 +53,18 @@ ZASHOS31 CSECT
 ZASHOS31 AMODE 64
 ZASHOS31 RMODE 31
          SYSSTATE AMODE64=YES
-         LG    R8,0(R1)            R8 = block (below 2 GB)
-         STMG  R14,R13,REGS(R8)    save R14,R15,R0..R13 in block
-         LA    R13,SAVE(R8)        save area for callee
+         LG    R15,0(R1)           R15 = block (do not clobber R8)
+         LTGR  R15,R15             null block?
+         JZ    ZOSBAD
+         SRLG  R0,R15,31           bits 0..32 must be zero (< 2 GB)
+         LTGR  R0,R0
+         JNZ   ZOSBAD
+         STMG  R14,R13,REGS(R15)   save untouched caller R14..R13
+         LGR   R8,R15              R8 = block (below 2 GB)
+         LA    R13,SAVE(R8)        72-byte save area for callee
+         SLR   R0,R0
+         ST    R0,4(R13)           terminate 31-bit back-chain
+         ST    R0,8(R13)           terminate 31-bit fwd-chain
          LLGT  R2,EP(R8)
          LTR   R2,R2
          JNZ   ZOSCALL
@@ -61,7 +87,7 @@ ZOSCALL  DS    0H
          SAM64
          ST    R15,RC-SAVE(R13)    keep the return code
 ZOSRET   DS    0H
-         LGR   R15,R13
+         LLGTR R15,R13             clear dirty high half from AMODE 31
          AGHI  R15,-SAVE           R15 = block
          LG    R14,REGS(R15)       caller's R14
          LMG   R0,R13,REGS+16(R15) caller's R0..R13
@@ -72,6 +98,9 @@ ZOSFAIL  DS    0H
          LGHI  R15,NOLOAD
          ST    R15,RC-SAVE(R13)
          J     ZOSRET
+ZOSBAD   DS    0H
+         LGHI  R15,-1              null or >= 2 GB block
+         BR    R14
          LTORG
 
 ***********************************************************************
