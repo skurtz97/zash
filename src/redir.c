@@ -139,12 +139,12 @@ static int heredoc_open(const redir *r) {
  * @return A descriptor, or -1 with errno set (EEXIST if the file exists).
  */
 static int open_noclobber(const char *path) {
-    int fd = sys_open(path, O_WRONLY | O_CREAT | O_EXCL, 0o666);
+    int fd = sys_open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
     if (fd >= 0 || errno != EEXIST)
         return fd;
     struct stat st;
     if (stat(path, &st) == 0 && !S_ISREG(st.st_mode))
-        return sys_open(path, O_WRONLY, 0o666);
+        return sys_open(path, O_WRONLY, 0666);
     errno = EEXIST;
     return -1;
 }
@@ -175,7 +175,7 @@ static int open_file(const redir *r, const char *path) {
         flags = O_WRONLY | O_CREAT | O_TRUNC;
         break;
     }
-    return sys_open(path, flags, 0o666);
+    return sys_open(path, flags, 0666);
 }
 
 /**
