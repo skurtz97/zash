@@ -4,6 +4,7 @@
  */
 #include "var.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +27,7 @@ typedef struct varsave {
     var *v;
     char *text;
     unsigned flags;
+    int width;
     int prev_depth;
 } varsave;
 
@@ -175,10 +177,47 @@ void var_save(var *v, varscope *s) {
     if (v->save_depth == s->depth)
         return;
     varsave *r = xmalloc(sizeof *r);
-    *r = (varsave){s->saved, v, v->text, v->flags, v->save_depth};
+    *r = (varsave){s->saved, v, v->text, v->flags, v->width, v->save_depth};
     s->saved = r;
     v->flags |= V_NOFREE; /* the save record owns the old text now */
     v->save_depth = s->depth;
+}
+
+/**
+ * @brief Apply a case attribute (`typeset -u`, `typeset -l`) to a new value.
+ */
+static const char *fold_value(const var *v, const char *value) {
+    size_t n = strlen(value);
+    char *p = arena_alloc(&scratch, n + 1);
+    for (size_t i = 0; i < n; i++)
+        p[i] = v->flags & V_UPPER ? (char)toupper((unsigned char)value[i])
+                                  : (char)tolower((unsigned char)value[i]);
+    p[n] = '\0';
+    return p;
+}
+
+/**
+ * @brief Apply a field attribute (`typeset -L`, `typeset -R`) to a new value.
+ *
+ * The value is truncated or blank padded to the width, so every value the
+ * variable holds has exactly that many characters.
+ */
+static const char *fit_value(const var *v, const char *value) {
+    size_t w = v->width > 0 ? (size_t)v->width : 0;
+    size_t n = strlen(value);
+    if (n > w)
+        n = w;
+    char *p = arena_alloc(&scratch, w + 1);
+    size_t pad = w - n;
+    if (v->flags & V_RJUST) {
+        memset(p, ' ', pad);
+        memcpy(p + pad, value, n);
+    } else {
+        memcpy(p, value, n);
+        memset(p + n, ' ', pad);
+    }
+    p[w] = '\0';
+    return p;
 }
 
 /**
@@ -208,6 +247,10 @@ void var_set_n(const char *name, size_t nlen, const char *value,
         if (v->flags & V_INTEGER)
             value = fmt_int(arith_eval(value), num);
     }
+    if (v->flags & (V_UPPER | V_LOWER))
+        value = fold_value(v, value);
+    if (v->flags & (V_LJUST | V_RJUST))
+        value = fit_value(v, value);
     if (var_scope && var_scope->capture)
         var_save(v, var_scope);
     unsigned keep = v->flags & ~(V_UNSET | V_NOFREE | V_DYNAMIC);
@@ -280,6 +323,16 @@ void var_set_flags(const char *name, unsigned flags) {
 }
 
 /**
+ * @brief Set the field width of a `typeset -L` or `typeset -R` variable.
+ */
+void var_set_width(const char *name, int width) {
+    var *v = var_find(name, strlen(name), true);
+    if (var_scope && var_scope->capture)
+        var_save(v, var_scope);
+    v->width = width;
+}
+
+/**
  * @brief Remove attributes from a variable (`typeset +x`, `typeset +i`).
  * @param name  Variable name.
  * @param flags V_EXPORT and/or V_INTEGER.
@@ -343,6 +396,7 @@ void scope_pop(void) {
             free(v->text);
         v->text = r->text;
         v->flags = r->flags;
+        v->width = r->width;
         v->save_depth = r->prev_depth;
         var_changed(v, old);
         free(r);
