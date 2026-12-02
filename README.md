@@ -127,7 +127,8 @@ make valgrind        # run the tests under Valgrind
 make bench           # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
 make compdb          # write compile_commands.json for clangd
 make format tidy     # clang-format, clang-tidy
-make install         # copy ./zash into $(DESTDIR)$(BINDIR)
+make install         # copy ./zash and man pages into $(DESTDIR)$(PREFIX)
+make man             # check man/zash.1 and man/zashbuiltins.1 with groff -mdoc
 make doc             # the source reference: build/docs/html, build/docs/zash-reference.pdf
 make docs            # that, plus HTML and PDF of this file and DESIGN.md
 make spec            # docs/zash-spec.pdf, typeset with typst
@@ -389,18 +390,17 @@ set +o pipetag
 
 Linux is feature-complete for the first release (see [Status](#status)).
 On z/OS, `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
-`ZOS_*` variables, MVS data set/PDS/DD Tab completion, and MVS/DD
-redirection are implemented and verified. Remaining items, in order:
+`ZOS_*` variables, MVS data set/PDS/DD Tab completion, MVS/DD
+redirection, and manual pages (`man/zash.1`, `man/zashbuiltins.1`) are
+implemented. Remaining items, in order:
 
-1. Manual pages: `zash(1)` and a page per builtin group, installed by
-   `make install`, kept beside the code they document.
-2. The editor on a real terminal: interactive tests on a 3270-style
+1. The editor on a real terminal: interactive tests on a 3270-style
    terminal.
-3. `_BPX_SHAREAS`: the benchmark rows above re-run under
+2. `_BPX_SHAREAS`: the benchmark rows above re-run under
    `_BPX_SHAREAS=YES`, `NO` and `REUSE`.
-4. The remaining `VERIFY` notes in `sys_zos.c` (PDSE directory reads and
+3. The remaining `VERIFY` notes in `sys_zos.c` (PDSE directory reads and
    edge-case tagging paths), each checked on hardware and the note removed.
-5. `tso` builtin for issuing TSO/E commands directly from the shell.
+4. `tso` builtin for issuing TSO/E commands directly from the shell.
 
 [DESIGN.md](DESIGN.md#roadmap) has the longer version, including why each
 item is where it is.
