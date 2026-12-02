@@ -1,0 +1,9 @@
+assign-readonly: refused
+value: [keep]
+unset-readonly: refused
+child: [val]
+after-unset: []
+unset-in-subshell: []
+export-p: 0
+readonly-p: 0
+[status 0]

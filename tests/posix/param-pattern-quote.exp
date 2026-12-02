@@ -1,0 +1,8 @@
+ext: dir/file.tar
+unquoted: dir/file.tar.gz
+quoted-star: dir/file.tar.gz
+quoted-var: dir/file.tar.gz
+escaped: a*b
+hash: /file.tar.gz
+hash-plain: /file.tar.gz
+[status 0]

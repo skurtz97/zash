@@ -2,12 +2,15 @@
  * @file runtest.c
  * @brief Parallel C test runner for zash (drop-in replacement for tests/run.sh).
  *
- *     runtest [-v] [-j N] shell [pattern]
+ *     runtest [-v] [-t] [-j N] shell [pattern]
  *
  * Runs tests concurrently in isolated scratch directories using spawn() on
  * z/OS and posix_spawnp() on Linux (zero harness fork()s, zero per-test
  * rm/mkdir/sed/tail/cmp subprocesses).  Normalizes output and compares
  * against .exp files in memory, invoking diff only on failure.
+ *
+ * -t prints each test's wall time (the slowest TIMING_TOP), the suite's
+ * wall time, and the sum of the tests' times, before the summary line.
  */
 #ifdef __MVS__
 #include <_Nascii.h>
@@ -25,6 +28,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 extern char **environ;
@@ -337,9 +341,32 @@ static void show_diff(const char *diffcmd, const char *exp, const char *got) {
     (void)system(cmd);
 }
 
+/** @brief How many of the slowest tests -t lists. */
+enum { TIMING_TOP = 15 };
+
+/** @brief Monotonic clock in seconds. */
+static double now_sec(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+/** @brief One finished test's wall time, for -t. */
+typedef struct timing {
+    double secs;
+    size_t test_idx;
+} timing;
+
+static int cmp_timing_desc(const void *a, const void *b) {
+    double x = ((const timing *)a)->secs;
+    double y = ((const timing *)b)->secs;
+    return (x < y) - (x > y);
+}
+
 /** @brief Active worker slot. */
 typedef struct slot {
     pid_t pid;
+    double start;
     size_t test_idx;
     char dir[PATH_MAX];
     char pwd_env[PATH_MAX + 5];
@@ -380,11 +407,15 @@ static bool probe_ascii(const char *shell, int devnull, const char *work) {
 
 int main(int argc, char **argv) {
     bool verbose = false;
+    bool timings = false;
     int jobs = 0;
     int argi = 1;
     while (argi < argc && argv[argi][0] == '-') {
         if (strcmp(argv[argi], "-v") == 0) {
             verbose = true;
+            argi++;
+        } else if (strcmp(argv[argi], "-t") == 0) {
+            timings = true;
             argi++;
         } else if (strcmp(argv[argi], "-j") == 0 && argi + 1 < argc) {
             jobs = atoi(argv[argi + 1]);
@@ -394,7 +425,7 @@ int main(int argc, char **argv) {
         }
     }
     if (argi >= argc) {
-        fprintf(stderr, "usage: runtest [-v] [-j N] shell [pattern]\n");
+        fprintf(stderr, "usage: runtest [-v] [-t] [-j N] shell [pattern]\n");
         return 2;
     }
     const char *shell_arg = argv[argi++];
@@ -590,6 +621,11 @@ int main(int argc, char **argv) {
                  g_work, s);
     }
 
+    timing *times = calloc(nqueue ? nqueue : 1, sizeof *times);
+    if (!times)
+        abort();
+    size_t ntimes = 0;
+    double suite_start = now_sec();
     size_t next = 0;
     int active = 0;
     buf raw = {0};
@@ -650,6 +686,7 @@ int main(int argc, char **argv) {
                 continue;
             }
             slots[s].pid = pid;
+            slots[s].start = now_sec();
             slots[s].test_idx = idx;
             active++;
         }
@@ -673,6 +710,9 @@ int main(int argc, char **argv) {
         if (s < 0)
             continue;
         slots[s].pid = 0;
+        times[ntimes].secs = now_sec() - slots[s].start;
+        times[ntimes].test_idx = slots[s].test_idx;
+        ntimes++;
         free(slots[s].envp);
         slots[s].envp = nullptr;
         active--;
@@ -737,6 +777,20 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (timings && ntimes) {
+        double suite = now_sec() - suite_start;
+        double sum = 0;
+        for (size_t i = 0; i < ntimes; i++)
+            sum += times[i].secs;
+        qsort(times, ntimes, sizeof *times, cmp_timing_desc);
+        printf("slowest tests (wall seconds):\n");
+        for (size_t i = 0; i < ntimes && i < TIMING_TOP; i++)
+            printf("  %8.3f  %s\n", times[i].secs,
+                   all[times[i].test_idx].name);
+        printf("suite %.3f s wall, %zu tests, %.3f s summed, -j %d\n", suite,
+               ntimes, sum, jobs);
+    }
+    free(times);
     printf("zash tests: %d passed, %d skipped, %d failed\n", pass, skip, fail);
     close(devnull);
     rm_rf(g_work);
