@@ -84,9 +84,10 @@ tso -t "DELETE '$hlq.ZASHTEST.NOT.ALLOCATED.$q'" >/dev/null 2>&1
 tso -t "LISTDS 'NO.SUCH.DATASET.$q'" >/dev/null 2>&1
 [ $? -ne 0 ] && echo "tso failure status"
 
-# 9. A shell redirection from a data set name is an ordinary path to
-#    zash (native data set redirection is not implemented yet): it fails
-#    cleanly.  Reading, not writing, so that a superuser running the test
-#    cannot create a stray file in /.
-(cat <"//'$pds(MEM1)'") 2>/dev/null
+# 9. Native MVS data set redirection (<, >, pipeline, and $(<...)).
+cat <"//'$pds(MEM1)'" | sed 's/ *$//'
 echo "redirection from a data set name: $?"
+printf 'redir one\nredir two\n' | tr a-z A-Z >"//'$pds(REDIR)'"
+echo "pipeline to member: $?"
+v=$(<"//'$pds(REDIR)'")
+printf '%s\n' "$v" | sed 's/ *$//'
