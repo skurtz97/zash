@@ -566,9 +566,14 @@ int builtin_kill(int argc, char **argv) {
     if (i < argc && !strcmp(argv[i], "-l")) {
         if (i + 1 < argc) {
             long n;
-            if (!parse_long(argv[i + 1], &n))
+            int s;
+            if (parse_long(argv[i + 1], &n))
+                s = (int)(n > 128 ? n - 128 : n);
+            else /* ksh also takes the name: kill -l TERM */
+                s = signal_number(argv[i + 1]);
+            if (s < 0)
                 return 2;
-            print_signal((int)(n > 128 ? n - 128 : n));
+            print_signal(s);
             out_putc(&out1, '\n');
             return 0;
         }

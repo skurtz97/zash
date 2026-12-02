@@ -875,7 +875,7 @@ nothing measurable. Concretely:
 | `alias`, `unalias` | POSIX/XSI | command position, and a value ending in a blank chains |
 | `function name { }` | ksh | same node as `name() { }` |
 | `(( expr ))`, `let` | ksh | reuse `arith.c` |
-| `typeset [-irx]`, `integer` | ksh | local inside a function |
+| `typeset [-irxlu] [-L n \| -R n]`, `integer` | ksh | local inside a function |
 | `print [-nrR] [-u fd]` | ksh | pure builtin: runs in-shell in pipelines and `$( )` |
 | `whence [-pv]` | ksh | |
 | `RANDOM`, `SECONDS` | ksh | assignable (seed, restart) |
@@ -898,7 +898,7 @@ nothing measurable. Concretely:
   and `expand.c` on the hot path. Only if real scripts need them, and
   measured first.
 - Extended globbing (`@(a|b)`, `*(x)`), co-processes (`|&`,
-  `print -p`), `typeset -u/-l/-L/-R`.
+  `print -p`).
 - ksh93 and bash extras: associative arrays, `${v/pat/repl}`,
   `${v:off:len}`, floating point, process substitution.
 - `MAIL` checking and FreeBSD's `-p` privileged mode. IBM's

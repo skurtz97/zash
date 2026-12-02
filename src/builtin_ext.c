@@ -9,6 +9,7 @@
  * Each of these is only a row in the builtin table. A script that does
  * not call them is unaffected by their existence.
  */
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -204,6 +205,7 @@ int builtin_setvar(int argc, char **argv) {
 int builtin_typeset(int argc, char **argv) {
     unsigned on = !strcmp(argv[0], "integer") ? V_INTEGER : 0;
     unsigned off = 0;
+    int width = 0;
     int i = 1;
     for (; i < argc && (argv[i][0] == '-' || argv[i][0] == '+') && argv[i][1];
          i++) {
@@ -216,8 +218,12 @@ int builtin_typeset(int argc, char **argv) {
             unsigned f = *p == 'x'   ? V_EXPORT
                          : *p == 'i' ? V_INTEGER
                          : *p == 'r' ? V_READONLY
+                         : *p == 'u' ? V_UPPER
+                         : *p == 'l' ? V_LOWER
+                         : *p == 'L' ? V_LJUST
+                         : *p == 'R' ? V_RJUST
                                      : 0;
-            if (!f || (plus && f == V_READONLY)) {
+            if (!f || (plus && (f & (V_READONLY | V_LJUST | V_RJUST)))) {
                 sh_warn("%s: %c%c: bad option", argv[0], argv[i][0], *p);
                 return 2;
             }
@@ -225,12 +231,39 @@ int builtin_typeset(int argc, char **argv) {
                 off |= f;
             else
                 on |= f;
+            if (f & (V_LJUST | V_RJUST)) {
+                const char *n = p + 1; /* -L5, or the width in -L 5 */
+                if (!*n) {
+                    if (i + 1 >= argc ||
+                        !isdigit((unsigned char)*argv[i + 1])) {
+                        sh_warn("%s: -%c: field width expected", argv[0], *p);
+                        return 2;
+                    }
+                    n = argv[++i];
+                }
+                long w;
+                /* Bounded, so a typo cannot ask for a gigabyte buffer. */
+                if (!parse_long(n, &w) || w < 0 || w > 1000000) {
+                    sh_warn("%s: -%c: %s: bad field width", argv[0], *p, n);
+                    return 2;
+                }
+                width = (int)w;
+                break;
+            }
         }
+    }
+    if ((on & V_INTEGER) && (on & (V_LJUST | V_RJUST))) {
+        sh_warn("%s: -i cannot be combined with -L or -R", argv[0]);
+        return 2;
     }
     if (i >= argc) {
         var_print_all(on, on & V_EXPORT     ? "export "
                           : on & V_READONLY ? "readonly "
                           : on & V_INTEGER  ? "integer "
+                          : on & V_UPPER    ? "uppercase "
+                          : on & V_LOWER    ? "lowercase "
+                          : on & V_LJUST    ? "left justified "
+                          : on & V_RJUST    ? "right justified "
                                             : "");
         return 0;
     }
@@ -248,6 +281,8 @@ int builtin_typeset(int argc, char **argv) {
          * read-only last, or the value could not be assigned. */
         if (on & ~V_READONLY)
             var_set_flags(name, on & ~V_READONLY);
+        if (on & (V_LJUST | V_RJUST))
+            var_set_width(name, width);
         if (off)
             var_clear_flags(name, off);
         if (arg[nlen])

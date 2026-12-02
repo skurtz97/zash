@@ -17,6 +17,10 @@ enum {
     V_NOFREE = 1u << 3,  /**< text is not ours to free */
     V_DYNAMIC = 1u << 4, /**< value is computed on each read */
     V_INTEGER = 1u << 5, /**< values assigned are evaluated as arithmetic */
+    V_UPPER = 1u << 6,   /**< values assigned are folded to upper case */
+    V_LOWER = 1u << 7,   /**< values assigned are folded to lower case */
+    V_LJUST = 1u << 8,   /**< values assigned are left justified in `width` */
+    V_RJUST = 1u << 9,   /**< values assigned are right justified in `width` */
 };
 
 /**
@@ -30,6 +34,7 @@ typedef struct var {
     char *text;  /**< "name=value" */
     size_t nlen; /**< length of name */
     unsigned flags;
+    int width;       /**< field width for V_LJUST and V_RJUST */
     int save_depth;                  /**< scope that last saved this variable */
     void (*hook)(const char *value); /**< called after every change */
     const char *(*get)(void);        /**< V_DYNAMIC */
@@ -73,6 +78,7 @@ void var_set_n(const char *name, size_t nlen, const char *value,
 void var_set_long(const char *name, long value);
 bool var_unset(const char *name);
 void var_set_flags(const char *name, unsigned flags);
+void var_set_width(const char *name, int width);
 void var_clear_flags(const char *name, unsigned flags);
 void var_print_all(unsigned flag, const char *prefix);
 void var_each(void (*fn)(const char *name, void *arg), void *arg);

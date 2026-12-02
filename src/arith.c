@@ -176,6 +176,7 @@ static intmax_t wrap_mul(intmax_t x, intmax_t y) {
  * scan_binop()).
  */
 typedef enum binop {
+    OP_POW,
     OP_MUL,
     OP_DIV,
     OP_MOD,
@@ -211,6 +212,26 @@ typedef enum binop {
  */
 static intmax_t apply(const arith *a, binop op, intmax_t x, intmax_t y) {
     switch (op) {
+    case OP_POW: {
+        /* Right operand negative: the integer part of x**y, which is 0
+         * unless |x| is 1 (ksh93 with its floats gives the same integers). */
+        if (y < 0) {
+            if (x == 1)
+                return 1;
+            if (x == -1)
+                return (y & 1) ? -1 : 1;
+            return 0;
+        }
+        uintmax_t b = (uintmax_t)x;
+        uintmax_t r = 1;
+        while (y) {
+            if (y & 1)
+                r *= b;
+            b *= b;
+            y >>= 1;
+        }
+        return (intmax_t)r;
+    }
     case OP_MUL:
         return wrap_mul(x, y);
     case OP_DIV:
@@ -446,6 +467,8 @@ static int scan_binop(const char *p, binop *op, int *prec) {
     case '-':
         return *op = OP_SUB, *prec = 9, 1;
     case '*':
+        if (c1 == '*')
+            return *op = OP_POW, *prec = 11, 2;
         return *op = OP_MUL, *prec = 10, 1;
     case '/':
         return *op = OP_DIV, *prec = 10, 1;
@@ -481,7 +504,8 @@ static intmax_t parse_binary(arith *a, int min_prec) {
         a->p += len;
         bool skip = (op == OP_LAND && !lhs) || (op == OP_LOR && lhs);
         a->noeval += skip;
-        intmax_t rhs = parse_binary(a, prec + 1);
+        /* ** groups to the right: 2**3**2 is 2**(3**2). */
+        intmax_t rhs = parse_binary(a, op == OP_POW ? prec : prec + 1);
         a->noeval -= skip;
         lhs = apply(a, op, lhs, rhs);
     }

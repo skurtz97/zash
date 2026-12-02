@@ -8,4 +8,7 @@ f is a shell function
 gone=127
 syntax=2
 syntax=2
+0=function-kw.sh
+in-f0 function-kw.sh
+in-g0 function-kw.sh
 [status 0]
