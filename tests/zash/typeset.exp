@@ -15,4 +15,15 @@ p
 status=2
 status=1
 6
+[HELLO]
+[AGAIN]
+[hello]
+[ab   ]
+[   ab]
+[abcde]
+[x   ]
+[MiXeD]
+[INNER]
+[outer]
+status=2
 [status 0]

@@ -362,6 +362,7 @@ static int b_shift(int argc, char **argv) {
 static int b_read(int argc, char **argv) {
     static char *default_vars[] = {"REPLY", nullptr};
     bool raw = false;
+    int fd = 0;          /* -u: the descriptor to read from */
     double timeout = -1; /* seconds; negative: wait for ever */
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
@@ -382,6 +383,19 @@ static int b_read(int argc, char **argv) {
                 }
                 if (timeout > 1e9) /* clamping keeps the deadline finite */
                     timeout = 1e9;
+                break;
+            } else if (*p == 'u') {
+                const char *num = p[1] ? p + 1 : i + 1 < argc ? argv[++i] : "";
+                long n;
+                if (!parse_long(num, &n) || n < 0 || n > INT_MAX) {
+                    sh_warn("read: -u: bad file descriptor");
+                    return 2;
+                }
+                fd = (int)n;
+                if (fcntl(fd, F_GETFD) < 0) {
+                    sh_warn("read: -u: %d: bad file descriptor", fd);
+                    return 2;
+                }
                 break;
             } else {
                 sh_warn("read: -%c: bad option", *p);
@@ -418,7 +432,7 @@ static int b_read(int argc, char **argv) {
     strbuf esc; /* 1 where the byte was backslash-escaped */
     sb_init(&line, &scratch);
     sb_init(&esc, &scratch);
-    bool seekable = lseek(0, 0, SEEK_CUR) != (off_t)-1;
+    bool seekable = lseek(fd, 0, SEEK_CUR) != (off_t)-1;
     /*
      * A descriptor that cannot block is read without waiting for poll().
      * z/OS never reports /dev/null as readable, so `read -t 1 v </dev/null`
@@ -427,8 +441,8 @@ static int b_read(int argc, char **argv) {
      */
     struct stat st;
     bool always_ready =
-        fstat(0, &st) == 0 &&
-        (S_ISREG(st.st_mode) || (S_ISCHR(st.st_mode) && !isatty(0)));
+        fstat(fd, &st) == 0 &&
+        (S_ISREG(st.st_mode) || (S_ISCHR(st.st_mode) && !isatty(fd)));
     bool eof = false;
     bool backslash = false;
     char buf[512];
@@ -442,7 +456,7 @@ static int b_read(int argc, char **argv) {
                 gettimeofday(&now, nullptr);
                 long ms = (long)(deadline.tv_sec - now.tv_sec) * 1000 +
                           (long)(deadline.tv_usec - now.tv_usec) / 1000;
-                struct pollfd pfd = {.fd = 0, .events = POLLIN};
+                struct pollfd pfd = {.fd = fd, .events = POLLIN};
                 int ready = 1;
                 if (!always_ready)
                     ready =
@@ -456,7 +470,7 @@ static int b_read(int argc, char **argv) {
                     continue;
                 }
             }
-            have = read(0, buf, seekable ? sizeof buf : 1);
+            have = read(fd, buf, seekable ? sizeof buf : 1);
             if (have < 0 && errno == EINTR) {
                 have = pos = 0;
                 if (trap_pending)
@@ -487,7 +501,7 @@ static int b_read(int argc, char **argv) {
         }
     }
     if (seekable && pos < have)
-        lseek(0, -(off_t)(have - pos), SEEK_CUR);
+        lseek(fd, -(off_t)(have - pos), SEEK_CUR);
 
     /* Split into the variables; the last one takes the rest of the line. */
     const char *s = sb_cstr(&line);
