@@ -8,7 +8,7 @@
 # `-m64` row are the finding: a 64-bit address space without LE costs
 # what a 31-bit one costs, so the penalty is LE's, not the address mode.
 # The `POSIX(OFF)` rows are the control for the runtime option that looks
-# like a fix and is not.  See notes/investigation.md.
+# like a fix and is not.  See docs/investigation.md.
 #
 # Builds what it times in a work directory under TMPDIR, so nothing is
 # left behind and nothing in the source tree has to be rebuilt.

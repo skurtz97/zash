@@ -28,10 +28,10 @@
 #   make man              check that the mdoc manual pages render (groff)
 #   make clean            remove what the targets above write
 #
-#   make spec             typeset formal/zash-spec.pdf with typst
-#   make doc              the source reference, Doxygen into doc/
+#   make spec             typeset docs/zash-spec.pdf with typst
+#   make doc              the source reference, Doxygen into build/docs/
 #   make other-docs       spec and doc: the documentation tools z/OS lacks
-#   make docs             HTML and PDF of README.md and DESIGN.md, in docs/
+#   make docs             HTML and PDF of README.md and DESIGN.md, in build/docs/
 #
 #   make zos-ascii        z/OS default: 64-bit ASCII build of ./zash (IBM Open XL)
 #   make zos-check        z/OS: the functional test suite (64-bit ASCII)
@@ -67,7 +67,7 @@ ZAS       = as
 # 4.2 ms against 0.10; both were the 64-bit C run-time being loaded out of
 # the linklist instead of the LPA.  With the run-time LPA-resident the two
 # widths cost the same, so the shell is built at the width IBM builds for.
-# bench/README.md and notes/investigation.md have the measurements.
+# bench/README.md and docs/investigation.md have the measurements.
 ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64
 
 # _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
@@ -403,36 +403,38 @@ coverage:
 	    printf "%-24s %7s of %s\n", f, a[2], $$4; f=""}' gcov.log | tr -d "'"; \
 	tail -n 1 gcov.log
 
-# The source reference.  docs/html/ for browsing, and docs/zash-reference.pdf
-# as one file to send: Doxygen's LaTeX output built with pdflatex, which needs
-# its packages installed (Fedora: texlive-{amsfonts,wasysym,fancyhdr,cmap,
-# tocbibind,etoolbox,float,varwidth,adjustbox,alphalph,caption,changepage,
-# enumitem,etoc,fancyvrb,geometry,hanging,multirow,natbib,newunicodechar,
-# stackengine,tabularray,tocloft,ulem,xltabular,ec,cm-super,metafont,
-# collection-fontsrecommended}).  Without pdflatex, docs/html is all you get.
-# The LaTeX build is quiet unless it fails; its log is docs/latex.log.
+# The source reference.  build/docs/html/ for browsing, and
+# build/docs/zash-reference.pdf as one file to send: Doxygen's LaTeX output
+# built with pdflatex, which needs its packages installed (Fedora:
+# texlive-{amsfonts,wasysym,fancyhdr,cmap,tocbibind,etoolbox,float,varwidth,
+# adjustbox,alphalph,caption,changepage,enumitem,etoc,fancyvrb,geometry,
+# hanging,multirow,natbib,newunicodechar,stackengine,tabularray,tocloft,ulem,
+# xltabular,ec,cm-super,metafont,collection-fontsrecommended}).  Without
+# pdflatex, build/docs/html is all you get.  The LaTeX build is quiet unless
+# it fails; its log is build/docs/latex.log.
 doc:
-	@rm -rf docs/html docs/latex docs/zash-reference.pdf
+	@rm -rf build/docs/html build/docs/latex build/docs/zash-reference.pdf
+	@mkdir -p build/docs
 	doxygen Doxyfile
 	@if command -v pdflatex >/dev/null 2>&1; then \
-	    $(MAKE) -C docs/latex > docs/latex.log 2>&1 \
-	        && cp docs/latex/refman.pdf docs/zash-reference.pdf \
-	        && echo "docs/zash-reference.pdf"; \
+	    $(MAKE) -C build/docs/latex > build/docs/latex.log 2>&1 \
+	        && cp build/docs/latex/refman.pdf build/docs/zash-reference.pdf \
+	        && echo "build/docs/zash-reference.pdf"; \
 	else \
-	    echo "doc: pdflatex not found, docs/html only"; \
+	    echo "doc: pdflatex not found, build/docs/html only"; \
 	fi
 
-# HTML and PDF of the two documents, in docs/ (which is not committed).
+# HTML and PDF of the two documents, in build/docs/ (which is not committed).
 # The PDF comes from the HTML through a headless browser, so no LaTeX
 # installation is needed; without one, the HTML is still written.
-# The colours are the ones formal/zash-spec.typ uses.
+# The colours are the ones docs/zash-spec.typ uses.
 # z/OS make has no $(shell) and rejects ?=, so the recipe finds the browser.
 # Set CHROME on the command line to override it.
 DOCS = README DESIGN
 CHROME =
 
 docs: doc
-	@mkdir -p docs
+	@mkdir -p build/docs
 	printf '%s\n' \
 	    'body { max-width: 46em; margin: 2em auto; padding: 0 1em;' \
 	    '       font: 16px/1.55 Helvetica, Arial, sans-serif; color: #1b1f24;' \
@@ -446,33 +448,33 @@ docs: doc
 	    'tr:nth-child(even) td { background: #fafbfc; }' \
 	    'blockquote { border-left: 4px solid #3fb950; margin-left: 0;' \
 	    '             padding-left: 1em; color: #57606a; }' \
-	    'img { max-width: 100%; }' > docs/style.css
+	    'img { max-width: 100%; }' > build/docs/style.css
 	for d in $(DOCS); do \
 	    awk '/^<p align="center">$$/{print "<p align=\"center\"><img " \
 	        "src=\"packaging/zash-logo.svg\" alt=\"zash\" width=\"128\"></p>"; \
 	        skip=1; next} skip && /^<\/p>$$/{skip=0; next} !skip' \
-	        $$d.md > docs/$$d.md; \
+	        $$d.md > build/docs/$$d.md; \
 	    pandoc -s --embed-resources --resource-path=. \
-	        --metadata pagetitle="zash $$d" --css docs/style.css \
-	        -o docs/$$d.html docs/$$d.md || exit 1; \
-	    rm -f docs/$$d.md; \
+	        --metadata pagetitle="zash $$d" --css build/docs/style.css \
+	        -o build/docs/$$d.html build/docs/$$d.md || exit 1; \
+	    rm -f build/docs/$$d.md; \
 	    chrome="$(CHROME)"; \
 	    [ -n "$$chrome" ] || \
 	        chrome=$$(command -v google-chrome || command -v chromium || \
 	            command -v chromium-browser); \
 	    if [ -n "$$chrome" ]; then \
 	        $$chrome --headless --disable-gpu --no-sandbox \
-	            --no-pdf-header-footer --user-data-dir=docs/.chrome \
-	            --print-to-pdf="$$(pwd)/docs/$$d.pdf" \
-	            "file://$$(pwd)/docs/$$d.html" >/dev/null 2>&1 || exit 1; \
+	            --no-pdf-header-footer --user-data-dir=build/docs/.chrome \
+	            --print-to-pdf="$$(pwd)/build/docs/$$d.pdf" \
+	            "file://$$(pwd)/build/docs/$$d.html" >/dev/null 2>&1 || exit 1; \
 	    else \
-	        echo "docs: no browser found, docs/$$d.html only"; \
+	        echo "docs: no browser found, build/docs/$$d.html only"; \
 	    fi; \
 	done
 
-# The language specification: formal/zash-spec.typ, typeset by typst.
+# The language specification: docs/zash-spec.typ, typeset by typst.
 spec:
-	sh formal/spec-pdf.sh
+	sh docs/spec-pdf.sh
 
 # The pages are mdoc.  groff is on z/OS as well as Linux, so this is the same
 # check on both; -z reads the markup without writing the page.
@@ -499,7 +501,7 @@ install:
 # writes, which is why out-of-tree builds exist; a naming discipline gets
 # the same result without a second object tree to keep in step.
 clean:
-	rm -rf build docs cov tests/out fuzz/corpus
+	rm -rf build cov tests/out fuzz/corpus
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
 	rm -f zash* fuzz-mvsfmt compile_commands.json
 

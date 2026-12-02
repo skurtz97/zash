@@ -4,7 +4,7 @@
  * away.  Usage: ./fk3 [megabytes] [forks]; the cost is child and parent
  * CPU, so it is the fork, not the wait, that is being charged.
  *
- * See bench/README.md and notes/investigation.md.
+ * See bench/README.md and docs/investigation.md.
  */
 #include <stdio.h>
 #include <stdlib.h>

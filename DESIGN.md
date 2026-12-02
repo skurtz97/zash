@@ -107,7 +107,7 @@ creation and character encoding.
   file and README.md to HTML and PDF in `docs/`, which is generated and
   not committed. The PDF comes from the HTML through a headless browser,
   so no LaTeX installation is needed. The colours are the ones
-  `formal/zash-spec.typ` uses, and the README's logo is the colour one
+  `docs/zash-spec.typ` uses, and the README's logo is the colour one
   there; the monochrome pair exists for the browsers' dark mode on the
   repository page.
 - `.clang-tidy` and `.clangd` are provided, and `make tidy` and
@@ -200,7 +200,7 @@ LE's `HEAP64`/`HEAPPOOLS64`/`STACK64` settings make no measurable
 difference to either cost, so there is nothing to tune there.
 
 [bench/README.md](bench/README.md) has the numbers and the method;
-[notes/investigation.md](notes/investigation.md) has the probe programs
+[docs/investigation.md](docs/investigation.md) has the probe programs
 and what they leave open; [README.md](README.md#recommendations) has the
 LPA change for a z/OS system.
 

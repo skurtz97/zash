@@ -9,13 +9,9 @@ Makefile text zos-working-tree-encoding=iso8859-1 git-encoding=utf-8
 
 # Not representable in ISO8859-1: keep the default UTF-8 tag so checkout works.
 bench/README.md zos-working-tree-encoding=UTF-8
-formal/zash-spec.html zos-working-tree-encoding=UTF-8
-formal/zash-spec.txt zos-working-tree-encoding=UTF-8
-formal/zash-spec.typ zos-working-tree-encoding=UTF-8
-formal/zash_spec/ZashSpec.lean zos-working-tree-encoding=UTF-8
-formal/zash_spec/ZashSpec/Patterns.lean zos-working-tree-encoding=UTF-8
-notes/investigation.md zos-working-tree-encoding=UTF-8
-notes/review-2026-11-27.md zos-working-tree-encoding=UTF-8
-formal/zash-spec.pdf binary -zos-working-tree-encoding
+docs/zash-spec.html zos-working-tree-encoding=UTF-8
+docs/zash-spec.txt zos-working-tree-encoding=UTF-8
+docs/zash-spec.typ zos-working-tree-encoding=UTF-8
+docs/zash-spec.pdf binary -zos-working-tree-encoding
 packaging/zash.ico binary -zos-working-tree-encoding
 tests/posix/printf-ext.exp binary -zos-working-tree-encoding

@@ -1,7 +1,7 @@
 # Doxygen configuration for zash.  Run with `make doc`; output goes to docs/.
 PROJECT_NAME           = zash
 PROJECT_BRIEF          = "A small, fast POSIX shell for z/OS UNIX"
-OUTPUT_DIRECTORY       = docs
+OUTPUT_DIRECTORY       = build/docs
 # The source reference only; README.md and DESIGN.md are read as they are.
 INPUT                  = src
 FILE_PATTERNS          = *.c *.h
