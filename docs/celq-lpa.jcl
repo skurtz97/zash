@@ -1,6 +1,6 @@
 //CELQLPA  JOB (ACCT),'CELQ TO DYNAMIC LPA',CLASS=A,MSGCLASS=X,REGION=0M
 //*
-//* Run notes/celq-lpa.rexx in batch: put the 64-bit C runtime in the
+//* Run docs/celq-lpa.rexx in batch: put the 64-bit C runtime in the
 //* dynamic LPA after an IPL.  Change SYSEXEC to the PDS holding CELQLPA
 //* (fixed 80, EBCDIC) and submit from an id that may issue SETPROG.
 //*

@@ -130,7 +130,7 @@ make format tidy     # clang-format, clang-tidy
 make install         # copy ./zash into $(DESTDIR)$(BINDIR)
 make doc             # the source reference: docs/html, docs/zash-reference.pdf
 make docs            # that, plus HTML and PDF of this file and DESIGN.md
-make spec            # formal/zash-spec.pdf, typeset with typst
+make spec            # docs/zash-spec.pdf, typeset with typst
 make other-docs      # spec and doc: the documentation tools z/OS lacks
 
 make zos-ascii       # z/OS default (make, make zash): 64-bit ASCII ./zash
@@ -366,8 +366,8 @@ LPA ADD DSNAME(CEE.SCEERUN2) MODNAME(CELQDCPP,CELQDEST,CELQDMNP,CELQDSNF,
 
 The installer may want `CSAMIN=(4M,0)` on that statement: a dynamic LPA
 add takes extended common storage, and this system's LPA runs with no
-floor at all (`D PROG,LPA,CSAMIN` answers `0,0`). `notes/celq-lpa.rexx`
-and `notes/celq-lpa.jcl` issue the command through SDSF if the operator
+floor at all (`D PROG,LPA,CSAMIN` answers `0,0`). `docs/celq-lpa.rexx`
+and `docs/celq-lpa.jcl` issue the command through SDSF if the operator
 would rather not type it.
 
 On the machine measured here PLPA is full, so the IPL-time LPA already

@@ -2,7 +2,7 @@
  * celq-lpa.rexx -- put the 64-bit C runtime (CELQ*) in the dynamic LPA.
  *
  * The dynamic LPA is rebuilt at every IPL, so either run this after an
- * IPL or make it permanent in a PROGxx member (see notes/investigation.md,
+ * IPL or make it permanent in a PROGxx member (see docs/investigation.md,
  * "Making it permanent").  Both routes were measured; the LPA residency
  * takes a 64-bit C start from ~6 ms to ~1.3 ms.
  *
