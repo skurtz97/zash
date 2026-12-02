@@ -1,0 +1,8 @@
+n=5 1=-a 2=-- 3=-b
+after0=5 1=-a
+after1=4 1=--
+after2=2 1=c 2=d
+over-shift-err
+still=2 1=c
+cleared=0
+[status 0]

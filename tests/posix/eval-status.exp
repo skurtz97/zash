@@ -1,0 +1,10 @@
+empty=0
+blank=0
+hi
+cmd=1
+ret=42
+loop=1
+loop=2
+syntax-err-nonzero
+survived
+[status 0]
