@@ -498,7 +498,11 @@ int main(int argc, char **argv) {
         rm_rf(g_work);
         return 1;
     }
+#ifndef __MVS__
+    /* On z/OS, spawn() propagates FD_CLOEXEC onto the child's fd 0..2 and
+     * already closes descriptors >= fd_count (3). */
     (void)fcntl(devnull, F_SETFD, FD_CLOEXEC);
+#endif
 
     bool ascii = probe_ascii(shell, devnull, g_work);
     const char *skip_env = getenv("ZASH_TEST_SKIP");
@@ -609,7 +613,9 @@ int main(int argc, char **argv) {
                 fail++;
                 continue;
             }
+#ifndef __MVS__
             (void)fcntl(ofd, F_SETFD, FD_CLOEXEC);
+#endif
             char *cargv[32];
             int ca = 0;
             for (int w = 0; w < nwrap; w++)
