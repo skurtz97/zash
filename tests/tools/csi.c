@@ -5,7 +5,7 @@
  *
  * tests/zos/csi-parse.sh runs this in both character sets.  The entry type
  * byte is the point: an ASCII build converts it from EBCDIC, an EBCDIC build
- * must use it as it is (notes/review-2026-11-27.md, item 12 -- an EBCDIC
+ * must use it as it is (docs/review-2026-11-27.md, item 12 -- an EBCDIC
  * build converted it a second time, so every entry arrived with a type that
  * was not its own).
  *
