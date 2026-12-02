@@ -23,7 +23,9 @@
 #   make tidy             clang-tidy the sources (runs compdb first)
 #   make debug            ./zash-debug under lldb (ARGS='-c "echo hi"')
 #   make attach           lldb -p $(PID)
-#   make install          copy ./zash into $(DESTDIR)$(BINDIR)
+#   make install          copy ./zash into $(DESTDIR)$(BINDIR), the
+#                         manual pages into $(DESTDIR)$(MANDIR)/man1
+#   make man              check that the mdoc manual pages render (groff)
 #   make clean            remove what the targets above write
 #
 #   make spec             typeset formal/zash-spec.pdf with typst
@@ -61,6 +63,7 @@ SANFLAGS = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
            -fno-omit-frame-pointer
 
 ZCC       = ibm-clang
+ZAS       = as
 # 64-bit.  A start used to cost 29 ms against 1 ms at 31 bits, and fork()
 # 4.2 ms against 0.10; both were the 64-bit C run-time being loaded out of
 # the linklist instead of the LPA.  With the run-time LPA-resident the two
@@ -75,6 +78,7 @@ ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_POSIX_C_SOURCE=200809L -D_ALL_SOURCE \
 
 PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin
+MANDIR = $(PREFIX)/share/man
 
 CLANG_FORMAT = clang-format
 CLANG_TIDY   = clang-tidy
@@ -125,8 +129,7 @@ all:
 # no-op when everything is up to date.
 zash: $(COMMON) src/sys_$(SYS).c src/sys_zos.c $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
-	    $(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o $@ \
-	        $(COMMON) src/sys_zos.c $(LDLIBS); \
+	    $(MAKE) zos-ascii; \
 	else \
 	    $(MAKE) zash-posix; \
 	fi
@@ -154,9 +157,9 @@ attach:
 # z/OS debug build: same sources, -O0 -g3, no inlining.
 zos-debug: zash-dbg
 
-zash-dbg: $(COMMON) src/sys_zos.c $(HDRS)
+zash-dbg: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZDBGFLAGS) -fzos-le-char-mode=ascii \
-	    -o $@ $(COMMON) src/sys_zos.c $(LDLIBS)
+	    -o $@ $(COMMON) src/sys_zos.c src/zos_os31.o $(LDLIBS)
 
 # make zos-dbx ARGS='-c "echo hi"'
 #
@@ -183,8 +186,18 @@ zos-dump: zash-dbg
 # Map the CSECTs, AMODE/RMODE and entry points of the built program object.
 # amblist reads the control statement on stdin and needs a leading blank;
 # the output is long, so it goes to a file.
-zos-amblist: zos-ascii
-	echo ' $(AMBLIST_STMT)' | amblist ./zash > zash.amblist
+zos-amblist: zos-ascii src/zos_os31.o
+	mkdir -p build
+	echo ' $(AMBLIST_STMT)' | amblist ./zash > build/zash.amblist
+	echo ' LISTOBJ' | amblist src/zos_os31.o > build/zos_os31.amblist
+
+# HLASM reads its source as EBCDIC records split at X'15'; the file in git
+# is ASCII (UTF-8), so convert a copy first.
+src/zos_os31.o: src/zos_os31.s
+	iconv -f UTF-8 -t IBM-1047 src/zos_os31.s > src/zos_os31.ebc.s
+	chtag -tc IBM-1047 src/zos_os31.ebc.s
+	$(ZAS) -mgoff -o src/zos_os31.o src/zos_os31.ebc.s
+	rm -f src/zos_os31.ebc.s
 
 
 
@@ -215,13 +228,13 @@ zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 # goes to its own name so the two never overwrite each other: make would
 # otherwise call a rebuild of the other mode "up to date" and leave the
 # old one in place.
-zos-ascii: $(COMMON) src/sys_zos.c $(HDRS)
+zos-ascii: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o zash \
-	    $(COMMON) src/sys_zos.c $(LDLIBS)
+	    $(COMMON) src/sys_zos.c src/zos_os31.o $(LDLIBS)
 
-zos-ebcdic: $(COMMON) src/sys_zos.c $(HDRS)
+zos-ebcdic: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ebcdic -o zash-ebcdic \
-	    $(COMMON) src/sys_zos.c $(LDLIBS)
+	    $(COMMON) src/sys_zos.c src/zos_os31.o $(LDLIBS)
 
 # /bin/sleep on z/OS takes whole seconds -- "0.3" is an error -- and the
 # tests order background jobs with sub-second sleeps.  The z/OS test runs
@@ -451,7 +464,12 @@ docs: doc
 
 # The language specification: formal/zash-spec.typ, typeset by typst.
 spec:
-	sh build/spec-pdf.sh
+	sh formal/spec-pdf.sh
+
+# The pages are mdoc.  groff is on z/OS as well as Linux, so this is the same
+# check on both; -z reads the markup without writing the page.
+man:
+	groff -mdoc -Tutf8 -ww -z man/zash.1 man/zashbuiltins.1
 
 # The documentation that needs a tool z/OS does not have: typst for the
 # specification, Doxygen for the source reference.
@@ -466,11 +484,16 @@ install:
 	mkdir -p $(DESTDIR)$(BINDIR)
 	cp zash $(DESTDIR)$(BINDIR)/zash
 
+# Everything a build writes is under build/, docs/, cov/, tests/out/,
+# fuzz/corpus/, named zash*, or a .o/.txt in the tree root, so clean
+# deletes by those patterns instead of naming targets: a new variant or a
+# new experiment never needs an edit here.  Make cannot know what a recipe
+# writes, which is why out-of-tree builds exist; a naming discipline gets
+# the same result without a second object tree to keep in step.
 clean:
-	rm -f zash zash-asan zash-dbg zash-debug zash-mvslint fuzz-mvsfmt \
-	    src/*.o compile_commands.json
-	rm -f zash.amblist
-	rm -rf docs cov $(ZTOOLS)
+	rm -rf build docs cov tests/out fuzz/corpus
+	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
+	rm -f zash* fuzz-mvsfmt compile_commands.json
 
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
         doc docs spec other-docs coverage install clean \

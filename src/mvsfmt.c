@@ -143,7 +143,6 @@ static constexpr unsigned CSIDTYPS = 132; /**< entry types to return */
 static constexpr unsigned CSIRESUM = 149; /**< Y: return error information */
 static constexpr unsigned CSIS1CAT = 150; /**< Y: search one catalog only */
 static constexpr unsigned CSINUMEN = 152; /**< number of field names */
-static constexpr unsigned CSIFLDNM = 154; /**< field names, 8 each */
 
 /* Return work area, the first field of it (see csi_parse()). */
 static constexpr unsigned CSIREQLN = 4; /**< length of the entry that failed */
@@ -195,6 +194,15 @@ bool csi_filter_ok(const char *filter) {
             continue;
         }
         unsigned char c = (unsigned char)*p;
+        if (c == '*' && p[1] == '*') {
+            /* Managing Catalogs, Ch. 11, p. 205: "**" must stand alone as a
+             * qualifier (preceded and followed by '.' or start/end). */
+            if (qlen != 0 || (p[2] != '.' && p[2] != '\0'))
+                return false;
+            qlen = 2;
+            p++;
+            continue;
+        }
         if (isupper(c) || isdigit(c) || c == '@' || c == '#' || c == '$' ||
             c == '-')
             literal = true;
@@ -212,11 +220,27 @@ bool mvs_dsn_ok(const char *dsn) {
 }
 
 /**
+ * @brief Does a path name an MVS data set (`//'...'`) or DD (`//DD:...`)?
+ *
+ * A bare `//NAME` is not matched: POSIX allows leading `//` paths and
+ * zash does not guess a user's high-level qualifier.
+ */
+bool mvs_is_path(const char *path) {
+    if (path[0] != '/' || path[1] != '/')
+        return false;
+    if (path[2] == '\'')
+        return true;
+    return (path[2] == 'D' || path[2] == 'd') &&
+           (path[3] == 'D' || path[3] == 'd') && path[4] == ':';
+}
+
+/**
  * @brief Fill in the selection criteria for a name-only search.
  *
- * One field, VOLSER, is asked for, as in IBM's samples: the layout of
- * each returned entry is then known exactly.  Halfword lengths, all
- * catalogs, all entry types.
+ * Zero field names are requested (CSINUMEN = 0, valid per Managing
+ * Catalogs, Chapter 11): each returned entry is then a uniform 50 bytes
+ * (46 fixed + 4-byte CSITOTLN/reserved header), and Catalog Management
+ * does not have to unpack VOLSER or VVDS data for completion.
  *
  * @param field  CSI_FIELD_LEN bytes.
  * @param filter A key that passed csi_filter_ok().
@@ -242,9 +266,7 @@ void csi_build(unsigned char *field, const char *filter) {
     memcpy(field + CSIDTYPS, "ABCGHR  ", 8);
     mvs_to_ebcdic((char *)field + CSIDTYPS, 8);
     field[CSINUMEN] = 0;
-    field[CSINUMEN + 1] = 1;
-    memcpy(field + CSIFLDNM, "VOLSER  ", 8);
-    mvs_to_ebcdic((char *)field + CSIFLDNM, 8);
+    field[CSINUMEN + 1] = 0;
 }
 
 /**
@@ -293,32 +315,35 @@ bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
 }
 
 /**
- * @brief Most IGGCSI00 calls for one search (resumes included).
+ * @brief Most IGGCSI00 calls for one search.
  *
- * One call fills the 32K work area with roughly 560 entries (about
- * 58 bytes each for a name and its VOLSER), so three calls are about
- * 1700 names, and a screen holds tens.  The only caller is Tab
- * completion, so three calls is already more names than anyone can look
- * at -- and a broad filter on a big catalog is the one way this feature
- * can put real work on catalog management.
+ * One call fills an 8 KB work area with up to 162 entries (50 bytes each
+ * with CSINUMEN = 0) -- enough for most HLQs in a single CAS trip while
+ * staying well below 32 KB/64 KB.  Stopping after one call never hammers
+ * the Catalog Address Space with resume loops; if CSIRESUM is 'Y' on
+ * return, the caller tells the user to narrow the prefix.
  */
-static constexpr int CSI_MAX_CALLS = 3; /**< searches before giving up */
+static constexpr int CSI_MAX_CALLS = 1;
 
 /**
- * @brief Search the catalog: build the criteria, call, decode, and
- *        resume while the CSI says there is more.
+ * @brief Search the catalog: build the criteria, call once, and decode.
  *
- * @param filter Filter key (checked with csi_filter_ok()).
- * @param a      The areas to use. `a->worklen` >= CSI_WORK_MIN.
- * @param call   Performs one IGGCSI00 call.
- * @param ctx    Passed to `call`.
- * @param fn     Called with each name.
- * @param arg    Passed to `fn`.
- * @return false if the filter is bad, the CSI failed, a work area was
- *         malformed, or the search was cut off at CSI_MAX_CALLS.
+ * @param filter    Filter key (checked with csi_filter_ok()).
+ * @param a         The areas to use. `a->worklen` >= CSI_WORK_MIN.
+ * @param call      Performs one IGGCSI00 call.
+ * @param ctx       Passed to `call`.
+ * @param fn        Called with each name.
+ * @param arg       Passed to `fn`.
+ * @param truncated Set to true if more entries exist in the catalog than
+ *                  fit in one work area (CSIRESUM == 'Y' or CSIREQLN too
+ *                  large), else false. May be nullptr.
+ * @return false if the filter is bad, the CSI failed, or the work area
+ *         was malformed.
  */
 bool csi_search(const char *filter, csi_area *a, csi_call_fn *call, void *ctx,
-                mvs_name_fn *fn, void *arg) {
+                mvs_name_fn *fn, void *arg, bool *truncated) {
+    if (truncated)
+        *truncated = false;
     if (!csi_filter_ok(filter) || a->worklen < CSI_WORK_MIN)
         return false;
     csi_build(a->field, filter);
@@ -328,16 +353,17 @@ bool csi_search(const char *filter, csi_area *a, csi_call_fn *call, void *ctx,
         put32(a->work + CSIUSDLN, 0);
         if (call(a, ctx) > 4)
             return false;
-        /* The next entry may not fit: Managing Catalogs says to check this
-         * before resuming rather than pass the same area back. */
-        if (be32(a->work + CSIREQLN) > a->worklen)
-            return false;
+        bool need_more = be32(a->work + CSIREQLN) > a->worklen;
         if (!csi_parse(a->work, a->worklen, fn, arg))
             return false;
-        if (a->field[CSIRESUM] != EB_Y)
+        if (need_more || a->field[CSIRESUM] == EB_Y) {
+            if (truncated)
+                *truncated = true;
             return true;
+        }
+        return true;
     }
-    return false;
+    return true;
 }
 
 /**
@@ -410,7 +436,9 @@ bool tiot_parse(const unsigned char *entries, size_t maxlen, mvs_name_fn *fn,
         if (len < 12 || len > maxlen - off)
             return false;
         const unsigned char *e = entries + off;
-        if (e[4] != EB_BLANK && e[4] != 0) {
+        /* Skip freed TIOT entries (TIOESTTA bit X'80' = TIOSLTYP on z/OS,
+         * or zeroed TIOEDDNM) and concatenated data sets (blank TIOEDDNM). */
+        if (((unsigned)e[1] & 0x80u) == 0 && e[4] != EB_BLANK && e[4] != 0) {
             char name[9];
             mvs_name(e + 4, 8, name);
             fn(name, 0, arg);

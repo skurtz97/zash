@@ -204,12 +204,45 @@ static void redir_tag(const redir *r, int fd) {
 }
 
 /**
+ * @brief Open an MVS data set (`//'...'`) or DD (`//DD:...`) for redirection.
+ *
+ * Kept out of the UNIX hot path: only reached when `target` begins with `//`
+ * and sys_is_mvs_path() accepts it.
+ */
+static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
+                            void **mvs_out) {
+    switch (r->op) {
+    case R_IN:
+        *fdp = sys_mvs_open_in(target);
+        break;
+    case R_OUT:
+    case R_CLOBBER:
+    case R_APPEND:
+        *fdp = sys_mvs_open_out(target, r->op == R_APPEND,
+                                r->op == R_OUT && opt.noclobber, mvs_out);
+        break;
+    default:
+        errno = ENOTSUP;
+        *fdp = -1;
+        break;
+    }
+    if (*fdp < 0) {
+        sh_warn("cannot %s %s: %s", r->op == R_IN ? "open" : "create", target,
+                strerror(errno));
+        return RK_ERROR;
+    }
+    return RK_FD;
+}
+
+/**
  * @brief Work out what a redirection refers to, reporting any error.
- * @param r   The redirection.
- * @param fdp Receives a descriptor for RK_FD and RK_DUP.
+ * @param r       The redirection.
+ * @param fdp     Receives a descriptor for RK_FD and RK_DUP.
+ * @param mvs_out Receives a staged MVS output handle, or nullptr.
  * @return The kind of result.
  */
-static resolved resolve(const redir *r, int *fdp) {
+static resolved resolve(const redir *r, int *fdp, void **mvs_out) {
+    *mvs_out = nullptr;
     if (r->op == R_HERE) {
         *fdp = heredoc_open(r);
         if (*fdp < 0) {
@@ -230,6 +263,9 @@ static resolved resolve(const redir *r, int *fdp) {
         *fdp = (int)n;
         return RK_DUP;
     }
+    /* Two-byte guard keeps normal UNIX paths off the MVS branch. */
+    if (target[0] == '/' && target[1] == '/' && sys_is_mvs_path(target))
+        return resolve_mvs(r, target, fdp, mvs_out);
     *fdp = open_file(r, target);
     if (*fdp < 0) {
         sh_warn("cannot %s %s: %s", r->op == R_IN ? "open" : "create", target,
@@ -295,9 +331,13 @@ static bool save_fd(redirsave *sv, int fd, bool was_closed) {
 static void begin_save(redirsave *sv, int max) {
     sv->e = arena_alloc(&scratch, (size_t)(max ? max : 1) * sizeof *sv->e);
     sv->n = 0;
+    sv->mvs_outs = nullptr;
+    sv->nmvs_outs = 0;
     sv->prev = redir_top;
     redir_top = sv;
 }
+
+static void redir_pop_ex(bool keep, bool commit);
 
 /**
  * @brief Apply a list of redirections to the shell's own descriptors.
@@ -310,10 +350,12 @@ static void begin_save(redirsave *sv, int max) {
  * @return false if a redirection failed (a message has been printed).
  */
 bool redir_push(const redir *list, redirsave *sv) {
-    begin_save(sv, count_redirs(list));
+    int max = count_redirs(list);
+    begin_save(sv, max);
     for (const redir *r = list; r; r = r->next) {
         int src = -1;
-        resolved k = resolve(r, &src);
+        void *mvs_out = nullptr;
+        resolved k = resolve(r, &src, &mvs_out);
         if (k == RK_ERROR)
             goto fail;
         if (k == RK_DUP && src == r->fd)
@@ -324,11 +366,19 @@ bool redir_push(const redir *list, redirsave *sv) {
             (void)save_fd(sv, r->fd, true);
             fcntl(src, F_SETFD, 0);
             note_fd(r->fd, true);
+            if (mvs_out) {
+                if (!sv->mvs_outs)
+                    sv->mvs_outs = arena_alloc(
+                        &scratch, (size_t)max * sizeof *sv->mvs_outs);
+                sv->mvs_outs[sv->nmvs_outs++] = mvs_out;
+            }
             continue;
         }
         if (!save_fd(sv, r->fd, false)) {
             if (k == RK_FD)
                 close(src);
+            if (mvs_out)
+                (void)sys_mvs_close_out(mvs_out, false);
             goto fail;
         }
         if (k == RK_CLOSE) {
@@ -340,15 +390,23 @@ bool redir_push(const redir *list, redirsave *sv) {
             sh_warn("%d: bad file descriptor", src);
             if (k == RK_FD)
                 close(src);
+            if (mvs_out)
+                (void)sys_mvs_close_out(mvs_out, false);
             goto fail;
         }
         if (k == RK_FD)
             close(src);
+        if (mvs_out) {
+            if (!sv->mvs_outs)
+                sv->mvs_outs =
+                    arena_alloc(&scratch, (size_t)max * sizeof *sv->mvs_outs);
+            sv->mvs_outs[sv->nmvs_outs++] = mvs_out;
+        }
         note_fd(r->fd, true);
     }
     return true;
 fail:
-    redir_pop(false);
+    redir_pop_ex(false, false);
     return false;
 }
 
@@ -371,12 +429,13 @@ void redir_push_fd(redirsave *sv, int fd, int src) {
 }
 
 /**
- * @brief Undo the most recent redir_push().
- * @param keep Leave the redirections in force (the `exec` builtin) and
- *             only discard the saved copies.
+ * @brief Undo the most recent redir_push(), committing or aborting any staged
+ *        MVS output redirections.
  */
-void redir_pop(bool keep) {
+static void redir_pop_ex(bool keep, bool commit) {
     redirsave *sv = redir_top;
+    if (sv->nmvs_outs && commit && !keep)
+        out_flush(&out1);
     for (int i = sv->n; i-- > 0;) {
         int fd = sv->e[i].fd;
         int copy = sv->e[i].copy;
@@ -392,7 +451,25 @@ void redir_pop(bool keep) {
             note_fd(fd, false);
         }
     }
+    if (sv->nmvs_outs) {
+        if (keep) {
+            sh_warn("exec: MVS output redirection cannot persist across exec");
+            commit = false;
+        }
+        for (int i = 0; i < sv->nmvs_outs; i++)
+            (void)sys_mvs_close_out(sv->mvs_outs[i], commit);
+        sv->nmvs_outs = 0;
+    }
     redir_top = sv->prev;
+}
+
+/**
+ * @brief Undo the most recent redir_push().
+ * @param keep Leave the redirections in force (the `exec` builtin) and
+ *             only discard the saved copies.
+ */
+void redir_pop(bool keep) {
+    redir_pop_ex(keep, true);
 }
 
 /**
@@ -420,6 +497,8 @@ void plan_init(fdplan *p, int in, int out) {
         p->map[1] = out;
     p->temps = nullptr;
     p->ntemps = 0;
+    p->mvs_outs = nullptr;
+    p->nmvs_outs = 0;
 }
 
 /**
@@ -439,7 +518,8 @@ bool plan_redirs(fdplan *p, const redir *list) {
         p->temps = arena_alloc(&scratch, (size_t)max * sizeof *p->temps);
     for (const redir *r = list; r; r = r->next) {
         int src = -1;
-        switch (resolve(r, &src)) {
+        void *mvs_out = nullptr;
+        switch (resolve(r, &src, &mvs_out)) {
         case RK_ERROR:
             return false;
         case RK_FD:
@@ -448,10 +528,12 @@ bool plan_redirs(fdplan *p, const redir *list) {
                  * "inherit descriptor n" never means a temporary. */
                 int moved = sys_dupfd(src, PRIVATE_FD);
                 if (moved < 0) {
-                    int err = errno;
+                    int errnum = errno;
                     close(src);
+                    if (mvs_out)
+                        (void)sys_mvs_close_out(mvs_out, false);
                     sh_warn("%d: cannot duplicate descriptor: %s", r->fd,
-                            strerror(err));
+                            strerror(errnum));
                     return false;
                 }
                 close(src);
@@ -459,6 +541,12 @@ bool plan_redirs(fdplan *p, const redir *list) {
             }
             p->temps[p->ntemps++] = src;
             p->map[r->fd] = src;
+            if (mvs_out) {
+                if (!p->mvs_outs)
+                    p->mvs_outs = arena_alloc(
+                        &scratch, (size_t)max * sizeof *p->mvs_outs);
+                p->mvs_outs[p->nmvs_outs++] = mvs_out;
+            }
             break;
         case RK_DUP:
             if (src == r->fd)
@@ -485,6 +573,22 @@ void plan_close(fdplan *p) {
     for (int i = 0; i < p->ntemps; i++)
         close(p->temps[i]);
     p->ntemps = 0;
+}
+
+/**
+ * @brief Commit or abort any staged MVS output redirections in a plan.
+ * @return false if committing to an MVS target failed.
+ */
+bool plan_finish(fdplan *p, bool commit) {
+    if (!p->nmvs_outs)
+        return true;
+    bool ok = true;
+    for (int i = 0; i < p->nmvs_outs; i++) {
+        if (!sys_mvs_close_out(p->mvs_outs[i], commit))
+            ok = false;
+    }
+    p->nmvs_outs = 0;
+    return ok;
 }
 
 /**

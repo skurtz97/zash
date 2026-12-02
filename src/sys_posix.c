@@ -7,6 +7,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -439,6 +440,8 @@ static int stub_iggcsi00(csi_area *a, void *ctx) {
     memset(w + off + 46, 0, 4);
     off += 50;
     a->field[149] = mvs_a2e[' '];
+    unsigned nfields = ((unsigned)a->field[152] << 8) | a->field[153];
+    size_t ent_extra = nfields ? 12 : 4;
     test_entry e;
     char last[64] = "";
     while (test_next(f, &e)) {
@@ -448,7 +451,7 @@ static int stub_iggcsi00(csi_area *a, void *ctx) {
             continue;
         if (!strcmp(e.name, last))
             continue;
-        if (off + 46 + 12 > len) {
+        if (off + 46 + ent_extra > len) {
             a->field[149] = mvs_a2e['Y'];
             put_name(a->field + 88, last, 44);
             break;
@@ -457,16 +460,18 @@ static int stub_iggcsi00(csi_area *a, void *ctx) {
         p[0] = 0x80; /* CSIPMENT: a primary entry */
         p[1] = mvs_a2e[(unsigned char)e.type];
         put_name(p + 2, e.name, 44);
-        put16(p + 46, 12); /* CSITOTLN: 2 + 2 + 2 + 6 */
+        put16(p + 46, ent_extra); /* CSITOTLN */
         put16(p + 48, 0);
-        put16(p + 50, 6);
-        put_name(p + 52, "TEST01", 6);
-        off += 58;
+        if (nfields) {
+            put16(p + 50, 6);
+            put_name(p + 52, "TEST01", 6);
+        }
+        off += 46 + ent_extra;
         snprintf(last, sizeof last, "%s", e.name);
     }
     put32(w + 4, 64);
     put32(w + 8, off);
-    put16(w + 12, 2);
+    put16(w + 12, nfields + 1);
     return 0;
 }
 
@@ -487,14 +492,18 @@ bool sys_has_catalog(void) {
     return getenv("ZASH_TEST_CATALOG") != nullptr;
 }
 
-/** @brief Work area size for the stand-in: small, to force resumes. */
-#define TEST_WORK 1024
+/** @brief Work area size for the stand-in: 8 KB (162 entries) to test
+ *         multi-page Tab paging and truncation on a 200-entry catalog. */
+#define TEST_WORK 8192
 
 /**
  * @brief List cataloged names that match a CSI filter key.
  * @return false if no catalog is available or the search failed.
  */
-bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
+bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
+                      bool *truncated) {
+    if (truncated)
+        *truncated = false;
     FILE *f = test_catalog();
     if (!f)
         return false;
@@ -504,7 +513,7 @@ bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
     bool ok = false;
     if (work) {
         csi_area a = {reason, field, work, TEST_WORK};
-        ok = csi_search(filter, &a, stub_iggcsi00, f, fn, arg);
+        ok = csi_search(filter, &a, stub_iggcsi00, f, fn, arg, truncated);
         free(work);
     }
     fclose(f);
@@ -596,4 +605,200 @@ int sys_dynalloc(const char *request, char *msg, size_t msglen) {
     (void)request;
     snprintf(msg, msglen, "dynamic allocation needs z/OS");
     return -1;
+}
+
+/* ---- MVS data set redirection stand-in (ZASH_TEST_MVSDIR) ------------- */
+
+typedef struct posix_mvs_out {
+    int fd;
+    bool append;
+    char real_path[PATH_MAX];
+    char mvs_path[];
+} posix_mvs_out;
+
+static bool posix_mvs_map(const char *path, char *out, size_t outsz) {
+    const char *dir = getenv("ZASH_TEST_MVSDIR");
+    if (!dir || !*dir || !mvs_is_path(path))
+        return false;
+    size_t len = strlen(path);
+    const char *inner;
+    size_t ilen;
+    if (path[2] == '\'') {
+        if (len < 5 || path[len - 1] != '\'')
+            return false;
+        inner = path + 3;
+        ilen = len - 4;
+    } else {
+        inner = path + 2; /* DD:NAME */
+        ilen = len - 2;
+    }
+    if (!ilen || memchr(inner, '/', ilen) || strstr(inner, ".."))
+        return false;
+    int n = snprintf(out, outsz, "%s/%.*s", dir, (int)ilen, inner);
+    return n > 0 && (size_t)n < outsz;
+}
+
+bool sys_is_mvs_path(const char *path) {
+    return getenv("ZASH_TEST_MVSDIR") != nullptr && mvs_is_path(path);
+}
+
+static int posix_mvs_tmp(void) {
+    const char *dir = getenv("TMPDIR");
+    char tmpl[PATH_MAX];
+    int n = snprintf(tmpl, sizeof tmpl, "%s/zashmvsXXXXXX",
+                     dir && *dir ? dir : "/tmp");
+    if (n < 0 || (size_t)n >= sizeof tmpl) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    int fd = mkstemp(tmpl);
+    if (fd < 0)
+        return -1;
+    unlink(tmpl);
+    int copy = sys_dupfd(fd, SYS_NFD);
+    int errnum = errno;
+    close(fd);
+    errno = errnum;
+    return copy;
+}
+
+int sys_mvs_open_in(const char *path) {
+    char real[PATH_MAX];
+    if (!posix_mvs_map(path, real, sizeof real)) {
+        errno = EINVAL;
+        return -1;
+    }
+    FILE *f = fopen(real, "rb");
+    if (!f)
+        return -1;
+    int fd = posix_mvs_tmp();
+    if (fd < 0) {
+        int errnum = errno;
+        fclose(f);
+        errno = errnum;
+        return -1;
+    }
+    char buf[4096];
+    bool ok = true;
+    while (ok && !feof(f)) {
+        size_t n = fread(buf, 1, sizeof buf, f);
+        if (ferror(f)) {
+            ok = false;
+            errno = EIO;
+            break;
+        }
+        size_t off = 0;
+        while (off < n) {
+            ssize_t w = write(fd, buf + off, n - off);
+            if (w < 0) {
+                if (errno == EINTR)
+                    continue;
+                ok = false;
+                break;
+            }
+            off += (size_t)w;
+        }
+    }
+    int errnum = errno;
+    fclose(f);
+    if (!ok || lseek(fd, 0, SEEK_SET) < 0) {
+        close(fd);
+        errno = errnum ? errnum : EIO;
+        return -1;
+    }
+    return fd;
+}
+
+int sys_mvs_open_out(const char *path, bool append, bool noclobber,
+                     void **out) {
+    *out = nullptr;
+    char real[PATH_MAX];
+    if (!posix_mvs_map(path, real, sizeof real)) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (noclobber) {
+        FILE *probe = fopen(real, "rb");
+        if (probe) {
+            fclose(probe);
+            errno = EEXIST;
+            return -1;
+        }
+    }
+    int tfd = posix_mvs_tmp();
+    if (tfd < 0)
+        return -1;
+    int wfd = sys_dupfd(tfd, SYS_NFD);
+    if (wfd < 0) {
+        int errnum = errno;
+        close(tfd);
+        errno = errnum;
+        return -1;
+    }
+    size_t plen = strlen(path);
+    posix_mvs_out *h = malloc(sizeof *h + plen + 1);
+    if (!h) {
+        close(wfd);
+        close(tfd);
+        errno = ENOMEM;
+        return -1;
+    }
+    h->fd = tfd;
+    h->append = append;
+    snprintf(h->real_path, sizeof h->real_path, "%s", real);
+    memcpy(h->mvs_path, path, plen + 1);
+    *out = h;
+    return wfd;
+}
+
+int sys_mvs_out_fd(const void *out) {
+    return out ? ((const posix_mvs_out *)out)->fd : -1;
+}
+
+bool sys_mvs_close_out(void *out, bool commit) {
+    if (!out)
+        return true;
+    posix_mvs_out *h = out;
+    bool ok = true;
+    if (commit) {
+        if (lseek(h->fd, 0, SEEK_SET) < 0) {
+            sh_warn("cannot write %s: %s", h->mvs_path, strerror(errno));
+            ok = false;
+        } else {
+            FILE *f = fopen(h->real_path, h->append ? "ab" : "wb");
+            if (!f) {
+                sh_warn("cannot create %s: %s", h->mvs_path, strerror(errno));
+                ok = false;
+            } else {
+                char buf[4096];
+                for (;;) {
+                    ssize_t r = read(h->fd, buf, sizeof buf);
+                    if (r < 0) {
+                        if (errno == EINTR)
+                            continue;
+                        sh_warn("cannot write %s: %s", h->mvs_path,
+                                strerror(errno));
+                        ok = false;
+                        break;
+                    }
+                    if (r == 0)
+                        break;
+                    if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) {
+                        sh_warn("cannot write %s: %s", h->mvs_path,
+                                strerror(errno ? errno : EIO));
+                        ok = false;
+                        break;
+                    }
+                }
+                if (fclose(f) != 0 && ok) {
+                    sh_warn("cannot write %s: %s", h->mvs_path,
+                            strerror(errno ? errno : EIO));
+                    ok = false;
+                }
+            }
+        }
+    }
+    close(h->fd);
+    free(h);
+    return ok;
 }
