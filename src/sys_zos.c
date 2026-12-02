@@ -32,7 +32,7 @@
 #include "sys.h"
 
 /* IGGCSI00 and BPXWDY2 are AMODE 31 OS-linkage modules.  Under -m64 they are
- * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.s)
+ * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.S)
  * with all control blocks and work areas allocated below 2 GB via __malloc31. */
 
 /**
@@ -582,21 +582,23 @@ const char *sys_info(sys_info_kind kind) {
  * between C and HLASM fails to compile rather than abending on z/OS.
  */
 typedef struct os31_blk {
-    uint32_t parm[3];        /**< +0   3-word OS parameter list (VL on last) */
-    unsigned char save[72];  /**< +12  72-byte OS save area */
-    unsigned char reason[4]; /**< +84  4-byte CSI reason area */
-    uint64_t regs[16];       /**< +88  caller's R14..R13 */
-    uint32_t ep;             /**< +216 cached EPA from LOAD, 0 until loaded */
-    int32_t rc;              /**< +220 return code from callee or NOLOAD (16) */
-    char name[8];            /**< +224 module name in IBM-1047, blank-padded */
+    uint32_t parm[3];                  /**< +0   3-word OS parameter list */
+    alignas(4) unsigned char save[72]; /**< +12  72-byte OS save area */
+    unsigned char reason[4];           /**< +84  4-byte CSI reason area */
+    uint64_t regs[16];                 /**< +88  caller's R14..R13 */
+    uint32_t ep;                       /**< +216 cached EPA from LOAD */
+    int32_t rc;                        /**< +220 return code or NOLOAD (16) */
+    char name[8];                      /**< +224 module name in IBM-1047 */
 } os31_blk;
 
+static_assert(alignof(os31_blk) == 8, "os31_blk: STMG stores doublewords");
 static_assert(offsetof(os31_blk, save) == 12, "os31_blk save offset");
 static_assert(offsetof(os31_blk, reason) == 84, "os31_blk reason offset");
 static_assert(offsetof(os31_blk, regs) == 88, "os31_blk regs offset");
 static_assert(offsetof(os31_blk, ep) == 216, "os31_blk ep offset");
 static_assert(offsetof(os31_blk, rc) == 220, "os31_blk rc offset");
 static_assert(offsetof(os31_blk, name) == 224, "os31_blk name offset");
+static_assert(sizeof(os31_blk) == 232, "os31_blk size");
 
 extern int ZASHOS31(os31_blk *blk);
 #ifdef __MVS__
@@ -632,8 +634,10 @@ static constexpr long CSI_COOLDOWN_MS = 500;
 typedef struct csi_req {
     os31_blk blk;
     unsigned char field[CSI_FIELD_LEN];
-    unsigned char work[CSI_WORK] __attribute__((aligned(8)));
+    alignas(8) unsigned char work[CSI_WORK];
 } csi_req;
+
+static_assert(alignof(csi_req) == 8, "csi_req: doubleword alignment");
 
 static uint32_t csi_ep;             /**< cached EPA from LOAD, 0 until loaded */
 static bool csi_dead;               /**< LOAD failed or a call abended */

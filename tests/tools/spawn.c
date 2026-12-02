@@ -43,18 +43,18 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: spawn prog n [NAME=VALUE ...]\n");
         return 2;
     }
-    long n = strtol(argv[2], NULL, 10);
+    long n = strtol(argv[2], nullptr, 10);
     if (n <= 0) {
         fprintf(stderr, "spawn: n must be positive\n");
         return 2;
     }
 
-    /* environ, plus one slot per NAME=VALUE, plus the NULL. */
+    /* environ, plus one slot per NAME=VALUE, plus the nullptr. */
     int nenv = 0;
-    while (environ[nenv] != NULL)
+    while (environ[nenv] != nullptr)
         nenv++;
     char **envp = calloc((size_t)nenv + (size_t)(argc - 3) + 1u, sizeof *envp);
-    if (envp == NULL) {
+    if (envp == nullptr) {
         fprintf(stderr, "spawn: out of memory\n");
         return 1;
     }
@@ -63,9 +63,9 @@ int main(int argc, char **argv) {
     int ne = nenv;
     for (int k = 3; k < argc; k++) {
         char *eq = strchr(argv[k], '=');
-        size_t len = eq == NULL ? 0 : (size_t)(eq - argv[k]) + 1u;
+        size_t len = eq == nullptr ? 0 : (size_t)(eq - argv[k]) + 1u;
         int done = 0;
-        for (int i = 0; eq != NULL && i < nenv; i++) {
+        for (int i = 0; eq != nullptr && i < nenv; i++) {
             if (strncmp(envp[i], argv[k], len) == 0) {
                 envp[i] = argv[k];
                 done = 1;
@@ -86,7 +86,7 @@ int main(int argc, char **argv) {
             return 1;
         }
         if (pid == 0) {
-            char *cargv[2] = {argv[1], NULL};
+            char *cargv[2] = {argv[1], nullptr};
             execve(argv[1], cargv, envp);
             perror(argv[1]);
             _exit(127);

@@ -60,7 +60,7 @@ level.
 ### AMODE 31 invocation from AMODE 64
 
 Under `-m64`, LE `fetch()` cannot load AMODE 31 MVS modules (`IGGCSI00`,
-`BPXWDY2`). `src/zos_os31.s` (`ZASHOS31`) switches to AMODE 31, `LOAD`s the
+`BPXWDY2`). `src/zos_os31.S` (`ZASHOS31`) switches to AMODE 31, `LOAD`s the
 module once (caching the EPA in 64-bit static storage), invokes it with a
 31-bit parameter list and save area below 2 GB, and switches back to AMODE 64
 (including on the `LOAD` `ERRET` path).
