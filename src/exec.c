@@ -341,9 +341,12 @@ static void path_changed(const char *value) {
  * @param name       File name without a slash.
  * @param path       Colon-separated directories.
  * @param executable Require a regular file with execute permission.
- * @return The full path in scratch memory, or nullptr.
+ * @return The full path in scratch memory, or nullptr.  errno is EACCES
+ *         when a file was found but is not a runnable regular file, and
+ *         ENOENT when nothing matched (the caller reports 126 or 127).
  */
 char *path_search(const char *name, const char *path, bool executable) {
+    bool denied = false;
     size_t nlen = strlen(name);
     for (const char *p = path;;) {
         const char *colon = strchr(p, ':');
@@ -357,11 +360,15 @@ char *path_search(const char *name, const char *path, bool executable) {
             memcpy(full, name, nlen + 1);
         }
         struct stat st;
-        if (stat(full, &st) == 0 && S_ISREG(st.st_mode) &&
-            (!executable || access(full, X_OK) == 0))
-            return full;
-        if (!colon)
+        if (stat(full, &st) == 0) {
+            if (S_ISREG(st.st_mode) && (!executable || access(full, X_OK) == 0))
+                return full;
+            denied = true;
+        }
+        if (!colon) {
+            errno = denied ? EACCES : ENOENT;
             return nullptr;
+        }
         p = colon + 1;
     }
 }
@@ -416,8 +423,10 @@ void find_command(const char *name, cmdinfo *ci, unsigned flags) {
                        : path_override      ? path_override
                                             : var_get("PATH");
     char *full = path_search(name, path ? path : default_path, true);
-    if (!full)
+    if (!full) {
+        ci->err = errno;
         return;
+    }
     ci->kind = C_EXTERNAL;
     ci->path = full;
     if (!(flags & FC_DEFPATH) && !path_override) {
@@ -597,9 +606,9 @@ static char **script_argv(const char *path, char **argv) {
  * @brief Report that a command could not be run.
  * @return 127 if it does not exist, otherwise 126.
  */
-static int exec_error(const char *name, int err) {
-    bool missing = err == ENOENT || err == ENOTDIR;
-    sh_warn("%s: %s", name, missing ? "not found" : strerror(err));
+static int exec_error(const char *name, int errnum) {
+    bool missing = errnum == ENOENT || errnum == ENOTDIR;
+    sh_warn("%s: %s", name, missing ? "not found" : strerror(errnum));
     return missing ? 127 : 126;
 }
 
@@ -627,6 +636,7 @@ static int exec_error(const char *name, int err) {
  * @return Its path, or nullptr if it is not found.
  */
 static const char *exec_lookup(char **argv) {
+    errno = 0; /* path_search leaves EACCES here for a found, unrun file */
     cmdinfo ci;
     find_command(argv[0], &ci, FC_NOFUNC);
     if (ci.kind == C_EXTERNAL)
@@ -643,7 +653,7 @@ static const char *exec_lookup(char **argv) {
 void shell_exec(char **argv, char **envp) {
     const char *path = exec_lookup(argv);
     if (!path) {
-        int status = exec_error(argv[0], ENOENT);
+        int status = exec_error(argv[0], errno ? errno : ENOENT);
         flush_all();
         exit_shell(status);
     }
@@ -712,12 +722,12 @@ static pid_t spawn_command(const char *path, char **argv, char **envp,
     }
     if (pid < 0) {
         /* Report it where the command's own stderr would have gone. */
-        int err = errno;
+        int errnum = errno;
         int saved = out2.fd;
         out_flush(&out2);
         if (plan->map[2] != FD_CLOSED)
             out2.fd = plan->map[2];
-        *status = exec_error(argv[0], err);
+        *status = exec_error(argv[0], errnum);
         out_flush(&out2);
         out2.fd = saved;
         return -1;
@@ -1560,10 +1570,10 @@ static int eval_pipe(node *n, unsigned flags, strbuf *cap) {
     for (int i = 0; i < total - 1; i++) {
         int p[2];
         if (sys_pipe(p) < 0) {
-            int err = errno;
+            int errnum = errno;
             for (int j = 0; j < total; j++)
                 close_stage(&st[j]);
-            sh_error("cannot create pipe: %s", strerror(err));
+            sh_error("cannot create pipe: %s", strerror(errnum));
         }
         st[i].out = p[1];
         st[i + 1].in = p[0];
@@ -1945,12 +1955,16 @@ static int select_loop(node *n, unsigned flags, char **words, int count) {
     int status = 0;
     for (;;) {
         for (int i = 0; i < count; i++)
-            out_printf(&out2, "%d\t%s\n", i + 1, words[i]);
+            out_printf(&out2, "%d) %s\n", i + 1, words[i]);
         const char *ps3 = var_get("PS3");
         out_puts(&out2, ps3 ? ps3 : "#? ");
         out_flush(&out2);
-        if (builtin_read_reply() != 0) /* end of input ends the loop */
+        if (builtin_read_reply() != 0) {
+            /* End of input ends the loop with status 1, as ksh88 and bash do,
+             * even when the last pass through the body succeeded. */
+            status = 1;
             break;
+        }
         const char *reply = var_get("REPLY");
         if (!reply || !*reply) /* a blank line only prompts again */
             continue;

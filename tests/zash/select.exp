@@ -1,7 +1,7 @@
 pick [beta] [2]
 --- menu and prompt, on stderr
-1 alpha
-2 beta
+1) alpha
+2) beta
 #? 
 --- out of range and not a number
 pick [] [9]
@@ -13,12 +13,12 @@ ran [alpha]
 --- no in list means the parameters
 param [one]
 --- PS3 is the prompt
-1 alpha
-2 beta
+1) alpha
+2) beta
 which? 
 --- end of input ends the loop
-status 0
+status 1
 --- continue shows the menu again
 pass [alpha]
 pass [beta]
-[status 0]
+[status 1]
