@@ -1,4 +1,4 @@
-# z/OS: check text out tagged ISO8859-1 so both ASCII and EBCDIC builds read it.
+# z/OS: check text out tagged ISO8859-1 for the ASCII build.
 * text=auto eol=lf
 * zos-working-tree-encoding=ISO8859-1 git-encoding=ISO8859-1
 *.c    text zos-working-tree-encoding=iso8859-1 git-encoding=utf-8
@@ -13,5 +13,4 @@ docs/zash-spec.html zos-working-tree-encoding=UTF-8
 docs/zash-spec.txt zos-working-tree-encoding=UTF-8
 docs/zash-spec.typ zos-working-tree-encoding=UTF-8
 docs/zash-spec.pdf binary -zos-working-tree-encoding
-packaging/zash.ico binary -zos-working-tree-encoding
 tests/posix/printf-ext.exp binary -zos-working-tree-encoding

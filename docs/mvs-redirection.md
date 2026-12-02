@@ -176,18 +176,17 @@ design:
   MVS redirections would allow binary streams (e.g. XMIT, PAX, or load
   modules) without newline translation or EBCDIC/ASCII conversion.
 
-### 3.3 Character set conversion (ASCII vs EBCDIC builds)
+### 3.3 Character set conversion
 
-- The staging file is tagged `IBM-1047` text via `sys_tmp_tag()` in ASCII
-  builds (`ZASH_ASCII == 1`), so both EBCDIC utilities (`/bin/cat`, `/bin/sed`)
-  and ASCII utilities (`zash` builtins, zopen tools) read/write it in their
-  own character set seamlessly.
+- The staging file is tagged `IBM-1047` text via `sys_tmp_tag()`, so both
+  EBCDIC utilities (`/bin/cat`, `/bin/sed`) and ASCII utilities (`zash`
+  builtins, zopen tools) read/write it in their own character set
+  seamlessly.
 - **Verified on CBT (z/OS 29.00, 2026-11-30)**: under `-fzos-le-char-mode=ascii`,
   `fopen("//'DSN'", "r")` and `fopen("//'DSN'", "w")` still speak raw
   IBM-1047 with `0x15` as the record delimiter. `sys_mvs_open_in()` therefore
   converts with `mvs_from_ebcdic()` after `fread()`, and `sys_mvs_close_out()`
-  converts with `mvs_to_ebcdic()` before `fwrite()`. In EBCDIC builds
-  (`ZASH_ASCII == 0`), both functions are no-ops.
+  converts with `mvs_to_ebcdic()` before `fwrite()`.
 
 ### 3.4 Serialization (`ENQ` / `SPFEDIT`) and PDS safety
 
