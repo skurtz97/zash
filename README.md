@@ -370,36 +370,36 @@ overflows into the common page data set (`ILR005E`). That is a system to
 clean up rather than a reason to skip the add: the add put 12 MB into the
 common area, which had 255 MB free.
 
-### zopen / ASCII builds: avoid double pipe conversion
+### Avoid double pipe conversion between ASCII tools
 
-An ASCII build tags pipes IBM-1047 (EBCDIC) so that EBCDIC readers see
-EBCDIC. Between two ASCII programs that costs two conversions per byte --
-write through the tag to 1047, then read through it back to ASCII.
-`set +o pipetag` avoids both conversions when no EBCDIC tool is in the
-pipeline. The setting can go in `.profile` or a per-script `set +o
-pipetag` at the top.
+By default `zash` tags pipes IBM-1047 (EBCDIC) so that EBCDIC readers see
+EBCDIC. Between two ASCII programs (such as zopen utilities) that costs
+two conversions per byte -- write through the tag to 1047, then read
+through it back to ASCII. `set +o pipetag` avoids both conversions when
+no EBCDIC tool is in the pipeline. The setting can go in `.profile` or a
+per-script `set +o pipetag` at the top.
 
 ```sh
-# In an ASCII build, make pipes between ASCII tools pay zero conversion:
+# Make pipes between ASCII tools pay zero conversion:
 set +o pipetag
 ```
 
 ## Roadmap
 
 Linux is feature-complete for the first release (see [Status](#status)).
-On z/OS, in order:
+On z/OS, `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
+`ZOS_*` variables, MVS data set/PDS/DD Tab completion, and MVS/DD
+redirection are implemented and verified. Remaining items, in order:
 
 1. Manual pages: `zash(1)` and a page per builtin group, installed by
    `make install`, kept beside the code they document.
 2. The editor on a real terminal: interactive tests on a 3270-style
-   terminal, in both character modes.
+   terminal.
 3. `_BPX_SHAREAS`: the benchmark rows above re-run under
    `_BPX_SHAREAS=YES`, `NO` and `REUSE`.
-4. The remaining `VERIFY` notes: `sys_zos.c`, `charset.h`, the EBCDIC
-   `$'\cX'` codes and the data set paths, each checked on hardware and
-   the note removed.
-5. z/OS conveniences: `tag`, `alloc`/`free` and `tso` builtins, MVS
-   data set redirection, job names, message IDs.
+4. The remaining `VERIFY` notes in `sys_zos.c` (PDSE directory reads and
+   edge-case tagging paths), each checked on hardware and the note removed.
+5. `tso` builtin for issuing TSO/E commands directly from the shell.
 
 [DESIGN.md](DESIGN.md#roadmap) has the longer version, including why each
 item is where it is.

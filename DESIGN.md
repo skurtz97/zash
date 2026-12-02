@@ -104,12 +104,10 @@ creation and character encoding.
   constants are documented with `/**< ... */`. Prototypes in headers are
   not documented a second time. Longer explanations use Markdown.
   `make doc` runs Doxygen if it is installed, and `make docs` renders this
-  file and README.md to HTML and PDF in `docs/`, which is generated and
-  not committed. The PDF comes from the HTML through a headless browser,
-  so no LaTeX installation is needed. The colours are the ones
-  `docs/zash-spec.typ` uses, and the README's logo is the colour one
-  there; the monochrome pair exists for the browsers' dark mode on the
-  repository page.
+  file and README.md to HTML and PDF in `build/docs/`, which is generated
+  and not committed. The PDF comes from the HTML through a headless
+  browser, so no LaTeX installation is needed. The colours are the ones
+  `docs/zash-spec.typ` uses, and the logo lives at `docs/zash-logo.svg`.
 - `.clang-tidy` and `.clangd` are provided, and `make tidy` and
   `make compdb` drive them.
 
@@ -139,7 +137,9 @@ One directory, one module per file, each with a narrow header.
 | `history.c` | history list, `HISTFILE`, `fc` |
 | `edit_builtin.c` | the built-in line editor (emacs and vi modes) |
 | `complete.c` | completion candidates for the built-in editor |
-| `sys_posix.c`, `sys_zos.c`, `sys.h` | the only platform-specific code |
+| `mvsfmt.c`, `mvsfmt.h` | big-endian decoders for IGGCSI00, PDS directories, TIOT, and EBCDIC/ASCII helpers |
+| `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O) |
+| `zos_os31.S` | AMODE 64-to-31 `BASSM` thunk (`ZASHOS31`) for AMODE 31 services (`IGGCSI00`, `BPXWDY2`) |
 | `main.c` | startup, options, exit |
 
 Everything except `sys_zos.c` compiles and runs on Linux. That is a
@@ -308,9 +308,9 @@ assert that constructs cost what the table above says.
 
 ## Character sets
 
-zash builds in ASCII mode (`-fzos-le-char-mode=ascii`, the zopen
-convention) or in EBCDIC (IBM-1047), chosen at compile time. The source
-never assumes either:
+zash builds in 64-bit ASCII mode (`-fzos-le-char-mode=ascii`, matching
+the zopen convention; EBCDIC builds have been deprecated and removed).
+Even so, the source avoids character-set assumptions:
 
 - No in-band marker bytes. A classic ash encodes quoting inside the
   word as control bytes in the 0x81+ range. In IBM-1047 those are
@@ -581,22 +581,22 @@ VERIFY on z/OS:
 - `__ae_autoconvert_state()` and its constants
 - `__chattr()` for `sys_tag_set()`
 
-### MVS names: completion and the catalog
+### MVS names: completion, redirection, and the catalog
 
 Tab after a word starting `//` completes MVS names:
 
 | Typed | Completes to | Source |
 | --- | --- | --- |
-| `"//'SYS1.MA` or `//\'SYS1.MA` | `//'SYS1.MACLIB'`, `//'SYS1.MACROS.` | catalog |
+| `"//'SYS1.MA` or `//\'SYS1.MA` | `//'SYS1.MACLIB'`, `//'SYS1.MACROS.TEST'` | catalog |
 | `//NAME`, `"//'SY` | nothing: the high-level qualifier is incomplete | (none) |
 | `"//'SYS1.MACLIB(GE` | `//'SYS1.MACLIB(GETMAIN)'` | PDS directory |
 | `//DD:SYSP` | `//DD:SYSPRINT` | TIOT |
 
-Names complete one qualifier at a time, like directories: a candidate
-with more below it ends in `.` and takes another Tab. A lone final
-candidate inside `"` gets the closing quote and a space. Outside quotes
-the editor adds the backslashes the shell needs (`\'`, `\(`). Input is
-folded to upper case.
+Catalog completion returns full data set names (no level-by-level
+collapsing), sorted closest-to-pattern first so shorter/nearer matches
+appear at the top. A lone candidate inside `"` gets the closing quote
+and a space; outside quotes the editor adds the backslashes the shell
+needs (`\'`, `\(`). Input is folded to upper case.
 
 Nothing is searched until a whole high-level qualifier has been typed:
 `//'SYS1.` and no less. A filter whose first qualifier is generic
@@ -605,108 +605,54 @@ Managing Catalogs warns that such a high-level qualifier can select
 several catalogs at once, with `**` meaning every user catalog. A Tab
 key is no reason to ask that of the catalog address space.
 
-Two catalog searches per Tab: `PREFIX*` (names ending in the qualifier
-being typed) and `PREFIX*.**` (names below it). Filter keys are
+One catalog search per Tab (`PREFIX**`), protected by a 500 ms CAS
+cooldown and a 5-second query cache in `src/complete.c` so rapid Tab
+presses never hammer the Catalog Address Space. Filter keys are
 validated before the catalog is asked (`csi_filter_ok()`): 1-44
 characters, qualifiers of 1-8, legal characters, and a first qualifier
 that is not all wildcard.
 
-The catalog search interface. IGGCSI00 takes three addresses in a
-standard OS parameter list: reason area, selection criteria, work area,
-with the VL bit on the last. IGGCSI00 is AMODE 31, and zash reaches it
-through a function pointer: the compiler's OS linkage builds the
-parameter list and switches to 31-bit addressing for the call, so there
-is no mode switch of our own and no assembler. `fetch()` loads the module on the first search, and it stays loaded for
-the life of the shell: a Tab already asks the catalog as much as a
-screen can show, and it should not also ask the system to search its
-directories every time.
-
-Two details matter, and the second is not obvious:
-
-- The function type is declared with `#pragma linkage(iggcsi_fn,
-  OS_UPSTACK)` at `-m32`, **not** plain `OS`. Under `-m32` (XPLINK) `OS`
-  means `OS_NOSTACK`, which does not give the callee a standard 72-byte
-  save area on R13. IGGCSI00 is a traditional upward-stack OS routine,
-  so it takes a program check on the first call. Measured on z/OS: `OS`
-  abends, `OS_UPSTACK` returns rc=0 with 15,250 bytes of entries for
-  `SYS1.**`. `OS_UPSTACK` does not exist at `-m64`, where plain `OS` is
-  the linkage the compiler documents for an XPLINK caller of an AMODE 31
-  routine, so that is what the 64-bit build uses.
-- The name handed to `fetch()` is an ordinary `"IGGCSI00"` literal, and
-  **not** the eight IBM-1047 bytes the assembler used to pass to LOAD.
-  Under `-fzos-le-char-mode=ascii`, `fetch` is remapped to `__fetch_a`,
-  which converts the name itself, so handing it EBCDIC bytes
-  double-converts them and LOAD returns nothing. `sys_dynalloc()` fetches
-  `"BPXWDY2 "` the same way, and at 31-bit that fetch really does
-  succeed, which is why tests that used to skip now run.
+The catalog search interface (`IGGCSI00`) and dynamic allocation
+(`BPXWDY2`) are AMODE 31 services. Because zash is 64-bit XPLINK, both
+are called through `src/zos_os31.S` (`ZASHOS31`), a small RMODE 24
+HLASM thunk that validates below-the-bar addresses (`__malloc31`),
+switches to AMODE 31 with `BASSM`, invokes the service with a standard
+OS parameter list, and switches back. `fetch()` loads each module on
+first use using an ordinary ASCII string literal (`"IGGCSI00"`,
+`"BPXWDY2 "`) since `-fzos-le-char-mode=ascii` remaps `fetch` to
+`__fetch_a`.
 
 The searches are narrow on purpose:
 
 - `CSIS1CAT` is `Y`, so a search touches one catalog and then the master
-  catalog. The caution about generic high-level qualifiers is about
-  exactly this.
+  catalog.
 - The entry types are non-VSAM, generation data group and data set,
   cluster, alternate index and VSAM path (`ABCGHR`). Blank would add
   user catalog connectors and aliases, and those are not data set names.
-- The work area is 32 KB (32768 bytes); IBM recommends 64,000. One
-  call returns about 560 names at roughly 58 bytes an entry, and the
-  search stops after `CSI_MAX_CALLS` = 3 of them: more names than a
-  completion screen can show.
-- Before a resume, the required length (`CSIREQLN`) is compared with the
-  work area. Managing Catalogs asks for that check, and an entry that no
-  longer fits ends the search instead of being asked for again.
-
-The request asks for one field, `VOLSER`, as IBM's samples do. That makes
-every data entry's layout certain (`CSITOTLN`, reserved, one length, the
-data) rather than depending on how zero fields are returned. Halfword
-lengths. Catalog entries (type `0`) and entries in error (flag X'40')
-are skipped.
-
-One search at a time: a nested search is refused rather than given a
-second block, because the work area carries the resume name and the
-return code of the search that is running. The block is taken per search
-and freed before the search returns, so a forked child carries no idle
-32 KB. The loaded module stays loaded unless an abend retires it; MVS
-drops it at task end.
-
-**Failure is final.** A search that fails returns false and is not
-retried: `csi_dead` makes every later search return at once without
-calling IGGCSI00. The one failure that is new at 31-bit is a program
-check or abend inside the module, which arrives as a signal;
-`csi_call()` catches `SIGABND`, `SIGSEGV`, `SIGILL`, `SIGFPE` and
-`SIGBUS` for the length of that call only and longjmps back into itself,
-so no frame of `csi_search()` or `csi_parse()` is skipped and a
-completion list is never abandoned half-built. `sigsetjmp(..., 1)` saves
-the mask, so the jump unblocks the signal it caught. Nothing switches
-addressing mode and no register is kept across the call, so the C
-run-time needs no repair afterwards; the shell's own handlers only
-record the signal (see [Signals and traps](#signals-and-traps)), so one arriving during the
-call cannot disturb it.
+- The work area is 8 KB (`CSI_WORK` = 8192 bytes) and zash makes a
+  single call (up to ~162 entries, capped cleanly without resume loops)
+  to keep CAS load minimal.
+- The request asks for one field, `VOLSER`, as IBM's samples do. Catalog
+  entries (type `0`) and entries in error (flag X'40') are skipped.
+- **Failure is final.** `csi_call()` catches `SIGABND`, `SIGSEGV`,
+  `SIGILL`, `SIGFPE` and `SIGBUS` via `sigsetjmp(..., 1)` for the
+  duration of the call; an abend retires `csi_dead` so later Tabs
+  return immediately without retrying.
 
 PDS directories are read with `fopen("//'DSN'", "rb,recfm=u,blksize=256")`
 and decoded block by block. DD names come from walking the TIOT
-(PSATOLD, TCBTIO, entries from +24).
-`mvsfmt.c`: portable C over byte buffers, every length checked before
-use, big-endian fields read a byte at a time. They run (and are fuzzed)
-on Linux.
+(`PSATOLD`, `TCBTIO`, entries from +24, skipping freed `TIOSLTYP`
+entries). `mvsfmt.c` holds the portable big-endian decoders and runs
+under ASan/UBSan and libFuzzer on Linux.
 
-Checked on z/OS rather than left for later: `SYS1.*` returns 135 names
-and `SYS1.MA*` returns SYS1.MACLIB, and Tab in an interactive shell
-completes `//'SYS1.MA` to `//'SYS1.MACLIB'` and lists that PDS's members.
-Those checks were made at AMODE 64 through the assembler glue; re-running
-them against the 31-bit build (which calls IGGCSI00 from C) is the
-remaining item, together with the abend path: a probe pointed at
-protected storage has to leave the shell alive, fail that one search, and
-see the next Tab return at once without a call. `make zos-amblist` still
-maps the load module, which is how the AMODE and the absence of any
-assembler CSECT are confirmed, and `make zos-heapcheck` runs the suite
-with the catalog work under LE heap checking. At 31-bit `malloc()` is
-below 2 GB, so the work area needs no `__malloc31()`, and one block per
-search means a second search straight after the first succeeds without
-the first's resume name leaking into it.
+MVS data set and DD redirection (`<`, `>`, `>>`, `$(<//...)`) is
+implemented by staging through a `IBM-1047`-tagged temp file in
+`$TMPDIR` and converting between ASCII and EBCDIC on `fopen("//...")`
+(see `docs/mvs-redirection.md`). Catalog search, PDS member listing,
+TIOT DD completion, `alloc`/`free`, and MVS/DD redirection are all
+verified on z/OS (`cbt`).
 
-Still VERIFY: `fopen()` delivering PDSE directories in PDS format, and the
-TIOT walk. Neither is reached by a test on the machine.
+Still VERIFY: `fopen()` delivering PDSE directories in PDS format.
 
 ### Per-command z/OS options
 
@@ -770,11 +716,11 @@ Policy:
    cannot drift.
 4. The choice is made at build time. The default build is pure C.
 
-None so far. The catalog used to need `zos_csi.s`, an AMODE switch
-to reach the AMODE 31 IGGCSI00 from a 64-bit program. At 31-bit the C
-code calls it directly and the assembler is gone (see
-[MVS names](#mvs-names-completion-and-the-catalog)). The policy above
-stands for any future candidate.
+The only assembler file in the tree is `src/zos_os31.S` (`ZASHOS31`),
+which is not an optimisation but a required AMODE 64-to-31 `BASSM` thunk
+for calling AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) from
+the 64-bit XPLINK shell. No hot-path C routine has been rewritten in
+HLASM; the policy above stands for any future candidate.
 
 ## Testing
 
@@ -786,7 +732,7 @@ Tests are written with the code, not after it.
 | `tests/zash/`: behaviour specific to zash | regressions in the deliberate differences | Linux, z/OS |
 | `tests/proc/`: process accounting (`ZASH_PROCSTAT`) | an unexpected `fork()` or extra process | Linux, z/OS |
 | `tests/linux/`, `tests/zos/` | platform-specific behaviour (`/dev/full`, `spawn()`, BPX variables, address spaces) | one platform each |
-| `tests/linux/i-*.sh`: the interactive shell driven through a pseudo-terminal | editor keys, completion, history, prompts, job control | Linux (needs python3, skipped without it) |
+| `tests/linux/i-*.sh`: the interactive shell driven through a pseudo-terminal | editor keys, completion, history, prompts, job control | Linux (bundled C23 `ptydrive.c`) |
 | `make asan`: the suite under ASan + UBSan | memory errors, undefined behaviour | Linux |
 | `make valgrind`: the suite under Valgrind, leak checking on | uninitialised reads, invalid frees, definite leaks | Linux |
 | `make asan` also runs LeakSanitizer | leaks, including memory lost when an error unwinds | Linux |
@@ -801,9 +747,9 @@ pretend otherwise.
 Linux sanitizer coverage stands in for z/OS: the bug classes involved
 (out-of-bounds access, use after free, signed overflow, uninitialised
 memory) do not depend on the platform, and all but one source file is
-shared. What Linux cannot cover is charset-dependent behaviour and
-`sys_zos.c`. Those rely on the behavioural suite run on z/OS in both
-character modes.
+shared. What Linux cannot cover is `sys_zos.c` and `zos_os31.S`, which
+rely on `make zos-check`, `make zos-heapcheck`, and `make zos-leakcheck`
+on z/OS.
 
 Rules:
 
@@ -925,7 +871,7 @@ nothing measurable. Concretely:
 
 | Item | From | Notes |
 | --- | --- | --- |
-| `$'...'` | FreeBSD, ksh93 | decoded in the lexer, `\cX` in ASCII builds only |
+| `$'...'` | FreeBSD, ksh93 | decoded in the lexer |
 | `alias`, `unalias` | POSIX/XSI | command position, and a value ending in a blank chains |
 | `function name { }` | ksh | same node as `name() { }` |
 | `(( expr ))`, `let` | ksh | reuse `arith.c` |
@@ -955,7 +901,7 @@ nothing measurable. Concretely:
   `print -p`), `typeset -u/-l/-L/-R`.
 - ksh93 and bash extras: associative arrays, `${v/pat/repl}`,
   `${v:off:len}`, floating point, process substitution.
-- `MAIL` checking, `bind`, and FreeBSD's `-p` privileged mode. IBM's
+- `MAIL` checking and FreeBSD's `-p` privileged mode. IBM's
   `/bin/sh` also takes the `-k`, `-K`, `-L` and `-t` letters, which zash
   does not: no script in the corpus uses them, and `-p` would have to
   ignore `ENV`, `PATH` and the exported environment to mean anything.
@@ -1041,17 +987,17 @@ terminal that is the default (`jobs.c`).
 2. Extensions, job control and the interactive layer (done on Linux,
    tested there under ASan/UBSan, and the interactive tests need a
    pseudo-terminal).
-3. First z/OS build (done): compiles with Open XL in both character
-   modes, the suite passes under the LE heap checker, and the benchmarks
-   beat every shell there except ksh88, which zash matches on external
-   commands (see the tables in README). Still open: the
-   remaining `VERIFY` notes in `sys_zos.c` and the benchmarks under
-   `_BPX_SHAREAS=` other than the default.
+3. First z/OS build (done): compiles 64-bit ASCII with Open XL, passes
+   `make zos-check` and `make zos-leakcheck`, and the benchmarks beat
+   every shell there except ksh88, which zash matches on external
+   commands (see the tables in README). Still open: the remaining
+   `VERIFY` notes in `sys_zos.c` and the benchmarks under `_BPX_SHAREAS=`
+   other than the default.
 4. `[[ ]]` (done), then whatever real z/OS scripts turn out to need.
-5. z/OS features: file tagging and auto-conversion, data set
-   completion, `time`, job names, message IDs and `ZOS_*` (written,
-   VERIFY on z/OS). `tag` and the `alloc`/`free` builtins, MVS data set
-   redirection and `tso` are to do.
+5. z/OS features: file tagging and auto-conversion, MVS data set/PDS/DD
+   completion, `time`, job names, message IDs, `ZOS_*`, `tag`,
+   `alloc`/`free`, and MVS/DD redirection (done and verified on z/OS).
+   The `tso` builtin is still to do.
 6. Tuning: profile on z/OS, and use HLASM where it is justified.
    First finding, and the largest: Language Environment's 64-bit
    start-up costs about 4 ms per `fork()` and 28 ms per program start.
@@ -1075,9 +1021,10 @@ terminal that is the default (`jobs.c`).
   in the LPA and 4.2 ms when it is not (see [the cost
   model](#the-cost-model)), so the gain comes from the run-time load,
   not from the plan.
-- Should the z/OS build be 64-bit? It is now the default. 31-bit used to
-  be the default to remove the 4 ms fork and the 28 ms start-up; both
-  turned out to be the 64-bit C run-time load, which the LPA fixes
-  ([README.md](README.md#recommendations)), and the widths then measure
-  the same. The 64-bit build has no 2 GB address-space limit, and its
-  catalog linkage is the one item still unverified on this system.
+- Should the z/OS build be 64-bit? It is now the default and only build.
+  31-bit used to be the default to remove the 4 ms fork and the 28 ms
+  start-up; both turned out to be the 64-bit C run-time load, which the
+  LPA fixes ([README.md](README.md#recommendations)), and the widths
+  then measure the same. The 64-bit build has no 2 GB address-space
+  limit, and its AMODE 31 catalog/BPXWDYN thunk (`src/zos_os31.S`) is
+  verified on z/OS.
