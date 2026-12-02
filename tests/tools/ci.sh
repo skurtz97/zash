@@ -74,6 +74,25 @@ install_both() {
     fi
 }
 
+sync_dev_repo() {
+    dev="${ZASH_DEV_DIR:-$HOME/src/zash}"
+    [ -d "$dev/.git" ] || return 0
+    branch=$(git -C "$dev" symbolic-ref --short HEAD 2>/dev/null || true)
+    if [ "$branch" != "main" ]; then
+        echo "ci.sh: skipped $dev (on branch '${branch:-detached}', not main)"
+        return 0
+    fi
+    if ! git -C "$dev" diff --quiet || ! git -C "$dev" diff --cached --quiet; then
+        echo "ci.sh: skipped $dev (uncommitted tracked changes)"
+        return 0
+    fi
+    if git -C "$dev" pull --ff-only origin main >/dev/null 2>&1; then
+        echo "ci.sh: fast-forwarded $dev to $(git -C "$dev" rev-parse --short HEAD)"
+    else
+        echo "ci.sh: could not fast-forward $dev" >&2
+    fi
+}
+
 run_sha() {
     sha=$1
     is_main=$2
@@ -96,6 +115,7 @@ run_sha() {
     if [ "$ok" = 1 ]; then
         if [ "$is_main" = 1 ]; then
             install_both
+            sync_dev_repo
         fi
         post_status "$sha" success "Passed on $PLATFORM"
         echo "ci.sh: PASS $sha"
