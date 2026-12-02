@@ -97,6 +97,7 @@ typedef enum cmdkind { C_NOTFOUND, C_BUILTIN, C_FUNC, C_EXTERNAL } cmdkind;
  */
 typedef struct cmdinfo {
     cmdkind kind;
+    int err; /**< errno from the PATH search: EACCES is 126, else 127 */
     const builtin *bi;
     func *fn;
     const char *path;
@@ -133,6 +134,8 @@ typedef struct redirsave {
         int copy; /**< where the old descriptor was moved; -1 if it was closed
                    */
     } *e;
+    void **mvs_outs; /**< staged MVS output handles, nullptr for Unix paths */
+    int nmvs_outs;
 } redirsave;
 
 extern redirsave *redir_top;
@@ -151,11 +154,14 @@ typedef struct fdplan {
     int map[SYS_NFD];
     int *temps; /**< descriptors opened for the plan, to close afterwards */
     int ntemps;
+    void **mvs_outs; /**< staged MVS output handles, nullptr for Unix paths */
+    int nmvs_outs;
 } fdplan;
 
 void plan_init(fdplan *p, int in, int out);
 [[nodiscard]] bool plan_redirs(fdplan *p, const redir *list);
 void plan_close(fdplan *p);
+bool plan_finish(fdplan *p, bool commit);
 void plan_apply(fdplan *p);
 
 /* ---- processes (exec.c) ---------------------------------------------- */
