@@ -108,7 +108,7 @@ int main(void) {
     put_field(work + off + NAME, "CATALOG.TEST.MASTER", MVS_DSN_MAX);
     off += RETINFO;
     put32(work + USDLN, (unsigned long)off);
-    if (!csi_parse(work, WORK, check, NULL)) {
+    if (!csi_parse(work, WORK, check, nullptr)) {
         puts("csi_parse: malformed");
         return 1;
     }
