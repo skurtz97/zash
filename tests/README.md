@@ -7,7 +7,7 @@ make valgrind     # Linux: the same tests under Valgrind
 make zos-check    # z/OS: functional tests only (no sanitizers there)
 make zos-heapcheck  # z/OS: the same tests with LE heap check zones on
 
-sh tests/run.sh -v ./zash pipes     # one group or name pattern, verbose
+./build/zos-tools/runtest -v ./zash pipes   # one group or name pattern, verbose
 ```
 
 | Directory | Contents | Expected output comes from |
@@ -28,10 +28,8 @@ Conventions:
   suite runs unchanged on z/OS. No `seq`, `od`, `mktemp` or GNU options.
 - Nothing that depends on error-message text from the C library, except
   under `linux/`.
-- A test that depends on ASCII code points or collation is named
-  `*.ascii.sh`; the runner skips it for an EBCDIC build.
-- On z/OS in an ASCII build the scripts must be tagged ISO8859-1 (the
-  `.gitattributes` does this on checkout).
+- On z/OS the scripts must be tagged ISO8859-1 (`.gitattributes` does
+  this on checkout).
 
 After changing behaviour on purpose, regenerate the affected group and
 read the diff before committing it: an `.exp` file is a claim about what
@@ -44,11 +42,12 @@ as skipped, not failed.
 
 ## Interactive tests
 
-`tests/linux/i-*.sh` run the shell on a pseudo-terminal with
-`tests/tools/ptydrive.py` (python3). The driver types a script of `send`,
-`wait` and `expect` steps and prints what the terminal showed, with
-control sequences removed and each redrawn row reduced to its final
-state. `$TESTS` is the path of this directory.
+`tests/linux/i-*.sh` run the shell on a pseudo-terminal with the bundled
+C23 driver (`tests/tools/ptydrive.c`, compiled to
+`build/zos-tools/ptydrive`, falling back to `tests/tools/ptydrive.py`).
+The driver types a script of `send`, `wait` and `expect` steps and prints
+what the terminal showed, with control sequences removed and each redrawn
+row reduced to its final state. `$TESTS` is the path of this directory.
 
 These tests cover the built-in editor (emacs and vi modes), completion,
 history and `fc`, prompts, and job control. They do not run on z/OS.

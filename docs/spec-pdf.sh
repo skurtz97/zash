@@ -6,8 +6,7 @@
 # usage: spec-pdf.sh [-v] [out.pdf]
 #
 # Run from anywhere inside the repository.  The root passed to typst is the
-# repository root, because the spec reads ../packaging/zash-logo.svg and
-# typst refuses files outside its root.
+# repository root.
 #
 # Uses the typst CLI if it is on PATH, otherwise the Python package
 # (pip install typst), which is how the PDF was first built.

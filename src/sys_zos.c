@@ -7,9 +7,9 @@
  * environment the child runs in the shell's own address space.  The fd
  * map the rest of the shell builds is exactly spawn()'s fd_map argument.
  *
- * This file is compiled and run on z/OS: `make zos-ascii` and `make
- * zos-ebcdic` build it there, and the tests under `tests/zos` exercise it
- * on the machine.  Lines marked VERIFY are the parts no test has reached.
+ * This file is compiled and run on z/OS: `make zos-ascii` (the default on
+ * z/OS) builds it there, and the tests under `tests/zos` exercise it on
+ * the machine.  Lines marked VERIFY are the parts no test has reached.
  */
 #include <_Ccsid.h>
 #include <_Nascii.h>

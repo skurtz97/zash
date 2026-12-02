@@ -41,8 +41,7 @@ zopen_check_results()
 {
   chk="$1/$2_check.log"
 
-  # tests/run.sh prints one summary per pass; z/OS make check runs two
-  # (ASCII and EBCDIC).  No summary means the suite did not run.
+  # runtest prints a "zash tests:" summary; no summary means the suite did not run.
   awk '
     /^zash tests: / {
       passed += $3
