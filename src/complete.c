@@ -10,9 +10,10 @@
  *   alias, function, builtin or a program found in `PATH`;
  * - a word beginning with `//` completes to an MVS name, on z/OS (or
  *   with a test catalog elsewhere. See sys_posix.c):
- *   - `//'HLQ.PART` and `"//'HLQ.PART` complete one qualifier at a time
- *     from the catalog (Catalog Search Interface), so `//'SYS1.MA`
- *     offers `//'SYS1.MACLIB'` and `//'SYS1.MACROS.` (more below it);
+ *   - `//'HLQ.PART` and `"//'HLQ.PART` return full data set names from a
+ *     single Catalog Search Interface call, sorted closest to the typed
+ *     pattern first (exact match, fewest qualifiers, shortest name, then
+ *     alphabetical), with short-lived caching to avoid repeated CAS calls;
  *   - `//'DSN(MEM` completes a member of a PDS;
  *   - `//DD:NA` completes an allocated DD name;
  *   A bare `//NAME` is not an MVS name: it would mean guessing the
@@ -29,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "exec.h"
@@ -166,7 +168,109 @@ static void add_commands(candidates *c, const char *prefix) {
 /* ---- MVS names ---------------------------------------------------------- */
 
 /** @brief Most candidates one MVS listing may add (bounds memory). */
-#define MVS_MAX_CANDIDATES 20000
+#define MVS_MAX_CANDIDATES 1024
+
+/** @brief TTL (ms) for reusing the last CSI query without re-hitting CAS. */
+static constexpr long CSI_CACHE_TTL_MS = 5000;
+
+/**
+ * @brief Short-lived cache of the last CSI catalog search.
+ *
+ * Repeated Tab presses on the same prefix, or narrowing a non-truncated
+ * prefix while typing, are answered from memory with zero CAS calls.
+ */
+typedef struct csi_cache {
+    char filter[MVS_DSN_MAX + 1]; /**< CSI filter key sent */
+    char prefix[MVS_DSN_MAX + 1]; /**< user's uppercase pattern */
+    char **names;                 /**< raw data set names returned by CSI */
+    int count;
+    int cap;
+    bool truncated;
+    bool valid;
+    struct timespec ts;
+} csi_cache;
+
+static csi_cache cat_cache;
+
+/** @brief Release the cached CSI catalog results. */
+void complete_cache_clear(void) {
+    for (int i = 0; i < cat_cache.count; i++)
+        free(cat_cache.names[i]);
+    free(cat_cache.names);
+    cat_cache = (csi_cache){0};
+}
+
+/** @brief Callback for sys_catalog_list(): append raw names to cat_cache. */
+static void cache_add(const char *name, char type, void *arg) {
+    csi_cache *cc = arg;
+    (void)type;
+    if (cc->count >= MVS_MAX_CANDIDATES)
+        return;
+    size_t n = strlen(name);
+    if (n == 0 || n > MVS_DSN_MAX)
+        return;
+    if (cc->count == cc->cap) {
+        cc->cap = cc->cap ? cc->cap * 2 : 64;
+        cc->names = xrealloc(cc->names, (size_t)cc->cap * sizeof *cc->names);
+    }
+    char *copy = xmalloc(n + 1);
+    memcpy(copy, name, n + 1);
+    cc->names[cc->count++] = copy;
+}
+
+/** @brief True if `cat_cache` is still fresh (< CSI_CACHE_TTL_MS old). */
+static bool cache_fresh(const struct timespec *now) {
+    if (!cat_cache.valid)
+        return false;
+    long ms = (long)(now->tv_sec - cat_cache.ts.tv_sec) * 1000L +
+              (now->tv_nsec - cat_cache.ts.tv_nsec) / 1000000L;
+    return ms >= 0 && ms < CSI_CACHE_TTL_MS;
+}
+
+/** @brief Uppercase pattern active during cmp_mvs_dsn() qsort(). */
+static char sort_pat[MVS_DSN_MAX + 1];
+static size_t sort_pat_len;
+
+/** @brief Count qualifier separators ('.') in `s[0..n)`. */
+static size_t count_dots(const char *s, size_t n) {
+    size_t d = 0;
+    for (size_t i = 0; i < n; i++)
+        d += s[i] == '.';
+    return d;
+}
+
+/**
+ * @brief Order full MVS data set candidates closest to the user's pattern:
+ *        1. exact match to the typed pattern first,
+ *        2. fewest qualifiers (shallowest depth) first,
+ *        3. shortest data set name first,
+ *        4. alphabetical tie-breaker (keeps duplicates adjacent for dedup).
+ */
+static int cmp_mvs_dsn(const void *a, const void *b) {
+    const char *sa = *(char *const *)a;
+    const char *sb = *(char *const *)b;
+    size_t la = strlen(sa);
+    size_t lb = strlen(sb);
+    const char *na = la >= 4 ? sa + 3 : sa;
+    const char *nb = lb >= 4 ? sb + 3 : sb;
+    size_t nla = la >= 4 ? la - 4 : la;
+    size_t nlb = lb >= 4 ? lb - 4 : lb;
+
+    bool ea = nla == sort_pat_len && memcmp(na, sort_pat, nla) == 0;
+    bool eb = nlb == sort_pat_len && memcmp(nb, sort_pat, nlb) == 0;
+    if (ea != eb)
+        return ea ? -1 : 1;
+
+    size_t da = count_dots(na, nla);
+    size_t db = count_dots(nb, nlb);
+    if (da != db)
+        return da < db ? -1 : 1;
+
+    if (nla != nlb)
+        return nla < nlb ? -1 : 1;
+
+    return strcmp(sa, sb);
+}
 
 /**
  * @brief Context for collecting MVS names (see mvs_add()).
@@ -174,11 +278,11 @@ static void add_commands(candidates *c, const char *prefix) {
 typedef struct mvs_ctx {
     candidates *c;
     const char *head;   /**< prepended to each candidate: "//'" */
-    const char *prefix; /**< what the name must start with */
+    const char *prefix; /**< what the name must start with (unless wildcard) */
     size_t plen;
     const char *tail; /**< appended to a final candidate: "'" or "" */
-    bool collapse;    /**< cut catalog names after the next qualifier */
     bool member;      /**< names are members: "DSN(" is in head */
+    bool wildcard;    /**< prefix has CSI wildcards; CSI already filtered */
 } mvs_ctx;
 
 /**
@@ -201,42 +305,31 @@ static bool hlq_ok(const char *p, size_t len) {
 /**
  * @brief Callback for the MVS listings: add one candidate.
  *
- * A catalog name longer than the next qualifier after the typed prefix
- * becomes that qualifier followed by `.`, so completion goes one level
- * at a time, as with directories. An alias (type X) is a level too.
+ * Catalog names are returned whole (no collapsing to one qualifier at a
+ * time): MVS catalogs are flat B-trees indexed by full data set name, so a
+ * single 8 KB CSI search returns up to 162 complete names in one CAS trip.
  */
 static void mvs_add(const char *name, char type, void *arg) {
     mvs_ctx *x = arg;
+    (void)type;
     if (x->c->count >= MVS_MAX_CANDIDATES)
         return;
-    if (!has_prefix(name, x->prefix, x->plen))
+    if (!x->wildcard && !has_prefix(name, x->prefix, x->plen))
         return;
     char buf[MVS_DSN_MAX + 3];
     size_t n = strlen(name);
-    bool more = type == 'X';
-    if (x->collapse) {
-        const char *dot = strchr(name + x->plen, '.');
-        if (dot) {
-            n = (size_t)(dot - name);
-            more = true;
-        }
-    }
     if (n > MVS_DSN_MAX)
         return;
     memcpy(buf, name, n);
-    if (more) {
-        buf[n++] = '.';
-    } else if (x->member) {
+    if (x->member)
         buf[n++] = ')';
-    }
     buf[n] = '\0';
     strbuf sb;
     arena_marker mark = arena_mark(&scratch);
     sb_init(&sb, &scratch);
     sb_puts(&sb, x->head);
     sb_puts(&sb, buf);
-    if (!more)
-        sb_puts(&sb, x->tail);
+    sb_puts(&sb, x->tail);
     add(x->c, "", sb_cstr(&sb));
     arena_release(&scratch, mark);
 }
@@ -247,12 +340,17 @@ static void mvs_add(const char *name, char type, void *arg) {
  * Everything typed is folded to upper case before searching, as MVS
  * names are. The candidates replace the word whole.
  *
- * @param c     Receives the candidates.
- * @param typed The word with its shell quoting removed.
+ * @param c         Receives the candidates.
+ * @param typed     The word with its shell quoting removed.
+ * @param truncated Set to true if the single CSI call hit its work-area limit.
+ * @param dsn_out   Set to true when completing full data set names (sorted by
+ *                  closeness to `sort_pat`), false for members or DD names.
  * @return false if there is no catalog to ask (not z/OS, no test
  *         catalog), so that the word completes as a file name instead.
  */
-static bool add_mvs(candidates *c, const char *typed) {
+static bool add_mvs(candidates *c, const char *typed, bool *truncated,
+                    bool *dsn_out) {
+    *dsn_out = false;
     if (!sys_has_catalog())
         return false;
     char up[128];
@@ -279,7 +377,8 @@ static bool add_mvs(candidates *c, const char *typed) {
     p++;
     if (*p == '\0')
         return true; /* nothing typed: every name in the catalog matches */
-    if (strlen(p) > MVS_DSN_MAX)
+    size_t plen = strlen(p);
+    if (plen > MVS_DSN_MAX)
         return true; /* too long for a name: no candidates */
     x.tail = "'";
     const char *paren = strchr(p, '(');
@@ -296,33 +395,83 @@ static bool add_mvs(candidates *c, const char *typed) {
         return true;
     }
     /*
-     * A data set name, one qualifier at a time.  Two searches: names that
-     * end in the qualifier being typed, and names below it.
+     * Single CSI call for the whole subtree under the typed pattern.
      *
-     * Nothing is searched until a high-level qualifier is complete: `SYS1.`
-     * and no less.  The filter we would build otherwise starts with a
-     * generic qualifier (`SYS*`), and Catalog Management resolves aliases
-     * with the first qualifier, which the manual warns can select several
-     * catalogs at once -- not something a Tab key should ask of the
-     * catalog address space.
+     * Nothing is searched until a high-level qualifier is complete: `SKURTZ.`
+     * and no less.  A generic first qualifier (`SK*`) would make Catalog
+     * Management resolve aliases across multiple catalogs.
+     *
+     * In CSI (Managing Catalogs, Ch. 11, p. 205-206), `**` matches zero or
+     * more qualifiers and must stand alone as a qualifier, so `HLQ.**`,
+     * `HLQ.PRE*.**`, and `HLQ.EIGHTCHR.**` match both exact-depth and deeper
+     * data set names in one call.
      */
     const char *dot = strchr(p, '.');
     if (!dot || !hlq_ok(p, (size_t)(dot - p)))
         return true;
     x.head = "//'";
-    x.collapse = true;
     x.prefix = p;
-    x.plen = strlen(p);
-    char f1[MVS_DSN_MAX + 8];
-    char f2[MVS_DSN_MAX + 8];
-    snprintf(f1, sizeof f1, "%s*", p);
-    snprintf(f2, sizeof f2, "%s*.**", p);
-    /* A failed search just contributes nothing: Tab rings the bell.  Once
-     * the first has filled the list the second is pointless, and every
-     * search asks the catalog for another page of names. */
-    (void)sys_catalog_list(f1, mvs_add, &x);
-    if (x.c->count < MVS_MAX_CANDIDATES)
-        (void)sys_catalog_list(f2, mvs_add, &x);
+    x.plen = plen;
+    x.wildcard = strpbrk(p, "*%") != nullptr;
+    memcpy(sort_pat, p, plen + 1);
+    sort_pat_len = plen;
+    *dsn_out = true;
+
+    char filter[MVS_DSN_MAX + 8];
+    if (plen >= 3 && !strcmp(p + plen - 3, ".**")) {
+        snprintf(filter, sizeof filter, "%s", p);
+    } else if (p[plen - 1] == '.') {
+        if (plen + 2 <= MVS_DSN_MAX)
+            snprintf(filter, sizeof filter, "%s**", p);
+        else if (plen + 1 <= MVS_DSN_MAX)
+            snprintf(filter, sizeof filter, "%s*", p);
+        else
+            return true;
+    } else {
+        const char *last_dot = strrchr(p, '.');
+        size_t qlen = strlen(last_dot + 1);
+        bool ends_star = p[plen - 1] == '*';
+        if (!ends_star && qlen < 8 && plen + 4 <= MVS_DSN_MAX)
+            snprintf(filter, sizeof filter, "%s*.**", p);
+        else if ((ends_star || qlen == 8) && plen + 3 <= MVS_DSN_MAX)
+            snprintf(filter, sizeof filter, "%s.**", p);
+        else if (!ends_star && qlen < 8 && plen + 1 <= MVS_DSN_MAX)
+            snprintf(filter, sizeof filter, "%s*", p);
+        else
+            snprintf(filter, sizeof filter, "%s", p);
+    }
+
+    struct timespec now = {0};
+    (void)clock_gettime(CLOCK_MONOTONIC, &now);
+    bool hit = false;
+    if (cache_fresh(&now)) {
+        if (!strcmp(filter, cat_cache.filter)) {
+            hit = true;
+            *truncated = cat_cache.truncated;
+        } else if (!cat_cache.truncated && !x.wildcard &&
+                   !strpbrk(cat_cache.prefix, "*%") &&
+                   has_prefix(p, cat_cache.prefix, strlen(cat_cache.prefix))) {
+            hit = true;
+            *truncated = false;
+        }
+    }
+    if (!hit) {
+        complete_cache_clear();
+        bool trunc = false;
+        if (sys_catalog_list(filter, cache_add, &cat_cache, &trunc)) {
+            snprintf(cat_cache.filter, sizeof cat_cache.filter, "%s", filter);
+            snprintf(cat_cache.prefix, sizeof cat_cache.prefix, "%s", p);
+            cat_cache.truncated = trunc;
+            cat_cache.ts = now;
+            cat_cache.valid = true;
+            *truncated = trunc;
+        } else {
+            complete_cache_clear();
+            return true;
+        }
+    }
+    for (int i = 0; i < cat_cache.count; i++)
+        mvs_add(cat_cache.names[i], 0, &x);
     return true;
 }
 
@@ -390,10 +539,12 @@ void complete_line(const char *line, size_t cursor, completion *out) {
     const char *w = sb_cstr(&typed);
 
     candidates c = {0};
+    bool truncated = false;
+    bool mvs_dsn = false;
     const char *slash = strrchr(w, '/');
     /* Inside a quote only if it opened the word: "//'SYS1.MA, not //'SY. */
     bool mvs = w[0] == '/' && w[1] == '/' && (!quote || word_quoted) &&
-               quote != '\'' && add_mvs(&c, w);
+               quote != '\'' && add_mvs(&c, w, &truncated, &mvs_dsn);
     if (mvs) {
         /* candidates added */
     } else if (w[0] == '$' && !slash) {
@@ -418,7 +569,8 @@ void complete_line(const char *line, size_t cursor, completion *out) {
         add_files(&c, dir, shown, w + dlen, false);
     }
     if (c.count) {
-        qsort(c.list, (size_t)c.count, sizeof *c.list, cmp_str);
+        qsort(c.list, (size_t)c.count, sizeof *c.list,
+              mvs_dsn ? cmp_mvs_dsn : cmp_str);
         int k = 1; /* drop duplicates (a builtin that is also in PATH) */
         for (int i = 1; i < c.count; i++) {
             if (strcmp(c.list[i], c.list[k - 1]))
@@ -430,6 +582,7 @@ void complete_line(const char *line, size_t cursor, completion *out) {
     }
     *out = (completion){
         c.list, c.count, start, word_quoted, word_quoted ? quote : 0, mvs,
+        truncated,
     };
     arena_release(&scratch, mark);
 }
@@ -482,13 +635,19 @@ static const char *candidate_base(const char *name) {
 }
 
 /**
- * @brief The candidates as a block of text for the terminal.
- * @param c    The candidates.
- * @param cols Terminal width.
- * @param rows Terminal height.
+ * @brief One screenful of candidates in ls-style column-major order.
+ *
+ * Columns run top-to-bottom, then left-to-right across the terminal.
+ *
+ * @param c         The candidates.
+ * @param cols      Terminal width.
+ * @param rows      Terminal height.
+ * @param offset    First candidate index to show on this page.
+ * @param shown_out Receives the number of candidates shown on this page.
  * @return Text starting and ending with a newline, for free().
  */
-char *complete_listing(const completion *c, size_t cols, size_t rows) {
+char *complete_listing_page(const completion *c, size_t cols, size_t rows,
+                            size_t offset, size_t *shown_out) {
     size_t widest = 0;
     for (int i = 0; i < c->count; i++) {
         size_t w = strlen(candidate_base(c->list[i]));
@@ -498,33 +657,64 @@ char *complete_listing(const completion *c, size_t cols, size_t rows) {
     size_t per_row = cols / (widest + 2);
     if (!per_row)
         per_row = 1;
-    /* One screen: the rows left after the line being edited and the one
-     * that says what was left out.  A list longer than that is a wall to
-     * scroll past, which is what a tab key should not produce. */
-    size_t room = per_row * (rows > 2 ? rows - 2 : 1);
-    size_t shown = c->count > (int)room ? room : (size_t)c->count;
-    if (shown > per_row)
-        shown -= shown % per_row; /* whole rows only */
-    /* Nothing here outlives the call, so a plain buffer is enough. */
-    size_t cap = (size_t)c->count * (widest + 2) + 64;
+    /* One screen: the rows left after the line being edited and the footer
+     * line when paging or truncated. */
+    size_t max_rows = rows > 2 ? rows - 2 : 1;
+    size_t page_cap = per_row * max_rows;
+    size_t total = (size_t)c->count;
+    if (offset >= total)
+        offset = 0;
+    size_t rem = total - offset;
+    size_t shown = rem > page_cap ? page_cap : rem;
+    if (shown_out)
+        *shown_out = shown;
+    size_t nrows = shown ? (shown + per_row - 1) / per_row : 0;
+    size_t cap = shown * (widest + 2) + nrows + 128;
     char *text = xmalloc(cap);
     size_t k = 0;
     text[k++] = '\n';
-    for (size_t i = 0; i < shown; i++) {
-        const char *base = candidate_base(c->list[i]);
-        size_t w = strlen(base);
-        memcpy(text + k, base, w);
-        k += w;
-        if ((i + 1) % per_row == 0 || i + 1 == shown) {
-            text[k++] = '\n';
-            continue;
+    for (size_t r = 0; r < nrows; r++) {
+        for (size_t col = 0; col < per_row; col++) {
+            size_t idx = offset + col * nrows + r;
+            if (idx >= offset + shown)
+                break;
+            const char *base = candidate_base(c->list[idx]);
+            size_t w = strlen(base);
+            memcpy(text + k, base, w);
+            k += w;
+            bool has_next = col + 1 < per_row &&
+                            offset + (col + 1) * nrows + r < offset + shown;
+            if (has_next) {
+                for (size_t pad = w; pad < widest + 2; pad++)
+                    text[k++] = ' ';
+            }
         }
-        for (size_t pad = w; pad < widest + 2; pad++)
-            text[k++] = ' ';
+        text[k++] = '\n';
     }
-    if (shown < (size_t)c->count)
-        k += (size_t)snprintf(text + k, cap - k, "... and %d more\n",
-                              c->count - (int)shown);
+    const char *plus = c->truncated ? "+" : "";
+    const char *narrow = c->truncated ? "; narrow prefix for all" : "";
+    if (offset + shown < total) {
+        k += (size_t)snprintf(text + k, cap - k,
+                              "-- %zu-%zu of %zu%s (Tab for more%s) --\n",
+                              offset + 1, offset + shown, total, plus, narrow);
+    } else if (offset > 0) {
+        k += (size_t)snprintf(text + k, cap - k,
+                              "-- %zu-%zu of %zu%s (end; Tab to wrap%s) --\n",
+                              offset + 1, offset + shown, total, plus, narrow);
+    } else if (c->truncated) {
+        k += (size_t)snprintf(
+            text + k, cap - k,
+            "-- %zu+ entries (catalog limit reached; narrow prefix for all) "
+            "--\n",
+            total);
+    }
     text[k] = '\0';
     return text;
+}
+
+/**
+ * @brief The first page of candidates as a block of text for the terminal.
+ */
+char *complete_listing(const completion *c, size_t cols, size_t rows) {
+    return complete_listing_page(c, cols, rows, 0, nullptr);
 }

@@ -132,9 +132,16 @@ typedef enum sys_info_kind {
 const char *sys_info(sys_info_kind kind);
 
 bool sys_has_catalog(void);
-bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg);
+bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
+                      bool *truncated);
 bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg);
 bool sys_dd_names(mvs_name_fn *fn, void *arg);
 int sys_dynalloc(const char *request, char *msg, size_t msglen);
+
+bool sys_is_mvs_path(const char *path);
+int sys_mvs_open_in(const char *path);
+int sys_mvs_open_out(const char *path, bool append, bool noclobber, void **out);
+int sys_mvs_out_fd(const void *out);
+bool sys_mvs_close_out(void *out, bool commit);
 
 #endif
