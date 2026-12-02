@@ -1,0 +1,19 @@
+# The same stop, but the callee address is branched to 8 so LE takes a
+# program check while the thunk frame is current.  Run by `make zos-dump-live`,
+# which sets TERMTHDACT(UADUMP) and _CEE_DMPTARG=build/dump, so the CEEDUMP
+# it leaves behind has ZASHOS31 in the traceback and the 72-byte save area
+# in its storage.
+#
+# BASR is at stub+0x7c (build/dump/zos_os31.lst); R15 holds the callee.
+
+stopi at &ZASHOS31
+stopi at (&ZASHOS31+0x7c)
+run -c 'alloc "dd(ino) da(x.y) shr"'
+listi
+print $r4
+cont
+listi
+($r13)/18X
+assign $r15 = 8
+cont
+quit

@@ -1,0 +1,8 @@
+assign: /home/h
+word: ~/sub
+quoted: "~/sub" '~'
+mid: a~b
+colon: /a:/b:/home/h
+after-colon-split: /home/h/bin
+reassigned: /home/h2/sub
+[status 0]
