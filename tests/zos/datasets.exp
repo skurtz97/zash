@@ -18,5 +18,10 @@ record 05000
 4
 missing member fails
 tso failure status
-redirection from a data set name: 2
+line one
+line two
+redirection from a data set name: 0
+pipeline to member: 0
+REDIR ONE
+REDIR TWO
 [status 0]
