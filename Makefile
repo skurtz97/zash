@@ -216,9 +216,9 @@ zash-mvslint: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) -DZASH_LINT_MVS $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
 	    $(COMMON) src/sys_posix.c $(LDLIBS)
 
-mvs-asan: zash-mvslint
+mvs-asan: zash-mvslint $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP='perf/startup' \
-	    sh tests/run.sh ./zash-mvslint
+	    ./$(ZTOOLS)/runtest ./zash-mvslint
 
 zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
@@ -291,21 +291,42 @@ $(ZTOOLS)/csi: tests/tools/csi.c src/mvsfmt.c src/mvsfmt.h src/charset.h
 	fi
 
 # On z/OS the `zash` build above wants clang and posix_spawn, so run the z/OS
+# Parallel C test runner and PTY driver (drop-in replacements for tests/run.sh
+# and tests/tools/ptydrive.py; zero harness fork()s and adaptive PTY waits).
+$(ZTOOLS)/runtest: tests/tools/runtest.c
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
+	        -o $@ tests/tools/runtest.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/runtest.c; \
+	fi
+
+$(ZTOOLS)/ptydrive: tests/tools/ptydrive.c
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
+	        -fzos-le-char-mode=ascii -o $@ tests/tools/ptydrive.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/ptydrive.c; \
+	fi
+
 # build and both its test passes instead.
 check:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos-check; \
 	else \
-	    $(MAKE) zash $(ZTOOLS)/now && sh tests/run.sh ./zash; \
+	    $(MAKE) zash $(ZTOOLS)/now $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive && \
+	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
 
 # z/OS has no ASan, but Language Environment can put a check zone after
 # every heap element and validate the heap on every request, which turns
 # an overlay into a U4042 abend.  Meant for a run on the real system:
 #   make zos-heapcheck
-zos-heapcheck: $(ZTOOLS)/sleep
+zos-heapcheck: $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	_CEE_RUNOPTS='HEAPZONES(0,ABEND,32,ABEND) HEAPCHK(ON)' \
-	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash
+	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
 # LE's other checker: no per-call heap walk, but a report at normal
 # termination naming every allocation still live at exit.  Each process
@@ -316,17 +337,17 @@ zos-heapcheck: $(ZTOOLS)/sleep
 # for every allocation still live, and that test recurses very deep.
 #
 #   make zos-leakcheck
-zos-leakcheck: zos-ascii $(ZTOOLS)/sleep
+zos-leakcheck: zos-ascii $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	@rm -rf build/leaks && mkdir -p build/leaks
 	_CEE_RUNOPTS='HEAPCHK(ON,0,0,16,0)' \
 	    _CEE_DMPTARG="$$(pwd)/build/leaks" \
 	    ZASH_TEST_SKIP='zash/limits' \
-	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash
+	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 	@echo "reports in build/leaks: $$(ls build/leaks | wc -l)"
 
-asan: zash-asan
+asan: zash-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP='perf/startup' \
-	    sh tests/run.sh ./zash-asan
+	    ./$(ZTOOLS)/runtest ./zash-asan
 
 # Valgrind emulates posix_spawn() with fork+exec and so cannot hand an exec
 # failure back to the caller, and it does not let a program lower its own
@@ -355,16 +376,16 @@ fuzz: fuzz-mvsfmt
 	mkdir -p fuzz/corpus
 	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus
 
-valgrind: zash
+valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
 	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit perf/startup" \
-	    sh tests/run.sh ./zash
+	    ./$(ZTOOLS)/runtest ./zash
 
 # z/OS: behaviour only (no sanitizers or Valgrind there), against the
 # ./zash that zos-ascii or zos-ebcdic built.
-zos-check: zos-ascii zos-ebcdic $(ZTOOLS)/sleep $(ZTOOLS)/csi
-	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash
-	PATH="$$(pwd)/$(ZTOOLS):$$PATH" sh tests/run.sh ./zash-ebcdic zos/ebcdic
+zos-check: zos-ascii zos-ebcdic $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
+	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
+	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash-ebcdic zos/ebcdic
 
 bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn
 	sh bench/run.sh $$(pwd)/zash

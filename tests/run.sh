@@ -47,6 +47,14 @@ export TSH
 here=$(cd "$(dirname "$0")" && pwd)
 TESTS=$here
 export TESTS
+if [ -z "${PTYDRIVE:-}" ]; then
+    if [ -x "$here/../build/zos-tools/ptydrive" ]; then
+        PTYDRIVE=$here/../build/zos-tools/ptydrive
+    else
+        PTYDRIVE=$here/tools/ptydrive.py
+    fi
+    export PTYDRIVE
+fi
 work=${TMPDIR:-/tmp}/zash-test.$$
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM

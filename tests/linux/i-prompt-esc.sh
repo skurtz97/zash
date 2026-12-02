@@ -7,8 +7,8 @@
 # of the same width would: a width rule that knows only `ESC [ ... m`
 # counts the title and the `(B` as text, keeps 7 columns too few, and the
 # redraw after ^A shows a shorter window than this expectation.
-command -v python3 >/dev/null 2>&1 || exit 77
-python3 "$TESTS/tools/ptydrive.py" -c 16 "$TSH" <<'END'
+[ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
+"${PTYDRIVE:-$TESTS/tools/ptydrive.py}" -c 16 "$TSH" <<'END'
 send PS1='\\e]0;t\x07\\e(B\\e[1;32mP\\e[0m> '\r
 expect P>
 send abcdefghijklmn
