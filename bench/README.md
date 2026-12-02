@@ -155,7 +155,7 @@ enclave the parent had. The LPA result below rules that explanation out:
 the 4 ms was the child loading the runtime, and with it loaded once the
 64-bit `fork()` is 0.10 ms, the 31-bit number.
 
-The probes are kept in `bench/probes/`; [notes/investigation.md](../notes/investigation.md)
+The probes are kept in `bench/probes/`; [docs/investigation.md](../docs/investigation.md)
 has the reasoning behind them and lists what they leave open.
 
 ## LE run-time options: no measurable effect
@@ -220,7 +220,7 @@ sh bench/le-init.sh
 ```
 
 What is still open, and the measurement that had to be thrown away to
-get this far, is in [notes/investigation.md](../notes/investigation.md).
+get this far, is in [docs/investigation.md](../docs/investigation.md).
 
 ### It was the LPA
 
@@ -253,7 +253,7 @@ clean record. `zsh` confirms it independently: a 64-bit program nobody
 here wrote, 31.4 ms to 2.8 ms. The change is gone at the next IPL, which
 rebuilds the dynamic LPA, so a system that wants this needs the `LPA ADD`
 in a PROGxx member or those commands in `COMMNDxx`. `README.md` has the
-permanent form and `notes/investigation.md` the full table.
+permanent form and `docs/investigation.md` the full table.
 
 ## Start-up
 

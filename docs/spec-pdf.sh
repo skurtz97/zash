@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=sh
 #
-# spec-pdf.sh - typeset formal/zash-spec.typ into formal/zash-spec.pdf
+# spec-pdf.sh - typeset docs/zash-spec.typ into docs/zash-spec.pdf
 #
 # usage: spec-pdf.sh [-v] [out.pdf]
 #
@@ -21,8 +21,8 @@ if [ "${1-}" = -v ]; then
 fi
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-src=$root/formal/zash-spec.typ
-out=${1:-$root/formal/zash-spec.pdf}
+src=$root/docs/zash-spec.typ
+out=${1:-$root/docs/zash-spec.pdf}
 
 [ -f "$src" ] || { echo "spec-pdf.sh: $src: not found" >&2; exit 1; }
 
