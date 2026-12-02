@@ -1,9 +1,9 @@
 # Interactive: completion with Tab.
-command -v python3 >/dev/null 2>&1 || exit 77
+[ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
 mkdir -p sub/deeper bin && touch onefile sub/inner.txt 'with space' aa1 aa2
 printf '#!/bin/sh\necho ran-mytool\n' >bin/zz-mytool && chmod +x bin/zz-mytool
 PS1='$ ' ENV='' HISTFILE='' ZTVAR_LONGNAME=val PATH=$PWD/bin:$PATH \
-    python3 "$TESTS/tools/ptydrive.py" "$TSH" <<'END'
+    "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" <<'END'
 # a unique file name, then a space
 send ls on\t\r
 expect onefile
