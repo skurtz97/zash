@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="packaging/zash-logo.svg" alt="zash" width="220">
+  <img src="docs/zash-logo.svg" alt="zash" width="220">
 </p>
 
 # zash design
@@ -326,23 +326,23 @@ never assumes either:
 - Character literals only. Never a numeric code for a character.
 
 zash copies bytes and transcodes nothing, the way `/bin/sh` does.  On
-z/OS the conversion is the runtime's, driven by the file's tag: the ASCII
-build turns automatic conversion on for itself and tags its pipes EBCDIC,
-while the EBCDIC build leaves the process setting alone.  The repository
-follows the zopen convention, which codes to CCSID 819 (ISO8859-1) and
-has git check text out tagged `ISO8859-1`; `.gitattributes` names the few
-files whose text is not representable in Latin-1 so they are checked out
-as UTF-8 instead.  A tag is file-system metadata, so a file whose bytes
-and tag disagree is read as the tag says: `cat -W
-filecodeset=UTF-8,pgmcodeset=IBM-1047` reads such a file correctly, and
-`cat -B` turns conversion off for one command.
+z/OS it builds 64-bit ASCII (`-fzos-le-char-mode=ascii`); conversion is
+the runtime's, driven by the file's tag.  The shell turns automatic
+conversion on for itself and tags its pipes EBCDIC so EBCDIC utilities
+read them seamlessly (EBCDIC builds of zash are deprecated and removed).
+The repository follows the zopen convention, which codes to CCSID 819
+(ISO8859-1) and has git check text out tagged `ISO8859-1`;
+`.gitattributes` names the few files whose text is not representable in
+Latin-1 so they are checked out as UTF-8 instead.  A tag is file-system
+metadata, so a file whose bytes and tag disagree is read as the tag says:
+`cat -W filecodeset=UTF-8,pgmcodeset=IBM-1047` reads such a file
+correctly, and `cat -B` turns conversion off for one command.
 
-The line editor is the one place that looks at encoding: an ASCII build
-treats UTF-8 continuation bytes as part of the character before them, so
-cursor motion, deletion and redraw keep a multi-byte character whole.
-It assumes single-width characters; double-width (CJK) text and
-combining marks are not measured.  The EBCDIC build is single-byte
-throughout, which is what IBM-1047 is.
+The line editor is the one place that looks at encoding: it treats UTF-8
+continuation bytes as part of the character before them, so cursor
+motion, deletion and redraw keep a multi-byte character whole.  It
+assumes single-width characters; double-width (CJK) text and combining
+marks are not measured.
 
 ## Memory
 
@@ -491,9 +491,9 @@ them can be tested (see [Checking z/OS code off z/OS](#checking-zos-code-off-zos
 Code outside `sys_*.c` tests `SYS_MVS`, a compile-time 0 or 1, so the
 Linux build compiles the z/OS-only branches away entirely.
 
-It compiles and runs on z/OS. `make zos-ascii` and `make zos-ebcdic`
-build it with ibm-clang for both character sets (ASCII is the default
-`./zash`, the build zopen uses, and EBCDIC is `./zash-ebcdic`).
+It compiles and runs on z/OS. `make zos-ascii` (the default `make` /
+`make zash` on z/OS) builds 64-bit XPLINK ASCII `./zash` with ibm-clang,
+the build zopen uses (EBCDIC builds have been deprecated and removed).
 `tests/zos/*` drive spawn, pipes, the environment handed to `spawn()`,
 tagging, TSO and the MVS decoders there, and `make zos-heapcheck` runs
 the whole suite under LE `HEAPCHK` and `HEAPZONES`, the nearest thing
@@ -515,23 +515,23 @@ the source:
 ### File tags and automatic conversion
 
 The z/OS shell's rules (z/OS UNIX Command Reference, `sh`, "Shell
-variables for automatic conversion") are followed, and an ASCII build
-adds what it needs to work beside EBCDIC programs.
+variables for automatic conversion") are followed, adding what an ASCII
+shell needs to work seamlessly beside EBCDIC programs.
 
-| Situation | EBCDIC build | ASCII build |
-| --- | --- | --- |
-| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | nothing (as `/bin/sh`) | new or empty target: tagged IBM-1047 text, the shell's writes converted; target with data: tag left alone, writes still converted |
-| `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN`, untagged empty target on fd 1 / 2 | deferred tag, text flag on / off | same |
-| target already tagged, or has data, or is a device | left alone | left alone |
-| `_TAG_REDIR_IN=TXT`, tagged input on fd 0 | `F_CONTROL_CVT` `SETCVTON` from the tag | same |
-| `_TAG_REDIR_IN=BIN` | `SETCVTOFF` | same |
-| pipe, `_TAG_REDIR_OUT` set | deferred tag on the write end | same |
-| pipe, variable unset | nothing | tagged IBM-1047 text (`set +o pipetag` to stop) |
-| here-document temp file | nothing | tagged IBM-1047 text |
-| script, `.` file, profile, `ENV` tagged in the other CCSID | conversion on for the descriptor | same |
-| untagged script | first 512 bytes sniffed (0x15 vs 0x0A newlines) | same |
-| standard output or error inherited untagged, not a terminal | nothing (as `/bin/sh`) | tagged IBM-1047 text, conversion on |
-| process start | autoconvert left as the user set it | autoconvert switched on if off |
+| Situation | Behaviour (ASCII build) |
+| --- | --- |
+| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | new or empty target: tagged IBM-1047 text, the shell's writes converted; target with data: tag left alone, writes still converted |
+| `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN`, untagged empty target on fd 1 / 2 | deferred tag, text flag on / off |
+| target already tagged, or has data, or is a device | left alone |
+| `_TAG_REDIR_IN=TXT`, tagged input on fd 0 | `F_CONTROL_CVT` `SETCVTON` from the tag |
+| `_TAG_REDIR_IN=BIN` | `SETCVTOFF` |
+| pipe, `_TAG_REDIR_OUT` set | deferred tag on the write end |
+| pipe, variable unset | tagged IBM-1047 text (`set +o pipetag` to stop) |
+| here-document temp file | tagged IBM-1047 text |
+| script, `.` file, profile, `ENV` tagged in the other CCSID | conversion on for the descriptor |
+| untagged script | first 512 bytes sniffed (0x15 vs 0x0A newlines) |
+| standard output or error inherited untagged, not a terminal | tagged IBM-1047 text, conversion on |
+| process start | autoconvert switched on if off |
 
 Decisions and reasons:
 
@@ -566,14 +566,12 @@ Decisions and reasons:
   and the `lseek()` that keeps a shared stdin correct still works.
   Standard input is never converted: its conversion state is shared
   with the commands the shell runs.
-- Recommendation. For a `/bin/sh` replacement, build EBCDIC: 1047
-  scripts need no conversion at all. Build ASCII for zopen environments.
 
 Cost: one `fstat()`/`fcntl()` per redirection, here-document or script,
-never per byte in the shell. With the variables unset an EBCDIC build
-does nothing. Linux compiles it all out. The kernel's conversion CPU is
-paid only where tag and program CCSID differ, as with `/bin/sh`.
-`bench/tagging.sh` measures it on z/OS against `/bin/sh` and bash.
+never per byte in the shell. Linux compiles it all out. The kernel's
+conversion CPU is paid only where tag and program CCSID differ, as with
+`/bin/sh`. `bench/tagging.sh` measures it on z/OS against `/bin/sh` and
+bash.
 
 VERIFY on z/OS:
 
@@ -821,17 +819,11 @@ Rules:
   puts a bundled `sleep` (`tests/tools/zos-sleep.c`) first in `PATH`,
   because `/bin/sleep` rejects a fractional interval and four tests of
   job ordering need one.
-- A test that depends on ASCII ordering or code points is named
-  `*.ascii.sh` and is skipped for an EBCDIC build. Anywhere else such a
-  dependency is a bug in the test.
-- The `tests/zos/` expectations were written from documentation and have
-  since been run on the machine: `make zos-check` passes in both
-  character modes, and what the suite still misses is marked `VERIFY` in
-  the source.
-- The interactive tests are the one exception to "POSIX utilities only":
-  they need a pseudo-terminal, and `tests/tools/ptydrive.py` provides one.
-  They run on Linux. On z/OS the interactive layer has to be tried by
-  hand until there is a driver that runs there.
+- The `tests/zos/` suite runs on z/OS via `make zos-check` (using the
+  parallel C23 runner `tests/tools/runtest.c`), and what the suite still
+  misses is marked `VERIFY` in the source.
+- Interactive tests drive the shell through a pseudo-terminal using the
+  bundled C23 driver `tests/tools/ptydrive.c` (no Python dependency).
 - Under Valgrind only the outer shell of each test is instrumented. A
   shell that a test starts itself (`$TSH -c ...`, the interactive tests)
   runs natively. The ASan build has no such gap.

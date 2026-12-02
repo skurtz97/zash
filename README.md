@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="packaging/zash-logo.svg" alt="zash" width="220">
+  <img src="docs/zash-logo.svg" alt="zash" width="220">
 </p>
 
 # zash
@@ -128,13 +128,12 @@ make bench           # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
 make compdb          # write compile_commands.json for clangd
 make format tidy     # clang-format, clang-tidy
 make install         # copy ./zash into $(DESTDIR)$(BINDIR)
-make doc             # the source reference: docs/html, docs/zash-reference.pdf
+make doc             # the source reference: build/docs/html, build/docs/zash-reference.pdf
 make docs            # that, plus HTML and PDF of this file and DESIGN.md
 make spec            # docs/zash-spec.pdf, typeset with typst
 make other-docs      # spec and doc: the documentation tools z/OS lacks
 
 make zos-ascii       # z/OS default (make, make zash): 64-bit ASCII ./zash
-make zos-ebcdic      # z/OS EBCDIC (IBM-1047), writes ./zash-ebcdic
 make zos-check       # z/OS: functional tests only, no sanitizers
 make zos-heapcheck   # z/OS: the same tests with LE heap check zones on
 make zos-lint        # z/OS code paths compiled on Linux, against shims
@@ -147,7 +146,7 @@ make zos-amblist     # z/OS: CSECT map of the program object
 Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The
 Makefile is one flat, plain `.POSIX` makefile with no GNU extensions, so
 any `make` can read it. On z/OS the default build, `make` or `make zash`, is
-the ASCII `./zash`; only the EBCDIC variant gets a suffix (`./zash-ebcdic`). Variant builds
+the 64-bit ASCII `./zash` (EBCDIC builds are deprecated and removed). Variant builds
 (sanitizers, the z/OS modes) are single compile-and-link commands over the
 source list; the only places that re-enter `make` are the switchovers on z/OS
 (`all`, `check`) and the LaTeX pass inside `doc`.
@@ -155,7 +154,7 @@ source list; the only places that re-enter `make` are the switchovers on z/OS
 `make doc` needs Doxygen, and for the PDF a working `pdflatex` with the
 packages Doxygen's LaTeX output uses (the Fedora list is a comment above
 the `doc` target in the Makefile); without `pdflatex` it builds
-`docs/html` and says so. `make docs` also needs `pandoc` and a
+`build/docs/html` and says so. `make docs` also needs `pandoc` and a
 Chrome/Chromium to turn the two Markdown documents into HTML and PDF, and
 `make spec` needs `typst` (the CLI, or the Python package from
 `pip install typst`).
@@ -181,21 +180,20 @@ The project is tested at several levels:
   never do: create a file more permissive than the umask allows, look for
   a command in the current directory, or run what an expansion or a file
   name produced.
-- Interactive tests drive the shell through a pseudo-terminal: editor
-  keys in both modes, completion, history, prompts and job control. They
-  need python3 and are skipped without it.
+- Interactive tests drive the shell through a pseudo-terminal using the
+  bundled C23 PTY driver (`tests/tools/ptydrive.c`): editor keys in both
+  modes, completion, history, prompts and job control.
 - On z/OS `make zos-check` runs the same behavioural and
-  process-accounting tests, plus a z/OS-only group (`tests/zos/`), in
-  either character mode. There is no ASan, UBSan or Valgrind there, but
-  Language Environment can put a check zone after every heap element and
-  validate the heap on every request, so an overlay becomes a U4042
-  abend: `make zos-heapcheck` runs the whole suite that way, and
-  `tests/zos/fuzz.sh` runs its own cases under it. `zos-check` also puts a
-  bundled `sleep` first in `PATH`, because `/bin/sleep` rejects a
-  fractional interval and four tests of job ordering need one. Both
-  character modes pass `zos-check`; under the heap checker two signal
-  tests fail, as they do not in `zos-check` (see
-  [DESIGN.md](DESIGN.md#testing)).
+  process-accounting tests, plus a z/OS-only group (`tests/zos/`), via the
+  parallel C23 test runner (`tests/tools/runtest.c`). There is no ASan,
+  UBSan or Valgrind there, but Language Environment can put a check zone
+  after every heap element and validate the heap on every request, so an
+  overlay becomes a U4042 abend: `make zos-heapcheck` runs the whole suite
+  that way, and `tests/zos/fuzz.sh` runs its own cases under it.
+  `zos-check` also puts a bundled `sleep` first in `PATH`, because
+  `/bin/sleep` rejects a fractional interval and four tests of job ordering
+  need one. Under the heap checker two signal tests fail, as they do not
+  in `zos-check` (see [DESIGN.md](DESIGN.md#testing)).
 - A debugger is `lldb` on Linux (`make debug`, `make attach`) and
   `dbx` on z/OS (`make zos-debug`, `make zos-dbx`). `make zos-amblist`
   maps the CSECTs of the program object when a module-level question
@@ -203,8 +201,7 @@ The project is tested at several levels:
   from ibm-clang, `st at "file":line` does not resolve the source. `next`
   and `where` report file and line correctly. The tests use nothing
   beyond POSIX utilities (`awk`, `sed`, `tr`, `wc`, `sort`, `cat`,
-  `grep`, `sleep`), and the few that depend on ASCII code points are
-  skipped automatically for an EBCDIC build.
+  `grep`, `sleep`).
 
 See [tests/README.md](tests/README.md) for the layout.
 
@@ -221,13 +218,11 @@ interactive layer (built-in editor with emacs and vi modes, completion,
 history and `fc`). It builds warning-free with Clang as
 C23 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 
-On z/OS it builds in both character modes with Open XL, 64-bit, passes
-its suite (including the `zos/` group) and debugs with `dbx`. The
-LE heap-checker run is the one exception: two signal tests fail there and
-pass in `zos-check`. `make zos-debug`, `zos-dbx`, `zos-heapcheck` and
-`zos-amblist` are the entry points. Data set redirection and `tso` are
-the parts still written from documentation. See
-[DESIGN.md](DESIGN.md#roadmap).
+On z/OS it builds 64-bit ASCII with Open XL, passes its suite (including
+the `zos/` group) and debugs with `dbx`. The LE heap-checker run is the
+one exception: two signal tests fail there and pass in `zos-check`.
+`make zos-debug`, `zos-dbx`, `zos-heapcheck` and `zos-amblist` are the
+entry points. See [DESIGN.md](DESIGN.md#roadmap).
 
 CPU seconds (user+sys, children included) on Linux x86-64, `make bench`.
 Timings vary by a few hundredths between runs, and the rows that create

@@ -278,9 +278,7 @@ $(ZTOOLS)/csi: tests/tools/csi.c src/mvsfmt.c src/mvsfmt.h src/charset.h
 	        -o $@ tests/tools/csi.c src/mvsfmt.c; \
 	fi
 
-# On z/OS the `zash` build above wants clang and posix_spawn, so run the z/OS
-# Parallel C test runner and PTY driver (drop-in replacements for tests/run.sh
-# and tests/tools/ptydrive.py; zero harness fork()s and adaptive PTY waits).
+# Parallel C23 test runner and PTY driver (zero harness fork()s and adaptive PTY waits).
 $(ZTOOLS)/runtest: tests/tools/runtest.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
@@ -369,8 +367,7 @@ valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit perf/startup" \
 	    ./$(ZTOOLS)/runtest ./zash
 
-# z/OS: 64-bit ASCII build (the EBCDIC build is being phased out; run
-# `make zos-ebcdic` explicitly if needed).
+# z/OS: 64-bit ASCII build.
 zos-check: zos-ascii $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
@@ -451,7 +448,7 @@ docs: doc
 	    'img { max-width: 100%; }' > build/docs/style.css
 	for d in $(DOCS); do \
 	    awk '/^<p align="center">$$/{print "<p align=\"center\"><img " \
-	        "src=\"packaging/zash-logo.svg\" alt=\"zash\" width=\"128\"></p>"; \
+	        "src=\"docs/zash-logo.svg\" alt=\"zash\" width=\"128\"></p>"; \
 	        skip=1; next} skip && /^<\/p>$$/{skip=0; next} !skip' \
 	        $$d.md > build/docs/$$d.md; \
 	    pandoc -s --embed-resources --resource-path=. \

@@ -221,7 +221,7 @@
 #page(numbering: none, margin: (x: 1.1in, y: 1.2in))[
   #v(1fr)
   #align(center)[
-    #image("../packaging/zash-logo.svg", width: 1.3in)
+    #image("zash-logo.svg", width: 1.3in)
     #v(18pt)
     #text(size: 34pt, weight: "bold")[zash]
     #v(2pt)
