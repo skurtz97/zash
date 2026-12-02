@@ -297,7 +297,7 @@ $(ZTOOLS)/runtest: tests/tools/runtest.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
 	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
-	        -fzos-le-char-mode=ascii -o $@ tests/tools/runtest.c; \
+	        -o $@ tests/tools/runtest.c; \
 	else \
 	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/runtest.c; \
 	fi
