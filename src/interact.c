@@ -385,6 +385,7 @@ void interact_init(void) {
 
 /** @brief Leave the interactive layer: save the history. */
 void interact_exit(void) {
+    complete_cache_clear();
     if (opt.interactive)
         hist_save();
 }

@@ -341,9 +341,12 @@ static void path_changed(const char *value) {
  * @param name       File name without a slash.
  * @param path       Colon-separated directories.
  * @param executable Require a regular file with execute permission.
- * @return The full path in scratch memory, or nullptr.
+ * @return The full path in scratch memory, or nullptr.  errno is EACCES
+ *         when a file was found but is not a runnable regular file, and
+ *         ENOENT when nothing matched (the caller reports 126 or 127).
  */
 char *path_search(const char *name, const char *path, bool executable) {
+    bool denied = false;
     size_t nlen = strlen(name);
     for (const char *p = path;;) {
         const char *colon = strchr(p, ':');
@@ -357,11 +360,15 @@ char *path_search(const char *name, const char *path, bool executable) {
             memcpy(full, name, nlen + 1);
         }
         struct stat st;
-        if (stat(full, &st) == 0 && S_ISREG(st.st_mode) &&
-            (!executable || access(full, X_OK) == 0))
-            return full;
-        if (!colon)
+        if (stat(full, &st) == 0) {
+            if (S_ISREG(st.st_mode) && (!executable || access(full, X_OK) == 0))
+                return full;
+            denied = true;
+        }
+        if (!colon) {
+            errno = denied ? EACCES : ENOENT;
             return nullptr;
+        }
         p = colon + 1;
     }
 }
@@ -416,8 +423,10 @@ void find_command(const char *name, cmdinfo *ci, unsigned flags) {
                        : path_override      ? path_override
                                             : var_get("PATH");
     char *full = path_search(name, path ? path : default_path, true);
-    if (!full)
+    if (!full) {
+        ci->err = errno;
         return;
+    }
     ci->kind = C_EXTERNAL;
     ci->path = full;
     if (!(flags & FC_DEFPATH) && !path_override) {
@@ -597,9 +606,9 @@ static char **script_argv(const char *path, char **argv) {
  * @brief Report that a command could not be run.
  * @return 127 if it does not exist, otherwise 126.
  */
-static int exec_error(const char *name, int err) {
-    bool missing = err == ENOENT || err == ENOTDIR;
-    sh_warn("%s: %s", name, missing ? "not found" : strerror(err));
+static int exec_error(const char *name, int errnum) {
+    bool missing = errnum == ENOENT || errnum == ENOTDIR;
+    sh_warn("%s: %s", name, missing ? "not found" : strerror(errnum));
     return missing ? 127 : 126;
 }
 
@@ -627,6 +636,7 @@ static int exec_error(const char *name, int err) {
  * @return Its path, or nullptr if it is not found.
  */
 static const char *exec_lookup(char **argv) {
+    errno = 0; /* path_search leaves EACCES here for a found, unrun file */
     cmdinfo ci;
     find_command(argv[0], &ci, FC_NOFUNC);
     if (ci.kind == C_EXTERNAL)
@@ -643,7 +653,7 @@ static const char *exec_lookup(char **argv) {
 void shell_exec(char **argv, char **envp) {
     const char *path = exec_lookup(argv);
     if (!path) {
-        int status = exec_error(argv[0], ENOENT);
+        int status = exec_error(argv[0], errno ? errno : ENOENT);
         flush_all();
         exit_shell(status);
     }
@@ -712,12 +722,12 @@ static pid_t spawn_command(const char *path, char **argv, char **envp,
     }
     if (pid < 0) {
         /* Report it where the command's own stderr would have gone. */
-        int err = errno;
+        int errnum = errno;
         int saved = out2.fd;
         out_flush(&out2);
         if (plan->map[2] != FD_CLOSED)
             out2.fd = plan->map[2];
-        *status = exec_error(argv[0], err);
+        *status = exec_error(argv[0], errnum);
         out_flush(&out2);
         out2.fd = saved;
         return -1;
@@ -942,6 +952,24 @@ static void tag_prefix_end(const tag_mode saved[3], int in, int out) {
     memcpy(tag_redir, saved, sizeof tag_redir);
 }
 
+/** @brief Staged MVS output handles owned by a caller until the child exits. */
+typedef struct mvs_pending {
+    void **outs;
+    int n;
+} mvs_pending;
+
+/** @brief Commit or abort every handle in `m`. Returns false on commit error. */
+static bool mvs_pending_finish(mvs_pending *m, bool commit) {
+    bool ok = true;
+    for (int i = 0; i < m->n; i++) {
+        if (!sys_mvs_close_out(m->outs[i], commit))
+            ok = false;
+    }
+    m->outs = nullptr;
+    m->n = 0;
+    return ok;
+}
+
 /**
  * @brief Run an external command.
  *
@@ -951,10 +979,13 @@ static void tag_prefix_end(const tag_mode saved[3], int in, int out) {
  * @param out   Descriptor for its stdout, or -1.
  * @param async When not nullptr, receives the pid and the command is not
  *              waited for (pipeline stages, `&`, command substitution).
+ * @param mvs   When not nullptr (with `async`), receives staged MVS output
+ *              handles so the parent shell commits them in its own address
+ *              space after waiting (where `alloc` DDs live).
  * @return The exit status. 0 for an async launch.
  */
 static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
-                        pid_t *async) {
+                        pid_t *async, mvs_pending *mvs) {
     const node *n = sc->n;
     char **envp =
         sc->nassign ? var_environ_with(sc->atext, sc->nassign) : var_environ();
@@ -970,12 +1001,61 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
         tag_prefix_end(saved_tags, in, out);
     if (!planned) {
         plan_close(&plan);
+        (void)plan_finish(&plan, false);
         return 2;
     }
-    if ((flags & EV_EXIT) && !async && !trap_after_last()) {
+    if ((flags & EV_EXIT) && !async && !trap_after_last() && !plan.nmvs_outs) {
         /* Nothing comes after this command: become it. */
         plan_apply(&plan);
         exec_path(sc->cmd.path, sc->argv, envp);
+    }
+    if (async && plan.nmvs_outs && !mvs) {
+        /*
+         * A background command (`&`) writing to an MVS target needs a waiter
+         * to commit the staged file after the child exits.  Pipeline stages
+         * and command substitutions pass `mvs` so the parent shell commits in
+         * its own address space with zero extra forks.
+         */
+        pid_t wpid = fork_shell();
+        if (wpid < 0) {
+            plan_close(&plan);
+            (void)plan_finish(&plan, false);
+            return 126;
+        }
+        if (wpid == 0) {
+            int st = 0;
+            pid_t cpid =
+                spawn_command(sc->cmd.path, sc->argv, envp, &plan, &st);
+            plan_close(&plan);
+            /* Drop inherited FD_CLOEXEC pipe ends so upstream/downstream
+             * pipeline stages see EOF while this waiter waits for cpid. */
+            for (int fd = SYS_NFD; fd < 256; fd++) {
+                int fl = fcntl(fd, F_GETFD);
+                if (fl < 0 || !(fl & FD_CLOEXEC))
+                    continue;
+                bool keep = false;
+                for (int k = 0; k < plan.nmvs_outs; k++) {
+                    if (sys_mvs_out_fd(plan.mvs_outs[k]) == fd) {
+                        keep = true;
+                        break;
+                    }
+                }
+                if (!keep)
+                    close(fd);
+            }
+            if (cpid < 0) {
+                (void)plan_finish(&plan, false);
+                _exit(st);
+            }
+            st = wait_fg(cpid);
+            if (!plan_finish(&plan, true) && st == 0)
+                st = 1;
+            _exit(st);
+        }
+        plan_close(&plan);
+        (void)plan_finish(&plan, false);
+        *async = wpid;
+        return 0;
     }
     /* Under job control a foreground command is a job of its own. */
     job *jb =
@@ -984,20 +1064,30 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
     pid_t pid = spawn_command(sc->cmd.path, sc->argv, envp, &plan, &status);
     plan_close(&plan);
     if (pid < 0) {
+        (void)plan_finish(&plan, false);
         if (jb)
             job_release(jb);
         return status;
     }
     if (async) {
+        if (mvs && plan.nmvs_outs) {
+            mvs->outs = plan.mvs_outs;
+            mvs->n = plan.nmvs_outs;
+            plan.mvs_outs = nullptr;
+            plan.nmvs_outs = 0;
+        }
         *async = pid;
         return 0;
     }
     if (jb) {
         status = job_wait_fg(jb);
         job_release(jb);
-        return status;
+    } else {
+        status = wait_fg(pid);
     }
-    return wait_fg(pid);
+    if (!plan_finish(&plan, true) && status == 0)
+        status = 1;
+    return status;
 }
 
 /**
@@ -1183,16 +1273,21 @@ static int simple_run(simple_cmd *sc, unsigned flags) {
     case C_FUNC:
         return run_function(sc, flags);
     case C_EXTERNAL:
-        return run_external(sc, flags, -1, -1, nullptr);
+        return run_external(sc, flags, -1, -1, nullptr, nullptr);
     case C_NOTFOUND: {
-        /* The message belongs on the command's stderr, not ours. */
+        /* The message belongs on the command's stderr, not ours.  A file
+         * that exists but cannot be run is 126 (POSIX 2.8.2), not 127. */
+        bool denied = sc->cmd.err == EACCES;
         redirsave rs;
         if (sc->n->redirs && !redir_push(sc->n->redirs, &rs))
             return 2;
-        sh_warn("%s: not found", sc->argv[0]);
+        if (denied)
+            sh_warn("%s: %s", sc->argv[0], strerror(EACCES));
+        else
+            sh_warn("%s: not found", sc->argv[0]);
         if (sc->n->redirs)
             redir_pop(false);
-        return 127;
+        return denied ? 126 : 127;
     }
     }
     UNREACHABLE();
@@ -1285,6 +1380,7 @@ typedef struct stage {
     int status;
     bool deferred; /**< a pure builtin to run in the shell */
     simple_cmd sc;
+    mvs_pending mvs; /**< staged MVS outputs to commit in parent shell */
 } stage;
 
 /**
@@ -1321,7 +1417,8 @@ static void launch_stage(stage *st, int nc, int i, node *c) {
         }
         prepped = true;
         if (s->sc.argc && s->sc.cmd.kind == C_EXTERNAL) {
-            s->status = run_external(&s->sc, 0, s->in, s->out, &s->pid);
+            s->status =
+                run_external(&s->sc, 0, s->in, s->out, &s->pid, &s->mvs);
             close_stage(s);
             return;
         }
@@ -1431,6 +1528,11 @@ static int pipe_finish(stage *st, int nc, int total, job *jb) {
                 wait_fg(-st[i].pid);
         }
     }
+    for (int i = 0; i < nc; i++) {
+        if (st[i].mvs.n && !mvs_pending_finish(&st[i].mvs, true) &&
+            st[i].status == 0)
+            st[i].status = 1;
+    }
     int status = st[nc - 1].status;
     if (opt.pipefail && !status) {
         for (int i = 0; i < nc; i++) {
@@ -1468,10 +1570,10 @@ static int eval_pipe(node *n, unsigned flags, strbuf *cap) {
     for (int i = 0; i < total - 1; i++) {
         int p[2];
         if (sys_pipe(p) < 0) {
-            int err = errno;
+            int errnum = errno;
             for (int j = 0; j < total; j++)
                 close_stage(&st[j]);
-            sh_error("cannot create pipe: %s", strerror(err));
+            sh_error("cannot create pipe: %s", strerror(errnum));
         }
         st[i].out = p[1];
         st[i + 1].in = p[0];
@@ -1531,8 +1633,8 @@ static int eval_pipe(node *n, unsigned flags, strbuf *cap) {
             simple_prep(lc, &last->sc);
             if (last->sc.argc && last->sc.cmd.kind == C_EXTERNAL) {
                 /* Start the reader before any in-shell writer runs. */
-                last->status =
-                    run_external(&last->sc, 0, last->in, -1, &last->pid);
+                last->status = run_external(&last->sc, 0, last->in, -1,
+                                            &last->pid, &last->mvs);
                 close_stage(last);
                 last_started = true;
             }
@@ -1614,7 +1716,7 @@ static int eval_background(node *body) {
     job *jb = jc_active() ? job_begin(body, false) : nullptr;
     if (prepped && sc.argc && sc.cmd.kind == C_EXTERNAL) {
         if (jb) {
-            run_external(&sc, 0, -1, -1, &pid);
+            run_external(&sc, 0, -1, -1, &pid, nullptr);
         } else {
             /* The child inherits "ignored", which spawn cannot set. */
             struct sigaction old_int;
@@ -1622,7 +1724,7 @@ static int eval_background(node *body) {
             int null = sys_open("/dev/null", O_RDONLY, 0);
             sigaction(SIGINT, &ignore, &old_int);
             sigaction(SIGQUIT, &ignore, &old_quit);
-            run_external(&sc, 0, null, -1, &pid);
+            run_external(&sc, 0, null, -1, &pid, nullptr);
             sigaction(SIGINT, &old_int, nullptr);
             sigaction(SIGQUIT, &old_quit, nullptr);
             if (null >= 0)
@@ -1718,9 +1820,11 @@ static int cmdsub_collect(node *n, strbuf *sb) {
     const redir *r = n->redirs;
     if (!n->u.simple.args && !n->u.simple.assigns && r && !r->next &&
         r->op == R_IN) {
-        /* $(<file): read the file ourselves. */
+        /* $(<file): read the file ourselves (including MVS data sets/DDs). */
         const char *path = expand_string(r->target->parts, XS_TILDE);
-        int fd = sys_open(path, O_RDONLY, 0);
+        int fd = (path[0] == '/' && path[1] == '/' && sys_is_mvs_path(path))
+                     ? sys_mvs_open_in(path)
+                     : sys_open(path, O_RDONLY, 0);
         if (fd < 0) {
             sh_warn("cannot open %s: %s", path, strerror(errno));
             return 1;
@@ -1736,13 +1840,18 @@ static int cmdsub_collect(node *n, strbuf *sb) {
     if (sc.argc && sc.cmd.kind == C_EXTERNAL) {
         int p[2];
         pid_t pid = 0;
+        mvs_pending mvs = {0};
         if (sys_pipe(p) < 0)
             sh_error("cannot create pipe: %s", strerror(errno));
-        int status = run_external(&sc, 0, -1, p[1], &pid);
+        int status = run_external(&sc, 0, -1, p[1], &pid, &mvs);
         close(p[1]);
         if (pid > 0) {
             read_all(p[0], sb);
             status = wait_fg(pid);
+            if (mvs.n && !mvs_pending_finish(&mvs, true) && status == 0)
+                status = 1;
+        } else {
+            (void)mvs_pending_finish(&mvs, false);
         }
         close(p[0]);
         return status;
@@ -1846,12 +1955,16 @@ static int select_loop(node *n, unsigned flags, char **words, int count) {
     int status = 0;
     for (;;) {
         for (int i = 0; i < count; i++)
-            out_printf(&out2, "%d\t%s\n", i + 1, words[i]);
+            out_printf(&out2, "%d) %s\n", i + 1, words[i]);
         const char *ps3 = var_get("PS3");
         out_puts(&out2, ps3 ? ps3 : "#? ");
         out_flush(&out2);
-        if (builtin_read_reply() != 0) /* end of input ends the loop */
+        if (builtin_read_reply() != 0) {
+            /* End of input ends the loop with status 1, as ksh88 and bash do,
+             * even when the last pass through the body succeeded. */
+            status = 1;
             break;
+        }
         const char *reply = var_get("REPLY");
         if (!reply || !*reply) /* a blank line only prompts again */
             continue;

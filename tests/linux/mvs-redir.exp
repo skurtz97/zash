@@ -1,0 +1,16 @@
+hello mvs
+hello mvs
+second line
+ALPHA
+BETA
+got: row 1
+got: row 2
+from dd
+cmdsub dd: DD PIPE
+cmdsub dsn: hello mvs
+second line
+noclobber status: 2
+overwritten
+missing status: 2
+rdwr status: 2
+[status 0]

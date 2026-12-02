@@ -24,16 +24,16 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
+#include <time.h>
 #include <unistd.h>
 #include <signal.h>
 
 #include "charset.h"
 #include "sys.h"
 
-/* IGGCSI00 and BPXWDY2 are AMODE 31, and are called through plain
- * function pointers: under -m64 the OS linkage glue switches the address
- * mode for the call.  On this system neither module loads, so that path
- * is unverified (notes/investigation.md). */
+/* IGGCSI00 and BPXWDY2 are AMODE 31 OS-linkage modules.  Under -m64 they are
+ * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.s)
+ * with all control blocks and work areas allocated below 2 GB via __malloc31. */
 
 /**
  * @brief Describe a signal.
@@ -573,49 +573,73 @@ const char *sys_info(sys_info_kind kind) {
     return buf;
 }
 
+/* ---- AMODE 31 OS-linkage thunk (zos_os31.s) ---------------------------- */
+
+/**
+ * @brief Parameter and save block passed to ZASHOS31 (below 2 GB).
+ *
+ * Offsets match the equates in src/zos_os31.s.  Asserted below so a drift
+ * between C and HLASM fails to compile rather than abending on z/OS.
+ */
+typedef struct os31_blk {
+    uint32_t parm[3];        /**< +0   3-word OS parameter list (VL on last) */
+    unsigned char save[72];  /**< +12  72-byte OS save area */
+    unsigned char reason[4]; /**< +84  4-byte CSI reason area */
+    uint64_t regs[16];       /**< +88  caller's R14..R13 */
+    uint32_t ep;             /**< +216 cached EPA from LOAD, 0 until loaded */
+    int32_t rc;              /**< +220 return code from callee or NOLOAD (16) */
+    char name[8];            /**< +224 module name in IBM-1047, blank-padded */
+} os31_blk;
+
+static_assert(offsetof(os31_blk, save) == 12, "os31_blk save offset");
+static_assert(offsetof(os31_blk, reason) == 84, "os31_blk reason offset");
+static_assert(offsetof(os31_blk, regs) == 88, "os31_blk regs offset");
+static_assert(offsetof(os31_blk, ep) == 216, "os31_blk ep offset");
+static_assert(offsetof(os31_blk, rc) == 220, "os31_blk rc offset");
+static_assert(offsetof(os31_blk, name) == 224, "os31_blk name offset");
+
+extern int ZASHOS31(os31_blk *blk);
+#ifdef __MVS__
+#pragma linkage(ZASHOS31, OS)
+#endif
+
+/** @brief VL bit on the last 31-bit address in an OS parameter list. */
+static constexpr uint32_t OS_VL_BIT = 0x80000000u;
+
 /* ---- the catalog ------------------------------------------------------- */
 
 /*
  * IGGCSI00 is AMODE 31 and takes a standard OS parameter list of three
  * addresses: reason area, selection criteria, work area, with the VL bit
- * on the last.  fetch() loads it once, and the OS linkage makes the
- * compiler build the parameter list and give the module a save area.  No
- * mode switch of our own, and no assembler.
- *
- * At -m32 the linkage has to be OS_UPSTACK, not plain OS: there OS means
- * OS_NOSTACK (no standard save area), so IGGCSI00 -- a traditional
- * upward-stack OS routine -- takes a program check on the first call;
- * measured on z/OS, OS abended and OS_UPSTACK returned rc=0 with the work
- * area filled.  OS_UPSTACK is unsupported at -m64, so plain OS is used
- * there.  If that abends the way it did at -m32, csi_call() catches the
- * program check and the catalog is retired: completion falls back to file
- * names instead of the shell going down.
+ * on the last.  Under -m64, fetch() cannot load AMODE 31 MVS modules, so
+ * ZASHOS31 (src/zos_os31.s) switches to AMODE 31, LOADs IGGCSI00 once,
+ * invokes it, and returns to AMODE 64.  The entry point is cached in
+ * csi_ep so no 31-bit storage is held between searches.
  */
 
 /** @brief Size of the CSI return work area.
  *
- * IBM recommends 64000; 32K already holds more names than a completion
- * screen shows, and it is taken per search rather than held.
+ * With CSINUMEN = 0 (name-only search), each returned entry is 50 bytes,
+ * so a single 8 KB work area holds up to 162 data set names in one CAS
+ * call -- well below 32 KB/64 KB, with no resume loops and no large GETMAIN.
  */
-constexpr unsigned CSI_WORK = 32768; /**< work area for one IGGCSI00 search */
+constexpr unsigned CSI_WORK = 8192; /**< work area for one IGGCSI00 search */
 
-/** @brief One search's storage: taken per search, freed before return. */
+/** @brief Minimum interval (ms) between live IGGCSI00 calls to protect CAS. */
+static constexpr long CSI_COOLDOWN_MS = 500;
+
+/** @brief One search's 31-bit storage: taken per search, freed before return. */
 typedef struct csi_req {
-    unsigned char reason[4];
+    os31_blk blk;
     unsigned char field[CSI_FIELD_LEN];
     unsigned char work[CSI_WORK] __attribute__((aligned(8)));
 } csi_req;
 
-typedef int iggcsi_fn(void *reason, void *field, void *work);
-#ifdef _LP64
-#pragma linkage(iggcsi_fn, OS)
-#else
-#pragma linkage(iggcsi_fn, OS_UPSTACK)
-#endif
-
-static iggcsi_fn *csi_ep;  /**< from fetch(), nullptr until loaded */
-static bool csi_dead;      /**< fetch failed or a call abended */
-static bool csi_in_flight; /**< one search at a time */
+static uint32_t csi_ep;             /**< cached EPA from LOAD, 0 until loaded */
+static bool csi_dead;               /**< LOAD failed or a call abended */
+static bool csi_in_flight;          /**< one search at a time */
+static struct timespec csi_last_ts; /**< monotonic timestamp of last CAS call */
+static bool csi_has_called;         /**< csi_last_ts is valid */
 
 /** @brief Returned by csi_call() after an abend: > 4, so the search stops. */
 #define CSI_ABENDED 20
@@ -627,6 +651,11 @@ static void csi_trap(int sig) {
     siglongjmp(csi_jb, 1);
 }
 
+typedef struct csi_call_ctx {
+    csi_req *req;
+    bool abended;
+} csi_call_ctx;
+
 /**
  * @brief One IGGCSI00 call (a csi_call_fn).
  *
@@ -635,7 +664,12 @@ static void csi_trap(int sig) {
  * failure; the caller frees the block and retires the catalog.
  */
 static int csi_call(csi_area *a, void *ctx) {
-    bool *abended = ctx;
+    csi_call_ctx *cx = ctx;
+    os31_blk *b = &cx->req->blk;
+    b->parm[0] = (uint32_t)(uintptr_t)a->reason;
+    b->parm[1] = (uint32_t)(uintptr_t)a->field;
+    b->parm[2] = (uint32_t)(uintptr_t)a->work | OS_VL_BIT;
+    b->ep = csi_ep;
     static const int sigs[] = {SIGABND, SIGSEGV, SIGILL, SIGFPE, SIGBUS};
     enum { NSIG_CSI = sizeof sigs / sizeof sigs[0] };
     struct sigaction sa = {.sa_handler = csi_trap}, old[NSIG_CSI];
@@ -644,16 +678,15 @@ static int csi_call(csi_area *a, void *ctx) {
         sigaction(sigs[i], &sa, &old[i]);
     volatile int rc;
     if (sigsetjmp(csi_jb, 1) == 0) {
-        /* VL bit (bit 31) on the last 31-bit address; harmless if the
-         * compiler sets it. */
-        void *work = (void *)((uintptr_t)a->work | (uintptr_t)0x80000000u);
-        rc = csi_ep(a->reason, a->field, work);
+        rc = ZASHOS31(b);
     } else {
-        *abended = true;
+        cx->abended = true;
         rc = CSI_ABENDED;
     }
     for (int i = 0; i < NSIG_CSI; i++)
         sigaction(sigs[i], &old[i], nullptr);
+    if (!cx->abended && b->ep)
+        csi_ep = b->ep;
     return rc;
 }
 
@@ -667,36 +700,44 @@ bool sys_has_catalog(void) {
 /**
  * @brief List cataloged names that match a CSI filter key.
  *
- * The module is loaded once and, unless a call abends, stays loaded for
- * the life of the shell: MVS drops it when the shell ends.  A nested
- * search is refused rather than given a second block, because the work
- * area holds the resume token of the search that is running.
+ * The module is LOADed once by ZASHOS31 and its EPA cached in csi_ep.
+ * All 31-bit work storage is allocated per search and freed before return.
  *
  * @return false if the catalog could not be searched.
  */
-bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg) {
+bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
+                      bool *truncated) {
+    if (truncated)
+        *truncated = false;
     if (csi_dead || csi_in_flight)
         return false;
-    if (!csi_ep) {
-        csi_ep = (iggcsi_fn *)(void (*)(void))fetch("IGGCSI00");
-        if (!csi_ep) {
-            csi_dead = true; /* never asked for again */
-            return false;
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) == 0) {
+        if (csi_has_called) {
+            long ms = (long)(now.tv_sec - csi_last_ts.tv_sec) * 1000L +
+                      (now.tv_nsec - csi_last_ts.tv_nsec) / 1000000L;
+            if (ms >= 0 && ms < CSI_COOLDOWN_MS)
+                return false;
         }
+        csi_last_ts = now;
+        csi_has_called = true;
     }
-    /* IGGCSI00 is AMODE 31, so all three areas must live below 2 GB. */
+    /* IGGCSI00 is AMODE 31, so all areas must live below 2 GB. */
     csi_req *r = __malloc31(sizeof *r);
     if (!r)
         return false; /* not sticky: storage may come back */
-    csi_area a = {r->reason, r->field, r->work, CSI_WORK};
-    bool abended = false;
+    memset(&r->blk, 0, sizeof r->blk);
+    memcpy(r->blk.name, "IGGCSI00", 8);
+    mvs_to_ebcdic(r->blk.name, 8);
+    csi_area a = {r->blk.reason, r->field, r->work, CSI_WORK};
+    csi_call_ctx cx = {.req = r, .abended = false};
     csi_in_flight = true;
-    bool ok = csi_search(filter, &a, csi_call, &abended, fn, arg);
+    bool ok = csi_search(filter, &a, csi_call, &cx, fn, arg, truncated);
     csi_in_flight = false;
+    bool no_ep = r->blk.ep == 0;
     free(r);
-    if (abended) {
-        (void)release((void (*)(void))csi_ep);
-        csi_ep = nullptr;
+    if (cx.abended || no_ep) {
+        csi_ep = 0;
         csi_dead = true;
         ok = false;
     }
@@ -756,19 +797,17 @@ bool sys_dd_names(mvs_name_fn *fn, void *arg) {
 
 /* ---- dynamic allocation ------------------------------------------------ */
 
-typedef int bpxwdyn_fn(char *);
-#ifdef _LP64
-#pragma linkage(bpxwdyn_fn, OS)
-#else
-#pragma linkage(bpxwdyn_fn, OS_UPSTACK)
-#endif
+static uint32_t bpx_ep; /**< cached EPA for BPXWDY2, 0 until LOADed */
+static bool bpx_dead;   /**< LOAD failed */
 
 /**
  * @brief Issue a BPXWDYN request, such as `alloc dd(in) da(x.y) shr`.
  *
- * BPXWDY2 is the entry point that takes one NUL-terminated string.  DD
- * names allocated this way belong to the address space, so a command
- * spawned with `_BPX_SHAREAS=YES` can open them as `//DD:NAME`.
+ * BPXWDY2 is the AMODE 31 entry point that takes one NUL-terminated string
+ * (with the VL bit set on its parameter word).  Invoked through ZASHOS31 so
+ * it works from a 64-bit XPLINK build.  DD names allocated this way belong
+ * to the address space, so a command spawned with `_BPX_SHAREAS=YES` can
+ * open them as `//DD:NAME`.
  *
  * @param request The request text.
  * @param msg     Receives an explanation on failure.
@@ -777,31 +816,279 @@ typedef int bpxwdyn_fn(char *);
  *         called.
  */
 int sys_dynalloc(const char *request, char *msg, size_t msglen) {
-    static bpxwdyn_fn *bpxwdyn;
-    static bool tried;
-    if (!bpxwdyn && !tried) {
-        tried = true;
-        bpxwdyn = (bpxwdyn_fn *)(void (*)(void))fetch("BPXWDY2 ");
-    }
-    if (!bpxwdyn) {
+    if (bpx_dead) {
         snprintf(msg, msglen, "cannot load BPXWDYN");
         return -1;
     }
     size_t len = strlen(request);
-    /* BPXWDY2 is AMODE 31, so the request string must live below 2 GB. */
-    char *text = __malloc31(len + 1);
-    if (!text) {
+    /* BPXWDY2 is AMODE 31: both the control block and text must be < 2 GB. */
+    size_t total = sizeof(os31_blk) + len + 1;
+    unsigned char *buf = __malloc31(total);
+    if (!buf) {
         snprintf(msg, msglen, "out of storage");
         return -1;
     }
+    os31_blk *b = (os31_blk *)buf;
+    char *text = (char *)(buf + sizeof(os31_blk));
+    memset(b, 0, sizeof *b);
+    memcpy(b->name, "BPXWDY2 ", 8);
+    mvs_to_ebcdic(b->name, 8);
     memcpy(text, request, len + 1);
     mvs_to_ebcdic(text, len);
-    int rc = bpxwdyn(text);
-    free(text);
+    b->ep = bpx_ep;
+    b->parm[0] = (uint32_t)(uintptr_t)text | OS_VL_BIT;
+    int rc = ZASHOS31(b);
+    uint32_t ep = b->ep;
+    free(buf);
+    if (!ep) {
+        bpx_dead = true;
+        snprintf(msg, msglen, "cannot load BPXWDYN");
+        return -1;
+    }
+    bpx_ep = ep;
     if (rc)
         snprintf(msg, msglen, "BPXWDYN return code %d (X'%08X')", rc,
                  (unsigned)rc);
     return rc;
+}
+
+/* ---- MVS data set and DD redirection ---------------------------------- */
+
+/** @brief State for a staged MVS output redirection, committed on close. */
+typedef struct mvs_out_handle {
+    int fd;      /**< seekable fd to the unlinked staging file */
+    bool append; /**< true for >>, false for > / >| */
+    char path[]; /**< MVS path ("//'DSN'" or "//DD:NAME") */
+} mvs_out_handle;
+
+static bool write_all_fd(int fd, const char *buf, size_t n) {
+    while (n) {
+        ssize_t w = write(fd, buf, n);
+        if (w < 0) {
+            if (errno == EINTR)
+                continue;
+            return false;
+        }
+        buf += w;
+        n -= (size_t)w;
+    }
+    return true;
+}
+
+/** @brief Create an unlinked, tagged staging file above descriptor 9. */
+static int mvs_tmp_fd(void) {
+    const char *dir = getenv("TMPDIR");
+    char tmpl[1024];
+    int n = snprintf(tmpl, sizeof tmpl, "%s/zashmvsXXXXXX",
+                     dir && *dir ? dir : "/tmp");
+    if (n < 0 || (size_t)n >= sizeof tmpl) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    int fd = mkstemp(tmpl);
+    if (fd < 0)
+        return -1;
+    unlink(tmpl);
+    sys_tmp_tag(fd);
+    int copy = sys_dupfd(fd, SYS_NFD);
+    int saved = errno;
+    close(fd);
+    errno = saved;
+    return copy;
+}
+
+/** @brief Basic syntax check before staging an MVS output path. */
+static bool mvs_path_plausible(const char *path) {
+    size_t len = strlen(path);
+    if (path[2] == '\'')
+        return len >= 5 && path[len - 1] == '\'';
+    /* //DD:NAME or //DD:NAME(MEM) */
+    const char *dd = path + 5;
+    size_t dlen = strcspn(dd, "(");
+    return dlen >= 1 && dlen <= 8;
+}
+
+bool sys_is_mvs_path(const char *path) {
+    return mvs_is_path(path);
+}
+
+/**
+ * @brief Materialize an MVS data set or DD into a readable POSIX descriptor.
+ *
+ * Small inputs (<= 512 bytes) go through a pipe with no temp file; larger
+ * ones spill to an unlinked, IBM-1047-tagged staging file.  The data set
+ * is closed before returning so its SHR ENQ is never held across a command.
+ */
+int sys_mvs_open_in(const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return -1;
+    char buf[8192];
+    size_t n = fread(buf, 1, sizeof buf, f);
+    if (ferror(f)) {
+        int errnum = errno ? errno : EIO;
+        fclose(f);
+        errno = errnum;
+        return -1;
+    }
+    /* fopen("//'...'") delivers IBM-1047 records with 0x15 delimiters even
+     * under -fzos-le-char-mode=ascii; convert to program charset for the
+     * tagged staging fd/pipe. */
+    mvs_from_ebcdic(buf, n);
+    if (feof(f) && n <= 512) {
+        fclose(f);
+        int p[2];
+        if (sys_pipe(p) < 0)
+            return -1;
+        bool ok = write_all_fd(p[1], buf, n);
+        int errnum = errno;
+        close(p[1]);
+        if (ok)
+            return p[0];
+        close(p[0]);
+        errno = errnum;
+        return -1;
+    }
+    int fd = mvs_tmp_fd();
+    if (fd < 0) {
+        int errnum = errno;
+        fclose(f);
+        errno = errnum;
+        return -1;
+    }
+    bool ok = write_all_fd(fd, buf, n);
+    while (ok && !feof(f)) {
+        n = fread(buf, 1, sizeof buf, f);
+        if (ferror(f)) {
+            ok = false;
+            if (!errno)
+                errno = EIO;
+            break;
+        }
+        if (n) {
+            mvs_from_ebcdic(buf, n);
+            if (!write_all_fd(fd, buf, n))
+                ok = false;
+        }
+    }
+    int errnum = errno;
+    fclose(f);
+    if (!ok || lseek(fd, 0, SEEK_SET) < 0) {
+        if (!errnum)
+            errnum = errno ? errno : EIO;
+        close(fd);
+        errno = errnum;
+        return -1;
+    }
+    return fd;
+}
+
+/**
+ * @brief Open a staging descriptor for writing to an MVS data set or DD.
+ *
+ * The command writes to a normal POSIX descriptor; sys_mvs_close_out()
+ * streams the staged bytes to `fopen(path, ...)` once the command finishes.
+ */
+int sys_mvs_open_out(const char *path, bool append, bool noclobber,
+                     void **out) {
+    *out = nullptr;
+    if (!mvs_path_plausible(path)) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (noclobber) {
+        FILE *probe = fopen(path, "r");
+        if (probe) {
+            fclose(probe);
+            errno = EEXIST;
+            return -1;
+        }
+    }
+    int tfd = mvs_tmp_fd();
+    if (tfd < 0)
+        return -1;
+    int wfd = sys_dupfd(tfd, SYS_NFD);
+    if (wfd < 0) {
+        int errnum = errno;
+        close(tfd);
+        errno = errnum;
+        return -1;
+    }
+    size_t plen = strlen(path);
+    mvs_out_handle *h = malloc(sizeof *h + plen + 1);
+    if (!h) {
+        close(wfd);
+        close(tfd);
+        errno = ENOMEM;
+        return -1;
+    }
+    h->fd = tfd;
+    h->append = append;
+    memcpy(h->path, path, plen + 1);
+    *out = h;
+    return wfd;
+}
+
+/**
+ * @brief Staging descriptor owned by an MVS output handle.
+ */
+int sys_mvs_out_fd(const void *out) {
+    return out ? ((const mvs_out_handle *)out)->fd : -1;
+}
+
+/**
+ * @brief Commit (or discard) a staged MVS output redirection.
+ */
+bool sys_mvs_close_out(void *out, bool commit) {
+    if (!out)
+        return true;
+    mvs_out_handle *h = out;
+    bool ok = true;
+    if (commit) {
+        if (lseek(h->fd, 0, SEEK_SET) < 0) {
+            sh_warn("cannot write %s: %s", h->path, strerror(errno));
+            ok = false;
+        } else {
+            FILE *f = h->append ? fopen(h->path, "a")
+                                : fopen(h->path, "w,recfm=*");
+            if (!f && !h->append)
+                f = fopen(h->path, "w");
+            if (!f) {
+                sh_warn("cannot create %s: %s", h->path, strerror(errno));
+                ok = false;
+            } else {
+                char buf[8192];
+                for (;;) {
+                    ssize_t r = read(h->fd, buf, sizeof buf);
+                    if (r < 0) {
+                        if (errno == EINTR)
+                            continue;
+                        sh_warn("cannot write %s: %s", h->path,
+                                strerror(errno));
+                        ok = false;
+                        break;
+                    }
+                    if (r == 0)
+                        break;
+                    mvs_to_ebcdic(buf, (size_t)r);
+                    if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) {
+                        sh_warn("cannot write %s: %s", h->path,
+                                strerror(errno ? errno : EIO));
+                        ok = false;
+                        break;
+                    }
+                }
+                if (fclose(f) != 0 && ok) {
+                    sh_warn("cannot write %s: %s", h->path,
+                            strerror(errno ? errno : EIO));
+                    ok = false;
+                }
+            }
+        }
+    }
+    close(h->fd);
+    free(h);
+    return ok;
 }
 
 /* VERIFY: whether pipe2(), O_CLOEXEC and F_DUPFD_CLOEXEC exist on the
@@ -829,11 +1116,11 @@ int sys_pipe(int fd[2]) {
         }
         int high = sys_dupfd(fd[i], SYS_NFD);
         if (high < 0) {
-            int err;
-            err = errno;
+            int errnum;
+            errnum = errno;
             close(fd[0]);
             close(fd[1]);
-            errno = err;
+            errno = errnum;
             return -1;
         }
         close(fd[i]);

@@ -69,11 +69,12 @@ typedef int csi_call_fn(csi_area *a, void *ctx);
 
 bool csi_filter_ok(const char *filter);
 bool mvs_dsn_ok(const char *dsn);
+bool mvs_is_path(const char *path);
 void csi_build(unsigned char *field, const char *filter);
 bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
                void *arg);
 bool csi_search(const char *filter, csi_area *a, csi_call_fn *call, void *ctx,
-                mvs_name_fn *fn, void *arg);
+                mvs_name_fn *fn, void *arg, bool *truncated);
 
 /* ---- PDS directories and the TIOT -------------------------------------- */
 

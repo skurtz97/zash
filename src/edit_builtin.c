@@ -782,14 +782,49 @@ static bool is_final(const completion *c, char last) {
 }
 
 /**
+ * @brief Cached completion list for Tab-to-page without re-querying CAS or fs.
+ *
+ * Cleared on every non-Tab key and before edit_readline() returns, so no
+ * memory is held outside an active paging sequence.
+ */
+typedef struct comp_pager {
+    completion c;
+    size_t offset;
+    bool active;
+} comp_pager;
+
+static comp_pager pager;
+
+static void pager_clear(void) {
+    if (!pager.active)
+        return;
+    complete_free(&pager.c);
+    pager.offset = 0;
+    pager.active = false;
+}
+
+/**
  * @brief Complete the word before the cursor (the Tab key).
  *
  * One candidate is inserted whole, followed by a space (or nothing after
  * a directory, so the next Tab descends into it).  Several candidates
- * are completed as far as they agree. If that adds nothing, they are
- * listed.
+ * are completed as far as they agree.  If that adds nothing, one screenful
+ * is listed in ls-style columns; pressing Tab again pages through the
+ * cached candidates without hitting the catalog or filesystem again.
  */
 static void complete(void) {
+    if (pager.active) {
+        if (pager.offset >= (size_t)pager.c.count)
+            pager.offset = 0;
+        size_t shown = 0;
+        char *listing = complete_listing_page(
+            &pager.c, term_cols(), term_rows(), pager.offset, &shown);
+        ob_puts(listing);
+        ob_flush();
+        free(listing);
+        pager.offset += shown;
+        return;
+    }
     completion c;
     complete_line(ed.buf, ed.pos, &c);
     if (!c.count) {
@@ -821,13 +856,22 @@ static void complete(void) {
                 insert(&c.quote, 1);
             insert(" ", 1);
         }
-    } else {
-        char *listing = complete_listing(&c, term_cols(), term_rows());
-        ob_puts(listing);
-        ob_flush();
-        free(listing);
+        complete_free(&c);
+        return;
     }
-    complete_free(&c);
+    size_t shown = 0;
+    char *listing = complete_listing_page(&c, term_cols(), term_rows(), 0,
+                                          &shown);
+    ob_puts(listing);
+    ob_flush();
+    free(listing);
+    if (shown < (size_t)c.count) {
+        pager.c = c;
+        pager.offset = shown;
+        pager.active = true;
+    } else {
+        complete_free(&c);
+    }
 }
 
 /* ---- incremental search (emacs ^R) ----------------------------------- */
@@ -1454,6 +1498,8 @@ static void interrupted(void) {
  * @return true if the line is to be accepted.
  */
 static bool edit_key(int k) {
+    if (k != '\t')
+        pager_clear();
     switch (k) {
     case '\r':
     case '\n':
@@ -1678,15 +1724,18 @@ char *edit_readline(const char *prompt, size_t *len) {
             vi_record_start();
         int k = read_key();
         if (k == K_INTR) {
+            pager_clear();
             interrupted();
             continue;
         }
         if (k == K_EOF || (k == CH_CTRL_D && ed.len == 0)) {
+            pager_clear();
             eof = true;
             break;
         }
         if (opt.vi) {
             if (ed.vi_cmd) {
+                pager_clear();
                 if (k == '\r' || k == '\n' || vi_command(k)) {
                     vi_record_stop();
                     break;
@@ -1696,6 +1745,7 @@ char *edit_readline(const char *prompt, size_t *len) {
                 continue;
             }
             if (k == CH_ESC) {
+                pager_clear();
                 ed.vi_cmd = true;
                 ed.pos = prev_char(ed.pos);
                 vi_record_done();
@@ -1708,6 +1758,7 @@ char *edit_readline(const char *prompt, size_t *len) {
             break;
         }
     }
+    pager_clear();
     ed.pos = ed.len;
     if (!eof)
         refresh();

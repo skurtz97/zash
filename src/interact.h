@@ -51,13 +51,14 @@ void edit_bind_list(void);
 
 /** @brief The result of asking what could complete a word. */
 typedef struct completion {
-    char **list;  /**< Candidate replacements for the word, sorted. */
-    int count;    /**< Number of candidates. */
-    size_t start; /**< Offset in the line where the word begins. */
-    bool quoted;  /**< The word began inside quotes: insert text as is. */
-    char quote;   /**< That quote character, to close a final candidate. */
-    bool mvs;     /**< Data set candidates: a final candidate is one that
-                       does not end in `.` or `(`. */
+    char **list;    /**< Candidate replacements for the word, sorted. */
+    int count;      /**< Number of candidates. */
+    size_t start;   /**< Offset in the line where the word begins. */
+    bool quoted;    /**< The word began inside quotes: insert text as is. */
+    char quote;     /**< That quote character, to close a final candidate. */
+    bool mvs;       /**< Data set candidates: a final candidate is one that
+                         does not end in `.` or `(`. */
+    bool truncated; /**< Catalog search hit the single-call work-area limit. */
 } completion;
 
 const char *expand_quietly(const char *raw, bool escapes);
@@ -71,6 +72,7 @@ const char *expand_quietly(const char *raw, bool escapes);
 size_t esc_seq_len(const char *s);
 void complete_line(const char *line, size_t cursor, completion *c);
 void complete_free(completion *c);
+void complete_cache_clear(void);
 /**
  * @brief A completion candidate, escaped for insertion into the line.
  *
@@ -84,17 +86,22 @@ void complete_free(completion *c);
  */
 char *complete_escaped(const char *s, size_t n, bool quoted);
 /**
- * @brief The candidates as a block of text for the terminal.
+ * @brief One screenful of candidates in ls-style column-major order.
  *
- * Columns, with the last path component of each candidate, at most one
- * screenful, then "... and N more" if some were left out.  Both editors
- * print the same thing, so one `.exp` covers both.
+ * Columns run top-to-bottom, then left-to-right across the terminal.
+ * Repeated Tab presses pass the previous end offset to page through the
+ * cached list without re-querying the catalog or filesystem.
  *
- * @param c    The candidates.
- * @param cols Terminal width.
- * @param rows Terminal height.
+ * @param c         The candidates.
+ * @param cols      Terminal width.
+ * @param rows      Terminal height.
+ * @param offset    First candidate index to show on this page.
+ * @param shown_out Receives the number of candidates printed on this page
+ *                  (may be nullptr).
  * @return Text starting and ending with a newline, for free().
  */
+char *complete_listing_page(const completion *c, size_t cols, size_t rows,
+                            size_t offset, size_t *shown_out);
 char *complete_listing(const completion *c, size_t cols, size_t rows);
 
 #endif
