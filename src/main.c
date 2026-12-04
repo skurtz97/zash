@@ -461,10 +461,7 @@ int main(int argc, char **argv) {
         opt_login = true;
 
     var_init(environ);
-    /* POSIX: the shell sets and exports PWD even when the parent had none. */
-    char cwd[PATH_MAX];
-    if (!var_get("PWD") && getcwd(cwd, sizeof cwd))
-        var_set("PWD", cwd, V_EXPORT);
+    pwd_init();
     exec_init();
     fd_open_mask = sys_init();
 

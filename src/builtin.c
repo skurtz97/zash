@@ -748,22 +748,65 @@ static int b_getopts(int argc, char **argv) {
 static char *curdir; /**< logical working directory, found on first use */
 
 /**
+ * @brief May this path stand for the working directory?
+ *
+ * POSIX: only an absolute path naming the current directory, with no `.`
+ * or `..` component.
+ */
+static bool pwd_valid(const char *pwd) {
+    if (!pwd || pwd[0] != '/')
+        return false;
+    for (const char *p = pwd; *p;) {
+        while (*p == '/')
+            p++;
+        size_t n = strcspn(p, "/");
+        if ((n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.'))
+            return false;
+        p += n;
+    }
+    struct stat a;
+    struct stat b;
+    return stat(pwd, &a) == 0 && stat(".", &b) == 0 && a.st_dev == b.st_dev &&
+           a.st_ino == b.st_ino;
+}
+
+/**
  * @brief The logical working directory: `$PWD` if it is correct, else getcwd().
  */
 static const char *get_curdir(void) {
     if (curdir)
         return curdir;
     const char *pwd = var_get("PWD");
-    struct stat a;
-    struct stat b;
-    if (pwd && pwd[0] == '/' && stat(pwd, &a) == 0 && stat(".", &b) == 0 &&
-        a.st_dev == b.st_dev && a.st_ino == b.st_ino) {
+    if (pwd_valid(pwd)) {
         curdir = xstrdup(pwd);
     } else {
         char buf[PATH_MAX];
         curdir = xstrdup(getcwd(buf, sizeof buf) ? buf : ".");
     }
     return curdir;
+}
+
+/**
+ * @brief Set `PWD` at startup.
+ *
+ * POSIX: an inherited `PWD` is kept only if pwd_valid() accepts it;
+ * otherwise the shell sets it from getcwd(), and exports it even when the
+ * parent had none.  If getcwd() fails too, a wrong `PWD` is removed
+ * rather than kept.
+ */
+void pwd_init(void) {
+    const char *pwd = var_get("PWD");
+    if (pwd_valid(pwd)) {
+        curdir = xstrdup(pwd);
+        return;
+    }
+    char buf[PATH_MAX];
+    if (getcwd(buf, sizeof buf)) {
+        curdir = xstrdup(buf);
+        var_set("PWD", buf, V_EXPORT);
+    } else if (pwd) {
+        var_unset("PWD");
+    }
 }
 
 /**
