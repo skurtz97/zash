@@ -92,7 +92,8 @@ static int cmp_str(const void *a, const void *b) {
  */
 static bool is_pattern_char(char c) {
     return c == '*' || c == '?' || c == '[' || c == ']' || c == '\\' ||
-           c == '!' || c == '^' || c == '-';
+           c == '!' || c == '^' || c == '-' || c == '+' || c == '@' ||
+           c == '(' || c == ')' || c == '|';
 }
 
 /**
@@ -137,6 +138,9 @@ static bool worth_globbing(const expansion *x) {
             continue;
         if (s[i] == '*' || s[i] == '?' || (open && s[i] == ']'))
             return true;
+        if ((s[i] == '+' || s[i] == '@' || s[i] == '!') &&
+            i + 1 < x->text.len && m[i + 1] && s[i + 1] == '(')
+            return true;
         open |= s[i] == '[';
     }
     return false;
@@ -176,7 +180,7 @@ static void put_field_bytes(expansion *x, const char *s, size_t n,
     x->sep = SEP_NONE;
     if (unquoted && !x->glob) {
         for (size_t i = 0; i < n; i++) {
-            if (s[i] == '*' || s[i] == '?' || s[i] == '[') {
+            if (s[i] == '*' || s[i] == '?' || s[i] == '[' || s[i] == '(') {
                 x->glob = true;
                 break;
             }

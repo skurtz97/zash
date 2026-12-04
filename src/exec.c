@@ -1328,7 +1328,8 @@ int call_function(func *fn, int argc, char **argv, unsigned flags) {
     shparam saved_param = shellparam;
     int saved_loop = loop_depth;
     const char *saved_arg0 = arg0;
-    options saved_opt = opt;
+    options saved_opt;
+    bool saved_xtrace = opt.xtrace;
     char *saved_exit_trap = nullptr;
     char *saved_err_trap = nullptr;
     bool ksh = fn->ksh;
@@ -1342,6 +1343,7 @@ int call_function(func *fn, int argc, char **argv, unsigned flags) {
     loop_depth = 0;
     shellparam = (shparam){argc - 1, argv + 1, nullptr};
     if (ksh) {
+        saved_opt = opt;
         arg0 = argv[0];
         trap_push_func(&saved_exit_trap, &saved_err_trap);
     }
@@ -1359,7 +1361,7 @@ int call_function(func *fn, int argc, char **argv, unsigned flags) {
         opt = saved_opt;
         trap_pop_func(saved_exit_trap, saved_err_trap, !raised);
     } else if (traced) {
-        opt.xtrace = saved_opt.xtrace;
+        opt.xtrace = saved_xtrace;
     }
     params_free(&shellparam);
     shellparam = saved_param;

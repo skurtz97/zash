@@ -1,0 +1,14 @@
+shift:2:two
+brk:1
+ret:7
+dotdd:ok
+type-dd-ok
+ulimit-dd-ok
+unset-bad:1
+unset-eq:1
+cd-Pe-ok
+autoloaded:hi
+al_fn
+function al_fn { echo autoloaded:"$1"; }
+whence-a:2
+[status 0]

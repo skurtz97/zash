@@ -677,27 +677,37 @@ static const char *get_errno_var(void) {
     return fmt_int((intmax_t)errno, buf);
 }
 
-/** @brief Reusable buffer for `$_` (last argument of previous command). */
-static char *last_arg_buf;
-/** @brief Allocated capacity of #last_arg_buf. */
+/** @brief Fast static buffer for short `$_` values (avoids heap traffic). */
+static char last_arg_small[64];
+/** @brief Active pointer for `$_` (points to #last_arg_small or heap). */
+static const char *last_arg_ptr;
+/** @brief Heap buffer for `$_` values longer than #last_arg_small. */
+static char *last_arg_heap;
+/** @brief Allocated capacity of #last_arg_heap. */
 static size_t last_arg_cap;
 
 /** @brief Update `$_` without per-command heap churn. */
 void var_set_last_arg(const char *s) {
-    if (!s)
+    if (!s || s == last_arg_ptr)
         return;
     size_t len = strlen(s) + 1;
+    if (len <= sizeof last_arg_small) {
+        memcpy(last_arg_small, s, len);
+        last_arg_ptr = last_arg_small;
+        return;
+    }
     if (len > last_arg_cap) {
-        size_t ncap = len < 64 ? 64 : len * 2;
-        last_arg_buf = xrealloc(last_arg_buf, ncap);
+        size_t ncap = len * 2;
+        last_arg_heap = xrealloc(last_arg_heap, ncap);
         last_arg_cap = ncap;
     }
-    memcpy(last_arg_buf, s, len);
+    memcpy(last_arg_heap, s, len);
+    last_arg_ptr = last_arg_heap;
 }
 
 /** @brief Value of `$_`. */
 static const char *get_underscore(void) {
-    return last_arg_buf ? last_arg_buf : (arg0 ? arg0 : "");
+    return last_arg_ptr ? last_arg_ptr : (arg0 ? arg0 : "");
 }
 
 /**

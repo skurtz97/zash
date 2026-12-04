@@ -35,7 +35,8 @@ SCRIPT: line 19: write error: No space left on device
 write error s=1
 SCRIPT: line 20: bogus: bad option name
 s=2
-s=0
+SCRIPT: line 21: unset: 1bad: bad variable name
+s=1
 SCRIPT: line 22: export: 1bad=x: bad variable name
 s=2
 SCRIPT: line 23: getopts: usage: getopts optstring name [arg ...]
