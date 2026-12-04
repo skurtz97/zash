@@ -46,7 +46,7 @@
 #   make zos-dump         z/OS: read an SVC or SYSMDUMP dump (DUMP=file)
 #   make zos-amblist      z/OS: map the program object's CSECTs with AMBLIST
 #   make dump             z/OS: assembly evidence + save-chain/SAVSTACK checks
-#   make listing          z/OS: the raw Open XL JSON listing, in build/listing/
+#   make listing          z/OS: formatted Open XL listing for sys_zos.c, in build/listing/
 #   make zos-thunkcheck   z/OS: dbx proof of the SAVSTACK/save-chain contract
 #   make world            z/OS: every build, each with its listing (see below)
 
@@ -247,15 +247,16 @@ zos-amblist: zos-ascii src/zos_os31.o
 	echo ' $(AMBLIST_STMT)' | amblist ./zash > build/zash.amblist
 	echo ' LISTOBJ' | amblist src/zos_os31.o > build/zos_os31.amblist
 
-# The raw Open XL listing for the file that calls AMODE 31 code.  It is JSON:
+# Formatted Open XL listing for the file that calls AMODE 31 code:
+# -mzos-listing=json writes the JSON intermediate, and
 # ibm-clang-listing-formatter turns it into object code plus pseudo assembly.
-# -mzos-listing-file-name names the file; without it the compiler picks one.
 listing:
 	@mkdir -p $(LISTDIR)
-	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -mzos-listing=json \
-	    -mzos-listing-file-name=$(LISTDIR)/sys_zos.json \
+	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii \
+	    -mzos-listing=json -mzos-listing-file-name=$(LISTDIR)/sys_zos.json \
 	    -c src/sys_zos.c -o $(LISTDIR)/sys_zos.o
-	@echo '$(LISTDIR)/sys_zos.json'
+	$(ZLISTFMT) -o $(LISTDIR)/sys_zos.lst $(LISTDIR)/sys_zos.json
+	@echo '$(LISTDIR)/sys_zos.lst'
 
 # Assembly evidence for the ZASHOS31 OS-linkage thunk: the HLASM listing of
 # the stub, and the compiler's own assembly at the call site.  The checks
