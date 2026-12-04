@@ -18,6 +18,7 @@
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
@@ -26,6 +27,10 @@
 #define __MVS__ 1
 
 /* <fcntl.h> with __FX (_OPEN_SYS_FILE_EXT) */
+/* getrlimit(): storage above the 2 GB bar, RACF's MEMLIMIT (sys/resource.h,
+ * value from z/OS 3.1). */
+#define RLIMIT_MEMLIMIT 7
+
 #define F_SETTAG 12
 #define F_CONTROL_CVT 13
 struct f_cnvrt {

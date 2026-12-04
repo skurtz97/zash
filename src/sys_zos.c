@@ -13,6 +13,7 @@
  */
 #include <_Ccsid.h>
 #include <_Nascii.h>
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <setjmp.h>
@@ -22,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <time.h>
@@ -1203,4 +1205,111 @@ unsigned sys_init(void) {
             mask |= 1u << i;
     }
     return mask;
+}
+
+/* ---- stack size ------------------------------------------------------ */
+
+/**
+ * @brief IBM's default STACK64 maximum: the 64-bit stack's ceiling unless
+ *        the installation or `_CEE_RUNOPTS` says otherwise.
+ */
+constexpr size_t zos_stack64_default = (size_t)128 << 20;
+
+/**
+ * @brief Parse an LE size: digits with an optional K, M or G.
+ * @return The size in bytes, or 0 if `p` does not hold one.
+ */
+static size_t le_size(const char *p, const char *end) {
+    size_t n = 0;
+    const char *q = p;
+    for (; q < end && *q >= '0' && *q <= '9'; q++) {
+        if (n > SIZE_MAX / 10 - 10)
+            return 0;
+        n = n * 10 + (size_t)(*q - '0');
+    }
+    if (q == p)
+        return 0;
+    int shift = 0;
+    if (q < end) {
+        switch (toupper((unsigned char)*q)) {
+        case 'K':
+            shift = 10;
+            break;
+        case 'M':
+            shift = 20;
+            break;
+        case 'G':
+            shift = 30;
+            break;
+        default:
+            return 0;
+        }
+        q++;
+    }
+    if (q != end || n > SIZE_MAX >> shift)
+        return 0;
+    return n << shift;
+}
+
+/**
+ * @brief The STACK64 maximum that `_CEE_RUNOPTS` sets, if it sets one.
+ *
+ * `STACK64(init,incr,max)`: the last one given wins, as in LE, and an
+ * empty or unreadable maximum leaves the default.  `THREADSTACK64` is
+ * another option and is not mistaken for it.
+ *
+ * @return The maximum in bytes, or 0 if the variable does not set one.
+ */
+static size_t runopts_stack64(void) {
+    static const char name[] = "STACK64(";
+    const char *ro = getenv("_CEE_RUNOPTS");
+    size_t found = 0;
+    for (const char *p = ro; p && *p; p++) {
+        if (p != ro && (isalnum((unsigned char)p[-1]) || p[-1] == '_'))
+            continue;
+        size_t i = 0;
+        while (name[i] && toupper((unsigned char)p[i]) == name[i])
+            i++;
+        if (name[i])
+            continue;
+        const char *arg = p + i;
+        const char *close = strchr(arg, ')');
+        if (!close)
+            break;
+        const char *c1 = memchr(arg, ',', (size_t)(close - arg));
+        const char *c2 = c1 ? memchr(c1 + 1, ',', (size_t)(close - c1 - 1))
+                            : nullptr;
+        if (c2) {
+            size_t max = le_size(c2 + 1, close);
+            if (max)
+                found = max;
+        }
+        p = close;
+    }
+    return found;
+}
+
+/**
+ * @brief How much stack the shell may count on.
+ *
+ * The 64-bit stack is LE's, above the bar.  RLIMIT_STACK is honoured when
+ * it is set; when it is unlimited (the usual case) the bound is what RACF
+ * allows above the bar, MEMLIMIT.  Either way the stack cannot grow past
+ * LE's STACK64 maximum, IBM's 128M unless `_CEE_RUNOPTS` sets another.
+ *
+ * @return The size in bytes, or 0 if nothing bounds it.
+ */
+size_t sys_stack_size(void) {
+    size_t size = 0;
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY &&
+        rl.rlim_cur > 0)
+        size = (size_t)rl.rlim_cur;
+    else if (getrlimit(RLIMIT_MEMLIMIT, &rl) == 0 &&
+             rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur > 0)
+        size = (size_t)rl.rlim_cur;
+    size_t ceiling = runopts_stack64();
+    if (!ceiling)
+        ceiling = zos_stack64_default;
+    return size && size < ceiling ? size : ceiling;
 }

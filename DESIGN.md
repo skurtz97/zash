@@ -362,11 +362,15 @@ marks are not measured.
 Each arena keeps one released chunk for reuse, so a loop body crossing a
 chunk boundary does not `malloc()` and `free()` on every iteration.
 
-Recursion depth (functions, `eval`, `.`, nested commands and expansions)
-is bounded by the stack in use, measured from a frame address
-taken in `main()` against half of `RLIMIT_STACK`, not by a count: frame
+Functions nest at most 1024 deep, and so do `eval` and `.`: ksh93's
+limit, and far past IBM's sh, which stops functions at 100. Under that,
+and for the recursion that is not counted (nested commands and
+expansions), depth is bounded by the stack in use, measured from a frame
+address taken in `main()` against half of what the system allows
+(`sys_stack_size()`: `RLIMIT_STACK`; on z/OS, `MEMLIMIT` when that is
+unlimited, and never past LE's `STACK64` maximum), capped at 32 MB. Frame
 sizes differ too much between platforms and build types for a count to
-mean anything. Running out produces "nested too deeply", not a crash.
+bound those. Either limit produces "nested too deeply", not a crash.
 Pathname expansion walks a pattern one path component per frame, so it
 stops at the same limit and leaves the word unexpanded.
 
@@ -893,6 +897,13 @@ nothing measurable. Concretely:
   here, is implemented: `pattern.c`.)
 - ksh93 and bash extras: associative arrays, `${v/pat/repl}`,
   `${v:off:len}`, floating point, process substitution.
+- A `tso` builtin. Measured on z/OS 3.1, `tsocmd` runs a TSO/E command
+  in under 0.02 s with no CPU recorded (it is not a 64-bit LE program, so
+  it pays no 28 ms start), and keeps the command's return code where
+  IBM's `/bin/tso` turns 8 into 255. In-process TSO/E (`IKJTSOEV`,
+  `IKJEFTSR`) would save that little and put an abend in a TSO service
+  into the shell's own address space. `alloc` and `free` cover the
+  dynamic allocation scripts used TSO for.
 - `MAIL` checking and FreeBSD's `-p` privileged mode. IBM's
   `/bin/sh` also takes the `-k`, `-K`, `-L` and `-t` letters, which zash
   does not: no script in the corpus uses them, and `-p` would have to
@@ -1020,8 +1031,29 @@ terminal that is the default (`jobs.c`).
 5. z/OS features: file tagging and auto-conversion, MVS data set/PDS/DD
    completion, `time`, job names, message IDs, `ZOS_*`, `tag`,
    `alloc`/`free`, and MVS/DD redirection (done and verified on z/OS).
-   The `tso` builtin is still to do.
-6. Tuning: profile on z/OS, and use HLASM where it is justified.
+   A `tso` builtin is declined; see [Deferred or
+   declined](#deferred-or-declined).
+6. File tests on MVS names. `alloc`, `free`, redirection and completion
+   treat `//'...'` and `//DD:` names as data sets and DDs; `test` and
+   `[[ ]]` still `stat()` them as UNIX paths, so every test is false.
+   POSIX leaves a path with exactly two leading slashes to the
+   implementation, so giving them their MVS meaning is within it.
+   Proposed, reusing what completion already calls:
+   - `-e //'DSN'`: the catalog has it (`IGGCSI00`).
+     `-e //'DSN(MEM)'`: and the member is in its directory
+     (`sys_pds_members()`, or a `BLDL`). `-e //DD:NAME`: the DD is
+     allocated (the TIOT, `sys_dd_names()`).
+   - `-f`: a sequential data set or a member. `-d`: a PDS or PDSE named
+     without a member, the analogue of a directory, as completion treats
+     it.
+   - `-s`: not empty, which needs an open; `-r`/`-w`: RACF access, which
+     a check-by-open would answer without an authorised service. Both
+     later, and measured.
+   - Unquoted `//DSN` takes the TSO prefix, as redirection does.
+   Cost: the operand's first two bytes are compared; anything else is
+   tested exactly as now, and off z/OS nothing changes. `zshellcheck`
+   would report such a test, since the IBM shell answers false.
+7. Tuning: profile on z/OS, and use HLASM where it is justified.
    First finding, and the largest: Language Environment's 64-bit
    start-up costs about 4 ms per `fork()` and 28 ms per program start.
    The address mode is not the cause: a bare assembler program starts
