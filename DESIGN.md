@@ -34,10 +34,11 @@ written but not yet verified on z/OS, it says so.
 16. [Testing](#testing)
 17. [Deliberate differences from other shells](#deliberate-differences-from-other-shells)
 18. [Extensions](#extensions)
-19. [The interactive layer](#the-interactive-layer)
-20. [Job control](#job-control)
-21. [Roadmap](#roadmap)
-22. [Open questions](#open-questions)
+19. [zshellcheck](#zshellcheck)
+20. [The interactive layer](#the-interactive-layer)
+21. [Job control](#job-control)
+22. [Roadmap](#roadmap)
+23. [Open questions](#open-questions)
 
 ## What zash is
 
@@ -141,6 +142,7 @@ One directory, one module per file, each with a narrow header.
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O) |
 | `zos_os31.S` | AMODE 64-to-31 `BASSM` thunk (`ZASHOS31`) for AMODE 31 services (`IGGCSI00`, `BPXWDY2`) |
 | `main.c` | startup, options, exit |
+| `zshellcheck.c` | the portability checker, a separate program ([zshellcheck](#zshellcheck)) |
 
 Everything except `sys_zos.c` compiles and runs on Linux. That is a
 design constraint, not a convenience: it is what lets the sanitizers and
@@ -891,8 +893,8 @@ nothing measurable. Concretely:
 - Indexed arrays. Variables hold one string, and arrays touch `var.c`
   and `expand.c` on the hot path. Only if real scripts need them, and
   measured first.
-- Extended globbing (`@(a|b)`, `*(x)`), co-processes (`|&`,
-  `print -p`).
+- Co-processes (`|&`, `print -p`). (Extended globbing, once listed
+  here, is implemented: `pattern.c`.)
 - ksh93 and bash extras: associative arrays, `${v/pat/repl}`,
   `${v:off:len}`, floating point, process substitution.
 - A `tso` builtin. Measured on z/OS 3.1, `tsocmd` runs a TSO/E command
@@ -906,6 +908,36 @@ nothing measurable. Concretely:
   `/bin/sh` also takes the `-k`, `-K`, `-L` and `-t` letters, which zash
   does not: no script in the corpus uses them, and `-p` would have to
   ignore `ENV`, `PATH` and the exported environment to mean anything.
+
+## zshellcheck
+
+`zshellcheck` (`src/zshellcheck.c`) reports what in a script POSIX.1-2024
+sh or the z/OS `/bin/sh` lacks. It is zash's parser (`parser.c`,
+`input.c`, `alias.c`, `util.c`) with its own `main()`, built as a separate
+program so that zash carries none of it. It runs nothing: it parses the
+whole file and walks the tree.
+
+- The tree shows most constructs (`[[ ]]`, `(( ))`, `select`, `function
+  name {`, `;&`), and the walker reads command names, options and
+  arithmetic text. The one construct the parser consumes without trace is
+  `$'...'`, which it decodes as it reads; `parser.c` reports it through
+  `PARSER_NOTE()`, which is empty unless `ZASH_CHECK` is defined, so
+  zash's `parser.o` is the same machine code with or without the hook.
+- The shell-core symbols the shared files reach (error unwinding, `PATH`
+  lookup for `alias -t`, interactive input) have one-line definitions in
+  `zshellcheck.c`, so the evaluator is not linked.
+- A function the script defines is not reported as the builtin of the
+  same name from its definition on.
+
+What the z/OS `/bin/sh` has and lacks was measured on z/OS 3.1 by running
+each construct, with and without `set -o korn` (which changes nothing):
+
+| The z/OS `/bin/sh` has | It lacks |
+| --- | --- |
+| `[[ ]]` (not `=~`), `function name {`, `select` | `(( ))`, `[[ =~ ]]`, extended globs, `$'...'`, `;&` |
+| `typeset`, `integer`, `let`, `print`, `whence`, `autoload`, `functions` | `**`, `++`/`--` and `,` in arithmetic |
+| `base#number`, `alias -t`, `read -u`, `trap ... ERR/DEBUG` | `local`, `read -t`, `read -d`, `cd -e`, `trap -p` |
+| `$RANDOM`, `$SECONDS`, `type` | `set -o pipefail`, `echo -n`, `test ==`, `test <`/`>` |
 
 ## The interactive layer
 

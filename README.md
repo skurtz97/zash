@@ -22,6 +22,7 @@ It is written from scratch in C23. No code is taken from another shell.
 - [Non-goals](#non-goals)
 - [Toolchain](#toolchain)
 - [Building](#building)
+- [Checking a script's portability](#checking-a-scripts-portability)
 - [Testing](#testing)
 - [Status](#status)
 - [Recommendations](#recommendations)
@@ -50,9 +51,10 @@ zash is for shops that care about that:
 It aims to be the dash of z/OS, but more usable interactively, and the
 successor to the shell it replaces: IBM's `/bin/sh` is of the KornShell
 line, and the ksh88 constructs z/OS scripts use (`print`, `whence`,
-`typeset`, `function f { }`, `[[ ]]`, `(( ))`, `let`, aliases, `trap ...
-ERR`, `read -t`) are all here, so a script written for the IBM shell
-runs under zash unchanged. Where the two do differ, it is because the IBM
+`typeset`, `function f { }`, `[[ ]]`, `let`, `select`, aliases, `trap
+... ERR`, `read -u`) are all here, so a script written for the IBM shell
+runs under zash unchanged.  (`(( ))` and `read -t` are here too, but the
+IBM shell has neither: `zshellcheck` below says what it lacks.) Where the two do differ, it is because the IBM
 shell departs from POSIX, or because the feature is one zash declines;
 [Deliberate differences](DESIGN.md#deliberate-differences-from-other-shells)
 says which, and `bench/README.md` records every difference the two shells
@@ -74,7 +76,7 @@ show on the POSIX test corpus.
    no terminfo or curses dependency, and a non-interactive shell never
    initialises it.
 4. The Korn shell features z/OS scripts actually use: `print`,
-   `whence`, `typeset`, `function name { }`, `(( ))`, `let`, aliases.
+   `whence`, `typeset`, `function name { }`, `let`, aliases.
    They are accepted only where they cost other scripts nothing.
 5. ASCII or EBCDIC, chosen at compile time. The source makes no
    assumption about the character set.
@@ -164,6 +166,27 @@ Chrome/Chromium to turn the two Markdown documents into HTML and PDF, and
 On z/OS the tree carries a zopen `buildenv`, so `zopen build -gp`
 builds both test passes, installs into `$ZOPEN_INSTALL_DIR`, and writes a
 pax under `install/`.  `zopen build -s` stops in the prepared shell.
+
+## Checking a script's portability
+
+`zshellcheck` reports what in a script POSIX sh or the z/OS `/bin/sh`
+would not run, so that a script written under zash can be kept to what
+the old shell runs as well:
+
+```sh
+$ make zshellcheck
+$ ./zshellcheck -t ibm deploy.sh
+deploy.sh:12: (( )) arithmetic command (not in z/OS sh)
+deploy.sh:30: set -o pipefail (not in z/OS sh)
+```
+
+It is a separate program built from zash's own parser; zash carries none
+of it. `-t posix` reports what POSIX.1-2024 sh lacks, `-t ibm` what the
+z/OS `/bin/sh` lacks, and the default both. What the IBM shell lacks was
+measured on z/OS, not taken from the ksh88 documentation
+([DESIGN.md](DESIGN.md#zshellcheck) has the list). Exit status 0 means
+nothing was found, 1 that something was, 2 an error. See
+`man/zshellcheck.1`.
 
 ## Testing
 

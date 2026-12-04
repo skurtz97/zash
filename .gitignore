@@ -1,4 +1,5 @@
 /zash*
+/zshellcheck*
 *.o
 *.amblist
 compile_commands.json
