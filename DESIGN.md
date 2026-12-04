@@ -997,7 +997,27 @@ terminal that is the default (`jobs.c`).
    `alloc`/`free`, and MVS/DD redirection (done and verified on z/OS).
    A `tso` builtin is declined; see [Deferred or
    declined](#deferred-or-declined).
-6. Tuning: profile on z/OS, and use HLASM where it is justified.
+6. File tests on MVS names. `alloc`, `free`, redirection and completion
+   treat `//'...'` and `//DD:` names as data sets and DDs; `test` and
+   `[[ ]]` still `stat()` them as UNIX paths, so every test is false.
+   POSIX leaves a path with exactly two leading slashes to the
+   implementation, so giving them their MVS meaning is within it.
+   Proposed, reusing what completion already calls:
+   - `-e //'DSN'`: the catalog has it (`IGGCSI00`).
+     `-e //'DSN(MEM)'`: and the member is in its directory
+     (`sys_pds_members()`, or a `BLDL`). `-e //DD:NAME`: the DD is
+     allocated (the TIOT, `sys_dd_names()`).
+   - `-f`: a sequential data set or a member. `-d`: a PDS or PDSE named
+     without a member, the analogue of a directory, as completion treats
+     it.
+   - `-s`: not empty, which needs an open; `-r`/`-w`: RACF access, which
+     a check-by-open would answer without an authorised service. Both
+     later, and measured.
+   - Unquoted `//DSN` takes the TSO prefix, as redirection does.
+   Cost: the operand's first two bytes are compared; anything else is
+   tested exactly as now, and off z/OS nothing changes. `zshellcheck`
+   would report such a test, since the IBM shell answers false.
+7. Tuning: profile on z/OS, and use HLASM where it is justified.
    First finding, and the largest: Language Environment's 64-bit
    start-up costs about 4 ms per `fork()` and 28 ms per program start.
    The address mode is not the cause: a bare assembler program starts

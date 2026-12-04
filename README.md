@@ -393,10 +393,15 @@ On z/OS, `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
 `ZOS_*` variables, MVS data set/PDS/PDSE/DD Tab completion, MVS/DD
 redirection, manual pages (`man/zash.1`, `man/zashbuiltins.1`), all
 `sys_zos.c` hardware checks, and the `_BPX_SHAREAS` benchmark sweep are
-complete. Remaining item:
+complete. Remaining items:
 
 1. The editor on a real terminal: interactive tests on a 3270-style
    terminal.
+2. `test` and `[[ ]]` on MVS names, so that a script can ask about a data
+   set the way it asks about a file before it `alloc`s or redirects to
+   it: `[ -e "//'SKURTZ.JCL(TEST)'" ]`, `[ -d "//'SKURTZ.JCL'" ]`,
+   `[ -e //DD:SYSIN ]`. Today every such test is false, in zash and in
+   the IBM shell alike, because the name is looked up as a UNIX path.
 
 A `tso` builtin was on this list and is declined: `tsocmd` runs a TSO/E
 command in under 0.02 s with no measurable CPU and keeps its return code,
