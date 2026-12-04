@@ -1,0 +1,11 @@
+$ echo one
+one
+$ exit
+victim: precious
+histsave: still a link
+$ echo after
+after
+$ exit
+$ echo tail-mark
+$ exit
+[status 0]
