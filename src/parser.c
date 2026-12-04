@@ -33,6 +33,7 @@ typedef enum tok_kind {
     T_LP,
     T_RP,
     T_DSEMI,
+    T_SEMIAMP,
     T_WORD,
     T_REDIR,
 } tok_kind;
@@ -969,6 +970,8 @@ static void lex_token(void) {
     case ';':
         if ((c = pgetc()) == ';') {
             tok.t = T_DSEMI;
+        } else if (c == '&') {
+            tok.t = T_SEMIAMP;
         } else {
             unget(c);
             tok.t = T_SEMI;
@@ -1118,6 +1121,8 @@ static const char *token_text(void) {
         return ")";
     case T_DSEMI:
         return ";;";
+    case T_SEMIAMP:
+        return ";&";
     case T_REDIR:
         return "redirection";
     case T_WORD:
@@ -1476,6 +1481,9 @@ static node *parse_case(void) {
         itail = &item->next;
         if (peek() == T_DSEMI) {
             consume();
+        } else if (peek() == T_SEMIAMP) {
+            consume();
+            item->fallthrough = true;
         } else if (!peek_kw(KW_ESAC)) {
             unexpected();
         }

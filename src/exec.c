@@ -2032,13 +2032,24 @@ static int eval_for(node *n, unsigned flags) {
 static int eval_case(node *n, unsigned flags) {
     const char *subject = expand_string(n->u.case_.subject->parts, XS_TILDE);
     const char *end = subject + strlen(subject);
+    int status = 0;
+    bool matched = false;
     for (caseitem *it = n->u.case_.items; it; it = it->next) {
-        for (const word *w = it->patterns; w; w = w->next) {
-            if (pat_match(expand_pattern(w->parts), subject, end))
-                return it->body ? eval_node(it->body, flags) : 0;
+        if (!matched) {
+            for (const word *w = it->patterns; w; w = w->next) {
+                if (pat_match(expand_pattern(w->parts), subject, end)) {
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if (matched) {
+            status = it->body ? eval_node(it->body, flags) : 0;
+            if (!it->fallthrough || skip_kind != SKIP_NONE)
+                break;
         }
     }
-    return 0;
+    return status;
 }
 
 /**

@@ -251,7 +251,7 @@ int builtin_free(int argc, char **argv);
 int builtin_fc(int argc, char **argv);
 int builtin_alias(int argc, char **argv);
 int builtin_unalias(int argc, char **argv);
-int describe_command(const char *name, bool verbose);
+int describe_command(const char *name, bool verbose, unsigned flags);
 void getopts_reset(const char *value);
 bool out_escaped(output *o, const char *s, bool echo_style);
 

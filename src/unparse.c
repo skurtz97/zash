@@ -313,7 +313,7 @@ static void put_node(strbuf *sb, const node *n) {
                 sb_puts(sb, w->next ? "|" : ") ");
             }
             put_body(sb, it->body);
-            sb_puts(sb, ";; ");
+            sb_puts(sb, it->fallthrough ? ";& " : ";; ");
         }
         sb_puts(sb, "esac");
         break;
