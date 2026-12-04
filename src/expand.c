@@ -292,6 +292,10 @@ static size_t expand_tilde(expansion *x, const char *s, size_t n, bool assign,
     const char *home;
     if (e == 1) {
         home = var_get("HOME");
+    } else if (e == 2 && s[1] == '+') {
+        home = var_get("PWD");
+    } else if (e == 2 && s[1] == '-') {
+        home = var_get("OLDPWD");
     } else {
         const struct passwd *pw =
             getpwnam(arena_strndup(&scratch, s + 1, e - 1));
@@ -364,8 +368,7 @@ static const char *join_params(char sep) {
  * @param op  Which trim.
  * @return The joined string, in scratch memory.
  */
-static const char *join_params_trimmed(char sep, const char *pat,
-                                       param_op op) {
+static const char *join_params_trimmed(char sep, const char *pat, param_op op) {
     strbuf sb;
     sb_init(&sb, &scratch);
     for (int i = 0; i < shellparam.n; i++) {
@@ -402,9 +405,8 @@ static void expand_all_params(expansion *x, char which, bool quoted,
         return;
     }
     if (quoted && which == '*') {
-        const char *s =
-            pat ? join_params_trimmed(ifs_first, pat, op)
-                : join_params(ifs_first);
+        const char *s = pat ? join_params_trimmed(ifs_first, pat, op)
+                            : join_params(ifs_first);
         emit_quoted(x, s, strlen(s));
         return;
     }

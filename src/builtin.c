@@ -194,10 +194,31 @@ static int b_dot(int argc, char **argv) {
 
     input_push_fd(high, false);
     dot_depth++;
+    shparam saved_param = shellparam;
+    bool has_args = argc > 2;
+    if (has_args) {
+        shellparam = (shparam){0, nullptr, nullptr};
+        params_set(argv + 2, argc - 2);
+    }
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    bool raised = false;
     exitstatus = 0;
-    run_input(0);
+    if (setjmp(jl.buf) == 0) {
+        exc_catch(&jl);
+        run_input(0);
+    } else {
+        raised = true;
+    }
+    exc_handler = prev;
+    if (has_args) {
+        params_free(&shellparam);
+        shellparam = saved_param;
+    }
     dot_depth--;
     input_pop();
+    if (raised)
+        exc_raise(exc_code);
     if (skip_kind == SKIP_RETURN)
         skip_kind = SKIP_NONE;
     return exitstatus;
@@ -362,9 +383,10 @@ static int b_shift(int argc, char **argv) {
 static int b_read(int argc, char **argv) {
     static char *default_vars[] = {"REPLY", nullptr};
     bool raw = false;
-    char delim = '\n';   /* -d: record terminator ("" -> NUL) */
-    int fd = 0;          /* -u: the descriptor to read from */
-    double timeout = -1; /* seconds; negative: wait for ever */
+    bool save_hist = false; /* -s: append the line to history */
+    char delim = '\n';      /* -d: record terminator ("" -> NUL) */
+    int fd = 0;             /* -u: the descriptor to read from */
+    double timeout = -1;    /* seconds; negative: wait for ever */
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
         if (!strcmp(argv[i], "--")) {
@@ -374,9 +396,12 @@ static int b_read(int argc, char **argv) {
         for (const char *p = argv[i] + 1; *p; p++) {
             if (*p == 'r') {
                 raw = true;
+            } else if (*p == 's') {
+                save_hist = true;
             } else if (*p == 'd') {
-                const char *d =
-                    p[1] ? p + 1 : i + 1 < argc ? argv[++i] : nullptr;
+                const char *d = p[1]           ? p + 1
+                                : i + 1 < argc ? argv[++i]
+                                               : nullptr;
                 if (!d) {
                     sh_warn("read: -d: delimiter expected");
                     return 2;
@@ -414,6 +439,12 @@ static int b_read(int argc, char **argv) {
         }
     }
     struct timeval deadline = {0};
+    if (timeout < 0 && isatty(fd)) {
+        const char *tm = var_get("TMOUT");
+        long t;
+        if (tm && parse_long(tm, &t) && t > 0)
+            timeout = (double)t;
+    }
     if (timeout >= 0) {
         gettimeofday(&deadline, nullptr);
         deadline.tv_sec += (time_t)timeout;
@@ -425,11 +456,23 @@ static int b_read(int argc, char **argv) {
         }
     }
     char **vars = i < argc ? argv + i : default_vars;
+    const char *prompt = nullptr;
+    if (i < argc) {
+        const char *q = strchr(vars[0], '?');
+        if (q) {
+            vars[0] = arena_strndup(&scratch, vars[0], (size_t)(q - vars[0]));
+            prompt = q + 1;
+        }
+    }
     for (char **v = vars; *v; v++) {
         if (!is_name(*v)) {
             sh_warn("read: %s: bad variable name", *v);
             return 2;
         }
+    }
+    if (prompt && (opt.interactive || isatty(fd))) {
+        out_puts(&out2, prompt);
+        out_flush(&out2);
     }
 
     /*
@@ -514,6 +557,8 @@ static int b_read(int argc, char **argv) {
     }
     if (seekable && pos < have)
         lseek(fd, -(off_t)(have - pos), SEEK_CUR);
+    if (save_hist && opt.interactive && (!eof || line.len > 0))
+        hist_add(sb_cstr(&line), line.len, false);
 
     /* Split into the variables; the last one takes the rest of the line. */
     const char *s = sb_cstr(&line);
@@ -816,24 +861,43 @@ static int b_cd(int argc, char **argv) {
             }
         }
     }
-    const char *dest = i < argc ? argv[i] : var_get("HOME");
-    if (!dest) {
-        sh_warn("cd: HOME not set");
-        return 1;
-    }
-    if (!strcmp(dest, "-")) {
-        dest = var_get("OLDPWD");
-        if (!dest) {
-            sh_warn("cd: OLDPWD not set");
-            return 1;
-        }
-        print = true;
-    } else {
-        dest = cdpath_search(dest, &print);
-    }
-
     const char *old =
         arena_strndup(&scratch, get_curdir(), strlen(get_curdir()));
+    const char *dest;
+    if (argc - i >= 2) {
+        /* ksh88: `cd old new` replaces first occurrence of `old` in PWD. */
+        const char *sub_old = argv[i];
+        const char *sub_new = argv[i + 1];
+        const char *at = strstr(old, sub_old);
+        if (!at) {
+            sh_warn("cd: bad substitution");
+            return 1;
+        }
+        strbuf sb;
+        sb_init(&sb, &scratch);
+        sb_put(&sb, old, (size_t)(at - old));
+        sb_puts(&sb, sub_new);
+        sb_puts(&sb, at + strlen(sub_old));
+        dest = sb_cstr(&sb);
+        print = true;
+    } else {
+        dest = i < argc ? argv[i] : var_get("HOME");
+        if (!dest) {
+            sh_warn("cd: HOME not set");
+            return 1;
+        }
+        if (!strcmp(dest, "-")) {
+            dest = var_get("OLDPWD");
+            if (!dest) {
+                sh_warn("cd: OLDPWD not set");
+                return 1;
+            }
+            print = true;
+        } else {
+            dest = cdpath_search(dest, &print);
+        }
+    }
+
     const char *target = dest[0] == '/' ? dest : join_path(old, dest);
     if (!physical) {
         target = normalize_path(target);

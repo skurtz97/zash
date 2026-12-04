@@ -33,7 +33,8 @@
 
 /* IGGCSI00 and BPXWDY2 are AMODE 31 OS-linkage modules.  Under -m64 they are
  * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.S)
- * with all control blocks and work areas allocated below 2 GB via __malloc31. */
+ * with all control blocks and work areas allocated below 2 GB via __malloc31.
+ */
 
 /**
  * @brief Describe a signal.
@@ -630,7 +631,8 @@ constexpr unsigned CSI_WORK = 8192; /**< work area for one IGGCSI00 search */
 /** @brief Minimum interval (ms) between live IGGCSI00 calls to protect CAS. */
 static constexpr long CSI_COOLDOWN_MS = 500;
 
-/** @brief One search's 31-bit storage: taken per search, freed before return. */
+/** @brief One search's 31-bit storage: taken per search, freed before return.
+ */
 typedef struct csi_req {
     os31_blk blk;
     unsigned char field[CSI_FIELD_LEN];
@@ -1053,8 +1055,8 @@ bool sys_mvs_close_out(void *out, bool commit) {
             sh_warn("cannot write %s: %s", h->path, strerror(errno));
             ok = false;
         } else {
-            FILE *f = h->append ? fopen(h->path, "a")
-                                : fopen(h->path, "w,recfm=*");
+            FILE *f =
+                h->append ? fopen(h->path, "a") : fopen(h->path, "w,recfm=*");
             if (!f && !h->append)
                 f = fopen(h->path, "w");
             if (!f) {

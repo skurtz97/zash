@@ -61,12 +61,16 @@ static const struct {
 
 /** @brief Pseudo-signal number of the Korn shell ERR trap. */
 #define TRAP_ERR (MAXSIG + 1)
+/** @brief Pseudo-signal number of the Korn shell DEBUG trap. */
+#define TRAP_DEBUG (MAXSIG + 2)
+/** @brief Highest trap slot index. */
+#define TRAP_MAX TRAP_DEBUG
 
 /**
- * @brief Trap actions.  Index 0 is the EXIT trap and TRAP_ERR the ERR trap.
- * nullptr means default, an empty string means ignore.
+ * @brief Trap actions.  Index 0 is the EXIT trap, TRAP_ERR is ERR, and
+ * TRAP_DEBUG is DEBUG. nullptr means default, an empty string means ignore.
  */
-static char *trap_action[MAXSIG + 2];
+static char *trap_action[TRAP_MAX + 1];
 
 /**
  * @brief In a subshell: the traps of the shell that started it, kept for
@@ -75,7 +79,7 @@ static char *trap_action[MAXSIG + 2];
  * POSIX wants `$(trap)` to print the invoking shell's traps even though
  * the subshell's own traps have been reset.
  */
-static char *parent_action[MAXSIG + 2];
+static char *parent_action[TRAP_MAX + 1];
 /**
  * @brief parent_action is what `trap` should print (no trap has been set in
  * this subshell yet).
@@ -84,6 +88,8 @@ static bool show_parent;
 
 /** @brief An ERR trap is set. eval_node() tests this after a failure. */
 bool trap_err_set;
+/** @brief A DEBUG trap is set. eval_node() tests this after each command. */
+bool trap_debug_set;
 /**
  * @brief Job control is on: the terminal stop signals are ignored.
  */
@@ -244,14 +250,16 @@ static bool ignored_on_entry(int sig) {
  * @param action Command text. "" to ignore. nullptr for the default.
  */
 static void set_trap(int sig, const char *action) {
-    if (sig && sig != TRAP_ERR && ignored_on_entry(sig))
+    if (sig && sig <= MAXSIG && ignored_on_entry(sig))
         return;
     free(trap_action[sig]);
     trap_action[sig] = action ? xstrdup(action) : nullptr;
     show_parent = false;
     if (sig == TRAP_ERR)
         trap_err_set = action && *action;
-    if (!sig || sig == TRAP_ERR)
+    if (sig == TRAP_DEBUG)
+        trap_debug_set = action && *action;
+    if (!sig || sig > MAXSIG)
         return;
     if (!action)
         set_handler(sig, default_handler(sig));
@@ -322,7 +330,7 @@ void trap_poll(void) {
  * default.
  */
 void trap_reset_child(void) {
-    for (int sig = 0; sig <= TRAP_ERR; sig++) {
+    for (int sig = 0; sig <= TRAP_MAX; sig++) {
         if (!show_parent) {
             free(parent_action[sig]);
             parent_action[sig] = nullptr;
@@ -334,11 +342,12 @@ void trap_reset_child(void) {
         else
             free(trap_action[sig]);
         trap_action[sig] = nullptr;
-        if (sig && sig != TRAP_ERR)
+        if (sig && sig <= MAXSIG)
             set_handler(sig, SIG_DFL);
     }
     show_parent = true;
     trap_err_set = false;
+    trap_debug_set = false;
     if (have_shell_ignored) {
         if (!trap_action[SIGINT])
             set_handler(SIGINT, SIG_DFL);
@@ -406,6 +415,80 @@ void trap_run_err(void) {
 }
 
 /**
+ * @brief Run the DEBUG trap after each command.
+ *
+ * The action sees `$?` and does not change it; commands inside the action
+ * do not trigger DEBUG recursively.
+ */
+void trap_run_debug(void) {
+    static bool running;
+    const char *action = trap_action[TRAP_DEBUG];
+    if (running || !action || !*action)
+        return;
+    running = true;
+    int saved = exitstatus;
+    arena_marker mark = arena_mark(&scratch);
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    if (setjmp(jl.buf) == 0) {
+        exc_catch(&jl);
+        eval_string(arena_strndup(&scratch, action, strlen(action)), 0);
+    } else {
+        exc_handler = prev;
+        running = false;
+        exc_raise(exc_code);
+    }
+    exc_handler = prev;
+    arena_release(&scratch, mark);
+    exitstatus = saved;
+    running = false;
+}
+
+/**
+ * @brief Save EXIT and ERR traps when entering a ksh `function f { }`.
+ *
+ * Inside a ksh-style function, EXIT and ERR traps are local and start
+ * unset (the caller's traps are restored on return).
+ */
+void trap_push_func(char **saved_exit, char **saved_err) {
+    *saved_exit = trap_action[0];
+    *saved_err = trap_action[TRAP_ERR];
+    trap_action[0] = nullptr;
+    trap_action[TRAP_ERR] = nullptr;
+    trap_err_set = false;
+}
+
+/**
+ * @brief Run any function-local EXIT trap and restore the caller's EXIT/ERR
+ *        traps when leaving a ksh `function f { }`.
+ */
+void trap_pop_func(char *saved_exit, char *saved_err, bool run_exit) {
+    char *fn_exit = trap_action[0];
+    trap_action[0] = saved_exit;
+    free(trap_action[TRAP_ERR]);
+    trap_action[TRAP_ERR] = saved_err;
+    trap_err_set = saved_err && *saved_err;
+    if (fn_exit) {
+        if (run_exit && *fn_exit) {
+            int saved = exitstatus;
+            jmploc jl;
+            jmploc *prev = exc_handler;
+            if (setjmp(jl.buf) == 0) {
+                exc_catch(&jl);
+                eval_string(fn_exit, 0);
+            } else {
+                exc_handler = prev;
+                free(fn_exit);
+                exc_raise(exc_code);
+            }
+            exc_handler = prev;
+            exitstatus = saved;
+        }
+        free(fn_exit);
+    }
+}
+
+/**
  * @brief Is an EXIT trap set?
  */
 bool trap_has_exit(void) {
@@ -415,14 +498,14 @@ bool trap_has_exit(void) {
 /**
  * @brief Must something run after the last command?
  *
- * The EXIT trap and the ERR trap both run after the command that ends the
- * shell, so when either is set the last command may not replace the
+ * The EXIT trap, ERR trap and DEBUG trap all run after the command that
+ * ends the shell, so when any is set the last command may not replace the
  * shell: the process would be gone before the trap could run.
  *
- * @return true if the EXIT or the ERR trap is set.
+ * @return true if EXIT, ERR or DEBUG is set.
  */
 bool trap_after_last(void) {
-    return trap_has_exit() || trap_err_set;
+    return trap_has_exit() || trap_err_set || trap_debug_set;
 }
 
 /**
@@ -449,6 +532,8 @@ static const char *signal_name(int sig) {
         return "EXIT";
     if (sig == TRAP_ERR)
         return "ERR";
+    if (sig == TRAP_DEBUG)
+        return "DEBUG";
     for (size_t i = 0; i < ARRAY_LEN(signames); i++) {
         if (signames[i].sig == sig)
             return signames[i].name;
@@ -468,6 +553,8 @@ static int signal_number(const char *s) {
         return 0;
     if (!strcasecmp(s, "ERR"))
         return TRAP_ERR;
+    if (!strcasecmp(s, "DEBUG"))
+        return TRAP_DEBUG;
     if (!strncasecmp(s, "SIG", 3))
         s += 3;
     for (size_t i = 0; i < ARRAY_LEN(signames); i++) {
@@ -521,7 +608,7 @@ int builtin_trap(int argc, char **argv) {
     if (i < argc && !strcmp(argv[i], "--"))
         i++;
     if (i >= argc) {
-        for (int sig = 0; sig <= TRAP_ERR; sig++)
+        for (int sig = 0; sig <= TRAP_MAX; sig++)
             print_trap(sig);
         return 0;
     }
@@ -566,15 +653,19 @@ int builtin_kill(int argc, char **argv) {
     if (i < argc && !strcmp(argv[i], "-l")) {
         if (i + 1 < argc) {
             long n;
-            int s;
-            if (parse_long(argv[i + 1], &n))
-                s = (int)(n > 128 ? n - 128 : n);
-            else /* ksh also takes the name: kill -l TERM */
-                s = signal_number(argv[i + 1]);
-            if (s < 0)
+            if (parse_long(argv[i + 1], &n)) {
+                int s = (int)(n > 128 ? n - 128 : n);
+                if (s < 0 || s > MAXSIG)
+                    return 2;
+                print_signal(s);
+                out_putc(&out1, '\n');
+                return 0;
+            }
+            /* ksh: kill -l NAME prints the signal number. */
+            int s = signal_number(argv[i + 1]);
+            if (s < 0 || s > MAXSIG)
                 return 2;
-            print_signal(s);
-            out_putc(&out1, '\n');
+            out_printf(&out1, "%d\n", s);
             return 0;
         }
         for (size_t k = 0; k < ARRAY_LEN(signames); k++)

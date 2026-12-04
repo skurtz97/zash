@@ -278,11 +278,19 @@ static void glob_from(globber *g, const char *pat) {
             g->path.len = dirlen;
             sb_puts(&g->path, name);
             /* readdir() already named this entry: the last component needs
-             * no lstat(), only a literal tail or a trailing `/` does. */
-            if (!*rest)
+             * no lstat(), only a literal tail, a trailing `/` or markdirs does.
+             */
+            if (!*rest) {
+                if (opt.markdirs) {
+                    struct stat st;
+                    if (stat(sb_cstr(&g->path), &st) == 0 &&
+                        S_ISDIR(st.st_mode))
+                        sb_putc(&g->path, '/');
+                }
                 g->add(g->ctx, sb_cstr(&g->path));
-            else
+            } else {
                 glob_from(g, rest);
+            }
         }
         closedir(dir);
     }
