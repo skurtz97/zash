@@ -544,8 +544,8 @@ int main(int argc, char **argv) {
     const char *skip_env = getenv("ZASH_TEST_SKIP");
     const char *wrap_env = getenv("ZASH_TEST_WRAP");
     const char *exp_suffix = getenv("ZASH_EXP_SUFFIX");
-    static const char zos_skip[] =
-        "posix/printf-ext zash/ash-differences zash/script-errors";
+    if (is_zos && (!exp_suffix || !*exp_suffix))
+        exp_suffix = ".zos";
 
     /* Parse ZASH_TEST_WRAP into words (if set). */
     char *wrap_copy = wrap_env && *wrap_env ? strdup(wrap_env) : nullptr;
@@ -588,12 +588,6 @@ int main(int argc, char **argv) {
             continue;
         if (in_word_list(skip_env, all[i].name))
             continue;
-        if (is_zos && in_word_list(zos_skip, all[i].name)) {
-            skip++;
-            if (verbose)
-                printf("skip %s (character set)\n", all[i].name);
-            continue;
-        }
         queue[nqueue++] = i;
     }
 

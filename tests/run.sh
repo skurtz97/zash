@@ -65,6 +65,12 @@ Linux) platform=linux ;;
 OS/390) platform=zos ;;
 *) platform=none ;;
 esac
+# z/OS records its own expected output where the character set or the
+# system's idea of a directory changes the answer.
+if [ "$platform" = zos ] && [ -z "$ZASH_EXP_SUFFIX" ]; then
+    ZASH_EXP_SUFFIX=.zos
+    export ZASH_EXP_SUFFIX
+fi
 # The .exp files were recorded with GNU tools.  z/OS puts its own versions
 # first on PATH, so give the tests the GNU ones where they differ.  They are
 # links, not shell scripts: a script found on PATH loses its stdin pipe
@@ -87,14 +93,6 @@ drop=
 if [ "$platform" = zos ]; then
     drop='/^CEE5[0-9][0-9][0-9]S The signal SIG.* was received\.$/d;/EDC[0-9][0-9][0-9][0-9]I /{s/EDC[0-9][0-9][0-9][0-9]I //;s/\.$//;}'
 fi
-# Tests whose .exp records what GNU od printed on Linux.  On z/OS the GNU
-# tools are ASCII programs and the shell writes IBM-1047 into the pipe, so
-# those bytes reach od as octal escapes -- even /bin/sh cannot produce the
-# recorded text, and the character set cannot be fixed from the shell side.
-# zash/script-errors: a directory reads as empty input and bit mode does not
-# decide access here, so its two POSIX cases cannot happen; tests/zos/
-# script-errors records what does.
-zos_skip="posix/printf-ext zash/ash-differences zash/script-errors"
 # IBM cmp and diff give up on output holding NUL bytes, which posix/printf-ext
 # produces on purpose.
 cmpcmd=$(command -v gcmp || echo cmp)
@@ -123,15 +121,6 @@ for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
     esac
     case " $ZASH_TEST_SKIP " in
     *" $name "*) continue ;;
-    esac
-    case " $zos_skip " in
-    *" $name "*)
-        if [ "$platform" = zos ]; then
-            skip=$((skip + 1))
-            [ "$verbose" = 1 ] && echo "skip $name (character set)"
-            continue
-        fi
-        ;;
     esac
     dir=$work/d
     rm -rf "$dir"
