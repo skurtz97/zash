@@ -127,12 +127,19 @@ void hist_add(const char *line, size_t len, bool append) {
  * a bottomless file.  Both are refused, and so is a symlink itself where the
  * system has O_NOFOLLOW; the stat covers the systems that do not.
  *
+ * The checks can only run on an open descriptor, so the open must not do
+ * anything first: O_NONBLOCK keeps a FIFO from blocking until a peer opens
+ * it, and O_TRUNC is held back and done with ftruncate() once the file has
+ * passed, so that another user's writable file is never emptied.
+ *
  * @param path  The file name.
  * @param flags open(2) flags.
  * @param mode  Creation mode.
  * @return A descriptor, or -1 with errno set.
  */
 static int hist_open(const char *path, int flags, mode_t mode) {
+    bool trunc = flags & O_TRUNC;
+    flags = (flags & ~O_TRUNC) | O_NONBLOCK;
 #ifdef O_NOFOLLOW
     flags |= O_NOFOLLOW;
 #endif
@@ -140,7 +147,9 @@ static int hist_open(const char *path, int flags, mode_t mode) {
     if (fd < 0)
         return -1;
     struct stat st;
-    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
+    errno = 0;
+    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != geteuid() || (trunc && ftruncate(fd, 0) < 0)) {
         int errnum = errno ? errno : EACCES;
         close(fd);
         errno = errnum;
@@ -225,8 +234,7 @@ void hist_save(void) {
     const char *path = var_get("HISTFILE");
     if (!path || !*path || !hist_n)
         return;
-    int fd = hist_open(path, O_WRONLY | O_CREAT | O_TRUNC,
-                       S_IRUSR | S_IWUSR);
+    int fd = hist_open(path, O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
     if (fd < 0)
         return;
     char buf[1024];
