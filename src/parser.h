@@ -94,4 +94,22 @@ wpart *parse_text_parts(arena *a, const char *s, size_t len);
 void parser_save(void *state);
 void parser_restore(const void *state);
 
+/**
+ * @brief What the parser tells zshellcheck about that leaves no trace in the
+ *        tree.
+ *
+ * zshellcheck builds parser.c with ZASH_CHECK defined and implements
+ * parser_note(); in zash PARSER_NOTE() is empty and costs nothing.
+ */
+typedef enum parse_note {
+    NOTE_ANSI_QUOTE, /**< `$'...'`, decoded as it is read */
+} parse_note;
+
+#ifdef ZASH_CHECK
+void parser_note(parse_note what, int lineno);
+#define PARSER_NOTE(what) parser_note((what), input->lineno)
+#else
+#define PARSER_NOTE(what) ((void)0)
+#endif
+
 #endif

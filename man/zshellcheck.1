@@ -1,0 +1,94 @@
+.\" SPDX-License-Identifier: MIT OR Apache-2.0 OR BSD-2-Clause
+.\" SPDX-FileCopyrightText: 2026 Sean Kurtz
+.Dd December 4, 2026
+.Dt ZSHELLCHECK 1
+.Os
+.Sh NAME
+.Nm zshellcheck
+.Nd report what in a shell script POSIX sh or the z/OS /bin/sh would not run
+.Sh SYNOPSIS
+.Nm
+.Op Fl t Cm posix | ibm | all
+.Op Ar file ...
+.Sh DESCRIPTION
+.Nm
+parses each
+.Ar file ,
+or standard input when none is named or the name is
+.Ql - ,
+with the parser of
+.Xr zash 1
+and reports each construct that one of two shells lacks:
+.Bl -tag -width Ds
+.It Cm posix
+POSIX.1-2024
+.Nm sh .
+.It Cm ibm
+The z/OS
+.Pa /bin/sh .
+It is of the ksh88 line, but not all of it: it has
+.Ql [[ ]] ,
+.Ic typeset ,
+.Ic print ,
+.Ic whence ,
+.Ic let
+and
+.Ic select ,
+and lacks
+.Ql (( )) ,
+extended glob patterns,
+.Ql $'...' ,
+.Ic local ,
+.Ic read Fl t
+and
+.Ic set Fl o Cm pipefail .
+.Ic set Fl o Cm korn
+changes none of this.
+.El
+.Pp
+Nothing is run.
+A script that defines a function named like a builtin is not reported
+for calling it after the definition.
+.Pp
+The option is:
+.Bl -tag -width Ds
+.It Fl t Cm posix | ibm | all
+Report only what that target lacks.
+The default,
+.Cm all ,
+reports what either lacks.
+.El
+.Pp
+Each finding is one line:
+.Bd -literal -offset indent
+file:line: what (not in POSIX sh, z/OS sh)
+.Ed
+.Sh EXIT STATUS
+0 if nothing was found, 1 if something was, and 2 if a file could not be
+read or parsed or the usage was wrong.
+A syntax error is reported as
+.Xr zash 1
+reports it, after what was found before it.
+.Sh EXAMPLES
+.Bd -literal -offset indent
+$ zshellcheck -t ibm deploy.sh
+deploy.sh:12: (( )) arithmetic command (not in z/OS sh)
+deploy.sh:30: set -o pipefail (not in z/OS sh)
+.Ed
+.Sh SEE ALSO
+.Xr zash 1
+.Sh BUGS
+Only what can be seen without running the script is reported: a command
+name or an option that comes from an expansion is not checked, and
+neither is text run by
+.Ic eval .
+.Pp
+A script
+.Xr zash 1
+cannot parse is reported as a syntax error, not checked past it: one
+that uses ksh88 arrays
+.Pq Ql ${name[*]} ,
+which the z/OS
+.Pa /bin/sh
+has, or bash's
+.Ql ${name/pattern/string} .
