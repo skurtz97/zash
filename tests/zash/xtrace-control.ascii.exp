@@ -1,0 +1,3 @@
++ : $'a\033]0;title\ab\001' 'it'\''s' $'tab\tin' plain ''
+round trip ok
+[status 0]
