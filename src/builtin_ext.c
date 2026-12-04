@@ -139,6 +139,7 @@ int builtin_print(int argc, char **argv) {
 int builtin_whence(int argc, char **argv) {
     bool verbose = false;
     bool path_only = false;
+    bool all = false;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
         if (!strcmp(argv[i], "--")) {
@@ -150,6 +151,8 @@ int builtin_whence(int argc, char **argv) {
                 verbose = true;
             } else if (*p == 'p') {
                 path_only = true;
+            } else if (*p == 'a') {
+                all = true;
             } else {
                 sh_warn("whence: -%c: bad option", *p);
                 return 2;
@@ -158,6 +161,60 @@ int builtin_whence(int argc, char **argv) {
     }
     int status = 0;
     for (; i < argc; i++) {
+        if (all) {
+            bool found = false;
+            if (!path_only) {
+                cmdinfo ci;
+                find_command(argv[i], &ci, 0);
+                if (ci.kind == C_BUILTIN || ci.kind == C_FUNC) {
+                    describe_command(argv[i], verbose, 0);
+                    found = true;
+                }
+            }
+            const char *path = var_get("PATH");
+            if (strchr(argv[i], '/')) {
+                struct stat st;
+                if (stat(argv[i], &st) == 0 && S_ISREG(st.st_mode) &&
+                    access(argv[i], X_OK) == 0) {
+                    if (verbose)
+                        out_printf(&out1, "%s is %s\n", argv[i], argv[i]);
+                    else
+                        out_printf(&out1, "%s\n", argv[i]);
+                    found = true;
+                }
+            } else if (path) {
+                for (const char *p = path;;) {
+                    size_t dlen = strcspn(p, ":");
+                    strbuf sb;
+                    sb_init(&sb, &scratch);
+                    if (dlen) {
+                        sb_put(&sb, p, dlen);
+                        if (p[dlen - 1] != '/')
+                            sb_putc(&sb, '/');
+                    }
+                    sb_puts(&sb, argv[i]);
+                    const char *cand = sb_cstr(&sb);
+                    struct stat st;
+                    if (stat(cand, &st) == 0 && S_ISREG(st.st_mode) &&
+                        access(cand, X_OK) == 0) {
+                        if (verbose)
+                            out_printf(&out1, "%s is %s\n", argv[i], cand);
+                        else
+                            out_printf(&out1, "%s\n", cand);
+                        found = true;
+                    }
+                    if (!p[dlen])
+                        break;
+                    p += dlen + 1;
+                }
+            }
+            if (!found) {
+                if (verbose)
+                    sh_warn("%s: not found", argv[i]);
+                status = 1;
+            }
+            continue;
+        }
         if (!path_only) {
             status |= describe_command(argv[i], verbose, 0);
             continue;
@@ -224,9 +281,10 @@ int builtin_typeset(int argc, char **argv) {
     unsigned off = 0;
     int width = -1;
     int base = -1;
-    bool fn_mode = false;
+    bool fn_mode =
+        !strcmp(argv[0], "autoload") || !strcmp(argv[0], "functions");
     bool fn_names_only = false;
-    bool fn_autoload = false;
+    bool fn_autoload = !strcmp(argv[0], "autoload");
     bool fn_trace = false;
     bool fn_clear_trace = false;
     int i = 1;
@@ -499,6 +557,10 @@ int builtin_ulimit(int argc, char **argv) {
     const limit *l = nullptr;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
+        if (!strcmp(argv[i], "--")) {
+            i++;
+            break;
+        }
         for (const char *p = argv[i] + 1; *p; p++) {
             if (*p == 'H') {
                 hard = true;
