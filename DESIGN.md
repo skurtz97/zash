@@ -561,15 +561,23 @@ Decisions and reasons:
   does), and `tests/zos/tagging.sh` checks that an archive made through
   zash is byte for byte the archive made without it.
 - What is left of a file is only touched when it is untagged: a target
-  that already has a tag, or is a device, keeps its own.- Pipes in ASCII builds are IBM-1047. If they were tagged 819 (as
+  that already has a tag, or is a device, keeps its own.
+- Pipes in ASCII builds are IBM-1047. If they were tagged 819 (as
   zoslib does) an EBCDIC reader would see ASCII. Tagged 1047, ASCII
   writers are converted on write and ASCII readers on read. Between two
   ASCII programs that costs two conversions per byte. `set +o pipetag`
-  avoids it when no EBCDIC program is involved.
+  avoids it when no EBCDIC program is involved. Binary data still
+  arrives intact, as under `/bin/sh`, even from a writer that turns
+  conversion off (gzip) into a reader that does not (coreutils `base64`,
+  `cat`); zopen bash's 819 pipes get `cat f.gz | base64` wrong.
+  `tests/zos/binary-pipe.sh` pins it.
 - Sniffing. Single-byte CCSIDs only, so file offsets are unchanged
   and the `lseek()` that keeps a shared stdin correct still works.
   Standard input is never converted: its conversion state is shared
-  with the commands the shell runs.
+  with the commands the shell runs. So EBCDIC text on an untagged
+  inherited stdin (a `/bin/sh` pipe, an untagged file) reaches `read` as
+  raw bytes, where a zoslib program tags it IBM-1047 and converts.
+  `tests/zos/untagged-stdin.sh` pins it.
 
 Cost: one `fstat()`/`fcntl()` per redirection, here-document or script,
 never per byte in the shell. Linux compiles it all out. The kernel's
