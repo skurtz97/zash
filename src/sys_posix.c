@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include "sys.h"
@@ -801,4 +802,16 @@ bool sys_mvs_close_out(void *out, bool commit) {
     close(h->fd);
     free(h);
     return ok;
+}
+
+/**
+ * @brief How much stack the shell may count on: RLIMIT_STACK.
+ * @return The size in bytes, or 0 if it is unlimited or unknown.
+ */
+size_t sys_stack_size(void) {
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY &&
+        rl.rlim_cur > 0)
+        return (size_t)rl.rlim_cur;
+    return 0;
 }
