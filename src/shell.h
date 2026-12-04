@@ -9,7 +9,7 @@
 /**
  * @brief The release version.  buildenv reads this line for the package.
  */
-#define ZASH_VERSION "0.6.5"
+#define ZASH_VERSION "0.7.0"
 
 #include <setjmp.h>
 #include <stdbool.h>
@@ -85,12 +85,6 @@ char *xstrdup(const char *s);
 
 /* ---- arenas ---------------------------------------------------------- */
 
-/*
- * A bump allocator.  `scratch` holds expansion results and other per-command
- * temporaries and is used as a stack: take a mark, allocate, release.  Parse
- * trees live in reference-counted arenas of their own so that a function
- * body can outlive the command that defined it without being copied.
- */
 typedef struct arena_chunk arena_chunk;
 
 /**
@@ -310,38 +304,35 @@ static inline bool stack_low(void) {
  * @brief The shell options (`set -o`, `$-`).
  */
 typedef struct options {
-    bool allexport;   /**< -a */
-    bool noclobber;   /**< -C */
-    bool errexit;     /**< -e */
-    bool noglob;      /**< -f */
-    bool interactive; /**< -i */
-    bool monitor;     /**< -m: job control */
-    bool noexec;      /**< -n */
-    bool stdin_cmds;  /**< -s */
-    bool nounset;     /**< -u */
-    bool verbose;     /**< -v */
-    bool xtrace;      /**< -x */
-    bool pipefail;    /**< -o pipefail */
-    bool jobnames;    /**< -o jobnames: _BPX_JOBNAME per command (z/OS) */
-    bool shareas;     /**< -o shareas: foreground commands share the
-                           shell's address space (z/OS) */
-    bool msgid;       /**< -o msgid: message IDs on diagnostics */
-    bool pipetag;     /**< -o pipetag: tag pipes IBM-1047 (z/OS, ASCII) */
-    bool notify;      /**< -b (accepted; jobs are reported at the prompt) */
-    bool trackall;    /**< -h (accepted; command paths are always hashed) */
-    bool ignoreeof;   /**< -o ignoreeof: ^D does not leave the shell */
-    bool nolog;       /**< -o nolog (accepted) */
-    bool emacs;       /**< -E, -o emacs: emacs-style line editing */
-    bool vi;          /**< -V, -o vi: vi-style line editing */
-    bool gmacs;       /**< -o gmacs: gmacs-style line editing */
-    bool viraw;       /**< -o viraw: vi raw input mode (always active) */
-    bool markdirs;    /**< -o markdirs: append `/` to globbed directories */
-    bool bgnice;      /**< -o bgnice: run background jobs at lower priority */
+    bool allexport;
+    bool noclobber;
+    bool errexit;
+    bool noglob;
+    bool interactive;
+    bool monitor; /* -m: job control */
+    bool noexec;
+    bool stdin_cmds;
+    bool nounset;
+    bool verbose;
+    bool xtrace;
+    bool pipefail;
+    bool jobnames; /* _BPX_JOBNAME per command (z/OS) */
+    bool shareas;  /* foreground commands share the shell's address space (z/OS)
+                    */
+    bool msgid;    /* message IDs on diagnostics */
+    bool pipetag;  /* tag pipes IBM-1047 (z/OS, ASCII) */
+    bool notify;   /* accepted; jobs are reported at the prompt */
+    bool trackall; /* accepted; command paths are always hashed */
+    bool ignoreeof; /* ^D does not leave the shell */
+    bool nolog;     /* accepted */
+    bool emacs;
+    bool vi;
+    bool gmacs;
+    bool viraw;    /* vi raw input mode (always active) */
+    bool markdirs; /* append `/` to globbed directories */
+    bool bgnice;   /* run background jobs at lower priority */
 } options;
 
-/**
- * @brief Current option settings.
- */
 extern options opt;
 
 bool option_set_letter(int letter, bool on);
@@ -353,14 +344,11 @@ int parse_set_options(int argc, char **argv, bool *set_params);
 
 /* ---- miscellany ------------------------------------------------------ */
 
-/**
- * @brief `$0`.
- */
-extern const char *arg0; /**< $0 */
-extern int cur_lineno;   /**< line of the command being executed */
-extern bool in_subshell; /**< running in a forked copy of the shell */
-extern long stat_spawns; /**< processes created with spawn */
-extern long stat_forks;  /**< processes created with fork */
+extern const char *arg0; /* $0 */
+extern int cur_lineno;   /* line of the command being executed */
+extern bool in_subshell; /* running in a forked copy of the shell */
+extern long stat_spawns; /* processes created with spawn */
+extern long stat_forks;  /* processes created with fork */
 
 pid_t shell_pid(void);        /* $$: pid of the original shell */
 const char *shell_path(void); /* path used to re-run the shell on scripts */
