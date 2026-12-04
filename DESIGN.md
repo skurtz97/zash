@@ -1001,7 +1001,7 @@ terminal that is the default (`jobs.c`).
   `YES` vs `REUSE` vs `set -o shareas` read `0.63 / 0.60 / 0.60 / 0.64 s`
   on 2000 external spawns, `0.80 / 0.82 / 0.78 / 0.80 s` on `pipeline`,
   and `0.19 / 0.18 / 0.18 / 0.19 s` on `deploy`. With the C run-time in
-  the LPA the CPU difference is ~3–5% on pure external spawns and
+  the LPA the CPU difference is ~3-5% on pure external spawns and
   negligible on mixed workloads, so keeping `set -o shareas` opt-in avoids
   shared-address-space surprises unless the user opts in (e.g. for
   `alloc`/`free`).
