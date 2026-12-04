@@ -156,6 +156,8 @@ z/OS only.
 .It Ar ignoreeof
 An end of file at an interactive prompt does not end the shell; say
 .Ic exit .
+After 50 in a row, as from a terminal that has hung up, the shell exits
+anyway.
 .It Ar nolog
 Opening an interactive shell does not list the history it read.
 .El
