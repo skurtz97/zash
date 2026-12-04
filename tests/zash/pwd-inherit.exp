@@ -1,0 +1,10 @@
+missing: ok
+other: ok
+relative: ok
+dotdot: ok
+dot: ok
+pwd-L: ok
+symlink: ok
+cd-dotdot: ok
+exported: ok
+[status 0]

@@ -2404,6 +2404,9 @@ int eval_node(node *n, unsigned flags) {
 
 /* ---- the read-eval loop ---------------------------------------------- */
 
+/** @brief Most end-of-files in a row an interactive shell ignores. */
+#define EOF_IGNORE_MAX 50
+
 /**
  * @brief Read commands from the current input and run them until it ends.
  * @param flags RI_TOP for the main loop (recover from errors at a
@@ -2418,6 +2421,7 @@ int run_input(unsigned flags) {
     jmploc jl;
     jmploc *prev = exc_handler;
     int saved_loop = loop_depth;
+    volatile int eofs_ignored = 0; /* in a row; read after longjmp */
     bool recover =
         ((flags & RI_TOP) && opt.interactive) || (flags & RI_RECOVER);
 
@@ -2489,7 +2493,16 @@ int run_input(unsigned flags) {
         } else {
             arena_reset(pa);
         }
-        if (eof && recover && input->tty && interact_refuse_eof()) {
+        /*
+         * A hung-up terminal reads as end-of-file for ever, so a shell
+         * that ignores it (ignoreeof, with SIGHUP ignored) would spin.
+         * Ignore at most EOF_IGNORE_MAX in a row, as FreeBSD sh does.
+         */
+        if (!eof)
+            eofs_ignored = 0;
+        else if (recover && input->tty && eofs_ignored < EOF_IGNORE_MAX &&
+                 interact_refuse_eof()) {
+            eofs_ignored++;
             input->eof = false; /* ^D ignored: prompt again */
             continue;
         }
