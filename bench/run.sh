@@ -7,7 +7,8 @@
 # label given as `path=label`, so a shell that is not called what it is
 # can still be named: on z/OS, /bin/sh is IBM's sh, of the ksh88 lineage.
 #
-# Set BENCH to run only some of the benchmarks: BENCH="report deploy".
+# Set BENCH to run only some of the benchmarks: BENCH="report deploy";
+# BENCH=realistic runs the realistic/comprehensive group.
 #
 # CPU time is what a z/OS shop pays for, so that is what is reported; it
 # comes from the `times` builtin and needs nothing beyond POSIX sh and awk.
@@ -70,16 +71,11 @@ while [ -n "$rest" ]; do
     printf '%12s' "$l"
 done
 printf '\n'
-for b in "$here"/*.sh; do
-    # run.sh, startup.sh and le-init.sh are harnesses, not scripts to time.
-    case $b in "$here"/run.sh | "$here"/startup.sh | "$here"/le-init.sh) continue ;; esac
+# One row: run benchmark script $1 under every shell.
+row() {
+    b=$1
     name=${b##*/}
     name=${name%.sh}
-    case " ${BENCH:-} " in
-    "  ") ;;
-    *" $name "*) ;;
-    *) continue ;;
-    esac
     printf '%-12s' "$name"
     want=
     rest=$shells
@@ -104,4 +100,27 @@ for b in "$here"/*.sh; do
         fi
     done
     printf '\n'
+}
+
+# Micro-benchmarks: one construct each, in a loop.
+for b in "$here"/*.sh; do
+    # run.sh, startup.sh and le-init.sh are harnesses, not scripts to time.
+    case $b in "$here"/run.sh | "$here"/startup.sh | "$here"/le-init.sh) continue ;; esac
+    name=${b##*/}
+    case " ${BENCH:-} " in "  " | *" ${name%.sh} "*) row "$b" ;; esac
+done
+
+# Whole jobs, each a long script that does many things the way a real
+# one does (bench/realistic/): printed under their own heading line.
+heading=0
+for b in "$here"/realistic/*.sh; do
+    [ -f "$b" ] || continue
+    name=${b##*/}
+    name=${name%.sh}
+    case " ${BENCH:-} " in "  " | *" $name "* | *" realistic "*) ;; *) continue ;; esac
+    if [ $heading -eq 0 ]; then
+        echo "realistic/comprehensive"
+        heading=1
+    fi
+    row "$b"
 done

@@ -15,4 +15,6 @@ trimL:42
 trimR:file.tar
 glob-at: egdir/a.c egdir/b.h
 glob-bang: egdir/a.c egdir/b.h
+unbalanced: parser) parser) feat arser)
+unbalanced-case: yes
 [status 0]

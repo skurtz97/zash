@@ -487,8 +487,12 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
             }
         }
         if (c == '*') {
+            /* Stop at a `*(` group only if it closes: an unbalanced `*(`
+             * is a `*` and a literal `(`, as in sh, and stopping on it
+             * would leave `pat` where it is and loop forever. */
             while (pat < pend && *pat == '*' &&
-                   !(pat + 1 < pend && pat[1] == '('))
+                   !(pat + 1 < pend && pat[1] == '(' &&
+                     find_extglob_end(pat + 1, pend)))
                 pat++;
             if (pat == pend)
                 return true;

@@ -43,6 +43,26 @@ A full run takes about a minute and is best run detached
 (`nohup ... > bench.txt 2>&1 < /dev/null &`); otherwise an interrupted
 `ssh` session takes the run with it.
 
+## realistic/comprehensive
+
+The rows above the `realistic/comprehensive` line are micro-benchmarks:
+one construct in a loop.  The rows below it are whole jobs, from
+`bench/realistic/`, each a long script that does many things one after
+another, the way a script in production does.  `BENCH=realistic` runs
+only them.
+
+| script | the job | what it leans on |
+| --- | --- | --- |
+| `settle` | a nightly settlement batch: 20,000 transactions validated, posted to accounts, rejects logged, a report printed | `IFS=, read`, `case` validation, functions, eval'd per-key variables, `$( )` per amount, a side descriptor, `sort`/`uniq`/`head` |
+| `build` | a build driver: `getopts`, a dependency file, a recursive topological sort, levels built with `-j 4` background jobs, then an incremental rebuild after three edits | recursion through positional parameters, `&` and `wait`, `cksum`/`sed`/`cat` per target, `trap` |
+| `housekeep` | config-driven log housekeeping: an INI file parsed in shell, logs rotated by size, generations pruned, error thresholds checked | parameter-expansion trimming, globbing, `mv`/`rm`/`wc`/`grep` per file, subshells that `cd` |
+| `relnotes` | release notes from a commit log: last tag, semver bump, conventional commits grouped by type and scope, lines wrapped, contributors counted | prefix/suffix stripping, word-by-word wrapping, `tr`/`sort`/`uniq` pipelines, here-documents |
+
+They are written to the same rule as the rest: POSIX only, no `local`,
+no arrays, no reliance on unquoted field splitting (zsh does not split),
+and output that is the same under every shell, which `run.sh` checks.
+Each one cleans up the files it makes.
+
 The times in `run.sh`'s table are CPU seconds, user + sys, children
 included, so they do not include wall-clock start-up. See [Start-up](#start-up),
 which is measured separately and by the clock, not by CPU.
