@@ -365,6 +365,8 @@ is bounded by the stack in use, measured from a frame address
 taken in `main()` against half of `RLIMIT_STACK`, not by a count: frame
 sizes differ too much between platforms and build types for a count to
 mean anything. Running out produces "nested too deeply", not a crash.
+Pathname expansion walks a pattern one path component per frame, so it
+stops at the same limit and leaves the word unexpanded.
 
 ## Parsing
 
