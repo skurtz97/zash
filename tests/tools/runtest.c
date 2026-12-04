@@ -1,6 +1,7 @@
 /**
  * @file runtest.c
- * @brief Parallel C test runner for zash (drop-in replacement for tests/run.sh).
+ * @brief Parallel C test runner for zash (drop-in replacement for
+ * tests/run.sh).
  *
  *     runtest [-v] [-t] [-j N] shell [pattern]
  *
@@ -452,7 +453,8 @@ int main(int argc, char **argv) {
     setenv("TSH", shell, 1);
     setenv("TESTS", tests_dir, 1);
 
-    /* Export PTYDRIVE to compiled C ptydrive next to runtest, else ptydrive.py. */
+    /* Export PTYDRIVE to compiled C ptydrive next to runtest, else ptydrive.py.
+     */
     if (!getenv("PTYDRIVE")) {
         char pty[PATH_MAX];
         const char *sl = strrchr(argv[0], '/');
@@ -582,7 +584,8 @@ int main(int argc, char **argv) {
     int skip = 0;
     for (size_t i = 0; i < nall; i++) {
         size_t plen = strlen(all[i].path);
-        if (!ascii && plen > 9 && strcmp(all[i].path + plen - 9, ".ascii.sh") == 0)
+        if (!ascii && plen > 9 &&
+            strcmp(all[i].path + plen - 9, ".ascii.sh") == 0)
             continue;
         if (*pattern && !strstr(all[i].name, pattern))
             continue;
@@ -642,7 +645,8 @@ int main(int argc, char **argv) {
                 fail++;
                 continue;
             }
-            int ofd = open(slots[s].out_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+            int ofd =
+                open(slots[s].out_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
             if (ofd < 0) {
                 perror(slots[s].out_path);
                 fail++;
@@ -712,17 +716,18 @@ int main(int argc, char **argv) {
         active--;
 
         const test_case *tc = &all[slots[s].test_idx];
-        int code = WIFEXITED(wstatus)    ? WEXITSTATUS(wstatus)
+        int code = WIFEXITED(wstatus)     ? WEXITSTATUS(wstatus)
                    : WIFSIGNALED(wstatus) ? 128 + WTERMSIG(wstatus)
                                           : 1;
         if (exp_suffix && strcmp(exp_suffix, ".ebcdic") == 0) {
             char icmd[PATH_MAX * 2 + 64];
             char conv[PATH_MAX];
             snprintf(conv, sizeof conv, "%s/conv%d", g_work, s);
-            snprintf(icmd, sizeof icmd,
-                     "iconv -f IBM-1047 -t ISO8859-1 \"%s\" >\"%s\" 2>/dev/null "
-                     "&& mv \"%s\" \"%s\"",
-                     slots[s].out_path, conv, conv, slots[s].out_path);
+            snprintf(
+                icmd, sizeof icmd,
+                "iconv -f IBM-1047 -t ISO8859-1 \"%s\" >\"%s\" 2>/dev/null "
+                "&& mv \"%s\" \"%s\"",
+                slots[s].out_path, conv, conv, slots[s].out_path);
             (void)system(icmd);
         }
         (void)read_file_all(slots[s].out_path, &raw);
@@ -751,8 +756,9 @@ int main(int argc, char **argv) {
             snprintf(exp_path, sizeof exp_path, "%.*s.exp", (int)(plen - 3),
                      tc->path);
         }
-        bool matched = read_file_all(exp_path, &exp) && got.len == exp.len &&
-                       (got.len == 0 || memcmp(got.data, exp.data, got.len) == 0);
+        bool matched =
+            read_file_all(exp_path, &exp) && got.len == exp.len &&
+            (got.len == 0 || memcmp(got.data, exp.data, got.len) == 0);
         if (matched) {
             pass++;
             if (verbose)
@@ -779,8 +785,7 @@ int main(int argc, char **argv) {
         qsort(times, ntimes, sizeof *times, cmp_timing_desc);
         printf("slowest tests (wall seconds):\n");
         for (size_t i = 0; i < ntimes && i < TIMING_TOP; i++)
-            printf("  %8.3f  %s\n", times[i].secs,
-                   all[times[i].test_idx].name);
+            printf("  %8.3f  %s\n", times[i].secs, all[times[i].test_idx].name);
         printf("suite %.3f s wall, %zu tests, %.3f s summed, -j %d\n", suite,
                ntimes, sum, jobs);
     }
