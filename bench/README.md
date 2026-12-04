@@ -57,13 +57,14 @@ only them.
 | `build` | a build driver: `getopts`, a dependency file, a recursive topological sort, levels built with `-j 4` background jobs, then an incremental rebuild after three edits | recursion through positional parameters, `&` and `wait`, `cksum`/`sed`/`cat` per target, `trap` |
 | `housekeep` | config-driven log housekeeping: an INI file parsed in shell, logs rotated by size, generations pruned, error thresholds checked | parameter-expansion trimming, globbing, `mv`/`rm`/`wc`/`grep` per file, subshells that `cd` |
 | `relnotes` | release notes from a commit log: last tag, semver bump, conventional commits grouped by type and scope, lines wrapped, contributors counted | prefix/suffix stripping, word-by-word wrapping, `tr`/`sort`/`uniq` pipelines, here-documents |
+| `spool` | a spool drainer: 36 job files checked against the checksum the producer stamped on them, short payloads retried from the mirror, reports rendered with control totals, dead letters filed, a run report printed | `IFS='\|' read`, `cksum` in `$( )`, functions with `printf` tables, cents arithmetic, `cut`/`sort`/`uniq`/`head` pipelines, `trap` cleanup |
 
 They are written to the same rule as the rest: POSIX only, no `local`,
 no arrays, no reliance on unquoted field splitting (zsh does not split),
 and output that is the same under every shell, which `run.sh` checks.
 Each one cleans up the files it makes.
 
-On z/OS, zsh 5.8.1 reads `differs` on the three that use a
+On z/OS, zsh 5.8.1 reads `differs` on the four that use a
 here-document: it garbles here-document text when it reads an ISO8859-1
 script on standard input (`cat <<EOF` of `hello` prints bytes, where
 `/bin/sh` and bash print `hello`). That is the zsh port, not the script.
