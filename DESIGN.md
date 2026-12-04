@@ -891,6 +891,13 @@ nothing measurable. Concretely:
   `print -p`).
 - ksh93 and bash extras: associative arrays, `${v/pat/repl}`,
   `${v:off:len}`, floating point, process substitution.
+- A `tso` builtin. Measured on z/OS 3.1, `tsocmd` runs a TSO/E command
+  in under 0.02 s with no CPU recorded (it is not a 64-bit LE program, so
+  it pays no 28 ms start), and keeps the command's return code where
+  IBM's `/bin/tso` turns 8 into 255. In-process TSO/E (`IKJTSOEV`,
+  `IKJEFTSR`) would save that little and put an abend in a TSO service
+  into the shell's own address space. `alloc` and `free` cover the
+  dynamic allocation scripts used TSO for.
 - `MAIL` checking and FreeBSD's `-p` privileged mode. IBM's
   `/bin/sh` also takes the `-k`, `-K`, `-L` and `-t` letters, which zash
   does not: no script in the corpus uses them, and `-p` would have to
@@ -988,7 +995,8 @@ terminal that is the default (`jobs.c`).
 5. z/OS features: file tagging and auto-conversion, MVS data set/PDS/DD
    completion, `time`, job names, message IDs, `ZOS_*`, `tag`,
    `alloc`/`free`, and MVS/DD redirection (done and verified on z/OS).
-   The `tso` builtin is still to do.
+   A `tso` builtin is declined; see [Deferred or
+   declined](#deferred-or-declined).
 6. Tuning: profile on z/OS, and use HLASM where it is justified.
    First finding, and the largest: Language Environment's 64-bit
    start-up costs about 4 ms per `fork()` and 28 ms per program start.
