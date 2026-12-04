@@ -21,13 +21,7 @@
  */
 #define INPUT_BUFSZ ((size_t)4096)
 
-/**
- * @brief The input being read: the top of the stack.
- */
 input_src *input;
-/**
- * @brief Which prompt the next terminal read shows: 1 for PS1, 2 for PS2.
- */
 int prompt_state;
 
 /**

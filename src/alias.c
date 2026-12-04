@@ -18,12 +18,8 @@
 /** @brief Number of hash buckets. Aliases are few, so this is small. */
 #define ATAB_SIZE ((size_t)32)
 
-/**
- * @brief The alias hash table.
- */
 static alias *atab[ATAB_SIZE];
 
-/** @brief How many aliases exist. The parser's "anything to do?" test. */
 int alias_count;
 
 /**

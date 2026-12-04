@@ -94,13 +94,7 @@ typedef struct heredoc {
     bool strip;
 } heredoc;
 
-/**
- * @brief Arena in which the tree being built is allocated.
- */
 static arena *pa; /**< where the tree being built is allocated */
-/**
- * @brief The token most recently read.
- */
 static token tok;
 /**
  * @brief `tok` has been peeked at and not yet consumed.

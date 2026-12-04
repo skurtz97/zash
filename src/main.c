@@ -21,39 +21,15 @@
 extern char **environ;
 #endif
 
-/**
- * @brief Current option settings.
- */
 options opt;
-/**
- * @brief `$0`.
- */
 const char *arg0;
-/**
- * @brief Line of the command being executed, for messages and `$LINENO`.
- */
 int cur_lineno;
 
-/**
- * @brief argv[0] as given.
- */
 static const char *invoked_as; /**< argv[0] */
-/**
- * @brief Working directory at startup, kept if argv[0] is a relative path.
- */
-static char *start_dir; /**< cwd at startup, if invoked_as is relative */
-/**
- * @brief The shell's own command line is being parsed.
- */
-static bool startup; /**< parsing the shell's own command line */
-/**
- * @brief `-c` was given.
- */
-static bool opt_command; /**< -c */
-/**
- * @brief `-l` was given, or argv[0] starts with `-`.
- */
-static bool opt_login; /**< -l */
+static char *start_dir;        /**< cwd at startup, if invoked_as is relative */
+static bool startup;           /**< parsing the shell's own command line */
+static bool opt_command;       /**< -c */
+static bool opt_login;         /**< -l */
 
 /* ---- options --------------------------------------------------------- */
 
@@ -94,9 +70,6 @@ static const struct {
     {'\0', "bgnice", &opt.bgnice, false},
 };
 
-/**
- * @brief `-m` or `+m` appeared on the command line.
- */
 static bool monitor_given; /**< -m or +m appeared on the command line */
 
 /**
