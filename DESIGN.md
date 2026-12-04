@@ -938,8 +938,9 @@ interactive shell?"
   elsewhere, with `/` after a directory. Completed text is
   backslash-escaped unless the word is inside quotes.
 - History (`history.c`): whole commands (a PS2 line is appended to
-  its entry), `HISTSIZE`, `HISTFILE` (mode 0600), and `fc -l`, `fc -s`,
-  `fc -e`.
+  its entry), `HISTSIZE`, `HISTFILE` (mode 0600, never a symlink or
+  another user's file, and read only from its last 4 MiB), and `fc -l`,
+  `fc -s`, `fc -e`.
 - Character sets. Key codes and ESC come from `charset.h`. The
   EBCDIC values are IBM-1047 and have not been tried on a z/OS terminal.
 
