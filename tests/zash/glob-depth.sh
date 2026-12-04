@@ -2,6 +2,12 @@
 # many components must not overflow the stack: glob_from() gives up when the
 # stack is nearly spent, as pattern matching already does, and the word is
 # left unexpanded.
-pat=$(awk 'BEGIN { for (i = 0; i < 200000; i++) s = s "a/"; print s "*" }')
+# The pattern is built by doubling (2^18 = 262144 components): z/OS awk
+# cannot hold a string this long ("insufficient memory for string storage").
+pat=a/
+while [ ${#pat} -lt 400000 ]; do
+    pat=$pat$pat
+done
+pat=$pat*
 : $pat
 echo "alive:$?"
