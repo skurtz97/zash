@@ -9,7 +9,7 @@
 /**
  * @brief The release version.  buildenv reads this line for the package.
  */
-#define ZASH_VERSION "0.6.0"
+#define ZASH_VERSION "0.6.5"
 
 #include <setjmp.h>
 #include <stdbool.h>
