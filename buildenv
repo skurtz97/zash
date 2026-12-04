@@ -1,13 +1,13 @@
 # zopen build configuration for zash.
 #
-# The source tree is the port: ZOPEN_TYPE=LOCAL builds this checkout instead
+# The source tree is the port: ZOPEN_DEV_TYPE=LOCAL builds this checkout instead
 # of downloading a release, so `zopen build` and `make` see the same commit.
 ZASH_VERSION="$(sed -n 's/^#define ZASH_VERSION "\(.*\)"$/\1/p' src/shell.h)"
 
 export ZOPEN_PROJECT_NAME="zash"
 export ZOPEN_BUILD_LINE="DEV"
-export ZOPEN_TYPE="LOCAL"
-# For a public standalone zopen port (instead of ZOPEN_TYPE=LOCAL):
+export ZOPEN_DEV_TYPE="LOCAL"
+# For a public standalone zopen port (instead of ZOPEN_DEV_TYPE=LOCAL):
 # export ZOPEN_STABLE_URL="https://github.com/skurtz97/zash.git"
 # export ZOPEN_STABLE_TAG="v0.7.0-beta"
 # export ZOPEN_DEV_URL="https://github.com/skurtz97/zash.git"
