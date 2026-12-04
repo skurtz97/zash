@@ -142,7 +142,7 @@ make mvs-asan        # the suite with SYS_MVS forced on, under ASan
 make zos-debug       # z/OS: unoptimised ./zash-dbg for dbx
 make zos-dbx         # z/OS: run ./zash-dbg under dbx
 make zos-amblist     # z/OS: CSECT map of the program object
-make listing         # z/OS: raw Open XL listing (JSON) for sys_zos.c
+make listing         # z/OS: formatted Open XL listing for sys_zos.c
 ```
 
 Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The
