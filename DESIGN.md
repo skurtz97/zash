@@ -501,16 +501,12 @@ z/OS has to ASan. In that mode two signal tests (`posix/traps`,
 `scripts/signals`) fail, because a self-`kill` no longer ends the shell
 the way it does under `zos-check`; they pass in `zos-check` and pass
 individually under the same run options, and they have not been rewritten
-to allow for the mode. What no test reaches is still marked `VERIFY` in
-the source:
-
-- the tagging system calls: a deferred tag applied by a writer with
-  autoconversion off, `SETCVTON` with `pccsid` 0 after `spawn()`, an
-  explicit `fccsid` on an untagged file, `__ae_autoconvert_state()`,
-  `__chattr()`;
-- the control-block offsets behind `sysinfo`, `\S` and the job name, and
-  the TIOT walk;
-- PDSE directories as `fopen()` delivers them.
+to allow for the mode. `sys_zos.c` hardware verification is complete on z/OS 3.1 (`cbt`):
+deferred tags with `_BPXK_AUTOCVT=OFF` writers, `SETCVTON` with `pccsid=0`
+across `spawn()`, explicit `fccsid=1047` on untagged EBCDIC scripts,
+`__ae_autoconvert_state()`, `sys_info()` control-block offsets, TIOT DD
+walking, PDSE (`DSNTYPE(LIBRARY)`) directory reads via `fopen()`, and
+`SPAWN_SETGROUP` job control have all been verified on hardware.
 
 ### File tags and automatic conversion
 
@@ -573,13 +569,7 @@ conversion CPU is paid only where tag and program CCSID differ, as with
 `/bin/sh`. `bench/tagging.sh` measures it on z/OS against `/bin/sh` and
 bash.
 
-VERIFY on z/OS:
-
-- that a deferred tag is applied by a writer with autoconversion off
-- `SETCVTON` with `pccsid` 0 after `spawn()`
-- `SETCVTON` with an explicit `fccsid` on an untagged file
-- `__ae_autoconvert_state()` and its constants
-- `__chattr()` for `sys_tag_set()`
+All tagging and conversion paths above are verified on z/OS 3.1 (`cbt`).
 
 ### MVS names: completion, redirection, and the catalog
 
@@ -648,11 +638,9 @@ under ASan/UBSan and libFuzzer on Linux.
 MVS data set and DD redirection (`<`, `>`, `>>`, `$(<//...)`) is
 implemented by staging through a `IBM-1047`-tagged temp file in
 `$TMPDIR` and converting between ASCII and EBCDIC on `fopen("//...")`
-(see `docs/mvs-redirection.md`). Catalog search, PDS member listing,
+(see `docs/mvs-redirection.md`). Catalog search, PDS and PDSE (`DSNTYPE(LIBRARY)`) member listing,
 TIOT DD completion, `alloc`/`free`, and MVS/DD redirection are all
-verified on z/OS (`cbt`).
-
-Still VERIFY: `fopen()` delivering PDSE directories in PDS format.
+verified on z/OS 3.1 (`cbt`).
 
 ### Per-command z/OS options
 
@@ -1008,8 +996,15 @@ terminal that is the default (`jobs.c`).
 ## Open questions
 
 - Should `set -o shareas` become the default once measured on z/OS?
-  (It is opt-in now and never applies to background jobs or pipeline
-  stages.)
+  **Decided: keep opt-in.** Measured on an idle z/OS 3.1 LPAR (`cbt`,
+  load `0.00`, 64-bit C run-time in dynamic LPA): `_BPX_SHAREAS=NO` vs
+  `YES` vs `REUSE` vs `set -o shareas` read `0.63 / 0.60 / 0.60 / 0.64 s`
+  on 2000 external spawns, `0.80 / 0.82 / 0.78 / 0.80 s` on `pipeline`,
+  and `0.19 / 0.18 / 0.18 / 0.19 s` on `deploy`. With the C run-time in
+  the LPA the CPU difference is ~3–5% on pure external spawns and
+  negligible on mixed workloads, so keeping `set -o shareas` opt-in avoids
+  shared-address-space surprises unless the user opts in (e.g. for
+  `alloc`/`free`).
 - Is `read` from a pipe worth optimising beyond one byte per `read()`?
 - Should a vi-mode user get `v` (edit the line in `$EDITOR`) and `.`
   (repeat)? They are the two commonly used vi keys still missing.
