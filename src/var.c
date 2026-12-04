@@ -33,42 +33,21 @@ typedef struct varsave {
     int prev_depth;
 } varsave;
 
-/**
- * @brief The variable hash table.
- */
 static var *vtab[VTAB_SIZE];
-/**
- * @brief Storage for `struct var`. Variables are never freed, only emptied.
- */
 static arena var_arena; /**< struct var is never freed */
-/**
- * @brief The environment vector last built by var_environ().
- */
 static char **env_cache;
-/**
- * @brief Allocated slots in env_cache.
- */
 static size_t env_cap;
 /**
  * @brief An exported variable changed: env_cache must be rebuilt.
  */
 static bool env_dirty = true;
 
-/**
- * @brief The innermost active scope, or nullptr.
- */
 varscope *var_scope;
-/**
- * @brief The positional parameters.
- */
 shparam shellparam;
 /**
  * @brief Field-splitting class of every byte value, rebuilt when IFS changes.
  */
 unsigned char ifs_class[256];
-/**
- * @brief First character of IFS: the separator for `"$*"`.
- */
 char ifs_first = ' ';
 
 /**
@@ -629,13 +608,7 @@ static const char *get_ppid(void) {
     return buf;
 }
 
-/**
- * @brief State of the RANDOM generator.
- */
 static unsigned random_state;
-/**
- * @brief RANDOM has been seeded.
- */
 static bool random_seeded;
 
 /** @brief Value of `$RANDOM`: a new number in 0..32767 on each read. */
@@ -655,9 +628,6 @@ static void set_random(const char *value) {
     random_seeded = true;
 }
 
-/**
- * @brief The moment SECONDS counts from.
- */
 static time_t seconds_base;
 
 /** @brief Value of `$SECONDS`. */
