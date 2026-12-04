@@ -1,0 +1,18 @@
+:?*!
+a:@?*+
+b:@?*+
+ab:*+!
+ba:*+!
+aab:*+!
+c:!
+cond-plus-ok
+cond-bang-ok
+cond-bang-no
+cond-nest-ok
+cond-quoted-ok
+cond-quoted-no
+trimL:42
+trimR:file.tar
+glob-at: egdir/a.c egdir/b.h
+glob-bang: egdir/a.c egdir/b.h
+[status 0]

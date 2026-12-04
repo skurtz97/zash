@@ -884,16 +884,19 @@ int builtin_jobs(int argc, char **argv) {
     unsigned flags = 0;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "-l"))
-            flags = JP_LONG;
-        else if (!strcmp(argv[i], "-p"))
-            flags = JP_PIDS;
-        else if (!strcmp(argv[i], "--")) {
+        if (!strcmp(argv[i], "--")) {
             i++;
             break;
-        } else {
-            sh_warn("jobs: %s: bad option", argv[i]);
-            return 2;
+        }
+        for (const char *p = argv[i] + 1; *p; p++) {
+            if (*p == 'l') {
+                flags = JP_LONG;
+            } else if (*p == 'p') {
+                flags = JP_PIDS;
+            } else {
+                sh_warn("jobs: -%c: bad option", *p);
+                return 2;
+            }
         }
     }
     jobs_reap();

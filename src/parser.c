@@ -757,8 +757,16 @@ static void read_parts(pbuild *b, lex_mode mode, bool litq) {
                 return;
             break;
         case '(':
-            if (mode == M_ARITH)
+            if (mode == M_ARITH) {
                 depth++;
+            } else if (mode == M_WORD &&
+                       (depth > 0 ||
+                        (!b->litq && b->lit.len > 0 &&
+                         strchr("?*+@!", b->lit.s[b->lit.len - 1])))) {
+                depth++;
+                pb_lit(b, c, litq);
+                continue;
+            }
             break;
         case ')':
             if (mode == M_ARITH) {
@@ -768,6 +776,16 @@ static void read_parts(pbuild *b, lex_mode mode, bool litq) {
                     return;
                 }
                 depth--;
+            } else if (mode == M_WORD && depth > 0) {
+                depth--;
+                pb_lit(b, c, litq);
+                continue;
+            }
+            break;
+        case '|':
+            if (mode == M_WORD && depth > 0) {
+                pb_lit(b, c, litq);
+                continue;
             }
             break;
         case '\n':
