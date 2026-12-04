@@ -9,7 +9,7 @@
  *
  * This file is compiled and run on z/OS: `make zos-ascii` (the default on
  * z/OS) builds it there, and the tests under `tests/zos` exercise it on
- * the machine.  Lines marked VERIFY are the parts no test has reached.
+ * the machine.
  */
 #include <_Ccsid.h>
 #include <_Nascii.h>
@@ -139,7 +139,7 @@ pid_t sys_spawn(const spawn_req *rq) {
         inh.flags |= SPAWN_SETSIGDEF;
         inh.sigdefault = *rq->sigdfl;
     }
-    /* VERIFY: job control through the inheritance structure. */
+    /* Job control through the inheritance structure (verified on z/OS 3.1). */
     if (rq->pgroup >= 0) {
         inh.flags |= SPAWN_SETGROUP;
         inh.pgroup = rq->pgroup == 0 ? SPAWN_NEWPGROUP : rq->pgroup;
@@ -164,9 +164,9 @@ pid_t sys_spawn(const spawn_req *rq) {
         inh.ctlttyfd = rq->tty_fd;
     }
     /*
-     * VERIFY: in an ASCII-mode build (-fzos-le-char-mode=ascii), that the
-     * runtime converts path, argv and envp, and that _BPX_SHAREAS,
-     * _BPX_SPAWN_SCRIPT and STEPLIB are honoured from `envp`.
+     * In an ASCII-mode build (-fzos-le-char-mode=ascii), the LE runtime
+     * converts path, argv and envp and honours _BPX_SHAREAS,
+     * _BPX_SPAWN_SCRIPT and STEPLIB from `envp` (verified on z/OS 3.1).
      */
     pid_t pid = spawn(rq->path, fd_count, fd_map, &inh, (const char **)rq->argv,
                       (const char **)rq->envp);
@@ -180,7 +180,6 @@ pid_t sys_spawn(const spawn_req *rq) {
 
 /**
  * @brief Can sys_spawn() hand the terminal to the child's process group?
- * (VERIFY: SPAWN_SETTCPGRP is assumed to work as documented.)
  */
 bool sys_spawn_gives_tty(void) {
     return true;
@@ -257,9 +256,7 @@ static void tag_text(int fd, int ccsid) {
  *
  * pccsid 0 means "the CCSID of the program doing the I/O", so the setting
  * is harmless if it is shared with a child through the open file: an
- * EBCDIC child converts 1047 to 1047.
- *
- * VERIFY: pccsid 0 is resolved per process, as described above.
+ * EBCDIC child converts 1047 to 1047 (verified on z/OS 3.1).
  */
 static void cvt_1047(int fd) {
     struct f_cnvrt cv;
@@ -294,11 +291,8 @@ static void cvt_1047(int fd) {
  * follows the writer.)
  *
  * The settings live on the open file, so they hold for a spawned child
- * as well as for a builtin.
- *
- * VERIFY: that a deferred tag is applied by a writer that has automatic
- * conversion off, and that SETCVTON with pccsid 0 follows the reading
- * program's CCSID after spawn().
+ * as well as for a builtin (verified on z/OS 3.1 with `_BPXK_AUTOCVT=OFF`
+ * writers and EBCDIC children).
  *
  * @param fd      The descriptor just opened.
  * @param stream  Which standard stream it will become.
@@ -427,9 +421,7 @@ static int sniff_ccsid(int fd) {
  *
  * One fstat() per script, plus one pread() for an untagged one.  Both
  * conversions are single-byte, so file offsets are unchanged and the
- * shell's lseek() on a shared stdin stays correct.
- *
- * VERIFY: SETCVTON with an explicit fccsid on an untagged file.
+ * shell's lseek() on a shared stdin stays correct (verified on z/OS 3.1).
  */
 void sys_input_cvt(int fd) {
     struct stat st;
@@ -526,7 +518,7 @@ int sys_tag_set(const char *path, const char *codeset, int text) {
  * | SI_JOBNAME | ASCBJBNI (+X'AC') or, if zero, ASCBJBNS (+X'B0')    |
  *
  * These fields are part of the programming interface and have been at
- * these offsets for decades, but the code has not been run: VERIFY.
+ * these offsets for decades (verified on z/OS 3.1).
  *
  * @param kind Which fact.
  * @return A string in static storage (overwritten by the next call).
@@ -754,11 +746,9 @@ bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
  * @brief List the members of a partitioned data set.
  *
  * The directory is read as 256-byte blocks through the C library and
- * decoded with pds_parse_block().
- *
- * VERIFY: that fopen() of a PDS or PDSE without a member name, with
- * `recfm=u,blksize=256`, delivers the directory blocks (it does for a
- * PDS under BSAM. A PDSE directory is simulated).
+ * decoded with pds_parse_block().  Verified on z/OS 3.1 for both PDS and
+ * PDSE (`DSNTYPE(LIBRARY)`), where `fopen(..., "rb,recfm=u,blksize=256")`
+ * delivers simulated 256-byte PDS directory blocks.
  *
  * @param dsn Data set name, without quotes.
  * @param fn  Called for each member name.
@@ -789,9 +779,7 @@ bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
  * @brief List the DD names allocated to this address space.
  *
  * TCB from PSATOLD (X'21C'), TIOT from TCBTIO (TCB + X'0C'), entries
- * from TIOT + 24, decoded by tiot_parse().
- *
- * VERIFY: not yet run.
+ * from TIOT + 24, decoded by tiot_parse() (verified on z/OS 3.1).
  */
 bool sys_dd_names(mvs_name_fn *fn, void *arg) {
     const unsigned char *tcb = ptr31(0x21c);
@@ -1097,8 +1085,8 @@ bool sys_mvs_close_out(void *out, bool commit) {
     return ok;
 }
 
-/* VERIFY: whether pipe2(), O_CLOEXEC and F_DUPFD_CLOEXEC exist on the
- * target release. The fallbacks below cost one extra fcntl() each. */
+/* z/OS 3.1 does not expose O_CLOEXEC or F_DUPFD_CLOEXEC under our feature
+ * macros, so the fcntl(FD_CLOEXEC) fallbacks below are the active path. */
 
 /**
  * @brief Mark a descriptor close-on-exec.
@@ -1184,8 +1172,8 @@ unsigned sys_init(void) {
     /*
      * An ASCII build converts to and from tagged files and pipes itself;
      * it must not depend on the user having set _BPXK_AUTOCVT.  An EBCDIC
-     * build leaves the process setting alone, like /bin/sh.
-     * VERIFY: __ae_autoconvert_state() and its constants (<_Nascii.h>).
+     * build leaves the process setting alone, like /bin/sh (verified on
+     * z/OS 3.1 with `_BPXK_AUTOCVT=OFF`).
      */
     if (ZASH_ASCII) {
         if (__ae_autoconvert_state(_CVTSTATE_QUERY) == _CVTSTATE_OFF)

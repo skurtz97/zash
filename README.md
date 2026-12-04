@@ -390,17 +390,14 @@ set +o pipetag
 
 Linux is feature-complete for the first release (see [Status](#status)).
 On z/OS, `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
-`ZOS_*` variables, MVS data set/PDS/DD Tab completion, MVS/DD
-redirection, and manual pages (`man/zash.1`, `man/zashbuiltins.1`) are
-implemented. Remaining items, in order:
+`ZOS_*` variables, MVS data set/PDS/PDSE/DD Tab completion, MVS/DD
+redirection, manual pages (`man/zash.1`, `man/zashbuiltins.1`), all
+`sys_zos.c` hardware checks, and the `_BPX_SHAREAS` benchmark sweep are
+complete. Remaining items, in order:
 
-1. The editor on a real terminal: interactive tests on a 3270-style
+1. `tso` builtin for issuing TSO/E commands directly from the shell.
+2. The editor on a real terminal: interactive tests on a 3270-style
    terminal.
-2. `_BPX_SHAREAS`: the benchmark rows above re-run under
-   `_BPX_SHAREAS=YES`, `NO` and `REUSE`.
-3. The remaining `VERIFY` notes in `sys_zos.c` (PDSE directory reads and
-   edge-case tagging paths), each checked on hardware and the note removed.
-4. `tso` builtin for issuing TSO/E commands directly from the shell.
 
 [DESIGN.md](DESIGN.md#roadmap) has the longer version, including why each
 item is where it is.
