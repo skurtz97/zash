@@ -116,6 +116,7 @@ enum {
 
 void find_command(const char *name, cmdinfo *ci, unsigned flags);
 void builtin_cd_isolated(int argc, char **argv, int *status);
+void pwd_init(void);
 void func_define(const char *name, node *body, arena *owner, bool ksh);
 bool func_unset(const char *name);
 void func_each(void (*fn)(const char *name, void *arg), void *arg);
