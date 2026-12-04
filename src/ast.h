@@ -119,6 +119,7 @@ typedef struct caseitem {
     struct caseitem *next;
     word *patterns;
     node *body;
+    bool fallthrough; /**< terminated by `;&` instead of `;;` */
 } caseitem;
 
 /**

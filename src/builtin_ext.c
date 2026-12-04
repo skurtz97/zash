@@ -142,7 +142,7 @@ int builtin_whence(int argc, char **argv) {
     int status = 0;
     for (; i < argc; i++) {
         if (!path_only) {
-            status |= describe_command(argv[i], verbose);
+            status |= describe_command(argv[i], verbose, 0);
             continue;
         }
         const char *path = var_get("PATH");

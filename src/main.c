@@ -207,9 +207,17 @@ int parse_set_options(int argc, char **argv, bool *set_params) {
     int i = 1;
     for (; i < argc; i++) {
         const char *a = argv[i];
-        if (!strcmp(a, "--") || !strcmp(a, "-")) {
+        if (!strcmp(a, "--")) {
             i++;
             *set_params = true;
+            break;
+        }
+        if (!strcmp(a, "-")) {
+            if (!startup) {
+                opt.xtrace = false;
+                opt.verbose = false;
+            }
+            i++;
             break;
         }
         if ((a[0] != '-' && a[0] != '+') || !a[1])
