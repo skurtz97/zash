@@ -959,7 +959,7 @@ static int b_cd(int argc, char **argv) {
  * @param status  Where the `cd` status goes.
  */
 void builtin_cd_isolated(int argc, char **argv, int *status) {
-    int cwd = open(".", O_RDONLY);
+    int cwd = sys_open(".", O_RDONLY, 0);
     char path[PATH_MAX];
     bool have_path = getcwd(path, sizeof path) != nullptr;
     char *saved = xstrdup(get_curdir());
