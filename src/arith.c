@@ -71,17 +71,21 @@ static bool eat(arith *a, char c) {
  * Kept out of var_value() because the setjmp() here would otherwise
  * stop the compiler optimising the common, numeric case (measured: 12M
  * more instructions in bench/loop.sh).  A cycle such as `a=b; b=a` is
- * stopped by the depth limit.
+ * stopped by the depth limit, which is bash's; stack_low() still guards
+ * the stack on the way down.
  *
  * @param a     Evaluation state, for error reports.
  * @param s     The variable's value.
  * @param range strtoimax() reported overflow.
  * @return The value of the expression.
  */
+/** @brief How deep one variable's value may refer to another's. */
+constexpr int var_expr_max = 1024;
+
 static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
                                         bool range) {
     static int depth;
-    if (range || depth >= 16)
+    if (range || depth >= var_expr_max)
         arith_error(a, range ? "number out of range"
                              : "expression recursion too deep");
     if (a->noeval)
