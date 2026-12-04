@@ -17,4 +17,5 @@ c1=c2; c2=c1; ( : $((c1)) ) 2>&1 | sed 's/^.*arithmetic/arithmetic/'
 : >new; [ new -nt missing ] && echo "-nt missing: true"
 [ missing -ot new ] && echo "-ot missing: true"
 # printf %c with an empty argument writes a NUL, as dash and bash do.
-printf '%c|%c' '' | od -An -c | tr -s ' '
+# Three bytes: the NUL, the literal |, and the second NUL.
+printf '%c|%c' '' | wc -c | tr -d ' '

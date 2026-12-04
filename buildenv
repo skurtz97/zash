@@ -37,6 +37,15 @@ export ZOPEN_CHECK_MINIMAL="1"
 # The Makefile uses PREFIX, not the autotools prefix variable.
 export ZOPEN_INSTALL_OPTS="install PREFIX=\$ZOPEN_INSTALL_DIR"
 
+# zopen builds its check PATH from package bins, which leaves out the
+# common bin that holds the g* wrappers the z/OS tests use (gwc, gsort, ...).
+# Put it back before make check runs.
+zopen_pre_check()
+{
+  PATH="${ZOPEN_ROOTFS:-/usr/local/zopen}/usr/local/bin:$PATH"
+  export PATH
+}
+
 zopen_check_results()
 {
   chk="$1/$2_check.log"
