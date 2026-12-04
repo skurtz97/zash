@@ -13,4 +13,4 @@ docs/zash-spec.html zos-working-tree-encoding=UTF-8
 docs/zash-spec.txt zos-working-tree-encoding=UTF-8
 docs/zash-spec.typ zos-working-tree-encoding=UTF-8
 docs/zash-spec.pdf binary -zos-working-tree-encoding
-tests/posix/printf-ext.exp binary -zos-working-tree-encoding
+tests/posix/printf-ext.exp text zos-working-tree-encoding=ISO8859-1 git-encoding=ISO8859-1

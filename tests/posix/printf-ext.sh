@@ -26,7 +26,8 @@ printf '\101\102\n'
 printf 'no newline'; echo
 printf '%d %s\n' 1 a 2 b 3
 printf '%d\n' 9223372036854775807 -9223372036854775808
-printf '%s|%d|%c|\n'
+# Missing arguments: empty string, 0, and a NUL (six bytes with the bars).
+printf '%s|%d|%c|\n' | wc -c | tr -d ' '
 printf "%s\n" "$(printf '%s' 'trailing
 
 
