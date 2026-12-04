@@ -424,7 +424,20 @@ void find_command(const char *name, cmdinfo *ci, unsigned flags) {
                                             : var_get("PATH");
     char *full = path_search(name, path ? path : default_path, true);
     if (!full) {
-        ci->err = errno;
+        int saved_err = errno;
+        if (!(flags & (FC_NOFUNC | FC_DEFPATH)) && is_name(name)) {
+            const char *fpath = var_get("FPATH");
+            if (fpath && *fpath && path_search(name, fpath, false)) {
+                func_set_attr(name, true, false, false);
+                e = cmd_lookup(name, false);
+                if (e && e->fn) {
+                    ci->kind = C_FUNC;
+                    ci->fn = e->fn;
+                    return;
+                }
+            }
+        }
+        ci->err = saved_err;
         return;
     }
     ci->kind = C_EXTERNAL;
@@ -441,7 +454,8 @@ void find_command(const char *name, cmdinfo *ci, unsigned flags) {
  */
 static void func_unref(func *fn) {
     if (--fn->refs == 0) {
-        arena_unref(fn->arena);
+        if (fn->arena)
+            arena_unref(fn->arena);
         free(fn);
     }
 }
@@ -451,14 +465,84 @@ static void func_unref(func *fn) {
  * @param name  Its name.
  * @param body  Its body.
  * @param owner Arena that owns the body. A reference is taken.
+ * @param ksh   True when defined with `function name { }`.
  */
-void func_define(const char *name, node *body, arena *owner) {
+void func_define(const char *name, node *body, arena *owner, bool ksh) {
     cmdent *e = cmd_lookup(name, true);
+    bool trace = e->fn ? e->fn->trace : false;
     if (e->fn)
         func_unref(e->fn);
     e->fn = xmalloc(sizeof *e->fn);
-    *e->fn = (func){body, owner, 1};
+    *e->fn = (func){body, owner, 1, ksh, trace, false};
     owner->refs++;
+}
+
+/**
+ * @brief Set ksh88 function attributes (`typeset -fu`, `typeset -ft`, `+ft`).
+ * @return true on success, false if tracing a non-existent function.
+ */
+bool func_set_attr(const char *name, bool autoload, bool trace,
+                   bool clear_trace) {
+    cmdent *e = cmd_lookup(name, autoload);
+    if (!e)
+        return false;
+    if (!e->fn) {
+        if (!autoload)
+            return false;
+        e->fn = xmalloc(sizeof *e->fn);
+        *e->fn = (func){nullptr, nullptr, 1, true, trace && !clear_trace, true};
+        return true;
+    }
+    if (autoload && !e->fn->body)
+        e->fn->autoload = true;
+    if (trace)
+        e->fn->trace = true;
+    if (clear_trace)
+        e->fn->trace = false;
+    return true;
+}
+
+/**
+ * @brief Print one function definition (or just its name) for `typeset -f`.
+ */
+static void print_one_func(const char *name, const func *fn, bool names_only) {
+    if (names_only) {
+        out_printf(&out1, "%s\n", name);
+        return;
+    }
+    if (fn->autoload && !fn->body) {
+        out_printf(&out1, "typeset -fu %s\n", name);
+        return;
+    }
+    char *body = node_text(fn->body);
+    if (fn->ksh)
+        out_printf(&out1, "function %s %s\n", name, body);
+    else
+        out_printf(&out1, "%s() %s\n", name, body);
+    free(body);
+}
+
+/**
+ * @brief Print one or all functions for `typeset -f` / `typeset +f`.
+ * @param name       Function name, or nullptr for all functions.
+ * @param names_only True for `typeset +f` (names only).
+ * @return 0 on success, 1 if `name` was not found.
+ */
+int func_print(const char *name, bool names_only) {
+    if (name) {
+        cmdent *e = cmd_lookup(name, false);
+        if (!e || !e->fn)
+            return 1;
+        print_one_func(name, e->fn, names_only);
+        return 0;
+    }
+    for (size_t i = 0; i < CTAB_SIZE; i++) {
+        for (const cmdent *e = ctab[i]; e; e = e->next) {
+            if (e->fn)
+                print_one_func(e->name, e->fn, names_only);
+        }
+    }
+    return 0;
 }
 
 /**
@@ -958,7 +1042,8 @@ typedef struct mvs_pending {
     int n;
 } mvs_pending;
 
-/** @brief Commit or abort every handle in `m`. Returns false on commit error. */
+/** @brief Commit or abort every handle in `m`. Returns false on commit error.
+ */
 static bool mvs_pending_finish(mvs_pending *m, bool commit) {
     bool ok = true;
     for (int i = 0; i < m->n; i++) {
@@ -1192,11 +1277,62 @@ static int run_builtin(simple_cmd *sc) {
  * @param flags EV_TESTED if the status is being tested.
  * @return The function's exit status.
  */
+/**
+ * @brief Load an autoloaded function (`typeset -fu`) from `$FPATH`.
+ * @return The loaded function, or nullptr on failure.
+ */
+static func *func_autoload(const char *name) {
+    const char *fpath = var_get("FPATH");
+    if (!fpath || !*fpath)
+        return nullptr;
+    const char *file = path_search(name, fpath, false);
+    if (!file)
+        return nullptr;
+    int fd = sys_open(file, O_RDONLY, 0);
+    if (fd < 0)
+        return nullptr;
+    int high = sys_dupfd(fd, SYS_NFD);
+    close(fd);
+    if (high < 0)
+        return nullptr;
+    input_push_fd(high, false);
+    dot_depth++;
+    run_input(0);
+    dot_depth--;
+    input_pop();
+    if (skip_kind == SKIP_RETURN)
+        skip_kind = SKIP_NONE;
+    cmdent *e = cmd_lookup(name, false);
+    return e && e->fn && e->fn->body ? e->fn : nullptr;
+}
+
+/**
+ * @brief Call a shell function.
+ * @param fn    The function.
+ * @param argc  Argument count.
+ * @param argv  Arguments. Argv[0] is the name.
+ * @param flags EV_TESTED if the status is being tested.
+ * @return The function's exit status.
+ */
 int call_function(func *fn, int argc, char **argv, unsigned flags) {
     if (stack_low())
         sh_error("%s: functions nested too deeply", argv[0]);
+    if (fn->autoload && !fn->body) {
+        func *loaded = func_autoload(argv[0]);
+        if (!loaded) {
+            sh_warn("%s: autoload failed", argv[0]);
+            return 127;
+        }
+        fn = loaded;
+    }
     shparam saved_param = shellparam;
     int saved_loop = loop_depth;
+    const char *saved_arg0 = arg0;
+    options saved_opt = opt;
+    char *saved_exit_trap = nullptr;
+    char *saved_err_trap = nullptr;
+    bool ksh = fn->ksh;
+    bool traced = fn->trace;
     jmploc jl;
     jmploc *prev = exc_handler;
     bool raised = false;
@@ -1205,6 +1341,12 @@ int call_function(func *fn, int argc, char **argv, unsigned flags) {
     func_depth++;
     loop_depth = 0;
     shellparam = (shparam){argc - 1, argv + 1, nullptr};
+    if (ksh) {
+        arg0 = argv[0];
+        trap_push_func(&saved_exit_trap, &saved_err_trap);
+    }
+    if (traced)
+        opt.xtrace = true;
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);
         eval_node(fn->body, flags & EV_TESTED);
@@ -1212,6 +1354,13 @@ int call_function(func *fn, int argc, char **argv, unsigned flags) {
         raised = true;
     }
     exc_handler = prev;
+    if (ksh) {
+        arg0 = saved_arg0;
+        opt = saved_opt;
+        trap_pop_func(saved_exit_trap, saved_err_trap, !raised);
+    } else if (traced) {
+        opt.xtrace = saved_opt.xtrace;
+    }
     params_free(&shellparam);
     shellparam = saved_param;
     loop_depth = saved_loop;
@@ -1267,6 +1416,7 @@ static int run_assignments(simple_cmd *sc) {
 static int simple_run(simple_cmd *sc, unsigned flags) {
     if (!sc->argc)
         return run_assignments(sc);
+    var_set_last_arg(sc->argv[sc->argc - 1]);
     switch (sc->cmd.kind) {
     case C_BUILTIN:
         return run_builtin(sc);
@@ -2032,13 +2182,24 @@ static int eval_for(node *n, unsigned flags) {
 static int eval_case(node *n, unsigned flags) {
     const char *subject = expand_string(n->u.case_.subject->parts, XS_TILDE);
     const char *end = subject + strlen(subject);
+    int status = 0;
+    bool matched = false;
     for (caseitem *it = n->u.case_.items; it; it = it->next) {
-        for (const word *w = it->patterns; w; w = w->next) {
-            if (pat_match(expand_pattern(w->parts), subject, end))
-                return it->body ? eval_node(it->body, flags) : 0;
+        if (!matched) {
+            for (const word *w = it->patterns; w; w = w->next) {
+                if (pat_match(expand_pattern(w->parts), subject, end)) {
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if (matched) {
+            status = it->body ? eval_node(it->body, flags) : 0;
+            if (!it->fallthrough || skip_kind != SKIP_NONE)
+                break;
         }
     }
-    return 0;
+    return status;
 }
 
 /**
@@ -2189,7 +2350,8 @@ int eval_node(node *n, unsigned flags) {
         status = eval_case(n, flags);
         break;
     case N_FUNC:
-        func_define(n->u.func.name, n->u.func.body, n->u.func.arena);
+        func_define(n->u.func.name, n->u.func.body, n->u.func.arena,
+                    n->u.func.ksh);
         break;
     case N_COND:
         cur_lineno = n->lineno;
@@ -2222,6 +2384,8 @@ int eval_node(node *n, unsigned flags) {
         if (opt.errexit)
             exc_raise(EXC_EXIT);
     }
+    if (leaf && trap_debug_set && skip_kind == SKIP_NONE)
+        trap_run_debug();
     if (trap_pending)
         trap_poll();
     return status;

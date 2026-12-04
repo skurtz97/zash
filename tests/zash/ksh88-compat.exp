@@ -1,0 +1,34 @@
+tilde-plus-ok
+tilde-minus-ok
+dot:2:inner1:inner2
+after-dot:2:outer1:outer2
+cd-sub-ok
+cd-sub-bad:1
+read-prompt:hello:world
+read-s:histline
+Z5:[00042]
+Z5str:[  abc]
+LZ4:[7   ]
+autoL:[xy  ]
+plusL:[longer]
+hex:16#ff
+oct:8#100
+tag-ok
+hello world from greet
+greet
+function greet { echo 'hello '"$1"' from '"$0"; }
+kshfn-0:kshfn
+fn-exit
+opt-local-ok
+debug-trap-ok
+underscore:second
+errno-ok
+alias-x-ok
+alias-t-ok
+print-s:0
+md_dir/ md_file
+opt-bgnice-ok
+opt-gmacs-ok
+opt-viraw-ok
+opt-markdirs-ok
+[status 0]

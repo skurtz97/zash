@@ -194,10 +194,31 @@ static int b_dot(int argc, char **argv) {
 
     input_push_fd(high, false);
     dot_depth++;
+    shparam saved_param = shellparam;
+    bool has_args = argc > 2;
+    if (has_args) {
+        shellparam = (shparam){0, nullptr, nullptr};
+        params_set(argv + 2, argc - 2);
+    }
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    bool raised = false;
     exitstatus = 0;
-    run_input(0);
+    if (setjmp(jl.buf) == 0) {
+        exc_catch(&jl);
+        run_input(0);
+    } else {
+        raised = true;
+    }
+    exc_handler = prev;
+    if (has_args) {
+        params_free(&shellparam);
+        shellparam = saved_param;
+    }
     dot_depth--;
     input_pop();
+    if (raised)
+        exc_raise(exc_code);
     if (skip_kind == SKIP_RETURN)
         skip_kind = SKIP_NONE;
     return exitstatus;
@@ -362,8 +383,10 @@ static int b_shift(int argc, char **argv) {
 static int b_read(int argc, char **argv) {
     static char *default_vars[] = {"REPLY", nullptr};
     bool raw = false;
-    int fd = 0;          /* -u: the descriptor to read from */
-    double timeout = -1; /* seconds; negative: wait for ever */
+    bool save_hist = false; /* -s: append the line to history */
+    char delim = '\n';      /* -d: record terminator ("" -> NUL) */
+    int fd = 0;             /* -u: the descriptor to read from */
+    double timeout = -1;    /* seconds; negative: wait for ever */
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
         if (!strcmp(argv[i], "--")) {
@@ -373,6 +396,18 @@ static int b_read(int argc, char **argv) {
         for (const char *p = argv[i] + 1; *p; p++) {
             if (*p == 'r') {
                 raw = true;
+            } else if (*p == 's') {
+                save_hist = true;
+            } else if (*p == 'd') {
+                const char *d = p[1]           ? p + 1
+                                : i + 1 < argc ? argv[++i]
+                                               : nullptr;
+                if (!d) {
+                    sh_warn("read: -d: delimiter expected");
+                    return 2;
+                }
+                delim = d[0];
+                break;
             } else if (*p == 't') {
                 const char *num = p[1] ? p + 1 : i + 1 < argc ? argv[++i] : "";
                 char *end;
@@ -404,6 +439,12 @@ static int b_read(int argc, char **argv) {
         }
     }
     struct timeval deadline = {0};
+    if (timeout < 0 && isatty(fd)) {
+        const char *tm = var_get("TMOUT");
+        long t;
+        if (tm && parse_long(tm, &t) && t > 0)
+            timeout = (double)t;
+    }
     if (timeout >= 0) {
         gettimeofday(&deadline, nullptr);
         deadline.tv_sec += (time_t)timeout;
@@ -415,11 +456,23 @@ static int b_read(int argc, char **argv) {
         }
     }
     char **vars = i < argc ? argv + i : default_vars;
+    const char *prompt = nullptr;
+    if (i < argc) {
+        const char *q = strchr(vars[0], '?');
+        if (q) {
+            vars[0] = arena_strndup(&scratch, vars[0], (size_t)(q - vars[0]));
+            prompt = q + 1;
+        }
+    }
     for (char **v = vars; *v; v++) {
         if (!is_name(*v)) {
             sh_warn("read: %s: bad variable name", *v);
             return 2;
         }
+    }
+    if (prompt && (opt.interactive || isatty(fd))) {
+        out_puts(&out2, prompt);
+        out_flush(&out2);
     }
 
     /*
@@ -487,13 +540,15 @@ static int b_read(int argc, char **argv) {
         char c = buf[pos++];
         if (backslash) {
             backslash = false;
-            if (c != '\n') {
+            if (delim == '\n' && c == '\n')
+                continue;
+            if (c) {
                 sb_putc(&line, c);
                 sb_putc(&esc, 1);
             }
         } else if (c == '\\' && !raw) {
             backslash = true;
-        } else if (c == '\n') {
+        } else if (c == delim) {
             break;
         } else if (c) {
             sb_putc(&line, c);
@@ -502,6 +557,8 @@ static int b_read(int argc, char **argv) {
     }
     if (seekable && pos < have)
         lseek(fd, -(off_t)(have - pos), SEEK_CUR);
+    if (save_hist && opt.interactive && (!eof || line.len > 0))
+        hist_add(sb_cstr(&line), line.len, false);
 
     /* Split into the variables; the last one takes the rest of the line. */
     const char *s = sb_cstr(&line);
@@ -699,9 +756,18 @@ static const char *get_curdir(void) {
 }
 
 /**
+ * @brief Is this path a directory?
+ */
+static bool is_directory(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+/**
  * @brief Remove `.`, `..` and repeated slashes from an absolute path, textually
  * (the logical view `cd -L` uses).
- * @return The cleaned path in scratch memory.
+ * @return The cleaned path in scratch memory, or nullptr if a component
+ *         before `..` is not an existing directory.
  */
 static char *normalize_path(const char *path) {
     strbuf sb;
@@ -711,6 +777,8 @@ static char *normalize_path(const char *path) {
             p++;
         size_t len = strcspn(p, "/");
         if (len == 2 && p[0] == '.' && p[1] == '.') {
+            if (sb.len && !is_directory(sb_cstr(&sb)))
+                return nullptr;
             while (sb.len && sb.s[sb.len - 1] != '/')
                 sb.len--;
             if (sb.len)
@@ -737,14 +805,6 @@ static char *join_path(const char *dir, const char *name) {
         sb_putc(&sb, '/');
     sb_puts(&sb, name);
     return sb_cstr(&sb);
-}
-
-/**
- * @brief Is this path a directory?
- */
-static bool is_directory(const char *path) {
-    struct stat st;
-    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
 /**
@@ -790,34 +850,62 @@ static int b_cd(int argc, char **argv) {
             i++;
             break;
         }
-        if (!strcmp(argv[i], "-P"))
-            physical = true;
-        else if (!strcmp(argv[i], "-L"))
-            physical = false;
-        else
-            break;
-    }
-    const char *dest = i < argc ? argv[i] : var_get("HOME");
-    if (!dest) {
-        sh_warn("cd: HOME not set");
-        return 1;
-    }
-    if (!strcmp(dest, "-")) {
-        dest = var_get("OLDPWD");
-        if (!dest) {
-            sh_warn("cd: OLDPWD not set");
-            return 1;
+        for (const char *p = argv[i] + 1; *p; p++) {
+            if (*p == 'P') {
+                physical = true;
+            } else if (*p == 'L') {
+                physical = false;
+            } else {
+                sh_warn("cd: -%c: bad option", *p);
+                return 2;
+            }
         }
-        print = true;
-    } else {
-        dest = cdpath_search(dest, &print);
     }
-
     const char *old =
         arena_strndup(&scratch, get_curdir(), strlen(get_curdir()));
+    const char *dest;
+    if (argc - i >= 2) {
+        /* ksh88: `cd old new` replaces first occurrence of `old` in PWD. */
+        const char *sub_old = argv[i];
+        const char *sub_new = argv[i + 1];
+        const char *at = strstr(old, sub_old);
+        if (!at) {
+            sh_warn("cd: bad substitution");
+            return 1;
+        }
+        strbuf sb;
+        sb_init(&sb, &scratch);
+        sb_put(&sb, old, (size_t)(at - old));
+        sb_puts(&sb, sub_new);
+        sb_puts(&sb, at + strlen(sub_old));
+        dest = sb_cstr(&sb);
+        print = true;
+    } else {
+        dest = i < argc ? argv[i] : var_get("HOME");
+        if (!dest) {
+            sh_warn("cd: HOME not set");
+            return 1;
+        }
+        if (!strcmp(dest, "-")) {
+            dest = var_get("OLDPWD");
+            if (!dest) {
+                sh_warn("cd: OLDPWD not set");
+                return 1;
+            }
+            print = true;
+        } else {
+            dest = cdpath_search(dest, &print);
+        }
+    }
+
     const char *target = dest[0] == '/' ? dest : join_path(old, dest);
-    if (!physical)
+    if (!physical) {
         target = normalize_path(target);
+        if (!target) {
+            sh_warn("cd: %s: %s", dest, strerror(ENOENT));
+            return 1;
+        }
+    }
     char buf[PATH_MAX];
     if (chdir(target) < 0) {
         if (chdir(dest) < 0) {
@@ -898,8 +986,26 @@ void builtin_cd_isolated(int argc, char **argv, int *status) {
  * @brief The `pwd` builtin: `pwd [-L | -P]`.
  */
 static int b_pwd(int argc, char **argv) {
+    bool physical = false;
+    int i = 1;
+    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
+        if (!strcmp(argv[i], "--")) {
+            i++;
+            break;
+        }
+        for (const char *p = argv[i] + 1; *p; p++) {
+            if (*p == 'P') {
+                physical = true;
+            } else if (*p == 'L') {
+                physical = false;
+            } else {
+                sh_warn("pwd: -%c: bad option", *p);
+                return 2;
+            }
+        }
+    }
     char buf[PATH_MAX];
-    if (argc > 1 && !strcmp(argv[1], "-P")) {
+    if (physical) {
         if (!getcwd(buf, sizeof buf)) {
             sh_warn("pwd: %s", strerror(errno));
             return 1;
@@ -934,9 +1040,10 @@ static bool is_keyword(const char *s) {
  * @param name    The name.
  * @param verbose The `type` / `command -V` form instead of the terse
  *                `command -v` form.
+ * @param flags   Search flags for find_command() (e.g., FC_DEFPATH).
  * @return 0 if found, 127 if not.
  */
-int describe_command(const char *name, bool verbose) {
+int describe_command(const char *name, bool verbose, unsigned flags) {
     cmdinfo ci;
     const char *what = nullptr;
     const alias *al = alias_count ? alias_find(name) : nullptr;
@@ -953,7 +1060,7 @@ int describe_command(const char *name, bool verbose) {
     if (is_keyword(name)) {
         what = "a shell keyword";
     } else {
-        find_command(name, &ci, 0);
+        find_command(name, &ci, flags);
         switch (ci.kind) {
         case C_BUILTIN:
             what = ci.bi->flags & BI_SPECIAL ? "a special shell builtin"
@@ -994,19 +1101,30 @@ int builtin_command(int argc, char **argv) {
     int i = 1;
     bool verbose = false;
     bool describe = false;
+    bool defpath = false;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "-v")) {
-            describe = true;
-        } else if (!strcmp(argv[i], "-V")) {
-            describe = verbose = true;
-        } else if (strcmp(argv[i], "-p")) {
-            sh_warn("command: %s: bad option", argv[i]);
-            return 2;
+        if (!strcmp(argv[i], "--")) {
+            i++;
+            break;
+        }
+        for (const char *p = argv[i] + 1; *p; p++) {
+            if (*p == 'v') {
+                describe = true;
+                verbose = false;
+            } else if (*p == 'V') {
+                describe = verbose = true;
+            } else if (*p == 'p') {
+                defpath = true;
+            } else {
+                sh_warn("command: -%c: bad option", *p);
+                return 2;
+            }
         }
     }
     int status = 0;
+    unsigned flags = defpath ? FC_DEFPATH : 0;
     for (; describe && i < argc; i++)
-        status |= describe_command(argv[i], verbose);
+        status |= describe_command(argv[i], verbose, flags);
     return status;
 }
 
@@ -1016,7 +1134,7 @@ int builtin_command(int argc, char **argv) {
 static int b_type(int argc, char **argv) {
     int status = 0;
     for (int i = 1; i < argc; i++)
-        status |= describe_command(argv[i], true);
+        status |= describe_command(argv[i], true, 0);
     return status;
 }
 
@@ -1104,19 +1222,40 @@ static bool parse_symbolic_umask(const char *s, mode_t *maskp) {
         }
         if (!who)
             who = 0777;
-        char op = *s++;
-        if (op != '+' && op != '-' && op != '=')
+        bool saw_op = false;
+        while (*s == '+' || *s == '-' || *s == '=') {
+            saw_op = true;
+            char op = *s++;
+            mode_t bits = 0;
+            for (; *s; s++) {
+                if (*s == 'r') {
+                    bits |= 0444u;
+                } else if (*s == 'w') {
+                    bits |= 0222u;
+                } else if (*s == 'x') {
+                    bits |= 0111u;
+                } else if (*s == 'X') {
+                    if (perms & 0111u)
+                        bits |= 0111u;
+                } else if (*s == 'u' || *s == 'g' || *s == 'o') {
+                    unsigned src = *s == 'u'   ? (perms >> 6) & 7u
+                                   : *s == 'g' ? (perms >> 3) & 7u
+                                               : perms & 7u;
+                    bits |= (src << 6) | (src << 3) | src;
+                } else {
+                    break;
+                }
+            }
+            bits &= who;
+            if (op == '+')
+                perms |= bits;
+            else if (op == '-')
+                perms &= ~bits;
+            else
+                perms = (perms & ~who) | bits;
+        }
+        if (!saw_op)
             return false;
-        mode_t bits = 0;
-        for (; *s == 'r' || *s == 'w' || *s == 'x'; s++)
-            bits |= *s == 'r' ? 0444u : *s == 'w' ? 0222u : 0111u;
-        bits &= who;
-        if (op == '+')
-            perms |= bits;
-        else if (op == '-')
-            perms &= ~bits;
-        else
-            perms = (perms & ~who) | bits;
         if (*s == ',')
             s++;
         else if (*s)

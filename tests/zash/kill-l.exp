@@ -1,8 +1,8 @@
 TERM
 EXIT
-TERM
-TERM
-INT
+15
+15
+2
 bad=2
 1
 [status 0]

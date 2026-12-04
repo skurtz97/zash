@@ -327,6 +327,10 @@ typedef struct options {
     bool nolog;       /**< -o nolog (accepted) */
     bool emacs;       /**< -E, -o emacs: emacs-style line editing */
     bool vi;          /**< -V, -o vi: vi-style line editing */
+    bool gmacs;       /**< -o gmacs: gmacs-style line editing */
+    bool viraw;       /**< -o viraw: vi raw input mode (always active) */
+    bool markdirs;    /**< -o markdirs: append `/` to globbed directories */
+    bool bgnice;      /**< -o bgnice: run background jobs at lower priority */
 } options;
 
 /**

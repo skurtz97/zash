@@ -1,0 +1,14 @@
++ set -
+xv-off 3
+after-set-dash 2 d e
+pwd-L-ok
+pwd-P-ok
+pwd-dd-ok
+pwd-diff-ok
+pwd-bad 2
+cmd-pv-ok
+cmd-pv-comb-ok
+cd-bad-opt 2
+0111
+0022
+[status 0]

@@ -106,14 +106,31 @@ static int match_bracket(const char *p, const char **endp, unsigned char c) {
                 continue;
             }
         }
-        if (lo == '\\' && q[1])
-            lo = (unsigned char)*++q;
-        q++;
-        if (*q == '-' && q[1] && q[1] != ']') {
-            unsigned char hi = (unsigned char)*++q;
-            if (hi == '\\' && q[1])
-                hi = (unsigned char)*++q;
+        if (lo == '[' && q[1] == '=' && q[2] && q[3] == '=' && q[4] == ']') {
+            found |= (unsigned char)q[2] == c;
+            q += 5;
+            continue;
+        }
+        if (lo == '[' && q[1] == '.' && q[2] && q[3] == '.' && q[4] == ']') {
+            lo = (unsigned char)q[2];
+            q += 5;
+        } else {
+            if (lo == '\\' && q[1])
+                lo = (unsigned char)*++q;
             q++;
+        }
+        if (*q == '-' && q[1] && q[1] != ']') {
+            q++;
+            unsigned char hi = (unsigned char)*q;
+            if (hi == '[' && q[1] == '.' && q[2] && q[3] == '.' &&
+                q[4] == ']') {
+                hi = (unsigned char)q[2];
+                q += 5;
+            } else {
+                if (hi == '\\' && q[1])
+                    hi = (unsigned char)*++q;
+                q++;
+            }
             found |= in_range(lo, hi, c);
         } else {
             found |= lo == c;
@@ -261,11 +278,19 @@ static void glob_from(globber *g, const char *pat) {
             g->path.len = dirlen;
             sb_puts(&g->path, name);
             /* readdir() already named this entry: the last component needs
-             * no lstat(), only a literal tail or a trailing `/` does. */
-            if (!*rest)
+             * no lstat(), only a literal tail, a trailing `/` or markdirs does.
+             */
+            if (!*rest) {
+                if (opt.markdirs) {
+                    struct stat st;
+                    if (stat(sb_cstr(&g->path), &st) == 0 &&
+                        S_ISDIR(st.st_mode))
+                        sb_putc(&g->path, '/');
+                }
                 g->add(g->ctx, sb_cstr(&g->path));
-            else
+            } else {
                 glob_from(g, rest);
+            }
         }
         closedir(dir);
     }

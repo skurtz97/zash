@@ -21,6 +21,7 @@
 #include "exec.h"
 #include "var.h"
 #include "expand.h"
+#include "interact.h"
 #include "sys.h"
 
 /* ---- print ----------------------------------------------------------- */
@@ -39,6 +40,7 @@
 int builtin_print(int argc, char **argv) {
     bool newline = true;
     bool raw = false;
+    bool to_hist = false;
     long fd = 1;
     int i = 1;
     for (; i < argc && argv[i][0] == '-'; i++) {
@@ -55,6 +57,8 @@ int builtin_print(int argc, char **argv) {
                 raw = true;
             } else if (*p == 'R') {
                 raw = stop = true;
+            } else if (*p == 's') {
+                to_hist = true;
             } else if (*p == 'u') {
                 const char *num = p[1] ? p + 1 : i + 1 < argc ? argv[++i] : "";
                 if (!parse_long(num, &fd) || fd < 0 || fd >= SYS_NFD) {
@@ -79,7 +83,8 @@ int builtin_print(int argc, char **argv) {
 
     char buf[256];
     output other = {buf, 0, sizeof buf, (int)fd, 0};
-    output *o = fd == 1 ? &out1 : fd == 2 ? &out2 : &other;
+    output mem = {.fd = OUT_MEM};
+    output *o = to_hist ? &mem : fd == 1 ? &out1 : fd == 2 ? &out2 : &other;
     if (o == &other && fcntl((int)fd, F_GETFD) == -1) {
         sh_warn("print: -u: bad file descriptor");
         return 2;
@@ -93,6 +98,18 @@ int builtin_print(int argc, char **argv) {
             newline = false; /* \c */
             break;
         }
+    }
+    if (to_hist) {
+        if (opt.interactive && mem.len > 0) {
+            out_write(&mem, "", 1);
+            size_t len = mem.len - 1;
+            while (len > 0 && mem.buf[len - 1] == '\n')
+                len--;
+            mem.buf[len] = '\0';
+            hist_add(mem.buf, len, false);
+        }
+        free(mem.buf);
+        return 0;
     }
     if (newline)
         out_putc(o, '\n');
@@ -142,7 +159,7 @@ int builtin_whence(int argc, char **argv) {
     int status = 0;
     for (; i < argc; i++) {
         if (!path_only) {
-            status |= describe_command(argv[i], verbose);
+            status |= describe_command(argv[i], verbose, 0);
             continue;
         }
         const char *path = var_get("PATH");
@@ -205,7 +222,13 @@ int builtin_setvar(int argc, char **argv) {
 int builtin_typeset(int argc, char **argv) {
     unsigned on = !strcmp(argv[0], "integer") ? V_INTEGER : 0;
     unsigned off = 0;
-    int width = 0;
+    int width = -1;
+    int base = -1;
+    bool fn_mode = false;
+    bool fn_names_only = false;
+    bool fn_autoload = false;
+    bool fn_trace = false;
+    bool fn_clear_trace = false;
     int i = 1;
     for (; i < argc && (argv[i][0] == '-' || argv[i][0] == '+') && argv[i][1];
          i++) {
@@ -215,6 +238,27 @@ int builtin_typeset(int argc, char **argv) {
         }
         bool plus = argv[i][0] == '+';
         for (const char *p = argv[i] + 1; *p; p++) {
+            if (*p == 'f') {
+                fn_mode = true;
+                if (plus)
+                    fn_names_only = true;
+                continue;
+            }
+            if (fn_mode) {
+                if (*p == 'u' && !plus) {
+                    fn_autoload = true;
+                    continue;
+                }
+                if (*p == 't') {
+                    if (plus)
+                        fn_clear_trace = true;
+                    else
+                        fn_trace = true;
+                    continue;
+                }
+                sh_warn("%s: %c%c: bad option", argv[0], argv[i][0], *p);
+                return 2;
+            }
             unsigned f = *p == 'x'   ? V_EXPORT
                          : *p == 'i' ? V_INTEGER
                          : *p == 'r' ? V_READONLY
@@ -222,8 +266,10 @@ int builtin_typeset(int argc, char **argv) {
                          : *p == 'l' ? V_LOWER
                          : *p == 'L' ? V_LJUST
                          : *p == 'R' ? V_RJUST
+                         : *p == 'Z' ? V_ZFILL
+                         : *p == 't' ? V_TAG
                                      : 0;
-            if (!f || (plus && (f & (V_READONLY | V_LJUST | V_RJUST)))) {
+            if (!f || (plus && (f & V_READONLY))) {
                 sh_warn("%s: %c%c: bad option", argv[0], argv[i][0], *p);
                 return 2;
             }
@@ -231,29 +277,80 @@ int builtin_typeset(int argc, char **argv) {
                 off |= f;
             else
                 on |= f;
-            if (f & (V_LJUST | V_RJUST)) {
-                const char *n = p + 1; /* -L5, or the width in -L 5 */
-                if (!*n) {
-                    if (i + 1 >= argc ||
-                        !isdigit((unsigned char)*argv[i + 1])) {
-                        sh_warn("%s: -%c: field width expected", argv[0], *p);
+            if (!plus && f == V_INTEGER) {
+                const char *n = p + 1;
+                if (*n && isdigit((unsigned char)*n)) {
+                    long b;
+                    if (!parse_long(n, &b) || b < 2 || b > 64) {
+                        sh_warn("%s: -i: %s: bad base", argv[0], n);
                         return 2;
                     }
-                    n = argv[++i];
+                    base = (int)b;
+                    break;
                 }
-                long w;
-                /* Bounded, so a typo cannot ask for a gigabyte buffer. */
-                if (!parse_long(n, &w) || w < 0 || w > 1000000) {
-                    sh_warn("%s: -%c: %s: bad field width", argv[0], *p, n);
-                    return 2;
+                if (!*n && i + 1 < argc &&
+                    isdigit((unsigned char)*argv[i + 1])) {
+                    long b;
+                    if (!parse_long(argv[i + 1], &b) || b < 2 || b > 64) {
+                        sh_warn("%s: -i: %s: bad base", argv[0], argv[i + 1]);
+                        return 2;
+                    }
+                    base = (int)b;
+                    i++;
+                    break;
                 }
-                width = (int)w;
-                break;
+            }
+            if (!plus && (f & (V_LJUST | V_RJUST | V_ZFILL))) {
+                const char *n = p + 1; /* -L5, -L 5, or omitted (0 = auto) */
+                if (*n && isdigit((unsigned char)*n)) {
+                    long w;
+                    if (!parse_long(n, &w) || w < 0 || w > 1000000) {
+                        sh_warn("%s: -%c: %s: bad field width", argv[0], *p, n);
+                        return 2;
+                    }
+                    width = (int)w;
+                    break;
+                }
+                if (!*n && i + 1 < argc &&
+                    isdigit((unsigned char)*argv[i + 1])) {
+                    long w;
+                    if (!parse_long(argv[i + 1], &w) || w < 0 || w > 1000000) {
+                        sh_warn("%s: -%c: %s: bad field width", argv[0], *p,
+                                argv[i + 1]);
+                        return 2;
+                    }
+                    width = (int)w;
+                    i++;
+                    break;
+                }
+                if (width < 0)
+                    width = 0;
             }
         }
     }
-    if ((on & V_INTEGER) && (on & (V_LJUST | V_RJUST))) {
-        sh_warn("%s: -i cannot be combined with -L or -R", argv[0]);
+    if (fn_mode) {
+        if (fn_autoload || fn_trace || fn_clear_trace) {
+            int status = 0;
+            for (; i < argc; i++) {
+                if (!is_name(argv[i])) {
+                    sh_warn("%s: %s: bad function name", argv[0], argv[i]);
+                    return 1;
+                }
+                if (!func_set_attr(argv[i], fn_autoload, fn_trace,
+                                   fn_clear_trace))
+                    status = 1;
+            }
+            return status;
+        }
+        if (i >= argc)
+            return func_print(nullptr, fn_names_only);
+        int status = 0;
+        for (; i < argc; i++)
+            status |= func_print(argv[i], fn_names_only);
+        return status;
+    }
+    if ((on & V_INTEGER) && (on & (V_LJUST | V_RJUST | V_ZFILL))) {
+        sh_warn("%s: -i cannot be combined with -L, -R or -Z", argv[0]);
         return 2;
     }
     if (i >= argc) {
@@ -264,6 +361,8 @@ int builtin_typeset(int argc, char **argv) {
                           : on & V_LOWER    ? "lowercase "
                           : on & V_LJUST    ? "left justified "
                           : on & V_RJUST    ? "right justified "
+                          : on & V_ZFILL    ? "zerofill "
+                          : on & V_TAG      ? "tagged "
                                             : "");
         return 0;
     }
@@ -281,10 +380,15 @@ int builtin_typeset(int argc, char **argv) {
          * read-only last, or the value could not be assigned. */
         if (on & ~V_READONLY)
             var_set_flags(name, on & ~V_READONLY);
-        if (on & (V_LJUST | V_RJUST))
-            var_set_width(name, width);
-        if (off)
+        if (on & (V_LJUST | V_RJUST | V_ZFILL))
+            var_set_width(name, width >= 0 ? width : 0);
+        if ((on & V_INTEGER) && base >= 0)
+            var_set_base(name, base);
+        if (off) {
             var_clear_flags(name, off);
+            if (off & V_INTEGER)
+                var_set_base(name, 0);
+        }
         if (arg[nlen])
             var_set_n(arg, nlen, arg + nlen + 1, 0);
         if (on & V_READONLY)
