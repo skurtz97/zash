@@ -1,0 +1,10 @@
+$ fc -l
+1	echo old-one
+2	echo old-two
+$ exit
+--- saved:
+echo old-one
+echo old-two
+fc -l
+exit
+[status 0]

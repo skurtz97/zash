@@ -539,6 +539,14 @@ int main(int argc, char **argv) {
             arena_release(&scratch, mark);
         }
     }
+    /*
+     * History is loaded only now, so that a HISTFILE or HISTSIZE set in
+     * a profile or the ENV file takes effect.  Loading it earlier would
+     * read nothing, and saving at exit would then overwrite the file with
+     * this session alone.
+     */
+    if (opt.interactive)
+        hist_init();
 
     if (command) {
         input_push_string(command, strlen(command));
