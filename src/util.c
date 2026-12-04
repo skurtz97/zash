@@ -499,6 +499,48 @@ void out_quote(output *o, const char *s) {
 }
 
 /**
+ * @brief Write a word for `set -x`: as out_quote(), but a word holding a
+ * control character is written as `$'...'` with that character escaped.
+ *
+ * A trace goes to the terminal, and the words in it can come from file
+ * names or other data, so an escape sequence among them would otherwise
+ * reach the terminal and act on it.  The listings (`set`, `export -p`,
+ * `alias`, `trap`) keep out_quote(): they are input for other shells too,
+ * and not every shell reads `$'...'`.
+ *
+ * @param o The output.
+ * @param s The string.
+ */
+void out_quote_trace(output *o, const char *s) {
+    const char *p = s;
+    while (*p && !iscntrl((unsigned char)*p))
+        p++;
+    if (!*p) {
+        out_quote(o, s);
+        return;
+    }
+    static const char named[] = "\a\b\f\n\r\t\v";
+    static const char letters[] = "abfnrtv";
+    out_puts(o, "$'");
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        const char *n = c ? strchr(named, c) : nullptr;
+        if (n) {
+            out_putc(o, '\\');
+            out_putc(o, letters[n - named]);
+        } else if (c == '\\' || c == '\'') {
+            out_putc(o, '\\');
+            out_putc(o, (char)c);
+        } else if (iscntrl(c)) {
+            out_printf(o, "\\%03o", c);
+        } else {
+            out_putc(o, (char)c);
+        }
+    }
+    out_putc(o, '\'');
+}
+
+/**
  * @brief Flush standard output and standard error.
  *
  * Called before anything that creates a process or replaces the shell, so
