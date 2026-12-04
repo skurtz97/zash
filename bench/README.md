@@ -68,6 +68,15 @@ here-document: it garbles here-document text when it reads an ISO8859-1
 script on standard input (`cat <<EOF` of `hello` prints bytes, where
 `/bin/sh` and bash print `hello`). That is the zsh port, not the script.
 
+IBM's `/bin/sh` reads `differs` on `build`, and that is a real defect in
+it: inside concurrent background jobs, a command substitution sometimes
+returns another job's output as well as its own, so signatures come out
+wrong and the incremental build rebuilds nearly everything.  Four jobs
+each running `x=$(echo A | cat)` 200 times get the wrong value 66 to 113
+times each under `/bin/sh`, and never under zash or bash (z/OS 3.1).  A
+z/OS script that runs `$( )` in parallel `&` jobs should not rely on
+`/bin/sh`.
+
 The times in `run.sh`'s table are CPU seconds, user + sys, children
 included, so they do not include wall-clock start-up. See [Start-up](#start-up),
 which is measured separately and by the clock, not by CPU.
