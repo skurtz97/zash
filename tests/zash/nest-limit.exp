@@ -1,0 +1,8 @@
+1024 levels: ok
+f: functions nested too deeply
+caught: 2
+after the error: ok
+eval levels 1023
+dot levels 1023
+done
+[status 0]

@@ -13,7 +13,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
 #include <unistd.h>
 
 #include "exec.h"
@@ -82,18 +81,18 @@ size_t stack_budget;
 /**
  * @brief Record where the stack starts and how much of it may be used.
  *
- * Call early in main().  The budget is half of the stack size the system
- * allows (RLIMIT_STACK), capped at 32 MB, so that the "nested too deeply"
- * error is raised long before the real limit.
+ * Call early in main().  The budget is half of the stack the system allows
+ * (sys_stack_size(): RLIMIT_STACK, and on z/OS also MEMLIMIT and LE's
+ * STACK64), capped at 32 MB, so that the "nested too deeply" error is
+ * raised long before the real limit.  Where nothing bounds the stack, 8 MB
+ * is assumed.
  */
 void stack_init(void) {
     const size_t fallback = (size_t)8 << 20;
     const size_t most = (size_t)64 << 20;
-    struct rlimit rl;
-    size_t limit = fallback;
-    if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY &&
-        rl.rlim_cur > 0)
-        limit = (size_t)rl.rlim_cur;
+    size_t limit = sys_stack_size();
+    if (!limit)
+        limit = fallback;
     if (limit > most)
         limit = most;
     stack_base = (uintptr_t)__builtin_frame_address(0);

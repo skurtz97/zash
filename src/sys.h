@@ -53,6 +53,9 @@ int sys_open(const char *path, int flags, mode_t mode);
 /* Returns the mask of descriptors 0..SYS_NFD-1 open at startup. */
 unsigned sys_init(void);
 
+/* How much stack the shell may count on, in bytes; 0 if nothing bounds it. */
+size_t sys_stack_size(void);
+
 /* Description of a signal, as strsignal() (which z/OS lacks). */
 const char *sys_strsignal(int sig);
 
