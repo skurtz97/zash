@@ -9,7 +9,7 @@ export ZOPEN_BUILD_LINE="DEV"
 export ZOPEN_TYPE="LOCAL"
 # For a public standalone zopen port (instead of ZOPEN_TYPE=LOCAL):
 # export ZOPEN_STABLE_URL="https://github.com/skurtz97/zash.git"
-# export ZOPEN_STABLE_TAG="v0.7.0-beta"
+# export ZOPEN_STABLE_TAG="v0.6.5-beta"
 # export ZOPEN_DEV_URL="https://github.com/skurtz97/zash.git"
 export ZOPEN_RUNTIME_DEPS=""
 # Build and test dependencies only (not runtime): tests/zos/tagging.sh uses
