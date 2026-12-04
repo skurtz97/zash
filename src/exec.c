@@ -55,6 +55,15 @@ int func_depth;
  */
 int dot_depth;
 /**
+ * @brief How deep functions, and separately `eval` and `.`, may nest.
+ *
+ * ksh93's limit.  The stack check (stack_low()) stays underneath, for a
+ * small stack and for the recursion that is not counted.
+ */
+constexpr int nest_max = 1024;
+/** @brief run_input() levels in progress: `eval`, `.`, scripts. */
+static int input_depth;
+/**
  * @brief Processes created with spawn (reported by ZASH_PROCSTAT).
  */
 long stat_spawns;
@@ -1315,7 +1324,7 @@ static func *func_autoload(const char *name) {
  * @return The function's exit status.
  */
 int call_function(func *fn, int argc, char **argv, unsigned flags) {
-    if (stack_low())
+    if (func_depth >= nest_max || stack_low())
         sh_error("%s: functions nested too deeply", argv[0]);
     if (fn->autoload && !fn->body) {
         func *loaded = func_autoload(argv[0]);
@@ -2412,10 +2421,11 @@ int run_input(unsigned flags) {
     bool recover =
         ((flags & RI_TOP) && opt.interactive) || (flags & RI_RECOVER);
 
-    if (stack_low()) {
+    if (input_depth >= nest_max || stack_low()) {
         arena_unref(pa);
-        sh_error("eval nested too deeply");
+        sh_error("eval or . nested too deeply");
     }
+    input_depth++;
     /*
      * A trap, or the vi `v` command, runs eval_string() while the outer
      * parse is half way through a command; its parse_command() moves the
@@ -2435,6 +2445,7 @@ int run_input(unsigned flags) {
             exc_handler = prev;
             arena_unref(pa);
             parser_restore(pstate);
+            input_depth--;
             exc_raise(exc_code);
         }
         exc_catch(&jl);
@@ -2447,6 +2458,7 @@ int run_input(unsigned flags) {
                     exc_handler = prev;
                     arena_unref(pa);
                     parser_restore(pstate);
+                    input_depth--;
                     exc_raise(EXC_EXIT);
                 }
                 arena_release(&scratch, mark);
@@ -2487,6 +2499,7 @@ int run_input(unsigned flags) {
     exc_handler = prev;
     arena_unref(pa);
     parser_restore(pstate);
+    input_depth--;
     return exitstatus;
 }
 
