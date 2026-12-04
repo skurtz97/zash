@@ -506,7 +506,12 @@ int main(int argc, char **argv) {
     jc_sync();
     if (opt.interactive)
         interact_init();
-    if (opt_login)
+    /*
+     * A login shell reads the profiles, but not when the real and effective
+     * IDs differ: a set-ID shell must not run a file the invoking user
+     * chose, and the same rule covers ENV below.
+     */
+    if (opt_login && getuid() == geteuid() && getgid() == getegid())
         read_profiles();
     /*
      * POSIX: ENV is parameter-expanded, and is not used when the real
