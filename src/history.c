@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "exec.h"
@@ -21,6 +22,16 @@
 
 /** @brief Entries kept when HISTSIZE is unset or not a number. */
 #define HIST_DEFAULT 500
+
+/**
+ * @brief Most of HISTFILE that is read.
+ *
+ * A history file is read at every startup, and the file is not the shell's
+ * to trust: reading it whole means a huge one is a way to run the shell out
+ * of memory.  The newest entries are the ones a history is for, so a longer
+ * file is read from its tail.
+ */
+#define HIST_MAX_BYTES ((size_t)4 << 20)
 
 static char **hist;       /**< Entries, oldest first. */
 static int hist_n;        /**< Number of entries. */
@@ -108,22 +119,68 @@ void hist_add(const char *line, size_t len, bool append) {
 }
 
 /**
- * @brief Read a whole file into memory.
+ * @brief Open the history file, refusing a symlink or another user's file.
+ *
+ * The name comes from the environment and the shell rewrites the file, so a
+ * symlink planted in a directory the user does not own alone would make the
+ * shell truncate whatever it points at.  A FIFO or a device would be read as
+ * a bottomless file.  Both are refused, and so is a symlink itself where the
+ * system has O_NOFOLLOW; the stat covers the systems that do not.
+ *
+ * @param path  The file name.
+ * @param flags open(2) flags.
+ * @param mode  Creation mode.
+ * @return A descriptor, or -1 with errno set.
+ */
+static int hist_open(const char *path, int flags, mode_t mode) {
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    int fd = sys_open(path, flags, mode);
+    if (fd < 0)
+        return -1;
+    struct stat st;
+    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
+        int errnum = errno ? errno : EACCES;
+        close(fd);
+        errno = errnum;
+        return -1;
+    }
+    return fd;
+}
+
+/**
+ * @brief Read a file into memory.
  * @param path File name.
  * @param lenp Receives the length.
+ * @param max  Most bytes to read, or 0 for all of it.  A longer file is
+ *             read from its tail, starting at the first whole line.
  * @return Heap buffer (NUL-terminated), or nullptr if it cannot be read.
  */
-static char *read_file(const char *path, size_t *lenp) {
-    int fd = sys_open(path, O_RDONLY, 0);
+static char *read_file(const char *path, size_t *lenp, size_t max) {
+    int fd = hist_open(path, O_RDONLY, 0);
     if (fd < 0)
         return nullptr;
+    bool cut = false;
+    struct stat st;
+    if (max && fstat(fd, &st) == 0 && st.st_size > 0 &&
+        (size_t)st.st_size > max &&
+        lseek(fd, st.st_size - (off_t)max, SEEK_SET) >= 0)
+        cut = true; /* start in the middle of a line: dropped below */
     size_t cap = 4096;
     size_t len = 0;
     char *buf = xmalloc(cap);
     for (;;) {
         if (len + 1 >= cap)
             buf = xrealloc(buf, cap *= 2);
-        ssize_t n = read(fd, buf + len, cap - len - 1);
+        size_t room = cap - len - 1;
+        if (max) {
+            if (len >= max)
+                break;
+            if (room > max - len)
+                room = max - len;
+        }
+        ssize_t n = read(fd, buf + len, room);
         if (n < 0 && errno == EINTR)
             continue;
         if (n <= 0)
@@ -131,6 +188,12 @@ static char *read_file(const char *path, size_t *lenp) {
         len += (size_t)n;
     }
     close(fd);
+    if (cut) {
+        char *nl = memchr(buf, '\n', len);
+        size_t drop = nl ? (size_t)(nl - buf) + 1 : len;
+        memmove(buf, buf + drop, len - drop);
+        len -= drop;
+    }
     buf[len] = '\0';
     *lenp = len;
     return buf;
@@ -140,7 +203,8 @@ static char *read_file(const char *path, size_t *lenp) {
 void hist_init(void) {
     const char *path = var_get("HISTFILE");
     size_t len;
-    char *text = path && *path ? read_file(path, &len) : nullptr;
+    char *text =
+        path && *path ? read_file(path, &len, HIST_MAX_BYTES) : nullptr;
     if (!text)
         return;
     for (char *p = text; *p;) {
@@ -154,14 +218,15 @@ void hist_init(void) {
 /**
  * @brief Write the history to HISTFILE, if it is set.
  *
- * The file holds one line per line of history. It is created with mode
- * 0600 because command lines can contain secrets.
+ * The file holds one line per line of history. It is created readable by
+ * its owner only, because command lines can contain secrets.
  */
 void hist_save(void) {
     const char *path = var_get("HISTFILE");
     if (!path || !*path || !hist_n)
         return;
-    int fd = sys_open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    int fd = hist_open(path, O_WRONLY | O_CREAT | O_TRUNC,
+                       S_IRUSR | S_IWUSR);
     if (fd < 0)
         return;
     char buf[1024];
@@ -321,7 +386,7 @@ static int fc_edit(const char *editor, int lo, int hi) {
     exc_handler = prev;
     free(cmd.buf);
     size_t len = 0;
-    char *text = status == 0 ? read_file(file, &len) : nullptr;
+    char *text = status == 0 ? read_file(file, &len, 0) : nullptr;
     unlink(file);
     if (!text)
         return status ? status : 1;
