@@ -14,4 +14,3 @@ docs/zash-spec.txt zos-working-tree-encoding=UTF-8
 docs/zash-spec.typ zos-working-tree-encoding=UTF-8
 docs/zash-spec.pdf binary -zos-working-tree-encoding
 tests/posix/printf-ext.exp binary -zos-working-tree-encoding
-tests/posix/printf-ext.zos.exp binary -zos-working-tree-encoding

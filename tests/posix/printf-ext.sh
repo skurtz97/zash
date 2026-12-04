@@ -4,7 +4,7 @@ printf '%*d|%-*d|%.*f\n' 6 42 6 42 2 2.71828
 # A negative '*' precision means no precision at all; a negative width
 # is a '-' flag.  (It used to build "%.-5jd", which printf rejected.)
 printf '%.*d|%.*s|%*.*f|%0*d|\n' -5 1 -1 abc 3 -2 1.5 -6 42
-printf '%c%c%c\n' abc "" z | od -An -c | tr -s ' '
+printf '%c%c%c\n' abc "" z | wc -c | tr -d ' '
 printf '%5c|%-5c|\n' x y
 printf '%x %X %o %u %i\n' 255 255 8 42 -7
 printf '%#x %#o %+d % d %05d\n' 255 8 5 5 42
@@ -19,7 +19,7 @@ printf '%d\n' abc 2>/dev/null; echo "nan=$?"
 printf '%f\n' xyz 2>/dev/null; echo "nanf=$?"
 printf '%d\n' 0x1f 010 -0
 printf '%.3s|%10.4s|\n' abcdef abcdef
-long=$(awk 'BEGIN { for (i = 0; i < 5000; i++) printf "x" }'); printf '%s' "$long" | wc -c
+long=$(awk 'BEGIN { for (i = 0; i < 5000; i++) printf "x" }'); printf '%s' "$long" | wc -c | tr -d ' '
 printf '%s\n' -n
 printf -- '--\n'
 printf '\101\102\n'
