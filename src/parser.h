@@ -44,6 +44,8 @@ typedef struct alias {
     struct alias *next;
     char *name;
     char *value;
+    bool tracked;  /**< `alias -t`: cached PATH lookup */
+    bool exported; /**< `alias -x`: exported alias attribute */
 } alias;
 
 extern int alias_count;        /**< number of aliases defined */

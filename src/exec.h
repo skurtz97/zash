@@ -85,6 +85,9 @@ typedef struct func {
     node *body;
     arena *arena;
     int refs;
+    bool ksh;      /**< defined with `function name { }` */
+    bool trace;    /**< `typeset -ft`: trace execution */
+    bool autoload; /**< `typeset -fu`: load from FPATH on first call */
 } func;
 
 /**
@@ -113,9 +116,12 @@ enum {
 
 void find_command(const char *name, cmdinfo *ci, unsigned flags);
 void builtin_cd_isolated(int argc, char **argv, int *status);
-void func_define(const char *name, node *body, arena *owner);
+void func_define(const char *name, node *body, arena *owner, bool ksh);
 bool func_unset(const char *name);
 void func_each(void (*fn)(const char *name, void *arg), void *arg);
+bool func_set_attr(const char *name, bool autoload, bool trace,
+                   bool clear_trace);
+int func_print(const char *name, bool names_only);
 void hash_clear(void);
 void hash_print(void);
 char *path_search(const char *name, const char *path, bool executable);
@@ -213,9 +219,13 @@ char *node_text(const node *n);
 
 extern volatile sig_atomic_t trap_pending;
 extern bool trap_err_set;
+extern bool trap_debug_set;
 void trap_jobctl(bool on);
 void trap_note(int sig);
 void trap_run_err(void);
+void trap_run_debug(void);
+void trap_push_func(char **saved_exit, char **saved_err);
+void trap_pop_func(char *saved_exit, char *saved_err, bool run_exit);
 
 void trap_init(void);
 void trap_poll(void);
@@ -251,7 +261,7 @@ int builtin_free(int argc, char **argv);
 int builtin_fc(int argc, char **argv);
 int builtin_alias(int argc, char **argv);
 int builtin_unalias(int argc, char **argv);
-int describe_command(const char *name, bool verbose);
+int describe_command(const char *name, bool verbose, unsigned flags);
 void getopts_reset(const char *value);
 bool out_escaped(output *o, const char *s, bool echo_style);
 

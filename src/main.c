@@ -88,6 +88,10 @@ static const struct {
     {'\0', "nolog", &opt.nolog, false},
     {'E', "emacs", &opt.emacs, false},
     {'V', "vi", &opt.vi, false},
+    {'\0', "gmacs", &opt.gmacs, false},
+    {'\0', "viraw", &opt.viraw, false},
+    {'\0', "markdirs", &opt.markdirs, false},
+    {'\0', "bgnice", &opt.bgnice, false},
 };
 
 /**
@@ -101,13 +105,19 @@ static bool monitor_given; /**< -m or +m appeared on the command line */
  * @param on    Its new value.
  */
 static void option_changed(const bool *value, bool on) {
-    /* The two editing modes exclude each other. */
-    if (value == &opt.emacs && on)
+    /* The editing modes exclude each other. */
+    if (value == &opt.emacs && on) {
         opt.vi = false;
-    else if (value == &opt.vi && on)
+        opt.gmacs = false;
+    } else if (value == &opt.vi && on) {
         opt.emacs = false;
-    else if (value == &opt.monitor && startup)
+        opt.gmacs = false;
+    } else if (value == &opt.gmacs && on) {
+        opt.emacs = false;
+        opt.vi = false;
+    } else if (value == &opt.monitor && startup) {
         monitor_given = true;
+    }
 }
 
 /**
@@ -207,9 +217,17 @@ int parse_set_options(int argc, char **argv, bool *set_params) {
     int i = 1;
     for (; i < argc; i++) {
         const char *a = argv[i];
-        if (!strcmp(a, "--") || !strcmp(a, "-")) {
+        if (!strcmp(a, "--")) {
             i++;
             *set_params = true;
+            break;
+        }
+        if (!strcmp(a, "-")) {
+            if (!startup) {
+                opt.xtrace = false;
+                opt.verbose = false;
+            }
+            i++;
             break;
         }
         if ((a[0] != '-' && a[0] != '+') || !a[1])

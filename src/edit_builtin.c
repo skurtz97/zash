@@ -860,8 +860,8 @@ static void complete(void) {
         return;
     }
     size_t shown = 0;
-    char *listing = complete_listing_page(&c, term_cols(), term_rows(), 0,
-                                          &shown);
+    char *listing =
+        complete_listing_page(&c, term_cols(), term_rows(), 0, &shown);
     ob_puts(listing);
     ob_flush();
     free(listing);

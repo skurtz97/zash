@@ -13,6 +13,7 @@
 
 #include "exec.h"
 #include "parser.h"
+#include "var.h"
 
 /** @brief Number of hash buckets. Aliases are few, so this is small. */
 #define ATAB_SIZE ((size_t)32)
@@ -78,7 +79,7 @@ void alias_set(const char *name, const char *value) {
     }
     a = xmalloc(sizeof *a);
     alias **bucket = &atab[alias_hash(name)];
-    *a = (alias){*bucket, xstrdup(name), xstrdup(value)};
+    *a = (alias){*bucket, xstrdup(name), xstrdup(value), false, false};
     *bucket = a;
     alias_count++;
 }
@@ -147,15 +148,54 @@ static bool alias_name_ok(const char *s, size_t n) {
  * @return 0, or 1 if a bare name was not an alias.
  */
 int builtin_alias(int argc, char **argv) {
+    bool tracked = false;
+    bool exported = false;
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
+        if (!strcmp(argv[i], "--")) {
+            i++;
+            break;
+        }
+        for (const char *p = argv[i] + 1; *p; p++) {
+            if (*p == 't') {
+                tracked = true;
+            } else if (*p == 'x') {
+                exported = true;
+            } else {
+                sh_warn("alias: -%c: bad option", *p);
+                return 2;
+            }
+        }
+    }
+    if (tracked && i < argc && !strcmp(argv[i], "-")) {
+        /* `alias -t -`: re-resolve tracked aliases. */
+        const char *path = var_get("PATH");
+        for (size_t b = 0; b < ATAB_SIZE; b++) {
+            for (alias *a = atab[b]; a; a = a->next) {
+                if (!a->tracked)
+                    continue;
+                char *full = path_search(a->name, path ? path : "", true);
+                if (full) {
+                    free(a->value);
+                    a->value = xstrdup(full);
+                }
+            }
+        }
         i++;
+        if (i >= argc)
+            return 0;
+    }
     if (i >= argc) {
         alias **list = xmalloc(((size_t)alias_count + 1) * sizeof *list);
         size_t n = 0;
         for (size_t b = 0; b < ATAB_SIZE; b++) {
-            for (alias *a = atab[b]; a; a = a->next)
+            for (alias *a = atab[b]; a; a = a->next) {
+                if (tracked && !a->tracked)
+                    continue;
+                if (exported && !a->exported)
+                    continue;
                 list[n++] = a;
+            }
         }
         qsort(list, n, sizeof *list, alias_cmp);
         for (size_t k = 0; k < n; k++)
@@ -165,6 +205,23 @@ int builtin_alias(int argc, char **argv) {
     }
     int status = 0;
     for (; i < argc; i++) {
+        if (tracked) {
+            const char *path = var_get("PATH");
+            char *full = path_search(argv[i], path ? path : "", true);
+            if (!full) {
+                sh_warn("alias: %s: not found", argv[i]);
+                status = 1;
+                continue;
+            }
+            alias_set(argv[i], full);
+            alias *a = alias_find(argv[i]);
+            if (a) {
+                a->tracked = true;
+                if (exported)
+                    a->exported = true;
+            }
+            continue;
+        }
         const char *eq = strchr(argv[i], '=');
         if (eq && eq != argv[i]) {
             size_t nlen = (size_t)(eq - argv[i]);
@@ -173,11 +230,20 @@ int builtin_alias(int argc, char **argv) {
                 status = 1;
                 continue;
             }
-            alias_set(arena_strndup(&scratch, argv[i], nlen), eq + 1);
+            const char *name = arena_strndup(&scratch, argv[i], nlen);
+            alias_set(name, eq + 1);
+            if (exported) {
+                alias *a = alias_find(name);
+                if (a)
+                    a->exported = true;
+            }
         } else {
-            const alias *a = alias_find(argv[i]);
+            alias *a = alias_find(argv[i]);
             if (a) {
-                alias_print(a);
+                if (exported)
+                    a->exported = true;
+                else
+                    alias_print(a);
             } else {
                 sh_warn("alias: %s: not found", argv[i]);
                 status = 1;

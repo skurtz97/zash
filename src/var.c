@@ -5,6 +5,7 @@
 #include "var.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,7 @@ typedef struct varsave {
     char *text;
     unsigned flags;
     int width;
+    int base;
     int prev_depth;
 } varsave;
 
@@ -177,7 +179,8 @@ void var_save(var *v, varscope *s) {
     if (v->save_depth == s->depth)
         return;
     varsave *r = xmalloc(sizeof *r);
-    *r = (varsave){s->saved, v, v->text, v->flags, v->width, v->save_depth};
+    *r = (varsave){s->saved, v,       v->text,      v->flags,
+                   v->width, v->base, v->save_depth};
     s->saved = r;
     v->flags |= V_NOFREE; /* the save record owns the old text now */
     v->save_depth = s->depth;
@@ -197,24 +200,69 @@ static const char *fold_value(const var *v, const char *value) {
 }
 
 /**
- * @brief Apply a field attribute (`typeset -L`, `typeset -R`) to a new value.
- *
- * The value is truncated or blank padded to the width, so every value the
- * variable holds has exactly that many characters.
+ * @brief Format an integer in base `base` (2..64) as `base#digits`.
  */
-static const char *fit_value(const var *v, const char *value) {
+static const char *fmt_int_base(intmax_t n, int base) {
+    static const char digits[] =
+        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_";
+    uintmax_t u = n < 0 ? (uintmax_t)0 - (uintmax_t)n : (uintmax_t)n;
+    char tmp[80];
+    size_t pos = sizeof tmp;
+    tmp[--pos] = '\0';
+    do {
+        tmp[--pos] = digits[u % (uintmax_t)base];
+        u /= (uintmax_t)base;
+    } while (u);
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    if (n < 0)
+        sb_putc(&sb, '-');
+    char bbuf[INT_BUFSZ];
+    sb_puts(&sb, fmt_int(base, bbuf));
+    sb_putc(&sb, '#');
+    sb_puts(&sb, tmp + pos);
+    return sb_cstr(&sb);
+}
+
+/**
+ * @brief Apply a field attribute (`typeset -L`, `typeset -R`, `typeset -Z`)
+ *        to a new value.
+ *
+ * When `v->width` is 0 (no explicit width given), the first assignment
+ * establishes the width. Values are truncated or padded to `v->width`.
+ */
+static const char *fit_value(var *v, const char *value) {
+    const char *s = value;
+    if (v->flags & V_LJUST) {
+        while (*s == ' ')
+            s++;
+        if (v->flags & V_ZFILL) {
+            while (*s == '0' && s[1])
+                s++;
+        }
+    } else if (v->flags & V_ZFILL) {
+        while (*s == ' ')
+            s++;
+    }
+    size_t n = strlen(s);
+    if (v->width == 0)
+        v->width = (int)n;
     size_t w = v->width > 0 ? (size_t)v->width : 0;
-    size_t n = strlen(value);
-    if (n > w)
-        n = w;
     char *p = arena_alloc(&scratch, w + 1);
-    size_t pad = w - n;
-    if (v->flags & V_RJUST) {
-        memset(p, ' ', pad);
-        memcpy(p + pad, value, n);
+    if (v->flags & V_LJUST) {
+        if (n > w)
+            n = w;
+        memcpy(p, s, n);
+        memset(p + n, ' ', w - n);
     } else {
-        memcpy(p, value, n);
-        memset(p + n, ' ', pad);
+        if (n > w) {
+            s += n - w;
+            n = w;
+        }
+        size_t pad = w - n;
+        char fill = (v->flags & V_ZFILL) && n > 0 && is_digit(s[0]) ? '0' : ' ';
+        memset(p, fill, pad);
+        memcpy(p + pad, s, n);
     }
     p[w] = '\0';
     return p;
@@ -244,12 +292,15 @@ void var_set_n(const char *name, size_t nlen, const char *value,
             v->set(value);
             return;
         }
-        if (v->flags & V_INTEGER)
-            value = fmt_int(arith_eval(value), num);
+        if (v->flags & V_INTEGER) {
+            intmax_t n = arith_eval(value);
+            value = v->base >= 2 && v->base != 10 ? fmt_int_base(n, v->base)
+                                                  : fmt_int(n, num);
+        }
     }
     if (v->flags & (V_UPPER | V_LOWER))
         value = fold_value(v, value);
-    if (v->flags & (V_LJUST | V_RJUST))
+    if (v->flags & (V_LJUST | V_RJUST | V_ZFILL))
         value = fit_value(v, value);
     if (var_scope && var_scope->capture)
         var_save(v, var_scope);
@@ -323,13 +374,23 @@ void var_set_flags(const char *name, unsigned flags) {
 }
 
 /**
- * @brief Set the field width of a `typeset -L` or `typeset -R` variable.
+ * @brief Set the field width of a `typeset -L`, `-R`, or `-Z` variable.
  */
 void var_set_width(const char *name, int width) {
     var *v = var_find(name, strlen(name), true);
     if (var_scope && var_scope->capture)
         var_save(v, var_scope);
     v->width = width;
+}
+
+/**
+ * @brief Set the output base of a `typeset -i[base]` variable.
+ */
+void var_set_base(const char *name, int base) {
+    var *v = var_find(name, strlen(name), true);
+    if (var_scope && var_scope->capture)
+        var_save(v, var_scope);
+    v->base = base;
 }
 
 /**
@@ -397,6 +458,7 @@ void scope_pop(void) {
         v->text = r->text;
         v->flags = r->flags;
         v->width = r->width;
+        v->base = r->base;
         v->save_depth = r->prev_depth;
         var_changed(v, old);
         free(r);
@@ -609,6 +671,35 @@ static void set_seconds(const char *value) {
     seconds_base = time(nullptr) - (time_t)strtol(value, nullptr, 10);
 }
 
+/** @brief Value of `$ERRNO`: the current C library errno. */
+static const char *get_errno_var(void) {
+    static char buf[INT_BUFSZ];
+    return fmt_int((intmax_t)errno, buf);
+}
+
+/** @brief Reusable buffer for `$_` (last argument of previous command). */
+static char *last_arg_buf;
+/** @brief Allocated capacity of #last_arg_buf. */
+static size_t last_arg_cap;
+
+/** @brief Update `$_` without per-command heap churn. */
+void var_set_last_arg(const char *s) {
+    if (!s)
+        return;
+    size_t len = strlen(s) + 1;
+    if (len > last_arg_cap) {
+        size_t ncap = len < 64 ? 64 : len * 2;
+        last_arg_buf = xrealloc(last_arg_buf, ncap);
+        last_arg_cap = ncap;
+    }
+    memcpy(last_arg_buf, s, len);
+}
+
+/** @brief Value of `$_`. */
+static const char *get_underscore(void) {
+    return last_arg_buf ? last_arg_buf : (arg0 ? arg0 : "");
+}
+
 /**
  * @brief Give a variable a default value unless the environment supplied one.
  */
@@ -720,6 +811,8 @@ void var_init(char **envp) {
     static char ppid[] = "PPID=";
     static char random[] = "RANDOM=";
     static char seconds[] = "SECONDS=";
+    static char errnovar[] = "ERRNO=";
+    static char underscore[] = "_=";
 
     /* Imported strings are used where they are; nothing is copied. */
     for (; envp && *envp; envp++) {
@@ -752,6 +845,9 @@ void var_init(char **envp) {
     var_find("RANDOM", 6, false)->set = set_random;
     set_dynamic(seconds, get_seconds);
     var_find("SECONDS", 7, false)->set = set_seconds;
+    set_dynamic(errnovar, get_errno_var);
+    set_dynamic(underscore, get_underscore);
+    var_find("_", 1, false)->set = var_set_last_arg;
     if (SYS_MVS) {
         static char sysname[] = "ZOS_SYSNAME=";
         static char sysplex[] = "ZOS_SYSPLEX=";
