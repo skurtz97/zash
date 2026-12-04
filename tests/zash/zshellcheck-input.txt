@@ -1,0 +1,66 @@
+# Each unportable construct, one per line, then portable ones that must not
+# be reported.
+[[ a = a ]] && :
+[[ abc =~ b ]] && :
+(( x = 1 + 1 ))
+function f { :; }
+select x in a b; do break; done
+case a in a) : ;& b) : ;; esac
+x=$'tab\there'
+case abc in @(abc|x)) : ;; esac
+ls +(a|b)c
+y=$((2 ** 3))
+y=$((16#ff))
+y=$((x++))
+y=$((1, 2))
+time true | true
+typeset t=1
+integer i=1
+let l=1
+print hello
+whence ls
+autoload lazy
+functions
+local v=1
+setvar s 1
+chdir /
+bind
+alloc
+tag -p x
+read -t 1 r
+read -d : r
+read -u3 r
+read -r -t5 r
+cd -e /
+trap -p
+trap 'echo e' ERR
+trap ':' INT DEBUG
+set -o pipefail
+set -o trackall
+set -o shareas
+echo -n no newline
+test a == a
+[ a \< b ]
+alias -t ls
+echo $RANDOM $SECONDS
+command typeset ct=1
+x=${y#@(a|b)}
+cat <<EOF
+@(not a pattern in a here-document) $(( 2 ** 2 ))
+EOF
+# Portable: none of these is reported.
+[ a = b ] || :
+test a != b || :
+y=$((1 + 2 * 3))
+case b in a|b) : ;; esac
+for v in 1 2; do :; done
+read -r r </dev/null
+set -o errexit; set +e
+trap 'echo bye' EXIT INT
+echo "@(quoted) ** == -n"
+printf '%s\n' "$LINENO $PPID"
+x='$(not) $((a**b))'
+time true
+f2() { local_x=1; }
+my_print() { :; }; my_print
+print() { :; }; print redefined

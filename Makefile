@@ -154,6 +154,27 @@ zash: $(COMMON) src/sys_$(SYS).c src/sys_zos.c $(HDRS)
 zash-posix: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o zash $(OBJS) $(LDLIBS)
 
+# zshellcheck: reports what in a script POSIX sh or the z/OS /bin/sh would
+# not run.  A separate program, built from zash's parser with ZASH_CHECK
+# defined and its own main; zash is not linked with any of it, and in zash
+# the parser's ZASH_CHECK hook compiles to nothing.
+CHECK_SRC = src/zshellcheck.c src/parser.c src/util.c src/alias.c src/input.c
+
+zshellcheck: $(CHECK_SRC) $(HDRS)
+	@if uname -s | grep OS/390 >/dev/null; then \
+	    $(MAKE) zos-zshellcheck; \
+	else \
+	    $(MAKE) zshellcheck-posix; \
+	fi
+
+zshellcheck-posix: $(CHECK_SRC) $(HDRS)
+	$(CC) $(CPPFLAGS) -DZASH_CHECK $(CFLAGS) $(LDFLAGS) -o zshellcheck \
+	    $(CHECK_SRC) $(LDLIBS)
+
+zshellcheck-asan: $(CHECK_SRC) $(HDRS)
+	$(CC) $(CPPFLAGS) -DZASH_CHECK $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
+	    $(CHECK_SRC) $(LDLIBS)
+
 
 # Debug build: unoptimised, full debug info, separate binary.
 zash-debug: $(COMMON) src/sys_posix.c $(HDRS)
@@ -380,6 +401,13 @@ zos-ascii: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o zash \
 	    $(COMMON) src/sys_zos.c src/zos_os31.o $(LDLIBS)
 
+# On z/OS the input layer reads a script in the character set it is tagged
+# with (sys_input_cvt()), so the platform layer is linked as well.
+zos-zshellcheck: $(CHECK_SRC) src/sys_zos.c src/mvsfmt.c src/zos_os31.o $(HDRS)
+	$(ZCC) $(ZCPPFLAGS) -DZASH_CHECK $(ZCFLAGS) -fzos-le-char-mode=ascii \
+	    -o zshellcheck $(CHECK_SRC) src/sys_zos.c src/mvsfmt.c src/zos_os31.o \
+	    $(LDLIBS)
+
 # /bin/sleep on z/OS takes whole seconds -- "0.3" is an error -- and the
 # tests order background jobs with sub-second sleeps.  The z/OS test runs
 # put a sleep that takes fractions in front of PATH.
@@ -454,7 +482,8 @@ check:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos-check; \
 	else \
-	    $(MAKE) zash $(ZTOOLS)/now $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive && \
+	    $(MAKE) zash zshellcheck $(ZTOOLS)/now $(ZTOOLS)/runtest \
+	        $(ZTOOLS)/ptydrive && \
 	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
 
@@ -483,9 +512,9 @@ zos-leakcheck: zos-ascii $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 	@echo "reports in build/leaks: $$(ls build/leaks | wc -l)"
 
-asan: zash-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
+asan: zash-asan zshellcheck-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP='perf/startup' \
-	    ./$(ZTOOLS)/runtest ./zash-asan
+	    ZSHELLCHECK=$$(pwd)/zshellcheck-asan ./$(ZTOOLS)/runtest ./zash-asan
 
 # Valgrind emulates posix_spawn() with fork+exec and so cannot hand an exec
 # failure back to the caller, and it does not let a program lower its own
@@ -520,7 +549,8 @@ valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	    ./$(ZTOOLS)/runtest ./zash
 
 # z/OS: 64-bit ASCII build.
-zos-check: zos-ascii $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
+zos-check: zos-ascii zos-zshellcheck $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
+           $(ZTOOLS)/ptydrive
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
 bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn
@@ -628,7 +658,7 @@ spec:
 # The pages are mdoc.  groff is on z/OS as well as Linux, so this is the same
 # check on both; -z reads the markup without writing the page.
 man:
-	groff -mdoc -Tutf8 -ww -z man/zash.1 man/zashbuiltins.1
+	groff -mdoc -Tutf8 -ww -z man/zash.1 man/zashbuiltins.1 man/zshellcheck.1
 
 # The documentation that needs a tool z/OS does not have: typst for the
 # specification, Doxygen for the source reference.
@@ -639,10 +669,11 @@ tidy: compdb
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
-install:
+install: zshellcheck
 	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1
 	cp zash $(DESTDIR)$(BINDIR)/zash
-	cp man/zash.1 man/zashbuiltins.1 $(DESTDIR)$(MANDIR)/man1/
+	cp zshellcheck $(DESTDIR)$(BINDIR)/zshellcheck
+	cp man/zash.1 man/zashbuiltins.1 man/zshellcheck.1 $(DESTDIR)$(MANDIR)/man1/
 
 # Everything a build writes is under build/, docs/, cov/, tests/out/,
 # fuzz/corpus/, named zash*, or a .o/.txt in the tree root, so clean
@@ -653,7 +684,7 @@ install:
 clean:
 	rm -rf build cov tests/out fuzz/corpus
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
-	rm -f zash* fuzz-mvsfmt compile_commands.json
+	rm -f zash* zshellcheck* fuzz-mvsfmt compile_commands.json
 
 .PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \

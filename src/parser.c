@@ -608,6 +608,7 @@ static void read_ansi_quoted(pbuild *b) {
 static void parse_dollar(pbuild *b, bool q, bool dq) {
     int c = pgetc();
     if (c == '\'' && !dq) {
+        PARSER_NOTE(NOTE_ANSI_QUOTE);
         read_ansi_quoted(b);
         return;
     }
