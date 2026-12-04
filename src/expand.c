@@ -52,9 +52,6 @@ typedef struct expansion {
 
 static void expand_parts(expansion *x, const wpart *p);
 
-/**
- * @brief The empty field, shared.
- */
 static const char empty_string[] = "";
 
 /**

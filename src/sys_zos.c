@@ -207,9 +207,6 @@ static const unsigned char *ptr31(uintptr_t addr) {
 
 /* ---- file tags and automatic conversion ------------------------------- */
 
-/**
- * @brief Cached `_TAG_REDIR_IN`, `_OUT`, `_ERR`. See sys.h.
- */
 tag_mode tag_redir[3];
 
 /**
@@ -1277,8 +1274,8 @@ static size_t runopts_stack64(void) {
         if (!close)
             break;
         const char *c1 = memchr(arg, ',', (size_t)(close - arg));
-        const char *c2 = c1 ? memchr(c1 + 1, ',', (size_t)(close - c1 - 1))
-                            : nullptr;
+        const char *c2 =
+            c1 ? memchr(c1 + 1, ',', (size_t)(close - c1 - 1)) : nullptr;
         if (c2) {
             size_t max = le_size(c2 + 1, close);
             if (max)

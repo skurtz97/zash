@@ -73,9 +73,6 @@ char *xstrdup(const char *s) {
  * @brief Address of a local variable in main(): where the stack starts.
  */
 uintptr_t stack_base;
-/**
- * @brief How much stack recursion may use before stack_low() says stop.
- */
 size_t stack_budget;
 
 /**
@@ -341,13 +338,7 @@ void sb_puts(strbuf *b, const char *s) {
 
 /* ---- output ---------------------------------------------------------- */
 
-/**
- * @brief Buffer behind standard output.
- */
 static char out1_buf[4096];
-/**
- * @brief Buffer behind standard error (flushed after every message).
- */
 static char out2_buf[512];
 
 /**
@@ -556,9 +547,6 @@ void flush_all(void) {
  * @brief Where exc_raise() jumps to: the innermost active handler.
  */
 jmploc *exc_handler;
-/**
- * @brief The exception being propagated (EXC_ERROR or EXC_EXIT).
- */
 int exc_code;
 /**
  * @brief `$?`: exit status of the last command.

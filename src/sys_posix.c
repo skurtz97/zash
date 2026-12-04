@@ -237,9 +237,6 @@ unsigned sys_init(void) {
 
 /* ---- file tags: there are none here ----------------------------------- */
 
-/**
- * @brief Cached `_TAG_REDIR_IN`, `_OUT`, `_ERR`. See sys.h.
- */
 tag_mode tag_redir[3];
 
 /**

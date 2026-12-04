@@ -51,8 +51,8 @@
 
 /** @brief Keys that are not single bytes. */
 enum {
-    K_EOF = -1,  /**< End of input. */
-    K_INTR = -2, /**< The read was interrupted by a signal. */
+    K_EOF = -1,
+    K_INTR = -2,
     K_UP = 0x100,
     K_DOWN = 257,
     K_LEFT = 258,
@@ -67,46 +67,43 @@ enum {
 
 /** @brief Everything the editor knows about the line being edited. */
 typedef struct editor {
-    char *buf;  /**< The line (not NUL-terminated while editing). */
-    size_t len; /**< Bytes in `buf`. */
-    size_t cap; /**< Allocated size of `buf`. */
-    size_t pos; /**< Cursor position, as a byte offset. */
+    char *buf; /**< The line (not NUL-terminated while editing). */
+    size_t len;
+    size_t cap;
+    size_t pos;
 
-    const char *prompt; /**< Last line of the prompt. */
-    size_t pwidth;      /**< Screen columns the prompt occupies. */
-    size_t off;         /**< First screen cell of the line that is shown. */
+    const char *prompt;
+    size_t pwidth;
+    size_t off; /**< First screen cell of the line that is shown. */
 
     int hidx;      /**< History entry on show; hist_count() is the new line. */
     char *pending; /**< The new line, kept while history is browsed. */
 
-    char *kill;      /**< Last killed (cut) text, for yank / put. */
-    size_t kill_len; /**< Its length. */
+    char *kill; /**< Last killed (cut) text, for yank / put. */
+    size_t kill_len;
 
     struct termios saved; /**< Terminal modes to restore. */
     bool raw;             /**< The terminal is in editing mode. */
     int unread;           /**< A key pushed back by a sub-mode, or 0. */
 
-    bool vi_cmd;      /**< vi mode: in command (not insert) mode. */
-    char *undo;       /**< vi mode: the line before the last change. */
-    size_t undo_len;  /**< Its length. */
+    bool vi_cmd; /**< vi mode: in command (not insert) mode. */
+    char *undo;  /**< vi mode: the line before the last change. */
+    size_t undo_len;
     size_t undo_pos;  /**< Cursor position to restore with it. */
     char search[128]; /**< vi mode: last `/` or `?` pattern. */
 
-    int rec[512];       /**< vi mode: the keys of the change being made. */
-    size_t rec_len;     /**< Keys in `rec`. */
-    int last[512];      /**< vi mode: the last change, for `.` and count. */
-    size_t last_len;    /**< Keys in `last`. */
-    bool changed;       /**< vi mode: the command under way moved the line. */
-    bool recording;     /**< vi mode: keys are being recorded into `rec`. */
-    int replay[512];    /**< vi mode: keys `.` is replaying, one pass. */
-    size_t replay_len;  /**< Keys in `replay`. */
+    int rec[512]; /**< vi mode: the keys of the change being made. */
+    size_t rec_len;
+    int last[512]; /**< vi mode: the last change, for `.` and count. */
+    size_t last_len;
+    bool changed;    /**< vi mode: the command under way moved the line. */
+    bool recording;  /**< vi mode: keys are being recorded into `rec`. */
+    int replay[512]; /**< vi mode: keys `.` is replaying, one pass. */
+    size_t replay_len;
     size_t replay_pos;  /**< Next key to hand out. */
     size_t replay_left; /**< Keys still to hand out, passes included. */
 } editor;
 
-/**
- * @brief The one editor.
- */
 static editor ed;
 
 /* ---- terminal -------------------------------------------------------- */

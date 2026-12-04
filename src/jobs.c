@@ -56,7 +56,6 @@ typedef struct job {
 /** @brief What a job as a whole is doing. */
 typedef enum job_state { JOB_RUNNING, JOB_STOPPED, JOB_DONE } job_state;
 
-/** @brief All jobs, most recently created or resumed first. */
 job *job_list;
 
 /**
@@ -67,7 +66,6 @@ job *job_list;
  */
 job *job_launching;
 
-/** @brief `$!`: process ID of the most recent background command. */
 pid_t last_bg_pid;
 
 /** @brief A background process reaped before anything waited for it. */
@@ -93,9 +91,6 @@ static int tty_fd = -1;    /**< The controlling terminal, when jc_on. */
 static pid_t shell_pgid;   /**< The shell's own process group. */
 static pid_t initial_pgid; /**< The group the shell started in. */
 static struct termios shell_tmodes; /**< Terminal modes to return to. */
-/**
- * @brief shell_tmodes holds valid terminal modes.
- */
 static bool have_tmodes;
 
 /**
