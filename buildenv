@@ -2,7 +2,7 @@
 #
 # The source tree is the port: ZOPEN_TYPE=LOCAL builds this checkout instead
 # of downloading a release, so `zopen build` and `make` see the same commit.
-ZASH_VERSION="0.6.0"
+ZASH_VERSION="$(sed -n 's/^#define ZASH_VERSION "\(.*\)"$/\1/p' src/shell.h)"
 
 export ZOPEN_PROJECT_NAME="zash"
 export ZOPEN_BUILD_LINE="DEV"

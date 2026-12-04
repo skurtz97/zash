@@ -383,10 +383,11 @@ static void read_profiles(void) {
  * The option letters come from option_table, so the synopsis cannot fall
  * out of step with what the shell accepts.
  *
- * @param o    Where to write it.
- * @param full Also list the `-o` option names (for `--help`).
+ * @param o     Where to write it.
+ * @param full  Also list the `-o` option names (for `--help`).
+ * @param brief Only the first synopsis line (for `--usage`).
  */
-static void usage_print(output *o, bool full) {
+static void usage_print(output *o, bool full, bool brief) {
     /* Every table letter but s, plus l; sorted.  c and s get their own
        synopsis lines. */
     char letters[ARRAY_LEN(option_table) + 2];
@@ -408,6 +409,8 @@ static void usage_print(output *o, bool full) {
     const char *name = arg0 ? arg0 : "zash";
     out_printf(o, "usage: %s [-+%s] [-+o option]... [script [arg...]]\n", name,
                letters);
+    if (brief)
+        return;
     out_printf(o,
                "       %s [-+%s] [-+o option]... -c command [name [arg...]]\n",
                name, letters);
@@ -428,6 +431,7 @@ static void usage_print(output *o, bool full) {
         col += 1 + len;
     }
     out_putc(o, '\n');
+    out_puts(o, "long options: --help --usage --version\n");
 }
 
 /**
@@ -466,15 +470,25 @@ int main(int argc, char **argv) {
 
     if (setjmp(jl.buf)) {
         if (in_args) /* the error was in the command line */
-            usage_print(&out2, false);
+            usage_print(&out2, false, false);
         exit_shell(exitstatus);
     }
     exc_catch(&jl);
 
     /* Only as the first argument, so that it cannot be an operand. */
-    if (argc > 1 && !strcmp(argv[1], "--help")) {
-        usage_print(&out1, true);
-        exit_shell(0);
+    if (argc > 1) {
+        if (!strcmp(argv[1], "--help")) {
+            usage_print(&out1, true, false);
+            exit_shell(0);
+        }
+        if (!strcmp(argv[1], "--usage")) {
+            usage_print(&out1, false, true);
+            exit_shell(0);
+        }
+        if (!strcmp(argv[1], "--version")) {
+            out_printf(&out1, "zash %s\n", ZASH_VERSION);
+            exit_shell(0);
+        }
     }
 
     in_args = true;
