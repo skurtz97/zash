@@ -84,11 +84,14 @@ static int b_echo(int argc, char **argv) {
  * @return The count. A bad or negative one raises an error.
  */
 static long count_arg(int argc, char **argv, long dflt) {
-    if (argc < 2)
+    int i = 1;
+    if (i < argc && !strcmp(argv[i], "--"))
+        i++;
+    if (i >= argc)
         return dflt;
     long n;
-    if (!parse_long(argv[1], &n) || n < 0)
-        sh_error("%s: %s: bad number", argv[0], argv[1]);
+    if (!parse_long(argv[i], &n) || n < 0)
+        sh_error("%s: %s: bad number", argv[0], argv[i]);
     return n;
 }
 
@@ -177,28 +180,31 @@ static int b_eval(int argc, char **argv) {
  * executable).
  */
 static int b_dot(int argc, char **argv) {
-    if (argc < 2)
+    int i = 1;
+    if (i < argc && !strcmp(argv[i], "--"))
+        i++;
+    if (i >= argc)
         sh_error(".: file name required");
-    const char *file = argv[1];
+    const char *file = argv[i];
     if (!strchr(file, '/')) {
         const char *path = var_get("PATH");
         file = path_search(file, path ? path : "", false);
     }
     int fd = file ? sys_open(file, O_RDONLY, 0) : -1;
     if (fd < 0)
-        sh_error(".: %s: not found", argv[1]);
+        sh_error(".: %s: not found", argv[i]);
     int high = sys_dupfd(fd, SYS_NFD);
     close(fd);
     if (high < 0)
-        sh_error(".: %s: %s", argv[1], strerror(errno));
+        sh_error(".: %s: %s", argv[i], strerror(errno));
 
     input_push_fd(high, false);
     dot_depth++;
     shparam saved_param = shellparam;
-    bool has_args = argc > 2;
+    bool has_args = argc > i + 1;
     if (has_args) {
         shellparam = (shparam){0, nullptr, nullptr};
-        params_set(argv + 2, argc - 2);
+        params_set(argv + i + 1, argc - i - 1);
     }
     jmploc jl;
     jmploc *prev = exc_handler;
@@ -310,6 +316,11 @@ static int b_unset(int argc, char **argv) {
     }
     int status = 0;
     for (; i < argc; i++) {
+        if (!is_name(argv[i])) {
+            sh_warn("unset: %s: bad variable name", argv[i]);
+            status = 1;
+            continue;
+        }
         if (functions)
             func_unset(argv[i]);
         else if (!var_unset(argv[i]))
@@ -843,6 +854,7 @@ static const char *cdpath_search(const char *dest, bool *print) {
  */
 static int b_cd(int argc, char **argv) {
     bool physical = false;
+    bool err_on_pwd = false; /* POSIX.1-2024: -e */
     bool print = false;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
@@ -855,6 +867,8 @@ static int b_cd(int argc, char **argv) {
                 physical = true;
             } else if (*p == 'L') {
                 physical = false;
+            } else if (*p == 'e') {
+                err_on_pwd = true;
             } else {
                 sh_warn("cd: -%c: bad option", *p);
                 return 2;
@@ -915,8 +929,14 @@ static int b_cd(int argc, char **argv) {
         /* The logical path did not exist: record where we really are. */
         if (getcwd(buf, sizeof buf))
             target = buf;
-    } else if (physical && getcwd(buf, sizeof buf)) {
-        target = buf;
+    } else if (physical) {
+        if (getcwd(buf, sizeof buf)) {
+            target = buf;
+        } else if (err_on_pwd) {
+            sh_warn("cd: cannot determine current directory: %s",
+                    strerror(errno));
+            return 1;
+        }
     }
     var_set("OLDPWD", old, V_EXPORT);
     var_set("PWD", target, V_EXPORT);
@@ -1132,8 +1152,11 @@ int builtin_command(int argc, char **argv) {
  * @brief The `type` builtin.
  */
 static int b_type(int argc, char **argv) {
+    int i = 1;
+    if (i < argc && !strcmp(argv[i], "--"))
+        i++;
     int status = 0;
-    for (int i = 1; i < argc; i++)
+    for (; i < argc; i++)
         status |= describe_command(argv[i], true, 0);
     return status;
 }
@@ -1334,6 +1357,7 @@ const builtin builtins[] = {
     {":", b_true, BI_SPECIAL | BI_PURE},
     {"[", builtin_test, BI_PURE},
     {"alias", builtin_alias, 0},
+    {"autoload", builtin_typeset, 0},
     {"bg", builtin_bg, 0},
     {"bind", b_bind, 0},
     {"break", b_break, BI_SPECIAL},
@@ -1349,6 +1373,7 @@ const builtin builtins[] = {
     {"false", b_false, BI_PURE},
     {"fc", builtin_fc, 0},
     {"fg", builtin_fg, 0},
+    {"functions", builtin_typeset, 0},
     {"getopts", b_getopts, 0},
     {"hash", b_hash, 0},
     {"integer", builtin_typeset, 0},

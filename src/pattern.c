@@ -141,26 +141,163 @@ static int match_bracket(const char *p, const char **endp, unsigned char c) {
 }
 
 /**
- * @brief Does a pattern match a whole string?
- *
- * Supports `*`, `?`, bracket expressions and backslash quoting.  The match
- * is iterative with a single backtrack point per `*`, so it cannot recurse
- * deeply or take exponential time.
- *
- * @param pat  The pattern, NUL-terminated.
- * @param s    Start of the string.
- * @param send One past its end.
- * @return true if all of [s, send) matches.
+ * @brief Find the closing `)` of an extended glob starting at `p` (`(`).
+ * @return Pointer to the matching `)` before `pend`, or nullptr if unbalanced.
  */
-bool pat_match(const char *pat, const char *s, const char *send) {
+static const char *find_extglob_end(const char *p, const char *pend) {
+    int depth = 1;
+    for (p++; p < pend; p++) {
+        if (*p == '\\' && p + 1 < pend) {
+            p++;
+            continue;
+        }
+        if (*p == '[') {
+            p++;
+            if (p < pend && (*p == '!' || *p == '^'))
+                p++;
+            if (p < pend && *p == ']')
+                p++;
+            while (p < pend && *p != ']') {
+                if (*p == '[' && p + 1 < pend &&
+                    (p[1] == ':' || p[1] == '.' || p[1] == '=')) {
+                    char kind = p[1];
+                    const char *q = p + 2;
+                    while (q + 1 < pend && !(q[0] == kind && q[1] == ']'))
+                        q++;
+                    if (q + 1 < pend) {
+                        p = q + 1;
+                        continue;
+                    }
+                }
+                if (*p == '\\' && p + 1 < pend)
+                    p++;
+                p++;
+            }
+            if (p >= pend)
+                return nullptr;
+            continue;
+        }
+        if (*p == '(') {
+            depth++;
+        } else if (*p == ')') {
+            if (--depth == 0)
+                return p;
+        }
+    }
+    return nullptr;
+}
+
+static bool pat_match_range(const char *pat, const char *pend, const char *s,
+                            const char *send);
+
+/**
+ * @brief Does `[s, send)` match any `|`-separated branch in `[body, bend)`?
+ */
+static bool match_ext_branches(const char *body, const char *bend,
+                               const char *s, const char *send) {
+    const char *b = body;
+    int depth = 0;
+    for (const char *p = body; p <= bend; p++) {
+        if (p < bend) {
+            if (*p == '\\' && p + 1 < bend) {
+                p++;
+                continue;
+            }
+            if (*p == '(') {
+                depth++;
+                continue;
+            }
+            if (*p == ')' && depth > 0) {
+                depth--;
+                continue;
+            }
+            if (*p != '|' || depth > 0)
+                continue;
+        }
+        if (pat_match_range(b, p, s, send))
+            return true;
+        b = p + 1;
+    }
+    return false;
+}
+
+/**
+ * @brief Match 1 or more occurrences of `[body, bend)` followed by `[rest,
+ * pend)`.
+ */
+static bool match_ext_plus(const char *body, const char *bend, const char *rest,
+                           const char *pend, const char *s, const char *send) {
+    if (stack_low())
+        return false;
+    for (const char *mid = send; mid >= s; mid--) {
+        if (!match_ext_branches(body, bend, s, mid))
+            continue;
+        if (pat_match_range(rest, pend, mid, send))
+            return true;
+        if (mid > s && match_ext_plus(body, bend, rest, pend, mid, send))
+            return true;
+    }
+    return false;
+}
+
+/**
+ * @brief Match pattern `[pat, pend)` against `[s, send)`, including ksh88
+ *        extended globs `?(...)`, `*(...)`, `+(...)`, `@(...)`, `!(...)`.
+ */
+static bool pat_match_range(const char *pat, const char *pend, const char *s,
+                            const char *send) {
+    if (stack_low())
+        return false;
     const char *star_pat = nullptr;
     const char *star_s = nullptr;
     for (;;) {
-        char c = *pat;
+        char c = pat < pend ? *pat : '\0';
+        if ((c == '?' || c == '*' || c == '+' || c == '@' || c == '!') &&
+            pat + 1 < pend && pat[1] == '(') {
+            const char *close = find_extglob_end(pat + 1, pend);
+            if (close) {
+                const char *body = pat + 2;
+                const char *rest = close + 1;
+                bool ok = false;
+                if (c == '?') {
+                    ok = pat_match_range(rest, pend, s, send);
+                    for (const char *mid = s; !ok && mid <= send; mid++) {
+                        if (match_ext_branches(body, close, s, mid) &&
+                            pat_match_range(rest, pend, mid, send))
+                            ok = true;
+                    }
+                } else if (c == '@') {
+                    for (const char *mid = s; !ok && mid <= send; mid++) {
+                        if (match_ext_branches(body, close, s, mid) &&
+                            pat_match_range(rest, pend, mid, send))
+                            ok = true;
+                    }
+                } else if (c == '+') {
+                    ok = match_ext_plus(body, close, rest, pend, s, send);
+                } else if (c == '*') {
+                    ok = pat_match_range(rest, pend, s, send) ||
+                         match_ext_plus(body, close, rest, pend, s, send);
+                } else { /* '!' */
+                    for (const char *mid = s; !ok && mid <= send; mid++) {
+                        if (!match_ext_branches(body, close, s, mid) &&
+                            pat_match_range(rest, pend, mid, send))
+                            ok = true;
+                    }
+                }
+                if (ok)
+                    return true;
+                if (!star_pat || star_s == send)
+                    return false;
+                pat = star_pat;
+                s = ++star_s;
+                continue;
+            }
+        }
         if (c == '*') {
-            while (*pat == '*')
+            while (pat < pend && *pat == '*' &&
+                   !(pat + 1 < pend && pat[1] == '('))
                 pat++;
-            if (!*pat)
+            if (pat == pend)
                 return true;
             star_pat = pat;
             star_s = s;
@@ -176,12 +313,17 @@ bool pat_match(const char *pat, const char *s, const char *send) {
         } else if (c == '[') {
             const char *end;
             int r = match_bracket(pat, &end, (unsigned char)*s);
-            if (r > 0 || (r < 0 && *s == '[')) {
-                pat = r > 0 ? end : pat + 1;
+            if (r > 0 && end <= pend) {
+                pat = end;
                 s++;
                 continue;
             }
-        } else if (c == '\\' && pat[1]) {
+            if (r < 0 && *s == '[') {
+                pat++;
+                s++;
+                continue;
+            }
+        } else if (c == '\\' && pat + 1 < pend) {
             if (pat[1] == *s) {
                 pat += 2;
                 s++;
@@ -198,6 +340,21 @@ bool pat_match(const char *pat, const char *s, const char *send) {
         pat = star_pat;
         s = ++star_s;
     }
+}
+
+/**
+ * @brief Does a pattern match a whole string?
+ *
+ * Supports `*`, `?`, bracket expressions, backslash quoting, and ksh88
+ * extended globbing (`?(...)`, `*(...)`, `+(...)`, `@(...)`, `!(...)`).
+ *
+ * @param pat  The pattern, NUL-terminated.
+ * @param s    Start of the string.
+ * @param send One past its end.
+ * @return true if all of [s, send) matches.
+ */
+bool pat_match(const char *pat, const char *s, const char *send) {
+    return pat_match_range(pat, pat + strlen(pat), s, send);
 }
 
 /* ---- pathname expansion ---------------------------------------------- */
@@ -219,6 +376,9 @@ static bool has_meta(const char *s, size_t n) {
         if (s[i] == '\\' && i + 1 < n)
             i++;
         else if (s[i] == '*' || s[i] == '?' || s[i] == '[')
+            return true;
+        else if ((s[i] == '+' || s[i] == '@' || s[i] == '!') && i + 1 < n &&
+                 s[i + 1] == '(')
             return true;
     }
     return false;
