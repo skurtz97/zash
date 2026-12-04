@@ -65,6 +65,9 @@ zopen_check_results()
       print "actualFailures:" failed + 0
       print "totalTests:" (total ? total : 1)
       print "expectedFailures:0"
+      # A suite that stops running must not read as green: the suite is
+      # ~156 tests on z/OS and ~168 on Linux.
+      print "expectedTotalTests:150"
     }
   ' "$chk"
 }
