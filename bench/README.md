@@ -63,6 +63,11 @@ no arrays, no reliance on unquoted field splitting (zsh does not split),
 and output that is the same under every shell, which `run.sh` checks.
 Each one cleans up the files it makes.
 
+On z/OS, zsh 5.8.1 reads `differs` on the three that use a
+here-document: it garbles here-document text when it reads an ISO8859-1
+script on standard input (`cat <<EOF` of `hello` prints bytes, where
+`/bin/sh` and bash print `hello`). That is the zsh port, not the script.
+
 The times in `run.sh`'s table are CPU seconds, user + sys, children
 included, so they do not include wall-clock start-up. See [Start-up](#start-up),
 which is measured separately and by the clock, not by CPU.

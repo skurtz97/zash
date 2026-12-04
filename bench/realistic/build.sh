@@ -92,15 +92,19 @@ build_one() {
     t=$1
     eval "d=\$deps_$t"
     sig=$(cksum <"src/$t.c")
-    eval "set -- $d"
-    for dep do
-        sig="$sig $(cat "$outdir/$dep.sig")"
-    done
+    # ksh88 under set -u rejects "for x do" with no parameters.
+    if [ -n "$d" ]; then
+        eval "set -- $d"
+        for dep do
+            sig="$sig $(cat "$outdir/$dep.sig")"
+        done
+    fi
+    sig=$(printf '%s\n' "$sig" | cksum)
     if [ -f "$outdir/$t.sig" ] && [ "$(cat "$outdir/$t.sig")" = "$sig" ]; then
         return 0
     fi
     sed 's/return x/return 1 + x/' "src/$t.c" >"$outdir/$t.o"
-    printf '%s\n' "$sig" | cksum >"$outdir/$t.sig"
+    printf '%s\n' "$sig" >"$outdir/$t.sig"
     : >"$outdir/$t.built"
 }
 
@@ -131,7 +135,7 @@ build_all() {
 
 build_all
 first=$built
-for m in mod3 mod17 mod40; do
+for m in mod13 mod29 mod40; do
     echo "int patched_$m(void) { return 0; }" >>"src/$m.c"
 done
 build_all
