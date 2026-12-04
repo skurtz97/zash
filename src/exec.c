@@ -861,7 +861,7 @@ static void xtrace(const simple_cmd *sc) {
     for (int i = 0; i < sc->argc; i++) {
         if (i)
             out_putc(&out2, ' ');
-        out_quote(&out2, sc->argv[i]);
+        out_quote_trace(&out2, sc->argv[i]);
     }
     out_putc(&out2, '\n');
     out_flush(&out2);

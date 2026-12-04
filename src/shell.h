@@ -215,6 +215,7 @@ void out_write(output *o, const char *s, size_t n);
 void out_puts(output *o, const char *s);
 void out_printf(output *o, const char *fmt, ...) PRINTFLIKE(2, 3);
 void out_quote(output *o, const char *s);
+void out_quote_trace(output *o, const char *s);
 void out_flush(output *o);
 void flush_all(void);
 

@@ -118,6 +118,9 @@ Start the line editor in vi mode.
 .It Fl x , Fl o Ar xtrace
 Echo each command after expansion, prefixed with the value of
 .Ev PS4 .
+A word that holds a control character is shown in
+.Li $'...'
+form, so that it cannot act on the terminal.
 .It Fl o Ar option , Fl +o Ar option
 Set or clear a long option by name.
 With no argument,
