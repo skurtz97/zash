@@ -6,6 +6,11 @@
 #ifndef ZASH_SHELL_H
 #define ZASH_SHELL_H
 
+/**
+ * @brief The release version.  buildenv reads this line for the package.
+ */
+#define ZASH_VERSION "0.6.0"
+
 #include <setjmp.h>
 #include <stdbool.h>
 #include <stddef.h>
