@@ -33,3 +33,9 @@ mkdir -p egdir
 : >egdir/d.o
 echo "glob-at:" egdir/@(*.c|*.h)
 echo "glob-bang:" egdir/!(*.o|*.txt)
+
+# 5. An unbalanced `*(` is a `*` and a literal `(`, as in sh.  zash used
+# to loop forever on it in a ${...#...} pattern.
+h='feat(parser)'
+echo "unbalanced:" "${h#*(}" "${h##*(}" "${h%%(*}" "${h#*(p}"
+case $h in *\(*) echo "unbalanced-case: yes" ;; esac
