@@ -360,11 +360,15 @@ marks are not measured.
 Each arena keeps one released chunk for reuse, so a loop body crossing a
 chunk boundary does not `malloc()` and `free()` on every iteration.
 
-Recursion depth (functions, `eval`, `.`, nested commands and expansions)
-is bounded by the stack in use, measured from a frame address
-taken in `main()` against half of `RLIMIT_STACK`, not by a count: frame
+Functions nest at most 1024 deep, and so do `eval` and `.`: ksh93's
+limit, and far past IBM's sh, which stops functions at 100. Under that,
+and for the recursion that is not counted (nested commands and
+expansions), depth is bounded by the stack in use, measured from a frame
+address taken in `main()` against half of what the system allows
+(`sys_stack_size()`: `RLIMIT_STACK`; on z/OS, `MEMLIMIT` when that is
+unlimited, and never past LE's `STACK64` maximum), capped at 32 MB. Frame
 sizes differ too much between platforms and build types for a count to
-mean anything. Running out produces "nested too deeply", not a crash.
+bound those. Either limit produces "nested too deeply", not a crash.
 Pathname expansion walks a pattern one path component per frame, so it
 stops at the same limit and leaves the word unexpanded.
 
