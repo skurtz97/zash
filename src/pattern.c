@@ -394,6 +394,8 @@ static bool has_meta(const char *s, size_t n) {
  * @param pat Remaining pattern.
  */
 static void glob_from(globber *g, const char *pat) {
+    if (stack_low()) /* one frame per component: a deep path would overflow */
+        return;
     size_t saved = g->path.len;
     while (*pat == '/') {
         sb_putc(&g->path, '/');
