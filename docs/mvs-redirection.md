@@ -180,8 +180,8 @@ design:
 
 - The staging file is tagged `IBM-1047` text via `sys_tmp_tag()`, so both
   EBCDIC utilities (`/bin/cat`, `/bin/sed`) and ASCII utilities (`zash`
-  builtins, zopen tools) read/write it in their own character set
-  seamlessly.
+  builtins, zopen tools) read and write it in their own character set
+  with no conversion step in between.
 - **Verified on CBT (z/OS 29.00, 2026-11-30)**: under `-fzos-le-char-mode=ascii`,
   `fopen("//'DSN'", "r")` and `fopen("//'DSN'", "w")` still speak raw
   IBM-1047 with `0x15` as the record delimiter. `sys_mvs_open_in()` therefore
