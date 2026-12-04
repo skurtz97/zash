@@ -34,25 +34,10 @@
 #define PIPE_BUF _POSIX_PIPE_BUF
 #endif
 
-/**
- * @brief A `break`, `continue` or `return` is in progress.
- */
 skip_type skip_kind;
-/**
- * @brief Loop levels a pending `break` or `continue` still has to leave.
- */
 int skip_count;
-/**
- * @brief Number of enclosing loops.
- */
 int loop_depth;
-/**
- * @brief Number of function calls in progress.
- */
 int func_depth;
-/**
- * @brief Number of `.` files being read.
- */
 int dot_depth;
 /**
  * @brief How deep functions, and separately `eval` and `.`, may nest.
@@ -63,17 +48,8 @@ int dot_depth;
 constexpr int nest_max = 1024;
 /** @brief run_input() levels in progress: `eval`, `.`, scripts. */
 static int input_depth;
-/**
- * @brief Processes created with spawn (reported by ZASH_PROCSTAT).
- */
 long stat_spawns;
-/**
- * @brief Processes created with fork (reported by ZASH_PROCSTAT).
- */
 long stat_forks;
-/**
- * @brief This process is a forked copy of the shell.
- */
 bool in_subshell;
 
 /**
@@ -111,9 +87,6 @@ typedef struct cmdent {
     char name[];
 } cmdent;
 
-/**
- * @brief The command table.
- */
 static cmdent *ctab[CTAB_SIZE];
 
 /**

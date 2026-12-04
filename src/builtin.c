@@ -625,9 +625,6 @@ int builtin_read_reply(void) {
 
 /* ---- getopts --------------------------------------------------------- */
 
-/**
- * @brief `getopts`: position inside the argument being scanned.
- */
 static size_t getopts_off; /**< position inside the current argument */
 /**
  * @brief `getopts` itself is assigning OPTIND, so the hook must not reset.
@@ -742,9 +739,6 @@ static int b_getopts(int argc, char **argv) {
 
 /* ---- directories ----------------------------------------------------- */
 
-/**
- * @brief The logical working directory, found on first use.
- */
 static char *curdir; /**< logical working directory, found on first use */
 
 /**

@@ -33,8 +33,8 @@ enum {
  */
 typedef struct var {
     struct var *next;
-    char *text;  /**< "name=value" */
-    size_t nlen; /**< length of name */
+    char *text; /* "name=value" */
+    size_t nlen;
     unsigned flags;
     int width;      /**< field width for V_LJUST, V_RJUST and V_ZFILL */
     int base;       /**< output base for V_INTEGER (0 = default base 10) */
@@ -44,12 +44,6 @@ typedef struct var {
     void (*set)(const char *value);  /**< V_DYNAMIC: assignment, if allowed */
 } var;
 
-/*
- * A scope remembers the previous state of variables changed while it is
- * active and restores them when popped.  With `capture` set, every change
- * is remembered automatically, which is how the shell undoes the side
- * effects of work it does on behalf of a would-be subshell.
- */
 typedef struct varsave varsave;
 
 /**

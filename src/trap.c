@@ -63,7 +63,6 @@ static const struct {
 #define TRAP_ERR (MAXSIG + 1)
 /** @brief Pseudo-signal number of the Korn shell DEBUG trap. */
 #define TRAP_DEBUG (MAXSIG + 2)
-/** @brief Highest trap slot index. */
 #define TRAP_MAX TRAP_DEBUG
 
 /**
@@ -86,38 +85,15 @@ static char *parent_action[TRAP_MAX + 1];
  */
 static bool show_parent;
 
-/** @brief An ERR trap is set. eval_node() tests this after a failure. */
 bool trap_err_set;
-/** @brief A DEBUG trap is set. eval_node() tests this after each command. */
 bool trap_debug_set;
-/**
- * @brief Job control is on: the terminal stop signals are ignored.
- */
 static bool jobctl; /**< job control is on: the tty stop signals are ignored */
-/**
- * @brief Set by the handler when signal N has arrived.
- */
 static volatile sig_atomic_t got_signal[MAXSIG + 1];
-/**
- * @brief Number of the latest signal that arrived, or 0.
- */
 volatile sig_atomic_t trap_pending; /* number of the latest signal, or 0 */
 
-/**
- * @brief Whether entry_ignored[N] has been worked out.
- */
 static bool entry_checked[MAXSIG + 1];
-/**
- * @brief Signal N was ignored when the shell started.
- */
 static bool entry_ignored[MAXSIG + 1];
-/**
- * @brief Signals the shell ignores for its own sake. Children get them reset.
- */
 static sigset_t shell_ignored; /**< ignored for the shell's own sake */
-/**
- * @brief shell_ignored is not empty.
- */
 static bool have_shell_ignored;
 
 /**
