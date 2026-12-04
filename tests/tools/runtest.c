@@ -645,8 +645,8 @@ int main(int argc, char **argv) {
                 fail++;
                 continue;
             }
-            int ofd =
-                open(slots[s].out_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+            int ofd = open(slots[s].out_path, O_WRONLY | O_CREAT | O_TRUNC,
+                           S_IRUSR | S_IWUSR);
             if (ofd < 0) {
                 perror(slots[s].out_path);
                 fail++;
