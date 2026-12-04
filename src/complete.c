@@ -37,6 +37,7 @@
 #include "var.h"
 #include "interact.h"
 #include "sys.h"
+#include "charset.h"
 
 /** @brief A growing list of candidate strings. */
 typedef struct candidates {
@@ -635,6 +636,37 @@ static const char *candidate_base(const char *name) {
 }
 
 /**
+ * @brief Write a candidate as the terminal should show it.
+ *
+ * A file name is whatever bytes readdir() returned: a file called
+ * `x<ESC>[2Jz` would otherwise drive the terminal (clear the screen, move
+ * the cursor) as the list is printed.  A control byte is shown as `^X`, as
+ * the line editor shows one in the line being edited.
+ *
+ * @param out Where to write, or nullptr to measure only.
+ * @param s   The name.
+ * @return Bytes written, which is also its width on screen.
+ */
+static size_t shown_name(char *out, const char *s) {
+    size_t n = 0;
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (iscntrl(c)) {
+            if (out) {
+                out[n] = '^';
+                out[n + 1] = ZASH_ASCII ? (char)(c ^ 0x40) : '?';
+            }
+            n += 2;
+        } else {
+            if (out)
+                out[n] = (char)c;
+            n++;
+        }
+    }
+    return n;
+}
+
+/**
  * @brief One screenful of candidates in ls-style column-major order.
  *
  * Columns run top-to-bottom, then left-to-right across the terminal.
@@ -650,7 +682,7 @@ char *complete_listing_page(const completion *c, size_t cols, size_t rows,
                             size_t offset, size_t *shown_out) {
     size_t widest = 0;
     for (int i = 0; i < c->count; i++) {
-        size_t w = strlen(candidate_base(c->list[i]));
+        size_t w = shown_name(nullptr, candidate_base(c->list[i]));
         if (w > widest)
             widest = w;
     }
@@ -679,8 +711,7 @@ char *complete_listing_page(const completion *c, size_t cols, size_t rows,
             if (idx >= offset + shown)
                 break;
             const char *base = candidate_base(c->list[idx]);
-            size_t w = strlen(base);
-            memcpy(text + k, base, w);
+            size_t w = shown_name(text + k, base);
             k += w;
             bool has_next = col + 1 < per_row &&
                             offset + (col + 1) * nrows + r < offset + shown;
