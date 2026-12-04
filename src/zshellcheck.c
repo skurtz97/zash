@@ -65,6 +65,12 @@ char *path_search(const char *name, const char *path, bool executable) {
     flush_all();
     exit(status);
 }
+#ifndef __MVS__
+/* z/OS links the platform layer (for sys_input_cvt()); elsewhere the stack
+ * budget falls back to util.c's default. */
+size_t sys_stack_size(void);
+size_t sys_stack_size(void) { return 0; }
+#endif
 
 /* ---- findings -------------------------------------------------------- */
 
