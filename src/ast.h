@@ -246,6 +246,7 @@ typedef struct node {
             const char *name;
             struct node *body;
             arena *arena; /**< owns the body */
+            bool ksh;     /**< defined with `function name { }` */
         } func;
     } u;
 } node;

@@ -581,8 +581,8 @@ void complete_line(const char *line, size_t cursor, completion *out) {
         c.count = k;
     }
     *out = (completion){
-        c.list, c.count, start, word_quoted, word_quoted ? quote : 0, mvs,
-        truncated,
+        c.list, c.count,   start, word_quoted, word_quoted ? quote : 0,
+        mvs,    truncated,
     };
     arena_release(&scratch, mark);
 }

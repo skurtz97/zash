@@ -21,6 +21,8 @@ enum {
     V_LOWER = 1u << 7,   /**< values assigned are folded to lower case */
     V_LJUST = 1u << 8,   /**< values assigned are left justified in `width` */
     V_RJUST = 1u << 9,   /**< values assigned are right justified in `width` */
+    V_ZFILL = 1u << 10,  /**< right justify with leading zeros (`typeset -Z`) */
+    V_TAG = 1u << 11,    /**< user-defined tag (`typeset -t`) */
 };
 
 /**
@@ -34,8 +36,9 @@ typedef struct var {
     char *text;  /**< "name=value" */
     size_t nlen; /**< length of name */
     unsigned flags;
-    int width;       /**< field width for V_LJUST and V_RJUST */
-    int save_depth;                  /**< scope that last saved this variable */
+    int width;      /**< field width for V_LJUST, V_RJUST and V_ZFILL */
+    int base;       /**< output base for V_INTEGER (0 = default base 10) */
+    int save_depth; /**< scope that last saved this variable */
     void (*hook)(const char *value); /**< called after every change */
     const char *(*get)(void);        /**< V_DYNAMIC */
     void (*set)(const char *value);  /**< V_DYNAMIC: assignment, if allowed */
@@ -79,6 +82,8 @@ void var_set_long(const char *name, long value);
 bool var_unset(const char *name);
 void var_set_flags(const char *name, unsigned flags);
 void var_set_width(const char *name, int width);
+void var_set_base(const char *name, int base);
+void var_set_last_arg(const char *s);
 void var_clear_flags(const char *name, unsigned flags);
 void var_print_all(unsigned flag, const char *prefix);
 void var_each(void (*fn)(const char *name, void *arg), void *arg);

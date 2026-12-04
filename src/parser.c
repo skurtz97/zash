@@ -1737,6 +1737,7 @@ static node *parse_function_kw(void) {
     node *f = new_node(N_FUNC);
     f->u.func.name = tok.word->plain;
     f->u.func.arena = pa;
+    f->u.func.ksh = true;
     if (peek() == T_LP) {
         consume();
         next_token();
