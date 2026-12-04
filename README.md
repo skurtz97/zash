@@ -393,11 +393,14 @@ On z/OS, `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
 `ZOS_*` variables, MVS data set/PDS/PDSE/DD Tab completion, MVS/DD
 redirection, manual pages (`man/zash.1`, `man/zashbuiltins.1`), all
 `sys_zos.c` hardware checks, and the `_BPX_SHAREAS` benchmark sweep are
-complete. Remaining items, in order:
+complete. Remaining item:
 
-1. `tso` builtin for issuing TSO/E commands directly from the shell.
-2. The editor on a real terminal: interactive tests on a 3270-style
+1. The editor on a real terminal: interactive tests on a 3270-style
    terminal.
+
+A `tso` builtin was on this list and is declined: `tsocmd` runs a TSO/E
+command in under 0.02 s with no measurable CPU and keeps its return code,
+and `alloc`/`free` already cover what scripts need TSO for most.
 
 [DESIGN.md](DESIGN.md#roadmap) has the longer version, including why each
 item is where it is.
