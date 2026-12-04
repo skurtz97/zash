@@ -68,6 +68,11 @@ SANFLAGS = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 
 ZCC       = ibm-clang
 ZAS       = as
+# IBM's iconv, by path: it maps a line feed to X'15' (NL), which is where
+# HLASM and the EBCDIC tools split records.  GNU libiconv (a zopen package,
+# and on PATH inside `zopen build`) maps it to X'25' (LF), and HLASM then
+# reads the whole source as one record that is too long (ASMA999U).
+ZICONV    = /bin/iconv
 # 64-bit.  A start used to cost 29 ms against 1 ms at 31 bits, and fork()
 # 4.2 ms against 0.10; both were the 64-bit C run-time being loaded out of
 # the linklist instead of the LPA.  With the run-time LPA-resident the two
@@ -223,10 +228,10 @@ listings: zos-debug zash-rdbg
 	        -c $$f -o $$d/$$b.o || exit 1; \
 	    $(ZLISTFMT) -o $$d/$$b.lst $$d/$$b.json || exit 1; \
 	  done; \
-	  iconv -f UTF-8 -t IBM-1047 src/zos_os31.S > $$d/zos_os31.s && \
+	  $(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > $$d/zos_os31.s && \
 	  chtag -tc IBM-1047 $$d/zos_os31.s && \
 	  $(ZAS) -aers=$$d/zos_os31.ebc.lst -o $$d/zos_os31.o $$d/zos_os31.s && \
-	  iconv -f IBM-1047 -t UTF-8 $$d/zos_os31.ebc.lst > $$d/zos_os31.lst || exit 1; \
+	  $(ZICONV) -f IBM-1047 -t UTF-8 $$d/zos_os31.ebc.lst > $$d/zos_os31.lst || exit 1; \
 	  cat $$d/*.lst > zash-$$v.lst || exit 1; \
 	  echo "zash-$$v.lst"; \
 	done
@@ -288,7 +293,7 @@ listing:
 # build/dump/; a missing instruction fails the target.
 dump:
 	@mkdir -p $(DUMPDIR)
-	iconv -f UTF-8 -t IBM-1047 src/zos_os31.S > $(DUMPDIR)/zos_os31.ebc.s
+	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > $(DUMPDIR)/zos_os31.ebc.s
 	chtag -tc IBM-1047 $(DUMPDIR)/zos_os31.ebc.s
 	$(ZAS) -mgoff -aers=$(DUMPDIR)/zos_os31.lst -o $(DUMPDIR)/zos_os31.o \
 	    $(DUMPDIR)/zos_os31.ebc.s
@@ -325,12 +330,12 @@ THUNKLOG = build/thunkcheck.log
 # It also prompts on stdin when a command fails, hence the </dev/null below.
 build/os31.ebc: tests/zos/os31.dbx
 	@mkdir -p build
-	iconv -f UTF-8 -t IBM-1047 $< > $@
+	$(ZICONV) -f UTF-8 -t IBM-1047 $< > $@
 	chtag -tc IBM-1047 $@
 
 build/os31dump.ebc: tests/zos/os31dump.dbx
 	@mkdir -p build
-	iconv -f UTF-8 -t IBM-1047 $< > $@
+	$(ZICONV) -f UTF-8 -t IBM-1047 $< > $@
 	chtag -tc IBM-1047 $@
 
 zos-thunkcheck: zos-debug build/os31.ebc
@@ -358,7 +363,7 @@ zos-dump-live: zos-debug build/os31dump.ebc
 # HLASM reads its source as EBCDIC records split at X'15'; the file in git
 # is ASCII (UTF-8), so convert a copy first.
 src/zos_os31.o: src/zos_os31.S
-	iconv -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
+	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
 	$(ZAS) -mgoff -o src/zos_os31.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s
@@ -366,7 +371,7 @@ src/zos_os31.o: src/zos_os31.S
 # dbx resolves a CSECT name from DWARF, so the debug build assembles the same
 # source again with -g; the shipped object stays lean.
 src/zos_os31.dbg.o: src/zos_os31.S
-	iconv -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
+	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
 	$(ZAS) -g -mgoff -o src/zos_os31.dbg.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s
