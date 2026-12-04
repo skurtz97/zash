@@ -156,6 +156,8 @@ z/OS only.
 .It Ar ignoreeof
 An end of file at an interactive prompt does not end the shell; say
 .Ic exit .
+After 50 in a row, as from a terminal that has hung up, the shell exits
+anyway.
 .It Ar nolog
 Opening an interactive shell does not list the history it read.
 .El
@@ -226,6 +228,9 @@ uses; default
 .Ic ed .
 .It Ev HISTFILE
 The file history is read from and written to.
+It is read after the profiles and the
+.Ev ENV
+file, so it may be set in them.
 .It Ev HISTSIZE
 How many history entries are kept.
 .It Ev HOME , Ev PATH , Ev PWD , Ev OLDPWD , Ev PPID

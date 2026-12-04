@@ -376,11 +376,14 @@ bool interact_refuse_eof(void) {
     return false;
 }
 
-/** @brief Prepare the interactive layer: editing mode and history. */
+/**
+ * @brief Prepare the interactive layer: the editing mode.
+ *
+ * History is loaded later, by main(), once the profiles and ENV have run.
+ */
 void interact_init(void) {
     if (!opt.vi)
         opt.emacs = true;
-    hist_init();
 }
 
 /** @brief Leave the interactive layer: save the history. */
