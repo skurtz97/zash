@@ -1,0 +1,7 @@
+gzip | base64: same
+cat | base64: same
+gzip | cat: same
+gzip | /bin/cat: same
+hello
+world
+[status 0]
