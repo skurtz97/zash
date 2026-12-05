@@ -1,0 +1,23 @@
+SHELL: line 2: cannot create //'SKURTZ.RO': Permission denied
+builtin >: 1
+SHELL: line 3: cannot create //'SKURTZ.RO': Permission denied
+builtin >>: 1
+SHELL: line 4: cannot create //'SKURTZ.RO': Permission denied
+external: 1
+SHELL: line 5: cannot create //'SKURTZ.RO': Permission denied
+function: 1
+SHELL: line 7: cannot create //'SKURTZ.RO': Permission denied
+braces: 1
+SHELL: line 8: cannot create //'SKURTZ.RO': Permission denied
+loop: 1
+SHELL: line 9: cannot create //'SKURTZ.RO': Permission denied
+pipeline, external last: 1
+SHELL: line 10: cannot create //'SKURTZ.RO': Permission denied
+pipeline, braces last: 1
+SHELL: line 11: cannot create //'SKURTZ.RO': Permission denied
+redirection alone: 1
+SHELL: line 12: cannot create //'SKURTZ.RO': Permission denied
+if: not taken
+content: original
+writable: 0 fine
+[status 0]

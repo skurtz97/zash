@@ -150,7 +150,7 @@ extern unsigned fd_open_mask;
 
 [[nodiscard]] bool redir_push(const redir *list, redirsave *sv);
 void redir_push_fd(redirsave *sv, int fd, int src);
-void redir_pop(bool keep);
+[[nodiscard]] bool redir_pop(bool keep);
 void redir_unwind(redirsave *to);
 
 /**

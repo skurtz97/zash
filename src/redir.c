@@ -337,7 +337,7 @@ static void begin_save(redirsave *sv, int max) {
     redir_top = sv;
 }
 
-static void redir_pop_ex(bool keep, bool commit);
+static bool redir_pop_ex(bool keep, bool commit);
 
 /**
  * @brief Apply a list of redirections to the shell's own descriptors.
@@ -406,7 +406,7 @@ bool redir_push(const redir *list, redirsave *sv) {
     }
     return true;
 fail:
-    redir_pop_ex(false, false);
+    (void)redir_pop_ex(false, false);
     return false;
 }
 
@@ -420,7 +420,7 @@ void redir_push_fd(redirsave *sv, int fd, int src) {
     begin_save(sv, 1);
     if (!save_fd(sv, fd, false)) {
         close(src);
-        redir_pop(false);
+        (void)redir_pop(false);
         sh_error("%d: cannot redirect descriptor", fd);
     }
     dup2(src, fd);
@@ -431,9 +431,12 @@ void redir_push_fd(redirsave *sv, int fd, int src) {
 /**
  * @brief Undo the most recent redir_push(), committing or aborting any staged
  *        MVS output redirections.
+ * @return false if a staged MVS output could not be committed (a message
+ *         has been printed).
  */
-static void redir_pop_ex(bool keep, bool commit) {
+static bool redir_pop_ex(bool keep, bool commit) {
     redirsave *sv = redir_top;
+    bool ok = true;
     if (sv->nmvs_outs && commit && !keep)
         out_flush(&out1);
     for (int i = sv->n; i-- > 0;) {
@@ -455,21 +458,32 @@ static void redir_pop_ex(bool keep, bool commit) {
         if (keep) {
             sh_warn("exec: MVS output redirection cannot persist across exec");
             commit = false;
+            ok = false;
         }
-        for (int i = 0; i < sv->nmvs_outs; i++)
-            (void)sys_mvs_close_out(sv->mvs_outs[i], commit);
+        for (int i = 0; i < sv->nmvs_outs; i++) {
+            if (!sys_mvs_close_out(sv->mvs_outs[i], commit))
+                ok = false;
+        }
         sv->nmvs_outs = 0;
     }
     redir_top = sv->prev;
+    return ok;
 }
 
 /**
  * @brief Undo the most recent redir_push().
+ *
+ * An MVS data set or DD named by `>` or `>>` is written only now, from the
+ * staging file, so this is where RACF or a full data set refuses it.  The
+ * caller turns false into a failing status, as run_external() does for an
+ * external command.
+ *
  * @param keep Leave the redirections in force (the `exec` builtin) and
  *             only discard the saved copies.
+ * @return false if a staged MVS output could not be written.
  */
-void redir_pop(bool keep) {
-    redir_pop_ex(keep, true);
+bool redir_pop(bool keep) {
+    return redir_pop_ex(keep, true);
 }
 
 /**
@@ -477,7 +491,7 @@ void redir_pop(bool keep) {
  */
 void redir_unwind(redirsave *to) {
     while (redir_top != to)
-        redir_pop(false);
+        (void)redir_pop(false);
 }
 
 /* ---- planning redirections for a child ------------------------------- */
