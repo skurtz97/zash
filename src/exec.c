@@ -1243,8 +1243,9 @@ static int run_builtin(simple_cmd *sc) {
                                     : bi->fn(sc->argc, sc->argv));
         /* `exec >file` keeps the redirections; a failed `exec cmd` must put
          * the shell's own descriptors back. */
-        if (n->redirs)
-            redir_pop(bi->fn == builtin_exec && sc->argc <= 1);
+        if (n->redirs && !redir_pop(bi->fn == builtin_exec && sc->argc <= 1) &&
+            status == 0)
+            status = 1;
     }
     if (scoped)
         scope_pop();
@@ -1370,8 +1371,8 @@ static int run_function(simple_cmd *sc, unsigned flags) {
     assign_temp(sc);
     if (!n->redirs || redir_push(n->redirs, &rs)) {
         status = call_function(sc->cmd.fn, sc->argc, sc->argv, flags);
-        if (n->redirs)
-            redir_pop(false);
+        if (n->redirs && !redir_pop(false) && status == 0)
+            status = 1;
     }
     scope_pop();
     return status;
@@ -1385,12 +1386,15 @@ static int run_function(simple_cmd *sc, unsigned flags) {
 static int run_assignments(simple_cmd *sc) {
     const node *n = sc->n;
     redirsave rs;
+    bool written = true;
     if (n->redirs) { /* "> file" alone still creates the file */
         if (!redir_push(n->redirs, &rs))
             return 2;
-        redir_pop(false);
+        written = redir_pop(false);
     }
     assign_words(n->u.simple.assigns);
+    if (!written)
+        return 1;
     return cmdsub_ran ? cmdsub_status : 0;
 }
 
@@ -1420,7 +1424,7 @@ static int simple_run(simple_cmd *sc, unsigned flags) {
         else
             sh_warn("%s: not found", sc->argv[0]);
         if (sc->n->redirs)
-            redir_pop(false);
+            (void)redir_pop(false);
         return denied ? 126 : 127;
     }
     }
@@ -1792,7 +1796,8 @@ static int eval_pipe(node *n, unsigned flags, strbuf *cap) {
                 last->status = simple_run(&last->sc, flags & EV_TESTED);
             else
                 last->status = eval_node(lc, flags & EV_TESTED);
-            redir_pop(false);
+            if (!redir_pop(false) && last->status == 0)
+                last->status = 1;
         }
     } else {
         /*
@@ -2356,8 +2361,8 @@ int eval_node(node *n, unsigned flags) {
         break;
     }
 
-    if (redirected)
-        redir_pop(false);
+    if (redirected && !redir_pop(false) && status == 0)
+        status = 1;
     arena_release(&scratch, mark);
     exitstatus = status;
     if (leaf && status && !(flags & EV_TESTED) && skip_kind == SKIP_NONE) {
