@@ -11,7 +11,8 @@
 # a few.  The scratch directory is in /tmp (ZASHTST cannot reach the
 # runner's), and everything is removed however the test ends.
 command -v tso >/dev/null 2>&1 || exit 77
-su -s ZASHTST -c true </dev/null >/dev/null 2>&1 || exit 77
+# su starts in the current directory, which ZASHTST may not reach.
+(cd / && su -s ZASHTST -c true) </dev/null >/dev/null 2>&1 || exit 77
 hlq=$(id -un | tr '[:lower:]' '[:upper:]')
 DSN=$hlq.ZASHSEC.Z$(($$ % 9999999))
 dir=/tmp/zashsec.$$

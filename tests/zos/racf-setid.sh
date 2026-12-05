@@ -8,7 +8,8 @@
 # command substitution in PS4 under set -x (var.c).  The same copy without
 # the bit runs all three, which shows that each probe works.  Skipped when
 # `su -s ZASHTST` is not available or the file system ignores the bit.
-su -s ZASHTST -c true </dev/null >/dev/null 2>&1 || exit 77
+# su starts in the current directory, which ZASHTST may not reach.
+(cd / && su -s ZASHTST -c true) </dev/null >/dev/null 2>&1 || exit 77
 dir=/tmp/zashsetid.$$
 cleanup() {
     cd /

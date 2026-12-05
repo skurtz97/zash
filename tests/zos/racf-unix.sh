@@ -10,7 +10,8 @@
 # fails the command and changes nothing, `.` and a script without read
 # permission fail, and `set -o jobnames` without READ to BPX.JOBNAME still
 # runs the command, under the job name it had.
-su -s ZASHTST -c true </dev/null >/dev/null 2>&1 || exit 77
+# su starts in the current directory, which ZASHTST may not reach.
+(cd / && su -s ZASHTST -c true) </dev/null >/dev/null 2>&1 || exit 77
 dir=/tmp/zashunix.$$
 cleanup() {
     cd /
