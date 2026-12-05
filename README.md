@@ -248,36 +248,36 @@ one exception: two signal tests fail there and pass in `zos-check`.
 `make zos-debug`, `zos-dbx`, `zos-heapcheck` and `zos-amblist` are the
 entry points. See [DESIGN.md](DESIGN.md#roadmap).
 
-CPU seconds (user+sys, children included) on Linux x86-64, `make bench`.
-Timings vary by a few hundredths between runs, and the rows that create
-processes by more:
+CPU seconds (user+sys, children included) on Linux x86-64, `make bench`,
+the best of ten runs (oksh: five) on 2026-12-05. Timings vary by a few
+hundredths between runs, and the rows that create processes by more:
 
 | benchmark | zash | dash | bash | ksh93 | oksh |
 | --- | --- | --- | --- | --- | --- |
-| `$(builtin)` x 40000 | 0.01 | 8.20 | 17.99 | 0.11 | 25.24 |
-| function calls | 0.03 | 0.07 | 0.25 | 0.13 | 0.12 |
-| arithmetic loop | 0.07 | 0.19 | 0.53 | 0.24 | 0.31 |
-| `let` and integer variables | 0.10 | n/a | 0.78 | 0.35 | 0.43 |
-| `(( ))` as a command | 0.06 | n/a | 0.33 | 0.09 | 0.30 |
-| `[[ ]]` in a loop | 0.04 | n/a | 0.29 | 0.12 | n/a |
-| `[ ]` tests in a loop | 0.05 | 0.16 | 0.43 | 0.15 | 0.22 |
-| `case` dispatch | 0.03 | 0.07 | 0.20 | 0.09 | 0.14 |
-| small pipelines and `$(a \| b)` | 1.10 | 2.35 | 3.16 | 1.33 | 2.32 |
-| 2000 external commands | 0.55 | 0.53 | 0.81 | 0.56 | 0.84 |
-| subshells | 0.01 | 0.37 | 0.62 | 0.01 | 0.48 |
-| background jobs | 0.03 | 0.03 | 0.06 | 0.04 | 0.03 |
-| redirections | 0.07 | 0.08 | 0.11 | 0.09 | 5.85 |
-| here-documents | 0.03 | 0.03 | 0.08 | 0.10 | 0.13 |
-| `while read` over a file | 0.04 | 0.07 | 0.21 | 0.12 | 0.10 |
-| recursion | 0.02 | 0.04 | 0.17 | 0.05 | 0.06 |
-| `printf` | 0.09 | 0.12 | 0.23 | 0.16 | 19.70 |
-| `getopts` | 0.02 | 0.03 | 0.09 | 0.03 | 0.05 |
-| parameter trimming | 0.05 | 0.09 | 0.32 | 0.20 | 0.14 |
-| `${v/a/b}` substitutions | n/a | n/a | 0.17 | 0.08 | n/a |
-| IFS field splitting | 0.03 | 0.04 | 0.11 | 0.05 | 0.06 |
-| pattern matching and `case` | 0.11 | 0.18 | 0.53 | 0.38 | 0.35 |
-| count a log by level and hour | 0.04 | 0.05 | 0.13 | 0.07 | 0.08 |
-| render and check 100 configs | 0.38 | 0.46 | 0.53 | 0.26 | 0.52 |
+| `$(builtin)` x 40000 | 0.01 | 5.98 | 12.12 | 0.09 | 60.10 |
+| function calls | 0.03 | 0.07 | 0.24 | 0.11 | 0.12 |
+| arithmetic loop | 0.07 | 0.18 | 0.52 | 0.25 | 0.31 |
+| `let` and integer variables | 0.10 | n/a | 0.77 | 0.34 | 0.42 |
+| `(( ))` as a command | 0.06 | n/a | 0.32 | 0.08 | 0.30 |
+| `[[ ]]` in a loop | 0.04 | n/a | 0.28 | 0.13 | n/a |
+| `[ ]` tests in a loop | 0.06 | 0.15 | 0.42 | 0.16 | 0.22 |
+| `case` dispatch | 0.03 | 0.07 | 0.19 | 0.09 | 0.13 |
+| small pipelines and `$(a \| b)` | 0.83 | 1.54 | 1.95 | 1.34 | 5.22 |
+| 2000 external commands | 0.54 | 0.51 | 0.78 | 0.54 | 0.82 |
+| subshells | 0.00 | 0.35 | 0.60 | 0.01 | 0.48 |
+| background jobs | 0.02 | 0.02 | 0.06 | 0.04 | 0.03 |
+| redirections | 0.02 | 0.03 | 0.06 | 0.04 | 5.64 |
+| here-documents | 0.03 | 0.03 | 0.08 | 0.08 | 0.05 |
+| `while read` over a file | 0.05 | 0.06 | 0.20 | 0.10 | 0.09 |
+| recursion | 0.01 | 0.03 | 0.17 | 0.04 | 0.05 |
+| `printf` | 0.06 | 0.10 | 0.20 | 0.14 | 19.32 |
+| `getopts` | 0.01 | 0.03 | 0.10 | 0.03 | 0.04 |
+| parameter trimming | 0.05 | 0.09 | 0.30 | 0.19 | 0.14 |
+| `${v/a/b}` substitutions | n/a | n/a | 0.17 | 0.07 | n/a |
+| IFS field splitting | 0.01 | 0.04 | 0.11 | 0.04 | 0.06 |
+| pattern matching and `case` | 0.13 | 0.18 | 0.51 | 0.37 | 0.34 |
+| count a log by level and hour | 0.04 | 0.04 | 0.13 | 0.06 | 0.07 |
+| render and check 100 configs | 0.27 | 0.33 | 0.36 | 0.24 | 0.93 |
 
 The `bench/` scripts double as tests: `bench/run.sh` compares each
 shell's output with the reference shell's, so a wrong answer fails
@@ -294,41 +294,42 @@ column is IBM's `/bin/sh`. It is not ksh93 (its usage string is
 `let` and `typeset -i` are measured against it, and the `(( ))` command,
 which ksh93 added, is `n/a` there: IBM's `sh` reads `((1))` as two nested
 subshells and reports `1: FSUM7351 not found`. `run.sh` gives that
-column the label `z/OS sh` when it is handed `/bin/sh` on z/OS:
+column the label `z/OS sh` when it is handed `/bin/sh` on z/OS. The
+better of two runs on 2026-12-05 (oksh: one), z/OS 3.1:
 
 | benchmark | zash | z/OS sh | bash | zsh | oksh |
 | --- | --- | --- | --- | --- | --- |
-| `$(builtin)` x 40000 | 0.04 | 20.63 | 22.44 | 51.34 | 36.49 |
-| `(( ))` as a command | 0.14 | n/a | 0.94 | 0.39 | n/a |
-| `[[ ]]` in a loop | 0.08 | 0.93 | 1.08 | 0.28 | n/a |
-| `[ ]` tests in a loop | 0.12 | 1.40 | 1.62 | 1.10 | n/a |
-| `case` dispatch | 0.06 | 0.64 | 0.78 | 0.35 | 0.59 |
-| small pipelines and `$(a \| b)` | 0.62 | 1.60 | 4.21 | 6.74 | 3.37 |
-| 2000 external commands | 0.49 | 0.52 | 1.55 | 2.87 | 1.39 |
-| subshells | 0.00 | 0.78 | 1.32 | 3.66 | 0.80 |
-| background jobs | 0.08 | 0.12 | 0.24 | 0.24 | 0.12 |
-| redirections | 0.26 | 0.35 | 0.32 | 0.32 | port bug |
-| here-documents | 0.31 | 1.09 | 0.72 | 1.03 | n/a |
-| `while read` over a file | 0.30 | 0.93 | 0.93 | 3.27 | port bug |
-| recursion | 0.04 | 0.24 | 0.28 | 0.22 | 0.20 |
-| `printf` | 1.19 | 1.92 | 1.40 | 1.40 | n/a |
-| `getopts` | 0.04 | 0.28 | 0.21 | 0.21 | n/a |
-| parameter trimming | 0.12 | 0.98 | 0.58 | 0.58 | n/a |
-| `${v/a/b}` substitutions | n/a | n/a | 0.28 | 0.28 | n/a |
-| IFS field splitting | 0.04 | 0.32 | 0.05 | differs | n/a |
-| pattern matching and `case` | 0.27 | 3.04 | 0.98 | 0.98 | n/a |
-| count a log by level and hour | 0.17 | 0.54 | 1.20 | 1.20 | n/a |
-| render and check 100 configs | 0.16 | 0.20 | 0.62 | 0.62 | n/a |
-| file tagging and auto-conversion | 0.38 | 1.03 | 2.33 | 2.33 | n/a |
+| `$(builtin)` x 40000 | 0.04 | 12.17 | 108.53 | 51.31 | port bug |
+| `(( ))` as a command | 0.15 | n/a | 1.29 | 0.38 | 1.16 |
+| `[[ ]]` in a loop | 0.08 | 0.95 | 1.13 | 0.27 | n/a |
+| `[ ]` tests in a loop | 0.13 | 1.40 | 1.95 | 1.10 | 0.97 |
+| `case` dispatch | 0.08 | 0.64 | 0.78 | 0.34 | 0.59 |
+| small pipelines and `$(a \| b)` | 0.62 | 1.41 | 13.19 | 6.67 | port bug |
+| 2000 external commands | 0.49 | 0.53 | 5.36 | 2.92 | 1.41 |
+| subshells | 0.00 | 0.78 | 7.84 | 3.75 | 1.43 |
+| background jobs | 0.08 | 0.12 | 0.51 | 0.24 | 0.09 |
+| redirections | 0.28 | 0.33 | 0.42 | 0.32 | 9.01 |
+| here-documents | 0.30 | 1.21 | 0.50 | 1.01 | 0.86 |
+| `while read` over a file | 0.33 | 0.93 | 0.81 | 3.30 | port bug |
+| recursion | 0.04 | 0.24 | 0.61 | 0.23 | 0.19 |
+| `printf` | 1.18 | 1.93 | 1.92 | 1.40 | 30.34 |
+| `getopts` | 0.04 | 0.28 | 0.40 | 0.21 | 0.16 |
+| parameter trimming | 0.14 | 0.99 | 1.05 | 0.59 | 0.55 |
+| `${v/a/b}` substitutions | n/a | n/a | 0.64 | 0.28 | n/a |
+| IFS field splitting | 0.04 | 0.32 | 0.43 | differs | 0.25 |
+| pattern matching and `case` | 0.36 | 3.07 | 1.78 | 0.99 | 1.12 |
+| count a log by level and hour | 0.19 | 0.55 | 0.48 | 1.22 | port bug |
+| render and check 100 configs | 0.16 | 0.21 | 1.12 | 0.63 | port bug |
+| file tagging and auto-conversion | 0.39 | 0.85 | 3.43 | 2.04 | n/a |
 
 The gap is process creation: every command substitution and pipeline
-stage costs a full z/OS spawn there, from 22 s (bash, 40000
-substitutions) to 51 s (zsh). zash does those substitutions and
-`print`/`echo` pipeline stages in-shell, so it beats the `z/OS sh`
-column on every row but two. Plain external commands cost zash 0.49
-against `sh` 0.52, so nothing was traded away for the rest, and
-`zz-fgcd`, 200 foreground subshells, is 0.08 against `sh` 0.05: the one
-row still lost.
+stage costs a full z/OS spawn there, from 12 s (`sh`, 40000
+substitutions) to 51 s (zsh) and 109 s (bash). zash does those
+substitutions and `print`/`echo` pipeline stages in-shell, so it beats
+the `z/OS sh` column on every row they both run. Plain external commands cost zash
+0.49 against `sh` 0.53, so nothing was traded away for the rest, and
+`zz-fgcd`, 200 foreground subshells, the one row it used to lose, is now
+0.01 against `sh` 0.05.
 
 A `fork()` costs more on z/OS than a `spawn()`, because the fork copies
 the address space where the spawn can share it. That used to be visible
@@ -347,15 +348,17 @@ and [Recommendations](#recommendations) says what to change on the
 system.
 
 The `port bug` entries are the third-party `oksh` port's, not zash's:
-on there `echo hi | cat` prints two bytes of garbage, so those rows
-measure nothing and the run reports a differing result. n/a means the
+on z/OS its command substitutions come back garbled (`$(...)` of a
+counter prints unreadable bytes, and the log report counts no errors at
+all), so those rows measure nothing and the run reports a differing
+result. n/a means the
 shell lacks the feature the benchmark uses, or here that the build on
 z/OS has neither: ksh93's syntax and `(( ))` are in neither IBM's sh
 nor `oksh`. `differs` means the shell computed something else: zsh,
 which does not split fields on an unquoted expansion even in sh mode,
 answers the IFS benchmark with one word instead of eight. Every row is
-from one run, since the same binary can read 50% slower an hour later
-on a loaded LPAR.
+the better of two runs, since the same binary can read 50% slower an
+hour later on a loaded LPAR.
 
 ## Recommendations
 
