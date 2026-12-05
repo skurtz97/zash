@@ -1071,8 +1071,8 @@ terminal that is the default (`jobs.c`).
    forks. `bench/realistic/spool.sh` calls a `$(money ...)` helper 256
    times; `ZASH_PROCSTAT=1` reports `forks=256` and the script reads
    0.18 s of CPU against ksh93's 0.13 s. Inline the helper as a
-   `printf` — a pure builtin, which `is_pure()` already runs in-process
-   — and the same script reports `forks=0` and reads 0.12 s against
+   `printf` -- a pure builtin, which `is_pure()` already runs in-process
+   -- and the same script reports `forks=0` and reads 0.12 s against
    ksh's 0.13 s. ksh93 runs a function's `$( )` with no process at all,
    isolating variables and the cwd by saving and restoring them; zash's
    cheap paths in `cmdsub_collect()` cover `$(<file)`, externals and
