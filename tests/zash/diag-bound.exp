@@ -1,0 +1,6 @@
+spawn failure in $( ): status 126, bounded: yes
+not found in $( ): status 127, bounded: yes
+  start, ..., end
+not found in a stage: bounded: yes
+redirection: status 2, bounded: yes
+[status 0]
