@@ -332,6 +332,7 @@ typedef struct options {
     bool viraw;    /* vi raw input mode (always active) */
     bool markdirs; /* append `/` to globbed directories */
     bool bgnice;   /* run background jobs at lower priority */
+    bool privileged; /* -p: a set-ID shell keeps its effective IDs */
 } options;
 
 extern options opt;

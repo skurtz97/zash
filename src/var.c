@@ -818,7 +818,7 @@ void var_init(char **envp) {
      * IDs, so an inherited PS4 would run a command the invoking user chose.
      * main.c ignores ENV and the profiles for the same reason.
      */
-    if (getuid() != geteuid() || getgid() != getegid()) {
+    if (sys_setid()) {
         v = var_find("PS4", 3, false);
         if (v) {
             v->text = ps4;

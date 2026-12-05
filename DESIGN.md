@@ -835,6 +835,15 @@ can only notice either kind if it was testing the quirk.
 - An expansion error in a command the shell prepares for a child
   (a pipeline stage, `&`, `$( )`) is reported on the shell's stderr, not
   on the stderr that command would have had.
+- A set-user-ID or set-group-ID zash gives the privileges up when it
+  starts, unless `-p` (`privileged`) is given, as bash, dash and mksh do.
+  The z/OS `/bin/sh` keeps them. A shell runs whatever it is handed, so
+  keeping them by default turns one mistaken `chmod u+s` into the owner's
+  identity for everyone who can run the file. Started set-ID, with or
+  without `-p`, the shell reads no profile or `ENV` file, takes `PS4`
+  from no environment, and ignores the Linux test hooks
+  (`ZASH_TEST_MVSDIR`, `ZASH_TEST_CATALOG`). `tests/zos/racf-setid.sh`
+  checks all of it on z/OS.
 - `local` is provided (as in FreeBSD sh and dash) although POSIX does
   not define it.
 - `set -o pipefail` is provided (POSIX.1-2024).

@@ -14,6 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#ifdef __linux__
+#include <sys/auxv.h>
+#endif
 #include <unistd.h>
 
 #include "sys.h"
@@ -473,12 +476,39 @@ static int stub_iggcsi00(csi_area *a, void *ctx) {
     return 0;
 }
 
+/* ---- privileges ------------------------------------------------------- */
+
+bool sys_setid(void) {
+    static int setid = -1;
+    if (setid < 0) {
+        setid = 0;
+        if (getuid() != geteuid() || getgid() != getegid())
+            setid = 1;
+#ifdef __linux__
+        if (getauxval(AT_SECURE) != 0)
+            setid = 1;
+#endif
+    }
+    return setid == 1;
+}
+
+/**
+ * @brief A test hook's environment variable, or nullptr.
+ *
+ * The stand-ins below read a catalog file and write "data sets" in a
+ * directory that the environment names.  A set-ID shell must not let
+ * whoever runs it choose either, so it does not see them.
+ */
+static const char *test_env(const char *name) {
+    return sys_setid() ? nullptr : getenv(name);
+}
+
 /**
  * @brief Open the test catalog.
  * @return The file, or nullptr if there is none.
  */
 static FILE *test_catalog(void) {
-    const char *path = getenv("ZASH_TEST_CATALOG");
+    const char *path = test_env("ZASH_TEST_CATALOG");
     return path ? fopen(path, "r") : nullptr;
 }
 
@@ -487,7 +517,7 @@ static FILE *test_catalog(void) {
  * @return true if a test catalog is named.
  */
 bool sys_has_catalog(void) {
-    return getenv("ZASH_TEST_CATALOG") != nullptr;
+    return test_env("ZASH_TEST_CATALOG") != nullptr;
 }
 
 /** @brief Work area size for the stand-in: 8 KB (162 entries) to test
@@ -615,7 +645,7 @@ typedef struct posix_mvs_out {
 } posix_mvs_out;
 
 static bool posix_mvs_map(const char *path, char *out, size_t outsz) {
-    const char *dir = getenv("ZASH_TEST_MVSDIR");
+    const char *dir = test_env("ZASH_TEST_MVSDIR");
     if (!dir || !*dir || !mvs_is_path(path))
         return false;
     size_t len = strlen(path);
@@ -637,7 +667,7 @@ static bool posix_mvs_map(const char *path, char *out, size_t outsz) {
 }
 
 bool sys_is_mvs_path(const char *path) {
-    return getenv("ZASH_TEST_MVSDIR") != nullptr && mvs_is_path(path);
+    return test_env("ZASH_TEST_MVSDIR") != nullptr && mvs_is_path(path);
 }
 
 static int posix_mvs_tmp(void) {

@@ -106,6 +106,17 @@ On by default for an interactive shell.
 .It Fl n , Fl o Ar noexec
 Read commands but do not execute them.
 Used to check syntax.
+.It Fl p , Fl o Ar privileged
+Keep the effective user and group IDs of a set-user-ID or set-group-ID
+shell.
+Without it such a shell takes its real IDs when it starts, and
+.Ic set +p
+does the same later; the privileges cannot be taken back.
+Either way a shell started set-ID reads no profile and no
+.Ev ENV
+file, and takes
+.Ev PS4
+from no environment.
 .It Fl s , Fl o Ar stdin
 Read commands from standard input.
 Only meaningful on the command line.
