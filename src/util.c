@@ -704,12 +704,31 @@ static unsigned message_number(const char *fmt) {
  * @param ap       Arguments.
  * @param severity 'W' for a warning, 'E' for an error.
  */
+/*
+ * Bounds on a diagnostic.  A message can land in a pipe that the shell
+ * itself drains only later (`x=$(cmd 2>&1)`, a pipeline stage that could
+ * not start), and a message bigger than the pipe would block the shell
+ * for good.  With every part bounded a message stays under 4 KiB, the
+ * PIPE_BUF of Linux (z/OS: 16 KiB), which an empty pipe always takes in
+ * one write.  A longer message keeps its start and its end, which is
+ * where "not found" and the reason are.
+ */
+enum {
+    WARN_NAME_MAX = 512,
+    WARN_TEXT_MAX = 3072,
+    WARN_TEXT_HEAD = 2048,
+    WARN_TEXT_TAIL = 1000,
+};
+
 static void vwarn(const char *fmt, va_list ap, char severity) {
     out_flush(&out1);
     if (opt.msgid)
         out_printf(&out2, "ZSH%u%c ", message_number(fmt), severity);
     const char *name = arg0 ? arg0 : "zash";
-    out_shown(&out2, name, strlen(name));
+    size_t nlen = strlen(name);
+    out_shown(&out2, name, nlen < WARN_NAME_MAX ? nlen : WARN_NAME_MAX);
+    if (nlen > WARN_NAME_MAX)
+        out_puts(&out2, "...");
     if (!opt.interactive && cur_lineno > 0)
         out_printf(&out2, ": line %d", cur_lineno);
     out_puts(&out2, ": ");
@@ -735,7 +754,14 @@ static void vwarn(const char *fmt, va_list ap, char severity) {
         }
     }
     va_end(again);
-    out_shown(&out2, text, (size_t)len);
+    size_t tlen = (size_t)len;
+    if (tlen > WARN_TEXT_MAX) {
+        out_shown(&out2, text, WARN_TEXT_HEAD);
+        out_puts(&out2, "...");
+        out_shown(&out2, text + tlen - WARN_TEXT_TAIL, WARN_TEXT_TAIL);
+    } else {
+        out_shown(&out2, text, tlen);
+    }
     free(big);
     out_putc(&out2, '\n');
     out_flush(&out2);

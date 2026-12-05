@@ -1,0 +1,11 @@
+not found: captured 127
+missing path: captured 127
+directory: captured 126
+pipeline stage: captured
+lines down the pipe: 1
+2>/dev/null: empty 127
+stage 2>/dev/null: empty
+2>&1 >/dev/null: captured
+>/dev/null 2>&1: empty
+braces: captured
+[status 0]
