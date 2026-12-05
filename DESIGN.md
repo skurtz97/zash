@@ -1067,6 +1067,20 @@ terminal that is the default (`jobs.c`).
    The address mode is not the cause: a bare assembler program starts
    in 0.8 ms at 64 bits. The cost cannot be tuned away through LE
    options. See [the cost model](#the-cost-model).
+   Second finding: a command substitution that runs a shell function
+   forks. `bench/realistic/spool.sh` calls a `$(money ...)` helper 256
+   times; `ZASH_PROCSTAT=1` reports `forks=256` and the script reads
+   0.18 s of CPU against ksh93's 0.13 s. Inline the helper as a
+   `printf` — a pure builtin, which `is_pure()` already runs in-process
+   — and the same script reports `forks=0` and reads 0.12 s against
+   ksh's 0.13 s. ksh93 runs a function's `$( )` with no process at all,
+   isolating variables and the cwd by saving and restoring them; zash's
+   cheap paths in `cmdsub_collect()` cover `$(<file)`, externals and
+   pure builtins, and everything else falls to `cmdsub_fork()` at about
+   150 us of CPU per call against ksh93's 5 us. Closing it means a
+   forkless subshell for functions: save and restore variables, cwd,
+   traps, the descriptor table and options, and still fork for `exec`,
+   background jobs, and anything else that cannot be undone.
 
 ## Open questions
 
