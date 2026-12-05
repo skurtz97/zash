@@ -326,10 +326,10 @@ The gap is process creation: every command substitution and pipeline
 stage costs a full z/OS spawn there, from 12 s (`sh`, 40000
 substitutions) to 51 s (zsh) and 109 s (bash). zash does those
 substitutions and `print`/`echo` pipeline stages in-shell, so it beats
-the `z/OS sh` column on every row they both run. Plain external commands cost zash
-0.49 against `sh` 0.53, so nothing was traded away for the rest, and
-`zz-fgcd`, 200 foreground subshells, the one row it used to lose, is now
-0.01 against `sh` 0.05.
+the `z/OS sh` column on every row they both run. Plain external
+commands cost zash 0.49 against `sh` 0.53, so nothing was traded away
+for the rest, and `zz-fgcd`, 200 foreground subshells, the one row it
+used to lose, is now 0.01 against `sh` 0.05.
 
 A `fork()` costs more on z/OS than a `spawn()`, because the fork copies
 the address space where the spawn can share it. That used to be visible
@@ -351,10 +351,9 @@ The `port bug` entries are the third-party `oksh` port's, not zash's:
 on z/OS its command substitutions come back garbled (`$(...)` of a
 counter prints unreadable bytes, and the log report counts no errors at
 all), so those rows measure nothing and the run reports a differing
-result. n/a means the
-shell lacks the feature the benchmark uses, or here that the build on
-z/OS has neither: ksh93's syntax and `(( ))` are in neither IBM's sh
-nor `oksh`. `differs` means the shell computed something else: zsh,
+result. n/a means the shell lacks the feature the benchmark uses, or
+here that the build on z/OS has neither: ksh93's syntax and `(( ))` are
+in neither IBM's sh nor `oksh`. `differs` means the shell computed something else: zsh,
 which does not split fields on an unquoted expansion even in sh mode,
 answers the IFS benchmark with one word instead of eight. Every row is
 the better of two runs, since the same binary can read 50% slower an
