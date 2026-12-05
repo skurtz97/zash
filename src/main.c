@@ -68,9 +68,36 @@ static const struct {
     {'\0', "viraw", &opt.viraw, false},
     {'\0', "markdirs", &opt.markdirs, false},
     {'\0', "bgnice", &opt.bgnice, false},
+    {'p', "privileged", &opt.privileged, false},
 };
 
 static bool monitor_given; /**< -m or +m appeared on the command line */
+
+/**
+ * @brief Give up the privileges a set-ID shell was started with.
+ *
+ * A shell runs whatever it is given, so a set-user-ID or set-group-ID copy
+ * would hand its owner's identity to everyone who runs it.  Unless -p
+ * (privileged) is on, the shell takes its real IDs instead, as bash, dash
+ * and mksh do; `set +p` does the same later.  setregid() and setreuid()
+ * with both IDs given also replace the saved set-IDs, so the privileges
+ * cannot be taken back, and on z/OS they change the MVS identity of the
+ * address space with them.  The group goes first: once the user ID is
+ * dropped, the group may no longer be changeable.  If the IDs are not the
+ * real ones afterwards, the shell stops rather than run with privileges
+ * nobody asked for.
+ */
+static void drop_privileges(void) {
+    gid_t gid = getgid();
+    uid_t uid = getuid();
+    errno = 0;
+    if (setregid(gid, gid) < 0 || setreuid(uid, uid) < 0 || getegid() != gid ||
+        geteuid() != uid) {
+        sh_warn("cannot give up set-ID privileges: %s",
+                strerror(errno ? errno : EPERM));
+        exit_shell(2);
+    }
+}
 
 /**
  * @brief Apply the side effects of changing one option.
@@ -90,6 +117,8 @@ static void option_changed(const bool *value, bool on) {
         opt.vi = false;
     } else if (value == &opt.monitor && startup) {
         monitor_given = true;
+    } else if (value == &opt.privileged && !on && !startup && sys_setid()) {
+        drop_privileges();
     }
 }
 
@@ -421,6 +450,8 @@ int main(int argc, char **argv) {
     bool ignored = false;
 
     stack_init();
+    /* Decide once, before anything can change the IDs. */
+    (void)sys_setid();
     /* A parent may leave SIGCHLD ignored, and then waitpid fails with ECHILD
      * for every child: reset it before anything is spawned. */
     trap_sig_default(SIGCHLD);
@@ -465,6 +496,8 @@ int main(int argc, char **argv) {
     startup = true;
     int i = parse_set_options(argc, argv, &ignored);
     startup = false;
+    if (sys_setid() && !opt.privileged)
+        drop_privileges();
 
     if (opt_command) {
         if (i >= argc)
@@ -491,18 +524,19 @@ int main(int argc, char **argv) {
     if (opt.interactive)
         interact_init();
     /*
-     * A login shell reads the profiles, but not when the real and effective
-     * IDs differ: a set-ID shell must not run a file the invoking user
-     * chose, and the same rule covers ENV below.
+     * A login shell reads the profiles, but not when it was started set-ID,
+     * even after giving the privileges up (POSIX, and as bash): a set-ID
+     * shell must not run a file the invoking user chose, and the same rule
+     * covers ENV below.
      */
-    if (opt_login && getuid() == geteuid() && getgid() == getegid())
+    if (opt_login && !sys_setid())
         read_profiles();
     /*
      * POSIX: ENV is parameter-expanded, and is not used when the real
      * and effective user or group IDs differ (a set-ID shell must not
      * run a file the invoking user chose).
      */
-    if (opt.interactive && getuid() == geteuid() && getgid() == getegid()) {
+    if (opt.interactive && !sys_setid()) {
         const char *env = var_get("ENV");
         if (env && *env) {
             arena_marker mark = arena_mark(&scratch);

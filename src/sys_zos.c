@@ -1154,6 +1154,17 @@ int sys_open(const char *path, int flags, mode_t mode) {
 #endif
 }
 
+/* ---- privileges ------------------------------------------------------- */
+
+bool sys_setid(void) {
+    static int setid = -1;
+    if (setid < 0) {
+        bool ids = getuid() != geteuid() || getgid() != getegid();
+        setid = ids ? 1 : 0;
+    }
+    return setid == 1;
+}
+
 /**
  * @brief Platform start-up.
  * @return Mask of descriptors 0..9 that are open at startup.

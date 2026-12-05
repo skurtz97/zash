@@ -52,6 +52,16 @@ int sys_open(const char *path, int flags, mode_t mode);
 
 /* Returns the mask of descriptors 0..SYS_NFD-1 open at startup. */
 unsigned sys_init(void);
+/**
+ * @brief Was the shell started with privileges its invoker does not have?
+ *
+ * True when the real and effective user or group IDs differed at start-up
+ * (a set-user-ID or set-group-ID shell) and, on Linux, whenever the kernel
+ * asked for secure execution (AT_SECURE, which also covers file
+ * capabilities).  Decided on the first call, which main() makes first, so
+ * it stays true after the shell has dropped those privileges.
+ */
+bool sys_setid(void);
 
 /* How much stack the shell may count on, in bytes; 0 if nothing bounds it. */
 size_t sys_stack_size(void);
