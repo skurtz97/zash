@@ -393,7 +393,7 @@ zash-mvslint: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) -DZASH_LINT_MVS $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
 	    $(COMMON) src/sys_posix.c $(LDLIBS)
 
-mvs-asan: zash-mvslint $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
+mvs-asan: zash-mvslint $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP='perf/startup' \
 	    ./$(ZTOOLS)/runtest ./zash-mvslint
 
@@ -482,13 +482,24 @@ $(ZTOOLS)/ptydrive: tests/tools/ptydrive.c
 	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/ptydrive.c; \
 	fi
 
+# What a descriptor really is (type, mode, link count): the security tests
+# check that a here-document's temporary file is private and unlinked.
+$(ZTOOLS)/fdstat: tests/tools/fdstat.c
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
+	        -fzos-le-char-mode=ascii -o $@ tests/tools/fdstat.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/fdstat.c; \
+	fi
+
 # build and both its test passes instead.
 check:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos-check; \
 	else \
 	    $(MAKE) zash zshellcheck $(ZTOOLS)/now $(ZTOOLS)/runtest \
-	        $(ZTOOLS)/ptydrive && \
+	        $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat && \
 	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
 
@@ -496,7 +507,7 @@ check:
 # every heap element and validate the heap on every request, which turns
 # an overlay into a U4042 abend.  Meant for a run on the real system:
 #   make zos-heapcheck
-zos-heapcheck: $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
+zos-heapcheck: $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	_CEE_RUNOPTS='HEAPZONES(0,ABEND,32,ABEND) HEAPCHK(ON)' \
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
@@ -509,7 +520,7 @@ zos-heapcheck: $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 # for every allocation still live, and that test recurses very deep.
 #
 #   make zos-leakcheck
-zos-leakcheck: zos-ascii $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
+zos-leakcheck: zos-ascii $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	@rm -rf build/leaks && mkdir -p build/leaks
 	_CEE_RUNOPTS='HEAPCHK(ON,0,0,16,0)' \
 	    _CEE_DMPTARG="$$(pwd)/build/leaks" \
@@ -517,7 +528,7 @@ zos-leakcheck: zos-ascii $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 	@echo "reports in build/leaks: $$(ls build/leaks | wc -l)"
 
-asan: zash-asan zshellcheck-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
+asan: zash-asan zshellcheck-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP='perf/startup' \
 	    ZSHELLCHECK=$$(pwd)/zshellcheck-asan ./$(ZTOOLS)/runtest ./zash-asan
 
@@ -548,14 +559,14 @@ fuzz: fuzz-mvsfmt
 	mkdir -p fuzz/corpus
 	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus
 
-valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
+valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
 	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit perf/startup" \
 	    ./$(ZTOOLS)/runtest ./zash
 
 # z/OS: 64-bit ASCII build.
 zos-check: zos-ascii zos-zshellcheck $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
-           $(ZTOOLS)/ptydrive
+           $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
 bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn

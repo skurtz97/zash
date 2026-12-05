@@ -246,6 +246,7 @@ typedef struct unwind {
     struct varscope *scope;
     struct redirsave *redir;
     struct input_src *input;
+    int err_fd; /**< out2.fd: a planned redirection may point it elsewhere */
 } unwind;
 
 /**

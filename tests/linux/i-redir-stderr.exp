@@ -1,0 +1,7 @@
+$ unset u; cat 2>/dev/null >${u?unset}
+$ cat </nonexistent/in
+SHELL: cannot open /nonexistent/in: No such file or directory
+$ echo done
+done
+$ exit
+[status 0]
