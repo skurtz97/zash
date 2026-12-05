@@ -192,7 +192,7 @@ nothing was found, 1 that something was, 2 an error. See
 
 The project is tested at several levels:
 
-- Behavioural tests for every feature, as shell scripts with expected
+- Behavioral tests for every feature, as shell scripts with expected
   output. Portable tests are also run under dash and the results compared,
   so a disagreement with an existing ash-family shell is always visible.
 - AddressSanitizer and UndefinedBehaviorSanitizer builds run the whole
