@@ -1,0 +1,17 @@
+f600: test -r no -w no -x no | read no write no run no
+f604: test -r yes -w no -x no | read yes write no run no
+f602: test -r no -w yes -x no | read no write yes run no
+f601: test -r no -w no -x yes | read no write no run no
+f605: test -r yes -w no -x yes | read yes write no run yes
+echo >f604: status 2, now: echo ran f604
+echo >>f602: status 0
+cat <f600: status 2
+. ./f600: status 2
+./f601 (execute only): status 126
+cd d700: status 1
+cd d701 && ls: status 1
+test -r d701/inside: yes
+jobnames: status 0
+jobnames: kept ZASHTSTn
+f604 as the owner left it: echo ran f604
+[status 0]

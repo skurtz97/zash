@@ -1,0 +1,42 @@
+allocate: 0
+written by the owner: 0
+profile, UACC(NONE): 0
+-- ZASHTST, no access
+  cat <: status 2, 0 lines
+  read <: status 2
+  $(cat <): 0 bytes
+  the shell is still running
+  echo >: status 1
+  echo >>: status 1
+  cat >: status 1
+  { } >: status 1
+  if: not taken
+  staging files left: 0
+-- owner: 100 lines, first: secret line 000
+permit READ: 0
+-- ZASHTST, READ
+  cat <: status 0, 100 lines
+  read <: status 0
+  $(cat <): 1599 bytes
+  the shell is still running
+  echo >: status 1
+  echo >>: status 1
+  cat >: status 1
+  { } >: status 1
+  if: not taken
+  staging files left: 0
+-- owner: 100 lines, first: secret line 000
+permit UPDATE: 0
+-- ZASHTST, UPDATE
+  cat <: status 0, 100 lines
+  read <: status 0
+  $(cat <): 1599 bytes
+  the shell is still running
+  echo >: status 0
+  echo >>: status 0
+  cat >: status 0
+  { } >: status 0
+  if: taken
+  staging files left: 0
+-- owner: 1 lines, first: new
+[status 0]
