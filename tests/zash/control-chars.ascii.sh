@@ -21,7 +21,9 @@ echo 'nosuch_zash_cmd' >"$name"
 # Past the 512 bytes formatted on the stack.
 long=$(awk 'BEGIN { for (i = 0; i < 600; i++) printf "x" }')
 "$long${esc}" 2>msg
-echo "long message whole and shown: $(grep -c "x\{600\}^\[: not found$" msg)"
+# The name is the field before ": not found": 600 x, then ^[ (602 bytes).
+awk -F': ' '{ m = $(NF - 1)
+    print "long message: name", (m ~ /^x+\^\[$/) ? length(m) " bytes, shown" : "wrong" }' msg
 
 echo "-- listings, captured"
 x="p${esc}q"
