@@ -78,8 +78,7 @@ show on the POSIX test corpus.
 4. The Korn shell features z/OS scripts actually use: `print`,
    `whence`, `typeset`, `function name { }`, `let`, aliases.
    They are accepted only where they cost other scripts nothing.
-5. ASCII or EBCDIC, chosen at compile time. The source makes no
-   assumption about the character set.
+5. ASCII and zopen compliance is the primary build, but an EBCDIC version can be chosen at compile time. The source makes no assumption about the character set and so both should work, although ASCII is our main target.
 6. Small and readable. One directory, a plain POSIX Makefile, every
    function documented.
 7. Heavily tested. See [Testing](#testing).
