@@ -436,6 +436,12 @@ the z/OS `/bin/sh` on one row, `zz-fgcd`, 0.08 against 0.05, and behind
 `zsh` on none. Start-up is 1.34 ms (`-c :`) and 1.37 (`script`) against
 `/bin/sh` 2.21/2.24 and zsh 2.83/2.83.
 
+Measured again on 2026-12-05, after the security changes (#105-#109):
+`bench/run.sh` puts zash behind the z/OS `/bin/sh` on no row (`zz-fgcd`
+is now 0.01 against 0.05) and behind `zsh` on none, and start-up is
+1.37 ms (`-c :`) and 1.40 (`script`) against `/bin/sh` 2.17/2.23 and
+zsh 2.72/2.69. README.md has the full tables.
+
 What the C23 switch bought is not speed: a build of the same tree at
 `-std=c17` and at `-std=c23` starts in 1.32-1.37 ms either way, and the
 end-to-end `cmdsub` row reads 0.04 s in both. It bought the language

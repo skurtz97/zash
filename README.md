@@ -249,35 +249,37 @@ one exception: two signal tests fail there and pass in `zos-check`.
 entry points. See [DESIGN.md](DESIGN.md#roadmap).
 
 CPU seconds (user+sys, children included) on Linux x86-64, `make bench`,
-the best of ten runs (oksh: five) on 2026-12-05. Timings vary by a few
-hundredths between runs, and the rows that create processes by more:
+the best of fifteen runs for zash and bash (five of them with the host's
+`BASH_ENV` unset), ten for dash and ksh93 and five for oksh, on
+2026-12-05. Timings vary by a few hundredths between runs, and the rows
+that create processes by more:
 
 | benchmark | zash | dash | bash | ksh93 | oksh |
 | --- | --- | --- | --- | --- | --- |
 | `$(builtin)` x 40000 | 0.01 | 5.98 | 12.12 | 0.09 | 60.10 |
 | function calls | 0.03 | 0.07 | 0.24 | 0.11 | 0.12 |
-| arithmetic loop | 0.07 | 0.18 | 0.52 | 0.25 | 0.31 |
-| `let` and integer variables | 0.10 | n/a | 0.77 | 0.34 | 0.42 |
+| arithmetic loop | 0.07 | 0.18 | 0.51 | 0.25 | 0.31 |
+| `let` and integer variables | 0.10 | n/a | 0.76 | 0.34 | 0.42 |
 | `(( ))` as a command | 0.06 | n/a | 0.32 | 0.08 | 0.30 |
-| `[[ ]]` in a loop | 0.04 | n/a | 0.28 | 0.13 | n/a |
-| `[ ]` tests in a loop | 0.06 | 0.15 | 0.42 | 0.16 | 0.22 |
-| `case` dispatch | 0.03 | 0.07 | 0.19 | 0.09 | 0.13 |
+| `[[ ]]` in a loop | 0.03 | n/a | 0.28 | 0.13 | n/a |
+| `[ ]` tests in a loop | 0.05 | 0.15 | 0.42 | 0.16 | 0.22 |
+| `case` dispatch | 0.03 | 0.07 | 0.18 | 0.09 | 0.13 |
 | small pipelines and `$(a \| b)` | 0.83 | 1.54 | 1.95 | 1.34 | 5.22 |
 | 2000 external commands | 0.54 | 0.51 | 0.78 | 0.54 | 0.82 |
-| subshells | 0.00 | 0.35 | 0.60 | 0.01 | 0.48 |
-| background jobs | 0.02 | 0.02 | 0.06 | 0.04 | 0.03 |
-| redirections | 0.02 | 0.03 | 0.06 | 0.04 | 5.64 |
+| subshells | 0.00 | 0.35 | 0.57 | 0.01 | 0.48 |
+| background jobs | 0.02 | 0.02 | 0.04 | 0.04 | 0.03 |
+| redirections | 0.02 | 0.03 | 0.05 | 0.04 | 5.64 |
 | here-documents | 0.03 | 0.03 | 0.08 | 0.08 | 0.05 |
 | `while read` over a file | 0.05 | 0.06 | 0.20 | 0.10 | 0.09 |
-| recursion | 0.01 | 0.03 | 0.17 | 0.04 | 0.05 |
+| recursion | 0.01 | 0.03 | 0.16 | 0.04 | 0.05 |
 | `printf` | 0.06 | 0.10 | 0.20 | 0.14 | 19.32 |
-| `getopts` | 0.01 | 0.03 | 0.10 | 0.03 | 0.04 |
+| `getopts` | 0.01 | 0.03 | 0.09 | 0.03 | 0.04 |
 | parameter trimming | 0.05 | 0.09 | 0.30 | 0.19 | 0.14 |
-| `${v/a/b}` substitutions | n/a | n/a | 0.17 | 0.07 | n/a |
-| IFS field splitting | 0.01 | 0.04 | 0.11 | 0.04 | 0.06 |
+| `${v/a/b}` substitutions | n/a | n/a | 0.16 | 0.07 | n/a |
+| IFS field splitting | 0.01 | 0.04 | 0.10 | 0.04 | 0.06 |
 | pattern matching and `case` | 0.13 | 0.18 | 0.51 | 0.37 | 0.34 |
 | count a log by level and hour | 0.04 | 0.04 | 0.13 | 0.06 | 0.07 |
-| render and check 100 configs | 0.27 | 0.33 | 0.36 | 0.24 | 0.93 |
+| render and check 100 configs | 0.26 | 0.33 | 0.36 | 0.24 | 0.93 |
 
 The `bench/` scripts double as tests: `bench/run.sh` compares each
 shell's output with the reference shell's, so a wrong answer fails

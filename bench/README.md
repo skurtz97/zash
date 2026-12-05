@@ -314,7 +314,35 @@ interactive session.
 
 Measured with 100 starts each: `-c :` is a bare start, `script` is the
 kernel starting the shell on a one-line file, which is what a `#!` line
-does.
+does. Milliseconds per start, the fastest of five rounds, 2026-12-05.
+
+z/OS 3.1, ASCII build, 64-bit, C run-time in the dynamic LPA:
+
+| shell | `-c :` | `script` |
+| --- | --- | --- |
+| zash | 1.37 ms | 1.40 ms |
+| z/OS sh (IBM's `/bin/sh`) | 2.17 ms | 2.23 ms |
+| zsh | 2.72 ms | 2.69 ms |
+| oksh | 1.45 ms | 1.51 ms |
+| bash (zopen) | 24.63 ms | 26.09 ms |
+
+zash starts faster than the sh it replaces and than every other shell
+measured. bash pays for loading its own 64-bit run-time, which is not in
+the LPA.
+
+Linux x86-64, the same script, with the host's `BASH_ENV` unset (an
+lmod start-up file there made every non-interactive bash take 22 ms):
+
+| shell | `-c :` | `script` |
+| --- | --- | --- |
+| zash | 0.50 ms | 0.51 ms |
+| dash | 0.56 ms | 0.53 ms |
+| oksh | 0.83 ms | 0.73 ms |
+| ksh93 | 1.01 ms | 1.04 ms |
+| bash | 1.13 ms | 0.99 ms |
+
+A `#!` line costs about the same as `-c :`: reading one line of script
+is not what the time goes on.
 
 ## The host's sh
 
@@ -463,6 +491,9 @@ Measured against `/bin/sh`, CPU seconds, ASCII build, same box:
 
 The rows that fork improve by a factor of ten and stop being losses,
 except `zz-fgcd`, which is 0.08 against `sh` 0.05 and was 0.84 before.
+(Measured again on 2026-12-05 with the current tree, `zz-fgcd` reads
+0.01 against 0.05, and no row is lost to `sh`: see the tables in
+[README.md](../README.md#status).)
 Nothing else moves: `report` 0.18 → 0.17, `deploy` 0.15 → 0.16, `spawn`
 0.47 → 0.49, `cmdsub` 0.04 → 0.04, `strings` 0.28 → 0.27, `printf`
 1.17 → 1.19.
