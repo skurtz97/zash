@@ -1,0 +1,7 @@
+external, input: 2
+external, output: 2
+external, bad descriptor: 2
+builtin, input: 2
+2>&1 into a pipe: 1 line
+function: 2
+[status 0]

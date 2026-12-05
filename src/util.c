@@ -565,15 +565,21 @@ void unwind_save(unwind *u) {
     u->scope = var_scope;
     u->redir = redir_top;
     u->input = input;
+    u->err_fd = out2.fd;
 }
 
 /**
- * @brief Undo redirections, variable scopes and inputs back to a saved state.
+ * @brief Undo redirections, variable scopes and inputs back to a saved state,
+ *        and send diagnostics to the descriptor they went to then.
  */
 void unwind_restore(const unwind *u) {
     redir_unwind(u->redir);
     scope_unwind(u->scope);
     input_unwind(u->input);
+    if (out2.fd != u->err_fd) {
+        out_flush(&out2);
+        out2.fd = u->err_fd;
+    }
 }
 
 /**

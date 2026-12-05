@@ -502,11 +502,69 @@ void plan_init(fdplan *p, int in, int out) {
 }
 
 /**
+ * @brief Add one redirection to a plan.
+ * @param p   The plan.
+ * @param r   The redirection.
+ * @param max How many redirections the command has (sizes the arrays).
+ * @return false if it failed (a message has been printed).
+ */
+static bool plan_one(fdplan *p, const redir *r, int max) {
+    int src = -1;
+    void *mvs_out = nullptr;
+    switch (resolve(r, &src, &mvs_out)) {
+    case RK_ERROR:
+        return false;
+    case RK_FD:
+        if (src == r->fd) {
+            /* Keep plan sources distinct from the slots they fill, so
+             * "inherit descriptor n" never means a temporary. */
+            int moved = sys_dupfd(src, PRIVATE_FD);
+            if (moved < 0) {
+                int errnum = errno;
+                close(src);
+                if (mvs_out)
+                    (void)sys_mvs_close_out(mvs_out, false);
+                sh_warn("%d: cannot duplicate descriptor: %s", r->fd,
+                        strerror(errnum));
+                return false;
+            }
+            close(src);
+            src = moved;
+        }
+        p->temps[p->ntemps++] = src;
+        p->map[r->fd] = src;
+        if (mvs_out) {
+            if (!p->mvs_outs)
+                p->mvs_outs =
+                    arena_alloc(&scratch, (size_t)max * sizeof *p->mvs_outs);
+            p->mvs_outs[p->nmvs_outs++] = mvs_out;
+        }
+        break;
+    case RK_DUP:
+        if (src == r->fd)
+            break;
+        if (p->map[src] == FD_CLOSED ||
+            (p->map[src] == src && fcntl(src, F_GETFD) < 0)) {
+            sh_warn("%d: bad file descriptor", src);
+            return false;
+        }
+        p->map[r->fd] = p->map[src];
+        break;
+    case RK_CLOSE:
+        p->map[r->fd] = FD_CLOSED;
+        break;
+    }
+    return true;
+}
+
+/**
  * @brief Add a command's redirections to a plan.
  *
  * Files are opened in the shell, but the shell's descriptors 0..9 are not
  * changed: the plan only records which descriptor the child should get in
- * each slot.
+ * each slot.  A diagnostic goes where the plan sends the command's
+ * standard error so far, as it would if the redirections were made one by
+ * one: `cmd 2>/dev/null <missing` reports nothing, as in other shells.
  *
  * @param p    The plan.
  * @param list The redirections.
@@ -517,51 +575,19 @@ bool plan_redirs(fdplan *p, const redir *list) {
     if (max)
         p->temps = arena_alloc(&scratch, (size_t)max * sizeof *p->temps);
     for (const redir *r = list; r; r = r->next) {
-        int src = -1;
-        void *mvs_out = nullptr;
-        switch (resolve(r, &src, &mvs_out)) {
-        case RK_ERROR:
-            return false;
-        case RK_FD:
-            if (src == r->fd) {
-                /* Keep plan sources distinct from the slots they fill, so
-                 * "inherit descriptor n" never means a temporary. */
-                int moved = sys_dupfd(src, PRIVATE_FD);
-                if (moved < 0) {
-                    int errnum = errno;
-                    close(src);
-                    if (mvs_out)
-                        (void)sys_mvs_close_out(mvs_out, false);
-                    sh_warn("%d: cannot duplicate descriptor: %s", r->fd,
-                            strerror(errnum));
-                    return false;
-                }
-                close(src);
-                src = moved;
-            }
-            p->temps[p->ntemps++] = src;
-            p->map[r->fd] = src;
-            if (mvs_out) {
-                if (!p->mvs_outs)
-                    p->mvs_outs = arena_alloc(
-                        &scratch, (size_t)max * sizeof *p->mvs_outs);
-                p->mvs_outs[p->nmvs_outs++] = mvs_out;
-            }
-            break;
-        case RK_DUP:
-            if (src == r->fd)
-                break;
-            if (p->map[src] == FD_CLOSED ||
-                (p->map[src] == src && fcntl(src, F_GETFD) < 0)) {
-                sh_warn("%d: bad file descriptor", src);
-                return false;
-            }
-            p->map[r->fd] = p->map[src];
-            break;
-        case RK_CLOSE:
-            p->map[r->fd] = FD_CLOSED;
-            break;
+        int saved = out2.fd;
+        int planned = p->map[2];
+        if (planned != 2 && planned != FD_CLOSED) {
+            out_flush(&out2);
+            out2.fd = planned;
         }
+        bool ok = plan_one(p, r, max);
+        if (out2.fd != saved) {
+            out_flush(&out2);
+            out2.fd = saved;
+        }
+        if (!ok)
+            return false;
     }
     return true;
 }
