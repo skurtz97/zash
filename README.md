@@ -433,5 +433,5 @@ item is where it is.
 
 ## License
 
-SPDX: `MIT OR Apache-2.0 OR BSD-2-Clause`, at your option. See
+SPDX: `MIT OR Apache-2.0`, at your option. See
 [LICENSE](LICENSE).
