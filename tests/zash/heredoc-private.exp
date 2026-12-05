@@ -1,0 +1,9 @@
+umask 000: fd 0: -rw------- links=0
+umask 022: fd 0: -rw------- links=0
+umask 077: fd 0: -rw------- links=0
+bytes read: 62000
+files in TMPDIR while reading: 0
+files in TMPDIR after: 0
+missing TMPDIR: status 2
+missing TMPDIR: not created
+[status 0]

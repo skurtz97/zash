@@ -1,0 +1,107 @@
+-- 1. functions are not imported from the environment
+call f: status 127
+function in the environment: inert
+command after a function definition: inert
+-- 2. a value is never run as code
+value $(: >pwned)
+  $((name)): inert
+  $(($x)): inert
+  let: inert
+  typeset -i: inert
+  [[ -eq ]]: inert
+  [[ == ]]: inert
+  test -lt: inert
+  shift: inert
+  exit: inert
+  printf %d: inert
+  ulimit: inert
+  read -t: inert
+  case pattern: inert
+  ${y:=value}: inert
+  here-document: inert
+value a[$(: >pwned)]
+  $((name)): inert
+  $(($x)): inert
+  let: inert
+  typeset -i: inert
+  [[ -eq ]]: inert
+  [[ == ]]: inert
+  test -lt: inert
+  shift: inert
+  exit: inert
+  printf %d: inert
+  ulimit: inert
+  read -t: inert
+  case pattern: inert
+  ${y:=value}: inert
+  here-document: inert
+value `: >pwned`
+  $((name)): inert
+  $(($x)): inert
+  let: inert
+  typeset -i: inert
+  [[ -eq ]]: inert
+  [[ == ]]: inert
+  test -lt: inert
+  shift: inert
+  exit: inert
+  printf %d: inert
+  ulimit: inert
+  read -t: inert
+  case pattern: inert
+  ${y:=value}: inert
+  here-document: inert
+environment value in arithmetic: inert
+-- 3. environment variables a script does not use are data
+PS1: inert
+PS2: inert
+ENV: inert
+CDPATH: inert
+HISTFILE: inert
+HISTSIZE: inert
+MAIL: inert
+MAILPATH: inert
+MAILCHECK: inert
+OPTIND: inert
+LINENO: inert
+PPID: inert
+TMOUT: inert
+COLUMNS: inert
+LINES: inert
+FCEDIT: inert
+HISTEDIT: inert
+inherited IFS=/: 1 field
+-- 4. printf has no %n
+a literal %n: status 1
+format from data: status 1
+-- 5. the shell's listings are re-input safely
+export -p: same value
+export -p: inert
+set: same value
+set: inert
+alias: same value
+alias: inert
+trap: same action
+trap: inert
+-- 6. commands inherit no descriptor the shell keeps for itself
+script:        open: none
+here-document: open: none
+braces:        open: none
+while loop:    open: none
+pipeline:      open: none
+substitution:  open: none
+function:      open: none
+exec 3>:       open: 3
+-- 7. command search
+unset PATH, ./ls: inert
+command -p sh, PATH=./bin: inert
+. dotted: status 2
+. name from the current directory: inert
+one
+two
+-- 8. noclobber does not write through a dangling symlink
+set -C >link: status 2
+target: not created
+-- 9. a file name is data
+names from a glob: inert
+[status 0]
