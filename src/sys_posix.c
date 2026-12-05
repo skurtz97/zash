@@ -476,17 +476,18 @@ static int stub_iggcsi00(csi_area *a, void *ctx) {
     return 0;
 }
 
-
 /* ---- privileges ------------------------------------------------------- */
 
 bool sys_setid(void) {
     static int setid = -1;
     if (setid < 0) {
-        bool ids = getuid() != geteuid() || getgid() != getegid();
+        setid = 0;
+        if (getuid() != geteuid() || getgid() != getegid())
+            setid = 1;
 #ifdef __linux__
-        ids = ids || getauxval(AT_SECURE) != 0;
+        if (getauxval(AT_SECURE) != 0)
+            setid = 1;
 #endif
-        setid = ids ? 1 : 0;
     }
     return setid == 1;
 }

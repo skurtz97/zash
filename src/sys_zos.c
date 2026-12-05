@@ -1159,8 +1159,9 @@ int sys_open(const char *path, int flags, mode_t mode) {
 bool sys_setid(void) {
     static int setid = -1;
     if (setid < 0) {
-        bool ids = getuid() != geteuid() || getgid() != getegid();
-        setid = ids ? 1 : 0;
+        setid = 0;
+        if (getuid() != geteuid() || getgid() != getegid())
+            setid = 1;
     }
     return setid == 1;
 }
