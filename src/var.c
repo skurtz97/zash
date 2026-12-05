@@ -567,7 +567,7 @@ void var_print_all(unsigned flag, const char *prefix) {
             const char *value =
                 v->flags & V_DYNAMIC ? v->get() : v->text + v->nlen + 1;
             out_putc(&out1, '=');
-            out_quote(&out1, value);
+            out_quote_listing(&out1, value);
         }
         out_putc(&out1, '\n');
     }

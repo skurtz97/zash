@@ -1109,7 +1109,7 @@ int describe_command(const char *name, bool verbose, unsigned flags) {
             out_printf(&out1, "%s is an alias for %s\n", name, al->value);
         } else {
             out_printf(&out1, "alias %s=", name);
-            out_quote(&out1, al->value);
+            out_quote_listing(&out1, al->value);
             out_putc(&out1, '\n');
         }
         return 0;

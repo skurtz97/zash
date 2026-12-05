@@ -18,6 +18,7 @@
 #include "exec.h"
 #include "var.h"
 #include "parser.h"
+#include "charset.h"
 
 /* ---- heap ------------------------------------------------------------ */
 
@@ -495,8 +496,9 @@ void out_quote(output *o, const char *s) {
  * A trace goes to the terminal, and the words in it can come from file
  * names or other data, so an escape sequence among them would otherwise
  * reach the terminal and act on it.  The listings (`set`, `export -p`,
- * `alias`, `trap`) keep out_quote(): they are input for other shells too,
- * and not every shell reads `$'...'`.
+ * `alias`, `trap`) use it only on a terminal (out_quote_listing()):
+ * otherwise they are input for other shells, and not every shell reads
+ * `$'...'`.
  *
  * @param o The output.
  * @param s The string.
@@ -528,6 +530,63 @@ void out_quote_trace(output *o, const char *s) {
         }
     }
     out_putc(o, '\'');
+}
+
+/** @brief Does a string hold a control character? */
+static bool has_control(const char *s) {
+    for (; *s; s++) {
+        if (iscntrl((unsigned char)*s))
+            return true;
+    }
+    return false;
+}
+
+/**
+ * @brief Write a value for a listing (`set`, `export -p`, `alias`, `trap`).
+ *
+ * As out_quote(), which any POSIX shell reads back, unless the value holds
+ * a control character and the listing is going to a terminal: then as
+ * out_quote_trace(), `$'...'` with the character escaped, so that a value
+ * cannot drive the terminal of the person reading it (set the title, clear
+ * or rewrite the screen, write the clipboard).  Captured or redirected, a
+ * listing is input for another shell, the z/OS /bin/sh among them, which
+ * has no `$'...'`; there the bytes stay as they are.  The terminal check is
+ * made only for a value that needs it.
+ *
+ * @param o The output.
+ * @param s The value.
+ */
+void out_quote_listing(output *o, const char *s) {
+    if (o->fd >= 0 && has_control(s) && isatty(o->fd))
+        out_quote_trace(o, s);
+    else
+        out_quote(o, s);
+}
+
+/**
+ * @brief Write bytes with each control character shown as `^X`.
+ *
+ * For diagnostics, whose text comes partly from data (a command or file
+ * name, $0): a name holding an escape sequence would otherwise act on the
+ * terminal, or on whoever reads the log later.  `^X` is how the line
+ * editor and completion list show such a byte.
+ *
+ * @param o The output.
+ * @param s The bytes.
+ * @param n How many.
+ */
+void out_shown(output *o, const char *s, size_t n) {
+    size_t run = 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (!iscntrl(c))
+            continue;
+        out_write(o, s + run, i - run);
+        out_putc(o, '^');
+        out_putc(o, ZASH_ASCII ? (char)((unsigned)c ^ 0x40u) : '?');
+        run = i + 1;
+    }
+    out_write(o, s + run, n - run);
 }
 
 /**
@@ -649,11 +708,35 @@ static void vwarn(const char *fmt, va_list ap, char severity) {
     out_flush(&out1);
     if (opt.msgid)
         out_printf(&out2, "ZSH%u%c ", message_number(fmt), severity);
-    out_puts(&out2, arg0 ? arg0 : "zash");
+    const char *name = arg0 ? arg0 : "zash";
+    out_shown(&out2, name, strlen(name));
     if (!opt.interactive && cur_lineno > 0)
         out_printf(&out2, ": line %d", cur_lineno);
     out_puts(&out2, ": ");
-    out_vprintf(&out2, fmt, ap);
+    /* The message is formatted first so that its control characters can be
+     * shown (out_shown()).  No heap for the usual short message: vwarn()
+     * also reports running out of memory.  A message too long for the heap
+     * either is cut short rather than lost. */
+    char small[512];
+    va_list again;
+    va_copy(again, ap);
+    int len = vsnprintf(small, sizeof small, fmt, ap);
+    const char *text = small;
+    char *big = nullptr;
+    if (len < 0) {
+        len = 0;
+    } else if ((size_t)len >= sizeof small) {
+        big = malloc((size_t)len + 1);
+        if (big) {
+            (void)vsnprintf(big, (size_t)len + 1, fmt, again);
+            text = big;
+        } else {
+            len = (int)sizeof small - 1;
+        }
+    }
+    va_end(again);
+    out_shown(&out2, text, (size_t)len);
+    free(big);
     out_putc(&out2, '\n');
     out_flush(&out2);
 }

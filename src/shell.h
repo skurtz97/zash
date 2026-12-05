@@ -210,6 +210,8 @@ void out_puts(output *o, const char *s);
 void out_printf(output *o, const char *fmt, ...) PRINTFLIKE(2, 3);
 void out_quote(output *o, const char *s);
 void out_quote_trace(output *o, const char *s);
+void out_quote_listing(output *o, const char *s);
+void out_shown(output *o, const char *s, size_t n);
 void out_flush(output *o);
 void flush_all(void);
 
@@ -329,9 +331,9 @@ typedef struct options {
     bool emacs;
     bool vi;
     bool gmacs;
-    bool viraw;    /* vi raw input mode (always active) */
-    bool markdirs; /* append `/` to globbed directories */
-    bool bgnice;   /* run background jobs at lower priority */
+    bool viraw;      /* vi raw input mode (always active) */
+    bool markdirs;   /* append `/` to globbed directories */
+    bool bgnice;     /* run background jobs at lower priority */
     bool privileged; /* -p: a set-ID shell keeps its effective IDs */
 } options;
 
