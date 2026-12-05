@@ -5,12 +5,15 @@
 # shell runs here as ZASHTST, the unprivileged user that
 # tests/tools/zos-racf-setup.sh defines.  The data set is the test user's,
 # protected for the length of the test by a discrete profile that is
-# deleted with it.  Skipped when tso or `su -s ZASHTST` is not available.
+# deleted with it.  Skipped when tso, tsocmd or `su -s ZASHTST` is not
+# available.  The RACF commands go through tsocmd: tso(1) runs the Dynamic
+# TSO Environment, which refuses authorized commands such as ADDSD.
 #
 # Each refusal is logged by RACF (ICH408I, SMF type 80); the test causes
 # a few.  The scratch directory is in /tmp (ZASHTST cannot reach the
 # runner's), and everything is removed however the test ends.
 command -v tso >/dev/null 2>&1 || exit 77
+command -v tsocmd >/dev/null 2>&1 || exit 77
 # su starts in the current directory, which ZASHTST may not reach.
 (cd / && su -s ZASHTST -c true) </dev/null >/dev/null 2>&1 || exit 77
 hlq=$(id -un | tr '[:lower:]' '[:upper:]')
@@ -20,7 +23,7 @@ cleanup() {
     cd /
     rm -rf "$dir"
     tso -t "DELETE '$DSN'" >/dev/null 2>&1
-    tso -t "DELDSD '$DSN'" >/dev/null 2>&1
+    tsocmd "DELDSD '$DSN'" >/dev/null 2>&1
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -35,7 +38,7 @@ tso -t "FREE DATASET('$DSN')" >/dev/null 2>&1
 awk 'BEGIN { for (i = 0; i < 100; i++) printf "secret line %03d\n", i }' \
     >"//'$DSN'"
 echo "written by the owner: $?"
-tso -t "ADDSD '$DSN' UACC(NONE)" >/dev/null 2>&1
+tsocmd "ADDSD '$DSN' UACC(NONE)" >/dev/null 2>&1
 echo "profile, UACC(NONE): $?"
 
 # What ZASHTST tries.  Messages are left out: their text is the C
@@ -71,10 +74,12 @@ owner_view() {
 
 as_user "no access"
 owner_view
-tso -t "PERMIT '$DSN' ID(ZASHTST) ACCESS(READ)" >/dev/null 2>&1
+tsocmd "PERMIT '$DSN' ID(ZASHTST) ACCESS(READ)" >/dev/null 2>&1
+echo "permit READ: $?"
 as_user "READ"
 owner_view
 # With UPDATE the same commands write: the refusals above were RACF's.
-tso -t "PERMIT '$DSN' ID(ZASHTST) ACCESS(UPDATE)" >/dev/null 2>&1
+tsocmd "PERMIT '$DSN' ID(ZASHTST) ACCESS(UPDATE)" >/dev/null 2>&1
+echo "permit UPDATE: $?"
 as_user "UPDATE"
 owner_view
