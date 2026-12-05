@@ -568,7 +568,7 @@ static void print_trap(int sig) {
     if (!shown)
         return;
     out_puts(&out1, "trap -- ");
-    out_quote(&out1, shown);
+    out_quote_listing(&out1, shown);
     out_putc(&out1, ' ');
     print_signal(sig);
     out_putc(&out1, '\n');

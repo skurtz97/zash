@@ -1,0 +1,10 @@
+$ alias a=$'x\033[31my'; alias a
+a=$'x\033[31my'
+$ trap $'echo \033[1mbold' USR1; trap
+trap -- $'echo \033[1mbold' USR1
+$ env -i v=$'p\033]0;title\007q' "$TSH" -c 'unset PWD; export -p'
+export v=$'p\033]0;title\aq'
+$ env -i v=$'p\033]0;title\007q' "$TSH" -c 'unset PWD; export -p' | cat
+export v='p]0;titleq'
+$ exit
+[status 0]

@@ -1,0 +1,9 @@
+-- diagnostics
+SCRIPT: line 16: a^[[2Jb^Gc^?d: not found
+s^[]0;title^G.sh: line 1: nosuch_zash_cmd: not found
+long message whole and shown: 1
+-- listings, captured
+1
+1
+1
+[status 0]

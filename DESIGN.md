@@ -835,6 +835,15 @@ can only notice either kind if it was testing the quirk.
 - An expansion error in a command the shell prepares for a child
   (a pipeline stage, `&`, `$( )`) is reported on the shell's stderr, not
   on the stderr that command would have had.
+- Control characters from data never reach the terminal raw. A
+  diagnostic shows them as `^X` (as the line editor and completion list
+  do), its `$0` prefix included, so a command or file name cannot clear
+  the screen, set the title or rewrite earlier output. The listings
+  (`set`, `export -p`, `alias`, `trap`) use `$'...'` for such a value
+  when they go to a terminal, as bash does always; redirected or
+  captured they keep the bytes, because the z/OS `/bin/sh` cannot read
+  `$'...'`. dash and the IBM shell send them raw. `set -x` has always
+  used `$'...'`.
 - A set-user-ID or set-group-ID zash gives the privileges up when it
   starts, unless `-p` (`privileged`) is given, as bash, dash and mksh do.
   The z/OS `/bin/sh` keeps them. A shell runs whatever it is handed, so

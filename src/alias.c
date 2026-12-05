@@ -108,7 +108,7 @@ static bool alias_remove(const char *name) {
 static void alias_print(const alias *a) {
     out_puts(&out1, a->name);
     out_putc(&out1, '=');
-    out_quote(&out1, a->value);
+    out_quote_listing(&out1, a->value);
     out_putc(&out1, '\n');
 }
 
