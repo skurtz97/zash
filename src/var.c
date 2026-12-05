@@ -812,6 +812,19 @@ void var_init(char **envp) {
     v->hook = ifs_changed;
     ifs_changed(nullptr);
 
+    /*
+     * A set-ID shell does not take PS4 from the environment.  `set -x`
+     * expands it, command substitution included, with the shell's effective
+     * IDs, so an inherited PS4 would run a command the invoking user chose.
+     * main.c ignores ENV and the profiles for the same reason.
+     */
+    if (getuid() != geteuid() || getgid() != getegid()) {
+        v = var_find("PS4", 3, false);
+        if (v) {
+            v->text = ps4;
+            v->flags |= V_NOFREE;
+        }
+    }
     set_default(ps1);
     set_default(ps2);
     set_default(ps3);
