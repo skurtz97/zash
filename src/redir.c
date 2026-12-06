@@ -204,12 +204,6 @@ static void redir_tag(const redir *r, int fd) {
 }
 
 /**
- * @brief Open an MVS data set (`//'...'`) or DD (`//DD:...`) for redirection.
- *
- * Kept out of the UNIX hot path: only reached when `target` begins with `//`
- * and sys_is_mvs_path() accepts it.
- */
-/**
  * @brief Report a problem with a redirection.
  *
  * For a planned command it goes where the plan sends that command's
@@ -229,6 +223,12 @@ static void redir_warn(const fdplan *p, const char *fmt, ...) {
         err_restore(saved);
 }
 
+/**
+ * @brief Open an MVS data set (`//'...'`) or DD (`//DD:...`) for redirection.
+ *
+ * Kept out of the UNIX hot path: only reached when `target` begins with `//`
+ * and sys_is_mvs_path() accepts it.
+ */
 static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
                             void **mvs_out, const fdplan *p) {
     switch (r->op) {
