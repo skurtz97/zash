@@ -310,19 +310,15 @@ void sb_reserve(strbuf *b, size_t extra) {
     size_t cap = b->cap ? b->cap * 2 : 32;
     if (cap < need)
         cap = need;
-    b->s = arena_grow(b->a, b->s, b->cap, cap);
+    /* A new builder takes its first block directly. */
+    b->s = b->s ? arena_grow(b->a, b->s, b->cap, cap) : arena_alloc(b->a, cap);
     b->cap = cap;
 }
 
 /**
- * @brief Append bytes to a string builder.
- * @param b The builder.
- * @param s Bytes to append. May be nullptr when `n` is 0.
- * @param n How many.
+ * @brief sb_put() when the builder has to grow.
  */
-void sb_put(strbuf *b, const char *s, size_t n) {
-    if (!n)
-        return; /* `s` may be null: memcpy(p, nullptr, 0) is undefined */
+void sb_put_slow(strbuf *b, const char *s, size_t n) {
     sb_reserve(b, n);
     memcpy(b->s + b->len, s, n);
     b->len += n;
@@ -938,7 +934,8 @@ bool parse_long(const char *s, long *out) {
  * @brief Format an integer in decimal.
  *
  * Hand-written because snprintf("%jd") costs more than the arithmetic
- * whose result it prints, and the shell formats numbers constantly.
+ * whose result it prints, and the shell formats numbers constantly.  Two
+ * digits are made per division, from a table of the pairs.
  *
  * @param v   The value.
  * @param buf Work space. The digits are written at its end.
@@ -946,12 +943,30 @@ bool parse_long(const char *s, long *out) {
  */
 char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
     char *p = buf + INT_BUFSZ - 1;
+    static const char pairs[] = "00010203040506070809"
+                                "10111213141516171819"
+                                "20212223242526272829"
+                                "30313233343536373839"
+                                "40414243444546474849"
+                                "50515253545556575859"
+                                "60616263646566676869"
+                                "70717273747576777879"
+                                "80818283848586878889"
+                                "90919293949596979899";
     uintmax_t u = v < 0 ? -(uintmax_t)v : (uintmax_t)v;
     *p = '\0';
-    do {
-        *--p = (char)('0' + u % 10);
-        u /= 10;
-    } while (u);
+    while (u >= 100) {
+        const char *d = pairs + 2 * (u % 100);
+        u /= 100;
+        *--p = d[1];
+        *--p = d[0];
+    }
+    if (u >= 10) {
+        *--p = pairs[2 * u + 1];
+        *--p = pairs[2 * u];
+    } else {
+        *--p = (char)('0' + u);
+    }
     if (v < 0)
         *--p = '-';
     return p;

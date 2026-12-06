@@ -31,19 +31,69 @@ static int remaining(const test_state *t) {
     return t->argc - t->pos;
 }
 
+/** @brief The binary operators of `test`. */
+typedef enum binop {
+    OP_NONE, /**< not a binary operator */
+    OP_SEQ,  /**< `=` and `==` */
+    OP_SNE,  /**< `!=` */
+    OP_SLT,  /**< `<` */
+    OP_SGT,  /**< `>` */
+    OP_EQ,
+    OP_NE,
+    OP_LT,
+    OP_LE,
+    OP_GT,
+    OP_GE,
+    OP_NT, /**< `-nt` */
+    OP_OT, /**< `-ot` */
+    OP_EF, /**< `-ef` */
+} binop;
+
 /**
- * @brief Is this a binary operator of `test` (`=`, `-eq`, `-nt` ...)?
+ * @brief Which binary operator of `test` is this (`=`, `-eq`, `-nt` ...)?
+ *
+ * Decided from its characters, once per test: a loop's `[ $i -lt $n ]`
+ * used to compare its operator with the list of them twice over.
+ *
+ * @return The operator, or OP_NONE.
+ */
+static binop binop_of(const char *s) {
+    switch (s[0]) {
+    case '=':
+        return !s[1] || (s[1] == '=' && !s[2]) ? OP_SEQ : OP_NONE;
+    case '!':
+        return s[1] == '=' && !s[2] ? OP_SNE : OP_NONE;
+    case '<':
+        return !s[1] ? OP_SLT : OP_NONE;
+    case '>':
+        return !s[1] ? OP_SGT : OP_NONE;
+    case '-':
+        break;
+    default:
+        return OP_NONE;
+    }
+    if (!s[1] || !s[2] || s[3])
+        return OP_NONE;
+    char a = s[1];
+    char b = s[2];
+    if (a == 'e')
+        return b == 'q' ? OP_EQ : b == 'f' ? OP_EF : OP_NONE;
+    if (a == 'n')
+        return b == 'e' ? OP_NE : b == 't' ? OP_NT : OP_NONE;
+    if (a == 'l')
+        return b == 't' ? OP_LT : b == 'e' ? OP_LE : OP_NONE;
+    if (a == 'g')
+        return b == 't' ? OP_GT : b == 'e' ? OP_GE : OP_NONE;
+    if (a == 'o')
+        return b == 't' ? OP_OT : OP_NONE;
+    return OP_NONE;
+}
+
+/**
+ * @brief Is this a binary operator of `test`?
  */
 static bool is_binary_op(const char *s) {
-    static const char *const ops[] = {
-        "=",   "==",  "!=",  "<",   ">",   "-eq", "-ne",
-        "-lt", "-le", "-gt", "-ge", "-nt", "-ot", "-ef",
-    };
-    for (size_t i = 0; i < ARRAY_LEN(ops); i++) {
-        if (!strcmp(s, ops[i]))
-            return true;
-    }
-    return false;
+    return binop_of(s) != OP_NONE;
 }
 
 /**
@@ -61,9 +111,17 @@ static bool is_unary_op(const char *s) {
  * @return Its value.
  */
 static intmax_t to_int(test_state *t, const char *s) {
+    /* The usual operand, a short run of decimal digits, is converted
+     * here; anything else (a sign, blanks, an error) by strtoimax(). */
+    intmax_t v = 0;
+    int n = 0;
+    while (is_digit(s[n]) && n < 18)
+        v = v * 10 + (s[n++] - '0');
+    if (n && !s[n])
+        return v;
     char *end;
     errno = 0;
-    intmax_t v = strtoimax(s, &end, 10);
+    v = strtoimax(s, &end, 10);
     while (*end == ' ' || *end == '\t')
         end++;
     if (end == s || *end || errno) {
@@ -164,31 +222,41 @@ bool test_files(const char *a, char op, const char *b) {
  * @param op The operator.
  * @param b  Right operand.
  */
-static bool eval_binary(test_state *t, const char *a, const char *op,
-                        const char *b) {
-    if (op[0] != '-') {
-        int c = strcmp(a, b);
-        if (op[0] == '=')
-            return c == 0;
-        if (op[0] == '!')
-            return c != 0;
-        return op[0] == '<' ? c < 0 : c > 0;
+static bool eval_binary(test_state *t, const char *a, binop op, const char *b) {
+    switch (op) {
+    case OP_SEQ:
+        return strcmp(a, b) == 0;
+    case OP_SNE:
+        return strcmp(a, b) != 0;
+    case OP_SLT:
+        return strcmp(a, b) < 0;
+    case OP_SGT:
+        return strcmp(a, b) > 0;
+    case OP_NT:
+        return test_files(a, 'n', b);
+    case OP_OT:
+        return test_files(a, 'o', b);
+    case OP_EF:
+        return test_files(a, 'e', b);
+    default:
+        break;
     }
-    if (!strcmp(op, "-nt") || !strcmp(op, "-ot") || !strcmp(op, "-ef"))
-        return test_files(a, op[1], b);
     intmax_t x = to_int(t, a);
     intmax_t y = to_int(t, b);
-    if (!strcmp(op, "-eq"))
+    switch (op) {
+    case OP_EQ:
         return x == y;
-    if (!strcmp(op, "-ne"))
+    case OP_NE:
         return x != y;
-    if (!strcmp(op, "-lt"))
+    case OP_LT:
         return x < y;
-    if (!strcmp(op, "-le"))
+    case OP_LE:
         return x <= y;
-    if (!strcmp(op, "-gt"))
+    case OP_GT:
         return x > y;
-    return x >= y;
+    default:
+        return x >= y;
+    }
 }
 
 /**
@@ -211,7 +279,7 @@ static bool parse_primary(test_state *t) {
     }
     const char *a = t->argv[t->pos];
     if (binary_next(t)) {
-        const char *op = t->argv[t->pos + 1];
+        binop op = binop_of(t->argv[t->pos + 1]);
         const char *b = t->argv[t->pos + 2];
         t->pos += 3;
         return eval_binary(t, a, op, b);
@@ -289,8 +357,9 @@ static bool eval_2(test_state *t, const char *a, const char *b) {
  * @brief Evaluate the POSIX three-argument `test` rule (plus XSI `-a`/`-o`).
  */
 static bool eval_3(test_state *t, const char *a, const char *b, const char *c) {
-    if (is_binary_op(b))
-        return eval_binary(t, a, b, c);
+    binop op = binop_of(b);
+    if (op != OP_NONE)
+        return eval_binary(t, a, op, c);
     if (strcmp(a, "!") == 0)
         return !eval_2(t, b, c);
     if (strcmp(a, "(") == 0 && strcmp(c, ")") == 0)

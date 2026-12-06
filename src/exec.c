@@ -2418,7 +2418,7 @@ int eval_node(node *n, unsigned flags) {
     case N_ARITH:
         /* (( expr )): true when the value is not zero. */
         cur_lineno = n->lineno;
-        status = !strcmp(expand_string(n->u.arith, 0), "0");
+        status = arith_eval(expand_string(n->u.arith->u.arith, 0)) == 0;
         leaf = true;
         break;
     }
