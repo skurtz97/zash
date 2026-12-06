@@ -204,13 +204,33 @@ static void redir_tag(const redir *r, int fd) {
 }
 
 /**
+ * @brief Report a problem with a redirection.
+ *
+ * For a planned command it goes where the plan sends that command's
+ * standard error so far: `cmd 2>/dev/null <missing` reports nothing.
+ *
+ * @param p   The plan, or nullptr for a redirection of the shell itself.
+ * @param fmt printf() format.
+ */
+static void redir_warn(const fdplan *p, const char *fmt, ...) PRINTFLIKE(2, 3);
+static void redir_warn(const fdplan *p, const char *fmt, ...) {
+    int saved = p ? err_redirect(plan_errfd(p)) : 0;
+    va_list ap;
+    va_start(ap, fmt);
+    sh_vwarn(fmt, ap);
+    va_end(ap);
+    if (p)
+        err_restore(saved);
+}
+
+/**
  * @brief Open an MVS data set (`//'...'`) or DD (`//DD:...`) for redirection.
  *
  * Kept out of the UNIX hot path: only reached when `target` begins with `//`
  * and sys_is_mvs_path() accepts it.
  */
 static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
-                            void **mvs_out) {
+                            void **mvs_out, const fdplan *p) {
     switch (r->op) {
     case R_IN:
         *fdp = sys_mvs_open_in(target);
@@ -227,8 +247,8 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
         break;
     }
     if (*fdp < 0) {
-        sh_warn("cannot %s %s: %s", r->op == R_IN ? "open" : "create", target,
-                strerror(errno));
+        redir_warn(p, "cannot %s %s: %s", r->op == R_IN ? "open" : "create",
+                   target, strerror(errno));
         return RK_ERROR;
     }
     return RK_FD;
@@ -239,14 +259,16 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
  * @param r       The redirection.
  * @param fdp     Receives a descriptor for RK_FD and RK_DUP.
  * @param mvs_out Receives a staged MVS output handle, or nullptr.
+ * @param p       The plan it is for, or nullptr (redir_warn()).
  * @return The kind of result.
  */
-static resolved resolve(const redir *r, int *fdp, void **mvs_out) {
+static resolved resolve(const redir *r, int *fdp, void **mvs_out,
+                        const fdplan *p) {
     *mvs_out = nullptr;
     if (r->op == R_HERE) {
         *fdp = heredoc_open(r);
         if (*fdp < 0) {
-            sh_warn("cannot create here-document: %s", strerror(errno));
+            redir_warn(p, "cannot create here-document: %s", strerror(errno));
             return RK_ERROR;
         }
         return RK_FD;
@@ -257,7 +279,7 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out) {
             return RK_CLOSE;
         long n;
         if (!parse_long(target, &n) || n < 0 || n >= SYS_NFD) {
-            sh_warn("%s: bad file descriptor", target);
+            redir_warn(p, "%s: bad file descriptor", target);
             return RK_ERROR;
         }
         *fdp = (int)n;
@@ -265,11 +287,11 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out) {
     }
     /* Two-byte guard keeps normal UNIX paths off the MVS branch. */
     if (target[0] == '/' && target[1] == '/' && sys_is_mvs_path(target))
-        return resolve_mvs(r, target, fdp, mvs_out);
+        return resolve_mvs(r, target, fdp, mvs_out, p);
     *fdp = open_file(r, target);
     if (*fdp < 0) {
-        sh_warn("cannot %s %s: %s", r->op == R_IN ? "open" : "create", target,
-                strerror(errno));
+        redir_warn(p, "cannot %s %s: %s", r->op == R_IN ? "open" : "create",
+                   target, strerror(errno));
         return RK_ERROR;
     }
     if (SYS_MVS)
@@ -355,7 +377,7 @@ bool redir_push(const redir *list, redirsave *sv) {
     for (const redir *r = list; r; r = r->next) {
         int src = -1;
         void *mvs_out = nullptr;
-        resolved k = resolve(r, &src, &mvs_out);
+        resolved k = resolve(r, &src, &mvs_out, nullptr);
         if (k == RK_ERROR)
             goto fail;
         if (k == RK_DUP && src == r->fd)
@@ -525,7 +547,7 @@ void plan_init(fdplan *p, int in, int out) {
 static bool plan_one(fdplan *p, const redir *r, int max) {
     int src = -1;
     void *mvs_out = nullptr;
-    switch (resolve(r, &src, &mvs_out)) {
+    switch (resolve(r, &src, &mvs_out, p)) {
     case RK_ERROR:
         return false;
     case RK_FD:
@@ -538,8 +560,8 @@ static bool plan_one(fdplan *p, const redir *r, int max) {
                 close(src);
                 if (mvs_out)
                     (void)sys_mvs_close_out(mvs_out, false);
-                sh_warn("%d: cannot duplicate descriptor: %s", r->fd,
-                        strerror(errnum));
+                redir_warn(p, "%d: cannot duplicate descriptor: %s", r->fd,
+                           strerror(errnum));
                 return false;
             }
             close(src);
@@ -559,7 +581,7 @@ static bool plan_one(fdplan *p, const redir *r, int max) {
             break;
         if (p->map[src] == FD_CLOSED ||
             (p->map[src] == src && fcntl(src, F_GETFD) < 0)) {
-            sh_warn("%d: bad file descriptor", src);
+            redir_warn(p, "%d: bad file descriptor", src);
             return false;
         }
         p->map[r->fd] = p->map[src];
@@ -576,9 +598,12 @@ static bool plan_one(fdplan *p, const redir *r, int max) {
  *
  * Files are opened in the shell, but the shell's descriptors 0..9 are not
  * changed: the plan only records which descriptor the child should get in
- * each slot.  A diagnostic goes where the plan sends the command's
- * standard error so far, as it would if the redirections were made one by
- * one: `cmd 2>/dev/null <missing` reports nothing, as in other shells.
+ * each slot.  A failed redirection is reported where the plan sends the
+ * command's standard error so far, as it would be if the redirections
+ * were made one by one: `cmd 2>/dev/null <missing` reports nothing, as in
+ * other shells.  An error while expanding a word (`>${u?}`) is the
+ * shell's own and is reported on its standard error.  The descriptors
+ * opened so far are closed before it is passed on.
  *
  * @param p    The plan.
  * @param list The redirections.
@@ -586,24 +611,31 @@ static bool plan_one(fdplan *p, const redir *r, int max) {
  */
 bool plan_redirs(fdplan *p, const redir *list) {
     int max = count_redirs(list);
-    if (max)
-        p->temps = arena_alloc(&scratch, (size_t)max * sizeof *p->temps);
-    for (const redir *r = list; r; r = r->next) {
-        int saved = out2.fd;
-        int planned = p->map[2];
-        if (planned != 2 && planned != FD_CLOSED) {
-            out_flush(&out2);
-            out2.fd = planned;
-        }
-        bool ok = plan_one(p, r, max);
-        if (out2.fd != saved) {
-            out_flush(&out2);
-            out2.fd = saved;
-        }
-        if (!ok)
-            return false;
+    if (!max)
+        return true;
+    p->temps = arena_alloc(&scratch, (size_t)max * sizeof *p->temps);
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    if (setjmp(jl.buf)) {
+        exc_handler = prev;
+        plan_close(p);
+        (void)plan_finish(p, false);
+        exc_raise(exc_code);
     }
-    return true;
+    exc_catch(&jl);
+    bool ok = true;
+    for (const redir *r = list; ok && r; r = r->next)
+        ok = plan_one(p, r, max);
+    exc_handler = prev;
+    return ok;
+}
+
+/**
+ * @brief Where a plan sends the command's standard error, for err_redirect().
+ * @return A descriptor, or #OUT_NULL when it is closed.
+ */
+int plan_errfd(const fdplan *p) {
+    return p->map[2] == FD_CLOSED ? OUT_NULL : p->map[2];
 }
 
 /**

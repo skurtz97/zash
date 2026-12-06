@@ -12,6 +12,7 @@
 #define ZASH_VERSION "0.7.0"
 
 #include <setjmp.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -187,6 +188,12 @@ static inline char *sb_cstr(strbuf *b) {
 #define OUT_MEM (-2)
 
 /**
+ * @brief Value of output::fd for an output whose bytes are dropped: the
+ *        diagnostics of a command whose standard error is closed (`2>&-`).
+ */
+#define OUT_NULL (-3)
+
+/**
  * @brief A buffered output stream.
  *
  * Builtins never write to a file descriptor directly. They write to #out1
@@ -272,6 +279,9 @@ void unwind_restore(const unwind *u);
 [[noreturn]] void exc_raise(int exc);
 [[noreturn]] void sh_error(const char *fmt, ...) PRINTFLIKE(1, 2);
 void sh_warn(const char *fmt, ...) PRINTFLIKE(1, 2);
+void sh_vwarn(const char *fmt, va_list ap) PRINTFLIKE(1, 0);
+int err_redirect(int fd);
+void err_restore(int saved);
 [[noreturn]] void exit_shell(int status);
 
 /* ---- stack depth ----------------------------------------------------- */

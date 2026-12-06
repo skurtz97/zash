@@ -1,7 +1,8 @@
 # Interactive: a command's redirection error goes to its redirected
-# standard error (tests/posix/redir-err-order.sh), and an expansion error
-# in the middle of those redirections must not leave the shell's own
-# diagnostics pointing there: the next error is seen on the terminal.
+# standard error (tests/posix/redir-err-order.sh), but an error while
+# expanding a word is the shell's own and is shown, as in dash.  Neither
+# may leave the shell's diagnostics pointing at the command's: the next
+# error is seen on the terminal.
 [ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
 PS1='$ ' ENV='' HISTFILE='' \
     "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" -i <<'END'

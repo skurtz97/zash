@@ -167,6 +167,7 @@ typedef struct fdplan {
 
 void plan_init(fdplan *p, int in, int out);
 [[nodiscard]] bool plan_redirs(fdplan *p, const redir *list);
+int plan_errfd(const fdplan *p);
 void plan_close(fdplan *p);
 bool plan_finish(fdplan *p, bool commit);
 void plan_apply(fdplan *p);

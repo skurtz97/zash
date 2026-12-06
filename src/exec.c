@@ -789,13 +789,9 @@ static pid_t spawn_command(const char *path, char **argv, char **envp,
     if (pid < 0) {
         /* Report it where the command's own stderr would have gone. */
         int errnum = errno;
-        int saved = out2.fd;
-        out_flush(&out2);
-        if (plan->map[2] != FD_CLOSED)
-            out2.fd = plan->map[2];
+        int saved = err_redirect(plan_errfd(plan));
         *status = exec_error(argv[0], errnum);
-        out_flush(&out2);
-        out2.fd = saved;
+        err_restore(saved);
         return -1;
     }
     stat_spawns++;
@@ -1538,10 +1534,10 @@ static void close_stage(stage *s) {
  * The message goes where the command's stderr would have gone with `in`
  * and `out` as its standard input and output: down the pipe for
  * `nosuch 2>&1 | cat`, into the substitution for `x=$(nosuch 2>&1)`,
- * nowhere for `nosuch 2>/dev/null`.  No process is made: the redirections
- * are planned (opened, not applied), so the shell's own descriptors do not
- * move.  A diagnostic is bounded (vwarn()), so it fits in the empty pipe
- * of a stage or substitution that nobody is reading yet.
+ * nowhere for `nosuch 2>/dev/null` or `nosuch 2>&-`.  No process is made: the
+ * redirections are planned (opened, not applied), so the shell's own
+ * descriptors do not move.  A diagnostic is bounded (vwarn()), so it fits in
+ * the empty pipe of a stage or substitution that nobody is reading yet.
  *
  * @param sc  The command.
  * @param in  Its standard input, or -1 for the shell's.
@@ -1556,17 +1552,13 @@ static int report_notfound(simple_cmd *sc, int in, int out) {
         (void)plan_finish(&plan, false);
         return 2;
     }
-    int saved = out2.fd;
-    out_flush(&out2);
-    if (plan.map[2] != FD_CLOSED)
-        out2.fd = plan.map[2];
+    int saved = err_redirect(plan_errfd(&plan));
     bool denied = sc->cmd.err == EACCES;
     if (denied)
         sh_warn("%s: %s", sc->argv[0], strerror(EACCES));
     else
         sh_warn("%s: not found", sc->argv[0]);
-    out_flush(&out2);
-    out2.fd = saved;
+    err_restore(saved);
     plan_close(&plan);
     (void)plan_finish(&plan, true);
     return denied ? 126 : 127;
@@ -1983,6 +1975,50 @@ static int cmdsub_fork(node *n, simple_cmd *sc, strbuf *sb) {
 }
 
 /**
+ * @brief Collect `$( )` from an external command, or the message of a
+ *        missing one, through a pipe.
+ *
+ * Read even when nothing started: `x=$(/no/such 2>&1)` has its message
+ * in the pipe already.  If expanding a redirection raises an error
+ * (`x=$(cmd >${u?})`), the pipe is closed before the error goes on.
+ *
+ * @param sc The command, C_EXTERNAL or C_NOTFOUND.
+ * @param sb Receives the output.
+ * @return Its status.
+ */
+static int cmdsub_pipe(simple_cmd *sc, strbuf *sb) {
+    int p[2];
+    if (sys_pipe(p) < 0)
+        sh_error("cannot create pipe: %s", strerror(errno));
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    if (setjmp(jl.buf)) {
+        exc_handler = prev;
+        close(p[0]);
+        close(p[1]);
+        exc_raise(exc_code);
+    }
+    exc_catch(&jl);
+    pid_t pid = 0;
+    mvs_pending mvs = {0};
+    int status = sc->cmd.kind == C_EXTERNAL
+                     ? run_external(sc, 0, -1, p[1], &pid, &mvs)
+                     : report_notfound(sc, -1, p[1]);
+    exc_handler = prev;
+    close(p[1]);
+    read_all(p[0], sb);
+    if (pid > 0) {
+        status = wait_fg(pid);
+        if (mvs.n && !mvs_pending_finish(&mvs, true) && status == 0)
+            status = 1;
+    } else {
+        (void)mvs_pending_finish(&mvs, false);
+    }
+    close(p[0]);
+    return status;
+}
+
+/**
  * @brief Pick the cheapest way to run a command substitution and collect its
  * output.
  *
@@ -2016,27 +2052,8 @@ static int cmdsub_collect(node *n, strbuf *sb) {
     simple_cmd sc;
     if (!guarded_prep(n, &sc))
         return exitstatus;
-    if (sc.argc && sc.cmd.kind == C_EXTERNAL) {
-        int p[2];
-        pid_t pid = 0;
-        mvs_pending mvs = {0};
-        if (sys_pipe(p) < 0)
-            sh_error("cannot create pipe: %s", strerror(errno));
-        int status = run_external(&sc, 0, -1, p[1], &pid, &mvs);
-        close(p[1]);
-        /* Read even when nothing started: `x=$(/no/such 2>&1)` has its
-         * message in the pipe already. */
-        read_all(p[0], sb);
-        if (pid > 0) {
-            status = wait_fg(pid);
-            if (mvs.n && !mvs_pending_finish(&mvs, true) && status == 0)
-                status = 1;
-        } else {
-            (void)mvs_pending_finish(&mvs, false);
-        }
-        close(p[0]);
-        return status;
-    }
+    if (sc.argc && sc.cmd.kind == C_EXTERNAL)
+        return cmdsub_pipe(&sc, sb);
     if (is_pure(&sc)) {
         output o = {.fd = OUT_MEM};
         int status = run_pure(&sc, &o);
@@ -2047,14 +2064,7 @@ static int cmdsub_collect(node *n, strbuf *sb) {
     if (sc.argc && sc.cmd.kind == C_NOTFOUND) {
         if (!n->redirs)
             return simple_run(&sc, 0); /* the message goes to our stderr */
-        int p[2];
-        if (sys_pipe(p) < 0)
-            sh_error("cannot create pipe: %s", strerror(errno));
-        int status = report_notfound(&sc, -1, p[1]);
-        close(p[1]);
-        read_all(p[0], sb);
-        close(p[0]);
-        return status;
+        return cmdsub_pipe(&sc, sb);
     }
     return cmdsub_fork(n, &sc, sb);
 }
