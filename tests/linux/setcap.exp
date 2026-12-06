@@ -1,0 +1,5 @@
+without -p: refused
+with -p: read /etc/shadow
+with -p, then set +p: refused
+FPATH with -p: not used
+[status 0]

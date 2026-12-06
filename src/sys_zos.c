@@ -1166,6 +1166,10 @@ bool sys_setid(void) {
     return setid == 1;
 }
 
+bool sys_drop_caps(void) {
+    return true;
+}
+
 /**
  * @brief Platform start-up.
  * @return Mask of descriptors 0..9 that are open at startup.

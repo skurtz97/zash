@@ -15,7 +15,10 @@
 #include <string.h>
 #include <sys/resource.h>
 #ifdef __linux__
+#include <linux/capability.h>
 #include <sys/auxv.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
 #endif
 #include <unistd.h>
 
@@ -478,6 +481,27 @@ static int stub_iggcsi00(csi_area *a, void *ctx) {
 
 /* ---- privileges ------------------------------------------------------- */
 
+#ifdef __linux__
+/**
+ * @brief Does the shell hold any capability, permitted or effective?
+ *
+ * Asked through the system call (glibc has no wrapper, and libcap is not
+ * worth a dependency).  If it cannot be asked, the answer is yes: the
+ * caller then treats the shell as privileged.
+ */
+static bool caps_held(void) {
+    struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
+    struct __user_cap_data_struct d[_LINUX_CAPABILITY_U32S_3] = {0};
+    if (syscall(SYS_capget, &h, d) != 0)
+        return true;
+    for (int i = 0; i < _LINUX_CAPABILITY_U32S_3; i++) {
+        if ((d[i].permitted | d[i].effective) != 0)
+            return true;
+    }
+    return false;
+}
+#endif
+
 bool sys_setid(void) {
     static int setid = -1;
     if (setid < 0) {
@@ -485,11 +509,32 @@ bool sys_setid(void) {
         if (getuid() != geteuid() || getgid() != getegid())
             setid = 1;
 #ifdef __linux__
-        if (getauxval(AT_SECURE) != 0)
+        /* Root holds every capability anyway; only a capability its user
+         * does not have is a privilege to give up.  AT_SECURE is set for
+         * every exec that gained some, so the system call is skipped for
+         * the usual shell. */
+        else if (getuid() != 0 && getauxval(AT_SECURE) != 0 && caps_held())
             setid = 1;
 #endif
     }
     return setid == 1;
+}
+
+bool sys_drop_caps(void) {
+#ifdef __linux__
+    if (getuid() == 0)
+        return true;
+    /* Ambient capabilities (Linux 4.3) survive exec: clear them first.
+     * An older kernel has none and refuses the request. */
+    (void)prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0L, 0L, 0L);
+    struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
+    struct __user_cap_data_struct d[_LINUX_CAPABILITY_U32S_3] = {0};
+    if (syscall(SYS_capset, &h, d) != 0)
+        return false;
+    return !caps_held();
+#else
+    return true;
+#endif
 }
 
 /**

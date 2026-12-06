@@ -28,7 +28,7 @@
 # Each test runs in an empty scratch directory.  Its stdout and stderr,
 # followed by "[status N]", must equal the .exp file.  ZASH_TEST_WRAP may
 # name a wrapper such as valgrind, and ZASH_TEST_SKIP a list of test names
-# to leave out.  Nothing is printed for a passing test
+# to leave out.  ZASH_TEST_SUDO=1 lets tests/linux/setcap.sh use sudo.  Nothing is printed for a passing test
 # unless -v is given.
 
 verbose=0

@@ -7,9 +7,10 @@
 # is run by ZASHTST (tests/tools/zos-racf-setup.sh), so its real and
 # effective user IDs differ.  Whatever ZASHTST puts in the environment
 # must not run with the test user's ID: not the ENV file of an interactive
-# shell, not $HOME/.profile of a login shell (POSIX and main.c), and not a
-# command substitution in PS4 under set -x (var.c).  The same copy without
-# the bit runs all three, which shows that each probe works.  Skipped when
+# shell, not $HOME/.profile of a login shell (POSIX and main.c), not a
+# command substitution in PS4 under set -x, and not a function file found
+# through FPATH (var.c).  The same copy without the bit runs all four,
+# which shows that each probe works.  Skipped when
 # `su -s ZASHTST` is not available or the file system ignores the bit.
 # su starts in the current directory, which ZASHTST may not reach.
 (cd / && su -s ZASHTST -c true) </dev/null >/dev/null 2>&1 || exit 77
@@ -25,7 +26,8 @@ cp "$TSH" zash-plain && chmod 755 zash-plain
 cp "$TSH" zash-setuid && chmod 4755 zash-setuid
 echo ': >"$PWD/ran.env"' >envfile
 echo ': >"$PWD/ran.profile"' >.profile
-chmod 644 envfile .profile
+mkdir fpdir && echo 'zfpprobe() { : >"$PWD/ran.fpath"; }' >fpdir/zfpprobe
+chmod 644 envfile .profile fpdir/zfpprobe
 
 cat >try.sh <<'EOF2'
 me=$(id -u)
@@ -52,6 +54,7 @@ for z in zash-plain zash-setuid "zash-setuid -p"; do
     echo : | ENV=$PWD/envfile ./$z -i >/dev/null 2>&1
     HOME=$PWD ./$z -l -c : >/dev/null 2>&1
     PS4='$(: >"$PWD/ran.ps4")+ ' ./$z -xc : 2>/dev/null
+    FPATH=$PWD/fpdir ./$z -c zfpprobe >/dev/null 2>&1
     echo "$z ran:" $(ls ran.* 2>/dev/null) "(end)"
 done
 # The PS4 a set-ID shell uses instead is the default.

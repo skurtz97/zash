@@ -83,16 +83,18 @@ static bool monitor_given; /**< -m or +m appeared on the command line */
  * with both IDs given also replace the saved set-IDs, so the privileges
  * cannot be taken back, and on z/OS they change the MVS identity of the
  * address space with them.  The group goes first: once the user ID is
- * dropped, the group may no longer be changeable.  If the IDs are not the
- * real ones afterwards, the shell stops rather than run with privileges
- * nobody asked for.
+ * dropped, the group may no longer be changeable.  On Linux, capabilities
+ * the shell's file gave it (`setcap`) are given up too: they are the same
+ * kind of privilege without a change of ID.  If anything is left
+ * afterwards, the shell stops rather than run with privileges nobody
+ * asked for.
  */
 static void drop_privileges(void) {
     gid_t gid = getgid();
     uid_t uid = getuid();
     errno = 0;
     if (setregid(gid, gid) < 0 || setreuid(uid, uid) < 0 || getegid() != gid ||
-        geteuid() != uid) {
+        geteuid() != uid || !sys_drop_caps()) {
         sh_warn("cannot give up set-ID privileges: %s",
                 strerror(errno ? errno : EPERM));
         exit_shell(2);

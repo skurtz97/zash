@@ -568,6 +568,22 @@ void out_quote_listing(output *o, const char *s) {
 }
 
 /**
+ * @brief Write a value for a person to read (`type`, `command -V`).
+ *
+ * As it is, unless it holds a control character and is going to a
+ * terminal: then as out_quote_trace(), as out_quote_listing() does.
+ *
+ * @param o The output.
+ * @param s The value.
+ */
+void out_shown_listing(output *o, const char *s) {
+    if (o->fd >= 0 && has_control(s) && isatty(o->fd))
+        out_quote_trace(o, s);
+    else
+        out_puts(o, s);
+}
+
+/**
  * @brief Write bytes with each control character shown as `^X`.
  *
  * For diagnostics, whose text comes partly from data (a command or file

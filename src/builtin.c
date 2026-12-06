@@ -1106,7 +1106,9 @@ int describe_command(const char *name, bool verbose, unsigned flags) {
     const alias *al = alias_count ? alias_find(name) : nullptr;
     if (al) {
         if (verbose) {
-            out_printf(&out1, "%s is an alias for %s\n", name, al->value);
+            out_printf(&out1, "%s is an alias for ", name);
+            out_shown_listing(&out1, al->value);
+            out_putc(&out1, '\n');
         } else {
             out_printf(&out1, "alias %s=", name);
             out_quote_listing(&out1, al->value);

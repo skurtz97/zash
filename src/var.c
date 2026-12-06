@@ -794,9 +794,18 @@ void var_init(char **envp) {
     static char errnovar[] = "ERRNO=";
     static char underscore[] = "_=";
 
-    /* Imported strings are used where they are; nothing is copied. */
+    /*
+     * Imported strings are used where they are; nothing is copied.  A
+     * set-ID shell does not take FPATH: a command not found on PATH is
+     * loaded from it as a function and run with the shell's IDs, so an
+     * inherited FPATH would run files the invoking user chose.  PS4 below
+     * is the same, and main.c ignores ENV and the profiles likewise.
+     */
+    bool setid = sys_setid();
     for (; envp && *envp; envp++) {
         size_t nlen = name_len(*envp);
+        if (setid && nlen == 5 && !strncmp(*envp, "FPATH", 5))
+            continue;
         if (nlen && (*envp)[nlen] == '=' && !var_find(*envp, nlen, false))
             var_link(*envp, nlen, V_EXPORT | V_NOFREE);
     }
@@ -816,9 +825,8 @@ void var_init(char **envp) {
      * A set-ID shell does not take PS4 from the environment.  `set -x`
      * expands it, command substitution included, with the shell's effective
      * IDs, so an inherited PS4 would run a command the invoking user chose.
-     * main.c ignores ENV and the profiles for the same reason.
      */
-    if (sys_setid()) {
+    if (setid) {
         v = var_find("PS4", 3, false);
         if (v) {
             v->text = ps4;
