@@ -14,3 +14,8 @@ x=$(nosuch_cmd_cs 2>/dev/null | cat); echo "stage 2>/dev/null: $(got "$x")"
 x=$(nosuch_cmd_cs 2>&1 >/dev/null); echo "2>&1 >/dev/null: $(got "$x")"
 x=$(nosuch_cmd_cs >/dev/null 2>&1); echo ">/dev/null 2>&1: $(got "$x")"
 x=$({ nosuch_cmd_cs; } 2>&1); echo "braces: $(got "$x")"
+# A closed standard error takes the message with it.
+x=$(nosuch_cmd_cs 2>&-); s=$?; echo "2>&-: $(got "$x") $s"
+x=$(nosuch_cmd_cs 2>&- | cat); echo "stage 2>&-: $(got "$x")"
+x=$({ nosuch_cmd_cs 2>&- | cat; } 2>&1); echo "stage 2>&-, shell's stderr: $(got "$x")"
+x=$({ /nonexistent/cmd_cs 2>&-; } 2>&1); echo "missing path 2>&-, shell's stderr: $(got "$x")"

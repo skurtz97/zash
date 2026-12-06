@@ -8,4 +8,8 @@ stage 2>/dev/null: empty
 2>&1 >/dev/null: captured
 >/dev/null 2>&1: empty
 braces: captured
+2>&-: empty 127
+stage 2>&-: empty
+stage 2>&-, shell's stderr: empty
+missing path 2>&-, shell's stderr: empty
 [status 0]

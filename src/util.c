@@ -356,13 +356,17 @@ output out2 = {out2_buf, 0, sizeof out2_buf, 2, 0};
  *
  * A write error is remembered in `o->err` (the first one wins) rather than
  * reported here. The caller decides whether it matters.  Does nothing for
- * an in-memory output.
+ * an in-memory output, and drops the bytes of an #OUT_NULL one.
  *
  * @param o The output.
  */
 void out_flush(output *o) {
     if (o->fd == OUT_MEM)
         return;
+    if (o->fd == OUT_NULL) {
+        o->len = 0;
+        return;
+    }
     const char *p = o->buf;
     size_t left = o->len;
     o->len = 0;
@@ -779,6 +783,41 @@ void sh_warn(const char *fmt, ...) {
     va_start(ap, fmt);
     vwarn(fmt, ap, 'W');
     va_end(ap);
+}
+
+/**
+ * @brief sh_warn() with its arguments in a va_list.
+ */
+void sh_vwarn(const char *fmt, va_list ap) {
+    vwarn(fmt, ap, 'W');
+}
+
+/**
+ * @brief Send the shell's own diagnostics to another descriptor for a moment.
+ *
+ * Used for a message that belongs to a command whose redirections are only
+ * planned (fdplan): it goes where that command's standard error would.
+ * Keep the window to the message itself.  Anything that runs inside it,
+ * a command substitution or a copy of the shell, would report its own
+ * problems there too, whatever its own `2>` says.
+ *
+ * @param fd A descriptor, or #OUT_NULL to drop the messages.
+ * @return Where they went before, for err_restore().
+ */
+int err_redirect(int fd) {
+    out_flush(&out2);
+    int saved = out2.fd;
+    out2.fd = fd;
+    return saved;
+}
+
+/**
+ * @brief End an err_redirect().
+ * @param saved Its return value.
+ */
+void err_restore(int saved) {
+    out_flush(&out2);
+    out2.fd = saved;
 }
 
 /**
