@@ -487,10 +487,104 @@ static const char *param_value(const param *pm, char *buf, size_t size) {
  * @param lenp Receives the length of the result.
  * @return Start of the result within `val`.
  */
+/**
+ * @brief Where a literal first occurs in a string.
+ * @return Its offset, or `n + 1` if it does not occur.
+ */
+static size_t find_first(const char *s, size_t n, const char *lit, size_t ll) {
+    if (!ll)
+        return 0;
+    for (const char *q = s; ll <= (size_t)(s + n - q); q++) {
+        q = memchr(q, lit[0], (size_t)(s + n - q) - ll + 1);
+        if (!q)
+            break;
+        if (!memcmp(q, lit, ll))
+            return (size_t)(q - s);
+    }
+    return n + 1;
+}
+
+/**
+ * @brief Where a literal last occurs in a string.
+ * @return Its offset, or `n + 1` if it does not occur.
+ */
+static size_t find_last(const char *s, size_t n, const char *lit, size_t ll) {
+    if (ll > n)
+        return n + 1;
+    for (size_t i = n - ll + 1; i-- > 0;) {
+        if (s[i] == lit[0] && !memcmp(s + i, lit, ll))
+            return i;
+    }
+    return n + 1;
+}
+
+/**
+ * @brief trim() for a pattern that is `*` and a literal, or a literal and `*`.
+ *
+ * Those are most trims in practice (`${f##*.}`, `${f%.*}`, `${v%%:*}`).
+ * Each comes down to finding the literal once, where trim() matches the
+ * whole pattern at every place the string could be cut, which costs the
+ * square of the length.  A literal here has no character that is special
+ * in a pattern; a pattern with one (a quoted character included, which
+ * the pattern carries as `\c`) is left to trim().
+ *
+ * @param val  The value.
+ * @param n    Its length.
+ * @param pat  The pattern.
+ * @param op   Which trim.
+ * @param lenp Receives the length of the result.
+ * @param done Set to whether this applied.
+ * @return The start of the result.
+ */
+static const char *trim_literal(const char *val, size_t n, const char *pat,
+                                param_op op, size_t *lenp, bool *done) {
+    size_t pl = strlen(pat);
+    *done = false;
+    if (!pl)
+        return val;
+    bool star_first = pat[0] == '*';
+    if (!star_first && pat[pl - 1] != '*')
+        return val;
+    const char *lit = star_first ? pat + 1 : pat;
+    size_t ll = pl - 1;
+    if (strcspn(lit, "*?[\\(") < ll)
+        return val;
+    *done = true;
+    *lenp = n;
+    bool front = op == PS_TRIML || op == PS_TRIMLL;
+    bool longest = op == PS_TRIMLL || op == PS_TRIMRR;
+    if (star_first == front) {
+        /* `#*lit` and `##*lit` cut after an occurrence of the literal,
+         * `%lit*` and `%%lit*` before one: the shortest cut is at the
+         * occurrence nearest that end, the longest at the farthest. */
+        size_t at = front == longest ? find_last(val, n, lit, ll)
+                                     : find_first(val, n, lit, ll);
+        if (at > n)
+            return val;
+        if (front) {
+            *lenp = n - (at + ll);
+            return val + at + ll;
+        }
+        *lenp = at;
+        return val;
+    }
+    /* `#lit*` and `%*lit`: the literal must be at that end.  The shortest
+     * cut is the literal, the longest everything. */
+    if (ll > n || memcmp(front ? val : val + n - ll, lit, ll))
+        return val;
+    size_t cut = longest ? n : ll;
+    *lenp = n - cut;
+    return front ? val + cut : val;
+}
+
 static const char *trim(const char *val, const char *pat, param_op op,
                         size_t *lenp) {
     size_t n = strlen(val);
     const char *end = val + n;
+    bool done;
+    const char *fast = trim_literal(val, n, pat, op, lenp, &done);
+    if (done)
+        return fast;
     *lenp = n;
     switch (op) {
     case PS_TRIML:
