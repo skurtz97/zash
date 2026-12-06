@@ -16,6 +16,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include <sys/types.h>
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -145,7 +146,7 @@ typedef struct strbuf {
 } strbuf;
 
 void sb_reserve(strbuf *b, size_t extra);
-void sb_put(strbuf *b, const char *s, size_t n);
+void sb_put_slow(strbuf *b, const char *s, size_t n);
 void sb_puts(strbuf *b, const char *s);
 
 /**
@@ -157,6 +158,27 @@ static inline void sb_init(strbuf *b, arena *a) {
     b->a = a;
     b->s = nullptr;
     b->len = b->cap = 0;
+}
+
+/**
+ * @brief Append bytes to a string builder.
+ *
+ * Inline for the usual case, bytes that fit: expansion appends to a
+ * builder for nearly every word it makes.
+ *
+ * @param b The builder.
+ * @param s Bytes to append. May be nullptr when `n` is 0.
+ * @param n How many.
+ */
+static inline void sb_put(strbuf *b, const char *s, size_t n) {
+    if (!n)
+        return; /* `s` may be null: memcpy(p, nullptr, 0) is undefined */
+    if (b->len + n < b->cap) {
+        memcpy(b->s + b->len, s, n);
+        b->len += n;
+        return;
+    }
+    sb_put_slow(b, s, n);
 }
 
 /**
