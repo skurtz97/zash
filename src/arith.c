@@ -1052,7 +1052,9 @@ static NOINLINE void cache_compile(acache *e) {
  * @return Its value.  A syntax error or division by zero raises EXC_ERROR.
  */
 intmax_t arith_eval(const char *expr) {
-    size_t len = strnlen(expr, acache_text_max + 1);
+    size_t len = 0; /* strnlen() is POSIX.1-2008, which z/OS does not claim */
+    while (len <= acache_text_max && expr[len])
+        len++;
     if (len > acache_text_max)
         return interpret(expr);
     /* Eight bytes a step: a text that changes each time pays this and
