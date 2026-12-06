@@ -3,7 +3,7 @@ set-user-ID copy runs as: the invoking user
 with -p: the owner
 with -p, then set +p: the invoking user
 $- with -p: has p
-zash-plain ran: ran.env ran.profile ran.ps4 (end)
+zash-plain ran: ran.env ran.fpath ran.profile ran.ps4 (end)
 zash-setuid ran: (end)
 zash-setuid -p ran: (end)
 + : trace

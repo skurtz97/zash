@@ -848,11 +848,15 @@ can only notice either kind if it was testing the quirk.
   starts, unless `-p` (`privileged`) is given, as bash, dash and mksh do.
   The z/OS `/bin/sh` keeps them. A shell runs whatever it is handed, so
   keeping them by default turns one mistaken `chmod u+s` into the owner's
-  identity for everyone who can run the file. Started set-ID, with or
-  without `-p`, the shell reads no profile or `ENV` file, takes `PS4`
-  from no environment, and ignores the Linux test hooks
-  (`ZASH_TEST_MVSDIR`, `ZASH_TEST_CATALOG`). `tests/zos/racf-setid.sh`
-  checks all of it on z/OS.
+  identity for everyone who can run the file. On Linux, capabilities
+  the file gives a non-root shell (`setcap`) count as the same kind of
+  privilege and are given up the same way; the kernel's secure-execution
+  flag alone (an SELinux or AppArmor transition) does not. Started
+  set-ID, with or without `-p`, the shell reads no profile or `ENV`
+  file, takes `PS4` and `FPATH` from no environment, and ignores the
+  Linux test hooks (`ZASH_TEST_MVSDIR`, `ZASH_TEST_CATALOG`).
+  `tests/zos/racf-setid.sh` checks all of it on z/OS, and
+  `tests/linux/setcap.sh` (with `ZASH_TEST_SUDO=1`) the capabilities.
 - `local` is provided (as in FreeBSD sh and dash) although POSIX does
   not define it.
 - `set -o pipefail` is provided (POSIX.1-2024).

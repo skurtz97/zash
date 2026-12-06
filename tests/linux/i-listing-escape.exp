@@ -1,5 +1,7 @@
-$ alias a=$'x\033[31my'; alias a
+$ alias a=$'x\033[31my'; alias a; type a; command -V a
 a=$'x\033[31my'
+a is an alias for $'x\033[31my'
+a is an alias for $'x\033[31my'
 $ trap $'echo \033[1mbold' USR1; trap
 trap -- $'echo \033[1mbold' USR1
 $ env -i v=$'p\033]0;title\007q' "$TSH" -c 'unset PWD; export -p'

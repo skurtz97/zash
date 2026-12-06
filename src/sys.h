@@ -56,12 +56,21 @@ unsigned sys_init(void);
  * @brief Was the shell started with privileges its invoker does not have?
  *
  * True when the real and effective user or group IDs differed at start-up
- * (a set-user-ID or set-group-ID shell) and, on Linux, whenever the kernel
- * asked for secure execution (AT_SECURE, which also covers file
- * capabilities).  Decided on the first call, which main() makes first, so
- * it stays true after the shell has dropped those privileges.
+ * (a set-user-ID or set-group-ID shell) and, on Linux, when a non-root
+ * shell holds capabilities from its file (`setcap`).  The kernel's secure
+ * execution flag (AT_SECURE) alone does not count: an SELinux or AppArmor
+ * transition sets it for an ordinary login shell, which has nothing to
+ * give up and still reads its profiles, as in bash and dash.  Decided on
+ * the first call, which main() makes first, so it stays true after the
+ * shell has dropped those privileges.
  */
 bool sys_setid(void);
+
+/**
+ * @brief Give up any capabilities the shell holds (Linux; elsewhere a no-op).
+ * @return false if some are still held afterwards.
+ */
+bool sys_drop_caps(void);
 
 /* How much stack the shell may count on, in bytes; 0 if nothing bounds it. */
 size_t sys_stack_size(void);
