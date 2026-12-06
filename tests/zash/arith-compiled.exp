@@ -1,0 +1,204 @@
+[x + y * 2]
+  1: 11 x=5 y=3 z=0 ti=4 w=unset
+  2: 11 x=5 y=3 z=0 ti=4 w=unset
+  3: 11 x=5 y=3 z=0 ti=4 w=unset
+[x += 1]
+  1: 6 x=6 y=3 z=0 ti=4 w=unset
+  2: 7 x=7 y=3 z=0 ti=4 w=unset
+  3: 8 x=8 y=3 z=0 ti=4 w=unset
+[x++ + ++y]
+  1: 9 x=6 y=4 z=0 ti=4 w=unset
+  2: 11 x=7 y=5 z=0 ti=4 w=unset
+  3: 13 x=8 y=6 z=0 ti=4 w=unset
+[x-- - --y, z++]
+  1: 0 x=4 y=2 z=1 ti=4 w=unset
+  2: 1 x=3 y=1 z=2 ti=4 w=unset
+  3: 2 x=2 y=0 z=3 ti=4 w=unset
+[(x, y, z = 9)]
+  1: 9 x=5 y=3 z=9 ti=4 w=unset
+  2: 9 x=5 y=3 z=9 ti=4 w=unset
+  3: 9 x=5 y=3 z=9 ti=4 w=unset
+[x ? y : z]
+  1: 3 x=5 y=3 z=0 ti=4 w=unset
+  2: 3 x=5 y=3 z=0 ti=4 w=unset
+  3: 3 x=5 y=3 z=0 ti=4 w=unset
+[z ? y++ : x++]
+  1: 5 x=6 y=3 z=0 ti=4 w=unset
+  2: 6 x=7 y=3 z=0 ti=4 w=unset
+  3: 7 x=8 y=3 z=0 ti=4 w=unset
+[x  y++]
+  1: 1 x=5 y=4 z=0 ti=4 w=unset
+  2: 1 x=5 y=5 z=0 ti=4 w=unset
+  3: 1 x=5 y=6 z=0 ti=4 w=unset
+[z  y++]
+  1: 0 x=5 y=3 z=0 ti=4 w=unset
+  2: 0 x=5 y=3 z=0 ti=4 w=unset
+  3: 0 x=5 y=3 z=0 ti=4 w=unset
+[z || x++]
+  1: 1 x=6 y=3 z=0 ti=4 w=unset
+  2: 1 x=7 y=3 z=0 ti=4 w=unset
+  3: 1 x=8 y=3 z=0 ti=4 w=unset
+[x || y++]
+  1: 1 x=5 y=3 z=0 ti=4 w=unset
+  2: 1 x=5 y=3 z=0 ti=4 w=unset
+  3: 1 x=5 y=3 z=0 ti=4 w=unset
+sed: -e expression #1, char 14: number option to 's' command may not be zero
+sed: -e expression #1, char 14: number option to 's' command may not be zero
+sed: -e expression #1, char 17: number option to 's' command may not be zero
+sed: -e expression #1, char 13: number option to 's' command may not be zero
+sed: -e expression #1, char 9: unknown option to 's'
+[x ? (y ? x : z) : (y = 100)]
+  1: 5 x=5 y=3 z=0 ti=4 w=unset
+  2: 5 x=5 y=3 z=0 ti=4 w=unset
+  3: 5 x=5 y=3 z=0 ti=4 w=unset
+[w = x ** 2 ** 2]
+  1: 625 x=5 y=3 z=0 ti=4 w=625
+  2: 625 x=5 y=3 z=0 ti=4 w=625
+  3: 625 x=5 y=3 z=0 ti=4 w=625
+[-x ** 2]
+  1: 25 x=5 y=3 z=0 ti=4 w=unset
+  2: 25 x=5 y=3 z=0 ti=4 w=unset
+  3: 25 x=5 y=3 z=0 ti=4 w=unset
+[2 ** -1]
+  1: 0 x=5 y=3 z=0 ti=4 w=unset
+  2: 0 x=5 y=3 z=0 ti=4 w=unset
+  3: 0 x=5 y=3 z=0 ti=4 w=unset
+[-1 ** -3]
+  1: -1 x=5 y=3 z=0 ti=4 w=unset
+  2: -1 x=5 y=3 z=0 ti=4 w=unset
+  3: -1 x=5 y=3 z=0 ti=4 w=unset
+[n >> 1 << 3]
+  1: -32 x=5 y=3 z=0 ti=4 w=unset
+  2: -32 x=5 y=3 z=0 ti=4 w=unset
+  3: -32 x=5 y=3 z=0 ti=4 w=unset
+[~n ^ x | y  7]
+  1: 3 x=5 y=3 z=0 ti=4 w=unset
+  2: 3 x=5 y=3 z=0 ti=4 w=unset
+  3: 3 x=5 y=3 z=0 ti=4 w=unset
+[!x == !z]
+  1: 0 x=5 y=3 z=0 ti=4 w=unset
+  2: 0 x=5 y=3 z=0 ti=4 w=unset
+  3: 0 x=5 y=3 z=0 ti=4 w=unset
+[x <= y || x >= y  x != y]
+  1: 1 x=5 y=3 z=0 ti=4 w=unset
+  2: 1 x=5 y=3 z=0 ti=4 w=unset
+  3: 1 x=5 y=3 z=0 ti=4 w=unset
+[r + 1]
+  1: 6 x=5 y=3 z=0 ti=4 w=unset
+  2: 6 x=5 y=3 z=0 ti=4 w=unset
+  3: 6 x=5 y=3 z=0 ti=4 w=unset
+[q * 2]
+  1: 10 x=5 y=3 z=0 ti=4 w=unset
+  2: 10 x=5 y=3 z=0 ti=4 w=unset
+  3: 10 x=5 y=3 z=0 ti=4 w=unset
+[s + 1]
+  1: 1 x=5 y=3 z=0 ti=4 w=unset
+  2: 1 x=5 y=3 z=0 ti=4 w=unset
+  3: 1 x=5 y=3 z=0 ti=4 w=unset
+[big + 1]
+  1: -9223372036854775808 x=5 y=3 z=0 ti=4 w=unset
+  2: -9223372036854775808 x=5 y=3 z=0 ti=4 w=unset
+  3: -9223372036854775808 x=5 y=3 z=0 ti=4 w=unset
+[-big - 2]
+  1: 9223372036854775807 x=5 y=3 z=0 ti=4 w=unset
+  2: 9223372036854775807 x=5 y=3 z=0 ti=4 w=unset
+  3: 9223372036854775807 x=5 y=3 z=0 ti=4 w=unset
+[h + o]
+  1: 46 x=5 y=3 z=0 ti=4 w=unset
+  2: 46 x=5 y=3 z=0 ti=4 w=unset
+  3: 46 x=5 y=3 z=0 ti=4 w=unset
+[16#ff + 2#101 + 36#z + 64#_]
+  1: 358 x=5 y=3 z=0 ti=4 w=unset
+  2: 358 x=5 y=3 z=0 ti=4 w=unset
+  3: 358 x=5 y=3 z=0 ti=4 w=unset
+[ti += 5]
+  1: 9 x=5 y=3 z=0 ti=9 w=unset
+  2: 14 x=5 y=3 z=0 ti=14 w=unset
+  3: 19 x=5 y=3 z=0 ti=19 w=unset
+[ti = x * 3]
+  1: 15 x=5 y=3 z=0 ti=15 w=unset
+  2: 15 x=5 y=3 z=0 ti=15 w=unset
+  3: 15 x=5 y=3 z=0 ti=15 w=unset
+[w = (x = 2) + (y = 3)]
+  1: 5 x=2 y=3 z=0 ti=4 w=5
+  2: 5 x=2 y=3 z=0 ti=4 w=5
+  3: 5 x=2 y=3 z=0 ti=4 w=5
+[x, y, z]
+  1: 0 x=5 y=3 z=0 ti=4 w=unset
+  2: 0 x=5 y=3 z=0 ti=4 w=unset
+  3: 0 x=5 y=3 z=0 ti=4 w=unset
+[e + 1]
+  1: 1 x=5 y=3 z=0 ti=4 w=unset
+  2: 1 x=5 y=3 z=0 ti=4 w=unset
+  3: 1 x=5 y=3 z=0 ti=4 w=unset
+[     x    +    y   ]
+  1: 8 x=5 y=3 z=0 ti=4 w=unset
+  2: 8 x=5 y=3 z=0 ti=4 w=unset
+  3: 8 x=5 y=3 z=0 ti=4 w=unset
+[x+=y-=z*=2]
+  1: 8 x=8 y=3 z=0 ti=4 w=unset
+  2: 11 x=11 y=3 z=0 ti=4 w=unset
+  3: 14 x=14 y=3 z=0 ti=4 w=unset
+sed: -e expression #1, char 61: unknown option to 's'
+[x == 5 ? y : z ? 1 : 2]
+  1: 3 x=5 y=3 z=0 ti=4 w=unset
+  2: 3 x=5 y=3 z=0 ti=4 w=unset
+  3: 3 x=5 y=3 z=0 ti=4 w=unset
+[1 ? 2 : 3 ? 4 : 5]
+  1: 2 x=5 y=3 z=0 ti=4 w=unset
+  2: 2 x=5 y=3 z=0 ti=4 w=unset
+  3: 2 x=5 y=3 z=0 ti=4 w=unset
+[y--  x--]
+  1: 1 x=4 y=2 z=0 ti=4 w=unset
+  2: 1 x=3 y=1 z=0 ti=4 w=unset
+  3: 1 x=2 y=0 z=0 ti=4 w=unset
+[(z  (y = 4)) || (x = 6)]
+  1: 1 x=6 y=3 z=0 ti=4 w=unset
+  2: 1 x=6 y=3 z=0 ti=4 w=unset
+  3: 1 x=6 y=3 z=0 ti=4 w=unset
+[z  (y = 4) || (x = 6)]
+  1: 1 x=6 y=3 z=0 ti=4 w=unset
+  2: 1 x=6 y=3 z=0 ti=4 w=unset
+  3: 1 x=6 y=3 z=0 ti=4 w=unset
+sed: -e expression #1, char 16: number option to 's' command may not be zero
+[z ? s : 1]
+  1: 1 x=5 y=3 z=0 ti=4 w=unset
+  2: 1 x=5 y=3 z=0 ti=4 w=unset
+  3: 1 x=5 y=3 z=0 ti=4 w=unset
+[z  s]
+  1: 0 x=5 y=3 z=0 ti=4 w=unset
+  2: 0 x=5 y=3 z=0 ti=4 w=unset
+  3: 0 x=5 y=3 z=0 ti=4 w=unset
+[0  big2]
+  1: 0 x=5 y=3 z=0 ti=4 w=unset
+  2: 0 x=5 y=3 z=0 ti=4 w=unset
+  3: 0 x=5 y=3 z=0 ti=4 w=unset
+[x  z ? n : y]
+  1: 3 x=5 y=3 z=0 ti=4 w=unset
+  2: 3 x=5 y=3 z=0 ti=4 w=unset
+  3: 3 x=5 y=3 z=0 ti=4 w=unset
+[- - x]
+  1: 5 x=5 y=3 z=0 ti=4 w=unset
+  2: 5 x=5 y=3 z=0 ti=4 w=unset
+  3: 5 x=5 y=3 z=0 ti=4 w=unset
+[+ + x]
+  1: 5 x=5 y=3 z=0 ti=4 w=unset
+  2: 5 x=5 y=3 z=0 ti=4 w=unset
+  3: 5 x=5 y=3 z=0 ti=4 w=unset
+[- -x]
+  1: 5 x=5 y=3 z=0 ti=4 w=unset
+  2: 5 x=5 y=3 z=0 ti=4 w=unset
+  3: 5 x=5 y=3 z=0 ti=4 w=unset
+[--x]
+  1: 4 x=4 y=3 z=0 ti=4 w=unset
+  2: 3 x=3 y=3 z=0 ti=4 w=unset
+  3: 2 x=2 y=3 z=0 ti=4 w=unset
+[-- x]
+  1: 4 x=4 y=3 z=0 ti=4 w=unset
+  2: 3 x=3 y=3 z=0 ti=4 w=unset
+  3: 2 x=2 y=3 z=0 ti=4 w=unset
+[x - -y]
+  1: 8 x=5 y=3 z=0 ti=4 w=unset
+  2: 8 x=5 y=3 z=0 ti=4 w=unset
+  3: 8 x=5 y=3 z=0 ti=4 w=unset
+[status 0]
