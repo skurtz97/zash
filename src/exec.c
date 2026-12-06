@@ -1207,6 +1207,75 @@ static int run_special_guarded(const builtin *bi, simple_cmd *sc) {
 }
 
 /**
+ * @brief Can run_writer() take this builtin's redirections?
+ *
+ * Only redirections of descriptors 1 and 2: anything else (`<file`, a
+ * here-document, `3>file`) must really be in place for the builtin.
+ */
+static bool writer_redirs(const simple_cmd *sc) {
+    if (!(sc->cmd.bi->flags & BI_WRITER) || sc->via_command)
+        return false;
+    for (const redir *r = sc->n->redirs; r; r = r->next) {
+        if (r->fd != 1 && r->fd != 2)
+            return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Run a builtin that only writes, with its redirections planned.
+ *
+ * `printf ... >>log` in a loop used to move the shell's descriptor 1 for
+ * each line and put it back after: open, save a copy, dup2, close, write,
+ * dup2, close.  A builtin that writes only through out1 and out2 can be
+ * pointed at the opened file instead, as a command substitution points it
+ * at memory: open, write, close.  A closed descriptor (`>&-`) gets an
+ * invalid one, so writing fails as it would.
+ *
+ * @param sc      The command (writer_redirs() is true).
+ * @param special It is a special builtin: a failed redirection is fatal.
+ * @return Its status.
+ */
+static int run_writer(simple_cmd *sc, bool special) {
+    fdplan plan;
+    plan_init(&plan, -1, -1);
+    if (!plan_redirs(&plan, sc->n->redirs)) {
+        plan_close(&plan);
+        (void)plan_finish(&plan, false);
+        if (special) { /* POSIX: a failed redirection here is fatal */
+            exitstatus = 2;
+            exc_raise(EXC_ERROR);
+        }
+        return 2;
+    }
+    int saved_out = out1.fd;
+    out_flush(&out1);
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    if (setjmp(jl.buf)) {
+        /* out2 is put back by the unwinding; out1 and the plan here. */
+        exc_handler = prev;
+        out_flush(&out1);
+        out1.err = 0;
+        out1.fd = saved_out;
+        plan_close(&plan);
+        (void)plan_finish(&plan, false);
+        exc_raise(exc_code);
+    }
+    exc_catch(&jl);
+    out1.fd = plan.map[1] == FD_CLOSED ? -1 : plan.map[1];
+    int saved_err = err_redirect(plan_errfd(&plan));
+    int status = finish_builtin(sc->cmd.bi->fn(sc->argc, sc->argv));
+    err_restore(saved_err);
+    out1.fd = saved_out;
+    exc_handler = prev;
+    plan_close(&plan);
+    if (!plan_finish(&plan, true) && status == 0)
+        status = 1;
+    return status;
+}
+
+/**
  * @brief Run a builtin with its assignments and redirections.
  *
  * Assignments before a special builtin persist. Before a regular builtin
@@ -1227,7 +1296,9 @@ static int run_builtin(simple_cmd *sc) {
     } else {
         assign_all(sc);
     }
-    if (n->redirs && !redir_push(n->redirs, &rs)) {
+    if (n->redirs && writer_redirs(sc)) {
+        status = run_writer(sc, special);
+    } else if (n->redirs && !redir_push(n->redirs, &rs)) {
         if (special) { /* POSIX: a failed redirection here is fatal */
             exitstatus = 2;
             exc_raise(EXC_ERROR);

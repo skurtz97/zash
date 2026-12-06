@@ -1,0 +1,19 @@
+f: one|two|three|four|
+g: out|
+1>&2 2>/dev/null: to-stderr
+2>&1 1>/dev/null: []
+>&-: status 1
+kept
+2>&-: status 0
+printf error: status 1, message in e
+h: 0|
+pwd >p: same
+false >q: status 1, q exists
+: >r: empty file
+noclobber: status 2
+c: first|
+c: forced|
+missing dir: status 2
+three: via3|also|
+special builtin, failed redirection: status 2
+[status 0]
