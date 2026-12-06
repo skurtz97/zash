@@ -493,7 +493,10 @@ static int b_read(int argc, char **argv) {
      */
     input_sync();
     strbuf line;
-    strbuf esc; /* 1 where the byte was backslash-escaped */
+    /* 1 where the byte was backslash-escaped.  Made only once a byte is
+     * escaped: `read -r`, and most lines, never need it. */
+    strbuf esc;
+    bool escaped = false;
     sb_init(&line, &scratch);
     sb_init(&esc, &scratch);
     bool seekable = lseek(fd, 0, SEEK_CUR) != (off_t)-1;
@@ -548,12 +551,37 @@ static int b_read(int argc, char **argv) {
             }
             pos = 0;
         }
+        if (!backslash && have - pos > 1) {
+            /* Copy the run of ordinary bytes up to the next one that
+             * needs a look: the delimiter, a backslash, a NUL.  (A pipe
+             * is read a byte at a time, which this would only slow.) */
+            ssize_t run = pos;
+            while (run < have && buf[run] != delim && buf[run] &&
+                   (raw || buf[run] != '\\'))
+                run++;
+            if (run > pos) {
+                sb_put(&line, buf + pos, (size_t)(run - pos));
+                if (escaped) {
+                    sb_reserve(&esc, (size_t)(run - pos));
+                    memset(esc.s + esc.len, 0, (size_t)(run - pos));
+                    esc.len += (size_t)(run - pos);
+                }
+                pos = run;
+                continue;
+            }
+        }
         char c = buf[pos++];
         if (backslash) {
             backslash = false;
             if (delim == '\n' && c == '\n')
                 continue;
             if (c) {
+                if (!escaped) {
+                    sb_reserve(&esc, line.len);
+                    memset(esc.s, 0, line.len);
+                    esc.len = line.len;
+                    escaped = true;
+                }
                 sb_putc(&line, c);
                 sb_putc(&esc, 1);
             }
@@ -563,7 +591,8 @@ static int b_read(int argc, char **argv) {
             break;
         } else if (c) {
             sb_putc(&line, c);
-            sb_putc(&esc, 0);
+            if (escaped)
+                sb_putc(&esc, 0);
         }
     }
     if (seekable && pos < have)
@@ -573,14 +602,14 @@ static int b_read(int argc, char **argv) {
 
     /* Split into the variables; the last one takes the rest of the line. */
     const char *s = sb_cstr(&line);
-    const char *e = sb_cstr(&esc);
+    const char *e = escaped ? sb_cstr(&esc) : nullptr;
     size_t n = line.len;
     size_t p = 0;
 /**
  * @brief Splitting class of byte k of the line being split by `read` (an
  * escaped byte is never a separator).
  */
-#define IFS_AT(k) (e[k] ? IFS_NONE : ifs_class[(unsigned char)s[k]])
+#define IFS_AT(k) (e && e[k] ? IFS_NONE : ifs_class[(unsigned char)s[k]])
     while (p < n && IFS_AT(p) == IFS_SPACE)
         p++;
     for (char **v = vars; *v; v++) {
@@ -1393,7 +1422,7 @@ const builtin builtins[] = {
     {"tag", builtin_tag, 0},
 #endif
     {".", b_dot, BI_SPECIAL},
-    {":", b_true, BI_SPECIAL | BI_PURE},
+    {":", b_true, BI_SPECIAL | BI_PURE | BI_WRITER},
     {"[", builtin_test, BI_PURE},
     {"alias", builtin_alias, 0},
     {"autoload", builtin_typeset, 0},
@@ -1404,12 +1433,12 @@ const builtin builtins[] = {
     {"chdir", b_cd, BI_CD},
     {"command", builtin_command, 0},
     {"continue", b_continue, BI_SPECIAL},
-    {"echo", b_echo, BI_PURE},
+    {"echo", b_echo, BI_PURE | BI_WRITER},
     {"eval", b_eval, BI_SPECIAL},
     {"exec", builtin_exec, BI_SPECIAL},
     {"exit", b_exit, BI_SPECIAL},
     {"export", b_export, BI_SPECIAL},
-    {"false", b_false, BI_PURE},
+    {"false", b_false, BI_PURE | BI_WRITER},
     {"fc", builtin_fc, 0},
     {"fg", builtin_fg, 0},
     {"functions", builtin_typeset, 0},
@@ -1420,9 +1449,9 @@ const builtin builtins[] = {
     {"kill", builtin_kill, 0},
     {"let", builtin_let, 0},
     {"local", b_local, 0},
-    {"print", builtin_print, BI_PURE},
-    {"printf", builtin_printf, BI_PURE},
-    {"pwd", b_pwd, BI_PURE},
+    {"print", builtin_print, BI_PURE | BI_WRITER},
+    {"printf", builtin_printf, BI_PURE | BI_WRITER},
+    {"pwd", b_pwd, BI_PURE | BI_WRITER},
     {"read", b_read, 0},
     {"readonly", b_readonly, BI_SPECIAL},
     {"return", b_return, BI_SPECIAL},
@@ -1432,15 +1461,15 @@ const builtin builtins[] = {
     {"test", builtin_test, BI_PURE},
     {"times", b_times, BI_SPECIAL},
     {"trap", builtin_trap, BI_SPECIAL},
-    {"true", b_true, BI_PURE},
-    {"type", b_type, BI_PURE},
+    {"true", b_true, BI_PURE | BI_WRITER},
+    {"type", b_type, BI_PURE | BI_WRITER},
     {"typeset", builtin_typeset, 0},
     {"ulimit", builtin_ulimit, 0},
     {"umask", b_umask, 0},
     {"unalias", builtin_unalias, 0},
     {"unset", b_unset, BI_SPECIAL},
     {"wait", builtin_wait, 0},
-    {"whence", builtin_whence, BI_PURE},
+    {"whence", builtin_whence, BI_PURE | BI_WRITER},
 };
 
 /**

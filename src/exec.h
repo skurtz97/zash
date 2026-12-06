@@ -64,6 +64,10 @@ enum {
     BI_SPECIAL = 1u << 0, /**< POSIX special builtin */
     BI_PURE = 1u << 1,
     BI_CD = 1u << 2, /**< changes directory state; see builtin_cd_isolated() */
+    /** Only writes, through out1 and out2, and never looks at a descriptor:
+     *  its redirections of 1 and 2 need not move the shell's own
+     *  (run_writer()). */
+    BI_WRITER = 1u << 3,
 };
 
 /**

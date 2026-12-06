@@ -1,0 +1,16 @@
+[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa][x y z]
+[ lead][mid]
+[a][b:c][d]
+[tailnext line]
+[spaced][out]
+[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa][x\ y z]
+[\][lead mid]
+[a:b\:c:d][]
+[tail\][]
+[next][line]
+[spaced][out]
+[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa][x y z]
+[p q][r]
+next line
+  spaced   out  
+[status 0]
