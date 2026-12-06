@@ -715,7 +715,8 @@ static unsigned message_number(const char *fmt) {
  * for good.  With every part bounded a message stays under 4 KiB, the
  * PIPE_BUF of Linux (z/OS: 16 KiB), which an empty pipe always takes in
  * one write.  A longer message keeps its start and its end, which is
- * where "not found" and the reason are.
+ * where "not found" and the reason are.  The bounds count bytes as they
+ * are shown: a control character takes two (out_shown()).
  */
 enum {
     WARN_NAME_MAX = 512,
@@ -724,14 +725,53 @@ enum {
     WARN_TEXT_TAIL = 1000,
 };
 
+/**
+ * @brief How many bytes out_shown() writes for `n` bytes of `s`.
+ */
+static size_t shown_width(const char *s, size_t n) {
+    size_t w = n;
+    for (size_t i = 0; i < n; i++)
+        w += iscntrl((unsigned char)s[i]) != 0;
+    return w;
+}
+
+/**
+ * @brief The longest start of `s` that out_shown() writes in `budget` bytes.
+ * @return Its length in bytes of `s`.
+ */
+static size_t shown_head(const char *s, size_t n, size_t budget) {
+    size_t i = 0;
+    for (size_t w = 0; i < n; i++) {
+        w += iscntrl((unsigned char)s[i]) ? 2 : 1;
+        if (w > budget)
+            break;
+    }
+    return i;
+}
+
+/**
+ * @brief The longest end of `s` that out_shown() writes in `budget` bytes.
+ * @return Its length in bytes of `s`.
+ */
+static size_t shown_tail(const char *s, size_t n, size_t budget) {
+    size_t k = 0;
+    for (size_t w = 0; k < n; k++) {
+        w += iscntrl((unsigned char)s[n - 1 - k]) ? 2 : 1;
+        if (w > budget)
+            break;
+    }
+    return k;
+}
+
 static void vwarn(const char *fmt, va_list ap, char severity) {
     out_flush(&out1);
     if (opt.msgid)
         out_printf(&out2, "ZSH%u%c ", message_number(fmt), severity);
     const char *name = arg0 ? arg0 : "zash";
     size_t nlen = strlen(name);
-    out_shown(&out2, name, nlen < WARN_NAME_MAX ? nlen : WARN_NAME_MAX);
-    if (nlen > WARN_NAME_MAX)
+    size_t nshown = shown_head(name, nlen, WARN_NAME_MAX);
+    out_shown(&out2, name, nshown);
+    if (nshown < nlen)
         out_puts(&out2, "...");
     if (!opt.interactive && cur_lineno > 0)
         out_printf(&out2, ": line %d", cur_lineno);
@@ -759,10 +799,11 @@ static void vwarn(const char *fmt, va_list ap, char severity) {
     }
     va_end(again);
     size_t tlen = (size_t)len;
-    if (tlen > WARN_TEXT_MAX) {
-        out_shown(&out2, text, WARN_TEXT_HEAD);
+    if (shown_width(text, tlen) > WARN_TEXT_MAX) {
+        size_t tail = shown_tail(text, tlen, WARN_TEXT_TAIL);
+        out_shown(&out2, text, shown_head(text, tlen, WARN_TEXT_HEAD));
         out_puts(&out2, "...");
-        out_shown(&out2, text + tlen - WARN_TEXT_TAIL, WARN_TEXT_TAIL);
+        out_shown(&out2, text + tlen - tail, tail);
     } else {
         out_shown(&out2, text, tlen);
     }

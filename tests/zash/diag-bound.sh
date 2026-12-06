@@ -14,3 +14,9 @@ x=$($m 2>&1 | cat)
 echo "not found in a stage: bounded: $([ ${#x} -lt 4096 ] && echo yes)"
 x=$(cat 2>&1 <"$n")
 echo "redirection: status $?, bounded: $([ ${#x} -lt 4096 ] && echo yes)"
+# The bounds count a control character as the two bytes it is shown as
+# (^A), so a name made of them is held to the same size.  It once came
+# to 6 KiB, more than a one-page pipe holds.
+c=$(awk 'BEGIN { for (i = 0; i < 3000; i++) printf "%c", 1 }')
+x=$("$c" 2>&1)
+echo "control characters: status $?, bounded: $([ ${#x} -lt 4096 ] && echo yes)"
