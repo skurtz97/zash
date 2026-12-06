@@ -14,8 +14,8 @@ On Linux, `make bench`: the body benchmarks, then the start-up table.
 On z/OS (ASCII build), from the source directory:
 
 ```sh
-export PATH=/bin:/usr/bin TMPDIR=$HOME/tmp _BPXK_AUTOCVT=ON
-sh bench/run.sh "$(pwd)/zash" /bin/sh bash zsh oksh
+export PATH=/bin:/usr/bin:$PATH TMPDIR=$HOME/tmp _BPXK_AUTOCVT=ON
+sh bench/run.sh ./zash /bin/sh bash zsh oksh
 sh bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
 ```
 
@@ -29,9 +29,13 @@ chtag -tc ISO8859-1 bench/startup.sh
 
 Three things about that line are not optional:
 
-- Every shell is an absolute path. `run.sh` changes to a work directory
-  before running anything, so a relative `./zash` prints `n/a` in every
-  row.
+- IBM's `/bin` and `/usr/bin` come first in `PATH`, so the scripts get
+  IBM's `awk` and `sed`. The rest of `PATH` stays after them: `run.sh`
+  looks a bare name such as `bash` up there, and stops with "not found"
+  when it is not. A path such as `./zash` is made absolute, because
+  `run.sh` changes to a work directory before running anything. (Before
+  2026-12-05 a bare name was taken as a file in the current directory,
+  so `bash` printed `n/a` in every row.)
 - `_BPXK_AUTOCVT=ON`. The scripts are tagged ISO8859-1. Without it,
   /bin/sh and the other shells cannot read them and fail with
   `FSUM7332 syntax error: got ), expecting Newline`. zash is not

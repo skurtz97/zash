@@ -20,7 +20,13 @@ shells=
 labels=
 for a in "$@"; do
     p=${a%%=*}
-    case $p in /*) ;; *) p=$(pwd)/$p ;; esac # we chdir to a work directory
+    # A path is made absolute (the benchmarks run in a work directory); a
+    # bare name such as `bash` is looked up on PATH, as a command would be.
+    case $p in
+    /*) ;;
+    */*) p=$(pwd)/$p ;;
+    *) p=$(command -v "$p") || { echo "run.sh: $a: not found" >&2; exit 2; } ;;
+    esac
     case $a in *=*) l=${a#*=} ;; *) l= ;; esac
     [ -n "$l" ] || l=${p##*/}
     [ "$p" = /bin/sh ] && [ "$(uname -s)" = OS/390 ] && l='z/OS sh'
