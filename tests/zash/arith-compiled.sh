@@ -77,11 +77,12 @@ x ? y : z = 7
 '
 printf '%s\n' "$cases" | while IFS= read -r e; do
     [ -n "$e" ] || continue
+    printf '[%s]\n' "$e"
     "$TSH" -c '
         x=5 y=3 z=0 n=-7 s=abc r=x q=r big=9223372036854775807 h=0x1f o=017 e=
         typeset -i ti=4
         for k in 1 2 3; do
             v=$(( '"$e"' )) || { echo "  $k: error, status $?"; break; }
             echo "  $k: $v x=$x y=$y z=$z ti=$ti w=${w-unset}"
-        done' 2>/dev/null | sed "1s/^/[$e]\n/"
+        done' 2>/dev/null
 done

@@ -26,11 +26,11 @@
   1: 5 x=6 y=3 z=0 ti=4 w=unset
   2: 6 x=7 y=3 z=0 ti=4 w=unset
   3: 7 x=8 y=3 z=0 ti=4 w=unset
-[x  y++]
+[x && y++]
   1: 1 x=5 y=4 z=0 ti=4 w=unset
   2: 1 x=5 y=5 z=0 ti=4 w=unset
   3: 1 x=5 y=6 z=0 ti=4 w=unset
-[z  y++]
+[z && y++]
   1: 0 x=5 y=3 z=0 ti=4 w=unset
   2: 0 x=5 y=3 z=0 ti=4 w=unset
   3: 0 x=5 y=3 z=0 ti=4 w=unset
@@ -42,15 +42,29 @@
   1: 1 x=5 y=3 z=0 ti=4 w=unset
   2: 1 x=5 y=3 z=0 ti=4 w=unset
   3: 1 x=5 y=3 z=0 ti=4 w=unset
-sed: -e expression #1, char 14: number option to 's' command may not be zero
-sed: -e expression #1, char 14: number option to 's' command may not be zero
-sed: -e expression #1, char 17: number option to 's' command may not be zero
-sed: -e expression #1, char 13: number option to 's' command may not be zero
-sed: -e expression #1, char 9: unknown option to 's'
+[z && 1/0]
+  1: 0 x=5 y=3 z=0 ti=4 w=unset
+  2: 0 x=5 y=3 z=0 ti=4 w=unset
+  3: 0 x=5 y=3 z=0 ti=4 w=unset
+[x || 1/0]
+  1: 1 x=5 y=3 z=0 ti=4 w=unset
+  2: 1 x=5 y=3 z=0 ti=4 w=unset
+  3: 1 x=5 y=3 z=0 ti=4 w=unset
+[x ? 1 : 1/0]
+  1: 1 x=5 y=3 z=0 ti=4 w=unset
+  2: 1 x=5 y=3 z=0 ti=4 w=unset
+  3: 1 x=5 y=3 z=0 ti=4 w=unset
+[z ? 1/0 : 2]
+  1: 2 x=5 y=3 z=0 ti=4 w=unset
+  2: 2 x=5 y=3 z=0 ti=4 w=unset
+  3: 2 x=5 y=3 z=0 ti=4 w=unset
+[1/z]
+[x % z]
 [x ? (y ? x : z) : (y = 100)]
   1: 5 x=5 y=3 z=0 ti=4 w=unset
   2: 5 x=5 y=3 z=0 ti=4 w=unset
   3: 5 x=5 y=3 z=0 ti=4 w=unset
+[x > y ? x -= 1 : y -= 1]
 [w = x ** 2 ** 2]
   1: 625 x=5 y=3 z=0 ti=4 w=625
   2: 625 x=5 y=3 z=0 ti=4 w=625
@@ -71,7 +85,7 @@ sed: -e expression #1, char 9: unknown option to 's'
   1: -32 x=5 y=3 z=0 ti=4 w=unset
   2: -32 x=5 y=3 z=0 ti=4 w=unset
   3: -32 x=5 y=3 z=0 ti=4 w=unset
-[~n ^ x | y  7]
+[~n ^ x | y & 7]
   1: 3 x=5 y=3 z=0 ti=4 w=unset
   2: 3 x=5 y=3 z=0 ti=4 w=unset
   3: 3 x=5 y=3 z=0 ti=4 w=unset
@@ -79,7 +93,7 @@ sed: -e expression #1, char 9: unknown option to 's'
   1: 0 x=5 y=3 z=0 ti=4 w=unset
   2: 0 x=5 y=3 z=0 ti=4 w=unset
   3: 0 x=5 y=3 z=0 ti=4 w=unset
-[x <= y || x >= y  x != y]
+[x <= y || x >= y && x != y]
   1: 1 x=5 y=3 z=0 ti=4 w=unset
   2: 1 x=5 y=3 z=0 ti=4 w=unset
   3: 1 x=5 y=3 z=0 ti=4 w=unset
@@ -111,6 +125,12 @@ sed: -e expression #1, char 9: unknown option to 's'
   1: 358 x=5 y=3 z=0 ti=4 w=unset
   2: 358 x=5 y=3 z=0 ti=4 w=unset
   3: 358 x=5 y=3 z=0 ti=4 w=unset
+[8#9]
+[0x]
+[1 +]
+[(1]
+[x = = 2]
+[++x++]
 [ti += 5]
   1: 9 x=5 y=3 z=0 ti=9 w=unset
   2: 14 x=5 y=3 z=0 ti=14 w=unset
@@ -139,7 +159,10 @@ sed: -e expression #1, char 9: unknown option to 's'
   1: 8 x=8 y=3 z=0 ti=4 w=unset
   2: 11 x=11 y=3 z=0 ti=4 w=unset
   3: 14 x=14 y=3 z=0 ti=4 w=unset
-sed: -e expression #1, char 61: unknown option to 's'
+[x <<= 2, x >>= 1, x |= 8, x &= 12, x ^= 3, x %= 5, x /= 2]
+  1: 0 x=0 y=3 z=0 ti=4 w=unset
+  2: 0 x=0 y=3 z=0 ti=4 w=unset
+  3: 0 x=0 y=3 z=0 ti=4 w=unset
 [x == 5 ? y : z ? 1 : 2]
   1: 3 x=5 y=3 z=0 ti=4 w=unset
   2: 3 x=5 y=3 z=0 ti=4 w=unset
@@ -148,32 +171,33 @@ sed: -e expression #1, char 61: unknown option to 's'
   1: 2 x=5 y=3 z=0 ti=4 w=unset
   2: 2 x=5 y=3 z=0 ti=4 w=unset
   3: 2 x=5 y=3 z=0 ti=4 w=unset
-[y--  x--]
+[y-- && x--]
   1: 1 x=4 y=2 z=0 ti=4 w=unset
   2: 1 x=3 y=1 z=0 ti=4 w=unset
   3: 1 x=2 y=0 z=0 ti=4 w=unset
-[(z  (y = 4)) || (x = 6)]
+[(z && (y = 4)) || (x = 6)]
   1: 1 x=6 y=3 z=0 ti=4 w=unset
   2: 1 x=6 y=3 z=0 ti=4 w=unset
   3: 1 x=6 y=3 z=0 ti=4 w=unset
-[z  (y = 4) || (x = 6)]
+[z && (y = 4) || (x = 6)]
   1: 1 x=6 y=3 z=0 ti=4 w=unset
   2: 1 x=6 y=3 z=0 ti=4 w=unset
   3: 1 x=6 y=3 z=0 ti=4 w=unset
-sed: -e expression #1, char 16: number option to 's' command may not be zero
+[x = 3, 1/0]
+[x = 9, y +]
 [z ? s : 1]
   1: 1 x=5 y=3 z=0 ti=4 w=unset
   2: 1 x=5 y=3 z=0 ti=4 w=unset
   3: 1 x=5 y=3 z=0 ti=4 w=unset
-[z  s]
+[z && s]
   1: 0 x=5 y=3 z=0 ti=4 w=unset
   2: 0 x=5 y=3 z=0 ti=4 w=unset
   3: 0 x=5 y=3 z=0 ti=4 w=unset
-[0  big2]
+[0 && big2]
   1: 0 x=5 y=3 z=0 ti=4 w=unset
   2: 0 x=5 y=3 z=0 ti=4 w=unset
   3: 0 x=5 y=3 z=0 ti=4 w=unset
-[x  z ? n : y]
+[x && z ? n : y]
   1: 3 x=5 y=3 z=0 ti=4 w=unset
   2: 3 x=5 y=3 z=0 ti=4 w=unset
   3: 3 x=5 y=3 z=0 ti=4 w=unset
@@ -197,8 +221,10 @@ sed: -e expression #1, char 16: number option to 's' command may not be zero
   1: 4 x=4 y=3 z=0 ti=4 w=unset
   2: 3 x=3 y=3 z=0 ti=4 w=unset
   3: 2 x=2 y=3 z=0 ti=4 w=unset
+[x--y]
 [x - -y]
   1: 8 x=5 y=3 z=0 ti=4 w=unset
   2: 8 x=5 y=3 z=0 ti=4 w=unset
   3: 8 x=5 y=3 z=0 ti=4 w=unset
+[x ? y : z = 7]
 [status 0]
