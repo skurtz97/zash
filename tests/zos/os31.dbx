@@ -14,14 +14,14 @@
 #             LCA, whose 'LCA ' eyecatcher sits at +0.  dbx cannot chain two
 #             loads, so only the LAA is printed; follow it up by hand.
 #
-#   +0x7c     the BASR, i.e. after the two chain-terminating stores at
+#   +0x80     the BASR, i.e. after the two chain-terminating stores at
 #             +0x2c/+0x30.  The 72-byte save area at R13 then has a zero
 #             back-chain (SAVE+4) and a zero forward-chain (SAVE+8), so a
 #             dump walk that follows the 31-bit chain stops here instead of
 #             walking into a stale frame.
 
 stopi at &ZASHOS31
-stopi at (&ZASHOS31+0x7c)
+stopi at (&ZASHOS31+0x80)
 run -c 'alloc "dd(ino) da(x.y) shr"'
 
 # --- entry: CEELCA_SAVSTACK set by the caller ---

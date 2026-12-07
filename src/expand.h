@@ -27,5 +27,6 @@ void glob_expand(const char *pat, void (*add)(void *ctx, const char *path),
 
 /* arith.c */
 intmax_t arith_eval(const char *expr);
+void arith_unwind(void);
 
 #endif

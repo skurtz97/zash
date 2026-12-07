@@ -233,13 +233,14 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
                             void **mvs_out, const fdplan *p) {
     switch (r->op) {
     case R_IN:
-        *fdp = sys_mvs_open_in(target);
+        *fdp = sys_mvs_open_in(target, var_get("TMPDIR"));
         break;
     case R_OUT:
     case R_CLOBBER:
     case R_APPEND:
         *fdp = sys_mvs_open_out(target, r->op == R_APPEND,
-                                r->op == R_OUT && opt.noclobber, mvs_out);
+                                r->op == R_OUT && opt.noclobber,
+                                var_get("TMPDIR"), mvs_out);
         break;
     default:
         errno = ENOTSUP;

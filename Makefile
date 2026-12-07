@@ -309,9 +309,9 @@ dump:
 	    && echo 'PASS 31-bit save chain terminated, caller registers restored' \
 	    || { echo 'FAIL save/restore sequence missing'; exit 1; }
 	@echo '== caller: CEELCA_SAVSTACK brackets the call'
-	@grep -n -E 'Load ZASHOS31|stg 4,32[(]2[)]|balr 14,15|mvghi 32[(]2[)],0' \
+	@grep -n -E 'Load ZASHOS31|stg 4,32[(][0-9]+[)]|balr 14,15|mvghi 32[(][0-9]+[)],0' \
 	    $(DUMPDIR)/sys_zos.s
-	@awk '/stg 4,32[(]2[)]/{s=NR} /balr 14,15/{b=NR} /mvghi 32[(]2[)],0/{m=NR} \
+	@awk '/stg 4,32[(][0-9]+[)]/{s=NR} /balr 14,15/{b=NR} /mvghi 32[(][0-9]+[)],0/{m=NR} \
 	    END{exit !(s && b && m && s<b && b<m)}' $(DUMPDIR)/sys_zos.s \
 	    && echo 'PASS SAVSTACK stored before the BALR, cleared after return' \
 	    || { echo 'FAIL CEELCA_SAVSTACK bracket'; exit 1; }

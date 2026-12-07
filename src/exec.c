@@ -2109,7 +2109,7 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         /* $(<file): read the file ourselves (including MVS data sets/DDs). */
         const char *path = expand_string(r->target->parts, XS_TILDE);
         int fd = (path[0] == '/' && path[1] == '/' && sys_is_mvs_path(path))
-                     ? sys_mvs_open_in(path)
+                     ? sys_mvs_open_in(path, var_get("TMPDIR"))
                      : sys_open(path, O_RDONLY, 0);
         if (fd < 0) {
             sh_warn("cannot open %s: %s", path, strerror(errno));

@@ -922,7 +922,7 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
     size_t sp = 0;
     for (const ainsn *i = code; i < code + n; i++) {
         /* compile() made sure of it (emit()). */
-        if (sp < aop_needs[i->op] || sp >= astack_max)
+        if (sp < aop_needs[i->op] || sp > astack_max)
             UNREACHABLE();
         switch (i->op) {
         case A_NUM:
@@ -1006,9 +1006,8 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
  * costs only its hash, and does not push out an expression that a loop
  * keeps using.  A slot in use by a running expression (a variable's value
  * can be an expression, and assigning to an integer variable evaluates
- * one) is not replaced under it.  If an error unwinds through the run,
- * the slot stays marked in use: it keeps working, it is only never
- * replaced.
+ * one) is not replaced under it.  arith_unwind() clears busy on an
+ * exception unwind so erroring expressions never wedge slots.
  */
 
 /** @brief Slots in the cache. */
@@ -1028,6 +1027,12 @@ typedef struct acache {
 } acache;
 
 static acache acache_tab[acache_slots];
+
+/** @brief Clear busy flags across all cache slots on exception unwind. */
+void arith_unwind(void) {
+    for (unsigned i = 0; i < acache_slots; i++)
+        acache_tab[i].busy = 0;
+}
 
 /**
  * @brief Compile a slot's text into it.

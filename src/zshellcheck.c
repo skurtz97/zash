@@ -22,6 +22,7 @@
 #include "parser.h"
 
 #include "exec.h"
+#include "expand.h"
 #include "interact.h"
 #include "sys.h"
 #include "var.h"
@@ -44,6 +45,7 @@ int cur_lineno;
 redirsave *redir_top;
 varscope *var_scope;
 
+void arith_unwind(void) {}
 void redir_unwind(redirsave *to) { (void)to; }
 void scope_unwind(varscope *to) { (void)to; }
 void trap_poll(void) {}

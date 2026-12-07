@@ -86,3 +86,29 @@ printf '%s\n' "$cases" | while IFS= read -r e; do
             echo "  $k: $v x=$x y=$y z=$z ti=$ti w=${w-unset}"
         done' 2>/dev/null
 done
+
+# Errors that unwind out of a compiled run (division by zero, a readonly
+# assignment, a variable whose value is a failing expression) release the
+# slot: the same texts and others still evaluate right afterwards.
+"$TSH" -c '
+    readonly ro=1
+    i=0
+    while [ "$i" -lt 80 ]; do
+        command eval "echo \$((1 / 0 + $i))" 2>/dev/null && exit 1
+        command eval "echo \$((1 / 0 + $i))" 2>/dev/null && exit 1
+        command eval "echo \$((ro = $i))" 2>/dev/null && exit 1
+        command eval "echo \$((ro = $i))" 2>/dev/null && exit 1
+        i=$((i + 1))
+    done
+    e="1 / 0"
+    command eval "echo \$((e))" 2>/dev/null && exit 1
+    command eval "echo \$((e))" 2>/dev/null && exit 1
+    sum=0
+    i=0
+    while [ "$i" -lt 80 ]; do
+        eval "v=\$((1 + $i)); v=\$((1 + $i)); v=\$((1 + $i))"
+        sum=$((sum + v))
+        i=$((i + 1))
+    done
+    echo "cache_recover_sum=$sum"
+'

@@ -509,6 +509,8 @@ static size_t find_first(const char *s, size_t n, const char *lit, size_t ll) {
  * @return Its offset, or `n + 1` if it does not occur.
  */
 static size_t find_last(const char *s, size_t n, const char *lit, size_t ll) {
+    if (!ll)
+        return n;
     if (ll > n)
         return n + 1;
     for (size_t i = n - ll + 1; i-- > 0;) {

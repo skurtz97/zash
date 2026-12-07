@@ -4,10 +4,10 @@
 # it leaves behind has ZASHOS31 in the traceback and the 72-byte save area
 # in its storage.
 #
-# BASR is at stub+0x7c (build/dump/zos_os31.lst); R15 holds the callee.
+# BASR is at stub+0x80 (build/dump/zos_os31.lst); R15 holds the callee.
 
 stopi at &ZASHOS31
-stopi at (&ZASHOS31+0x7c)
+stopi at (&ZASHOS31+0x80)
 run -c 'alloc "dd(ino) da(x.y) shr"'
 listi
 print $r4

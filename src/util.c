@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "expand.h"
 #include "var.h"
 #include "parser.h"
 #include "charset.h"
@@ -648,6 +649,7 @@ void unwind_save(unwind *u) {
  *        and send diagnostics to the descriptor they went to then.
  */
 void unwind_restore(const unwind *u) {
+    arith_unwind();
     redir_unwind(u->redir);
     scope_unwind(u->scope);
     input_unwind(u->input);

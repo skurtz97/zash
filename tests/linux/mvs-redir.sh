@@ -43,4 +43,21 @@ echo "missing status: $?"
 # 8. Read/write (<>) returns unsupported cleanly
 (cat <> "//'SKURTZ.TEST.SEQ'") 2>/dev/null
 echo "rdwr status: $?"
+
+# 9. Unexported shell variable TMPDIR is honored (consistently with heredoc_open)
+mkdir -p tmpdir
+(
+    unset TMPDIR
+    ZASH_TEST_MVSDIR="$PWD/mvs" "$TSH" <<'INNER'
+TMPDIR="$PWD/no-such-tmp"
+(echo "nope" > "//'SKURTZ.TEST.TMP'") 2>/dev/null
+echo "unexported bad tmpdir out status: $?"
+TMPDIR="$PWD/tmpdir"
+echo "from unexported tmpdir" > "//'SKURTZ.TEST.TMP'"
+cat < "//'SKURTZ.TEST.TMP'"
+TMPDIR="$PWD/no-such-tmp"
+(cat < "//'SKURTZ.TEST.TMP'") 2>/dev/null
+echo "unexported bad tmpdir in status: $?"
+INNER
+)
 END
