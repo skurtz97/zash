@@ -41,8 +41,9 @@ level.
   holds up to 162 full data set names in one CAS trip (`(8192 - 14 - 50) / 50`)
   -- well below 32 KB/64 KB -- with zero persistent 31-bit storage held between
   searches.
-- **CAS rate-limit & short-lived cache**: `sys_catalog_list()` enforces a
-  500 ms monotonic cooldown between live `IGGCSI00` calls, and `complete.c`
+- **CAS rate-limit & short-lived cache**: `sys_catalog_list()` keeps live
+  `IGGCSI00` calls at least 150 ms apart (monotonic clock; a search that
+  comes sooner waits out the remainder rather than failing), and `complete.c`
   caches the last CSI query for 5 seconds so repeated Tab presses or narrowing
   a non-truncated prefix answer from memory with **zero** extra CAS calls.
 - **Single filter key & closest-to-pattern sorting**: `HLQ.**`, `HLQ.PRE*.**`,
@@ -182,7 +183,7 @@ design:
   EBCDIC utilities (`/bin/cat`, `/bin/sed`) and ASCII utilities (`zash`
   builtins, zopen tools) read and write it in their own character set
   with no conversion step in between.
-- **Verified on CBT (z/OS 29.00, 2026-11-30)**: under `-fzos-le-char-mode=ascii`,
+- **Verified on z/OS 3.1 (2026-11-30)**: under `-fzos-le-char-mode=ascii`,
   `fopen("//'DSN'", "r")` and `fopen("//'DSN'", "w")` still speak raw
   IBM-1047 with `0x15` as the record delimiter. `sys_mvs_open_in()` therefore
   converts with `mvs_from_ebcdic()` after `fread()`, and `sys_mvs_close_out()`

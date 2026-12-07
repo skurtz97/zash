@@ -140,7 +140,7 @@ One directory, one module per file, each with a narrow header.
 | `complete.c` | completion candidates for the built-in editor |
 | `mvsfmt.c`, `mvsfmt.h` | big-endian decoders for IGGCSI00, PDS directories, TIOT, and EBCDIC/ASCII helpers |
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O) |
-| `zos_os31.S` | AMODE 64-to-31 `BASSM` thunk (`ZASHOS31`) for AMODE 31 services (`IGGCSI00`, `BPXWDY2`) |
+| `zos_os31.S` | `RMODE 31` HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
 | `main.c` | startup, options, exit |
 | `zshellcheck.c` | the portability checker, a separate program ([zshellcheck](#zshellcheck)) |
 
@@ -483,8 +483,8 @@ and backslash escapes are always interpreted.
 
 ## The z/OS layer
 
-`sys_zos.c` is the only C file that knows about z/OS, and the whole
-z/OS layer is C: there is no assembler left in the tree. It provides:
+`sys_zos.c` is the only C file that knows about z/OS, paired with
+`zos_os31.S` for AMODE 31 OS-linkage calls. It provides:
 
 - `sys_spawn()`: `spawn()` with `fd_map` taken from the fd plan and a
   `struct inheritance` for signal defaults and process group.
@@ -509,7 +509,7 @@ z/OS has to ASan. In that mode two signal tests (`posix/traps`,
 `scripts/signals`) fail, because a self-`kill` no longer ends the shell
 the way it does under `zos-check`; they pass in `zos-check` and pass
 individually under the same run options, and they have not been rewritten
-to allow for the mode. `sys_zos.c` hardware verification is complete on z/OS 3.1 (`cbt`):
+to allow for the mode. `sys_zos.c` hardware verification is complete on z/OS 3.1:
 deferred tags with `_BPXK_AUTOCVT=OFF` writers, `SETCVTON` with `pccsid=0`
 across `spawn()`, explicit `fccsid=1047` on untagged EBCDIC scripts,
 `__ae_autoconvert_state()`, `sys_info()` control-block offsets, TIOT DD
@@ -585,7 +585,7 @@ conversion CPU is paid only where tag and program CCSID differ, as with
 `/bin/sh`. `bench/tagging.sh` measures it on z/OS against `/bin/sh` and
 bash.
 
-All tagging and conversion paths above are verified on z/OS 3.1 (`cbt`).
+All tagging and conversion paths above are verified on z/OS 3.1.
 
 ### MVS names: completion, redirection, and the catalog
 
@@ -611,39 +611,43 @@ Managing Catalogs warns that such a high-level qualifier can select
 several catalogs at once, with `**` meaning every user catalog. A Tab
 key is no reason to ask that of the catalog address space.
 
-One catalog search per Tab (`PREFIX**`), protected by a 500 ms CAS
-cooldown and a 5-second query cache in `src/complete.c` so rapid Tab
-presses never hammer the Catalog Address Space. Filter keys are
+One catalog search per Tab (`PREFIX**`), at least 150 ms apart (a
+search that comes sooner waits out the rest instead of failing) and
+behind a 5-second query cache in `src/complete.c`, so rapid Tab presses
+never hammer the Catalog Address Space. Filter keys are
 validated before the catalog is asked (`csi_filter_ok()`): 1-44
 characters, qualifiers of 1-8, legal characters, and a first qualifier
 that is not all wildcard.
 
 The catalog search interface (`IGGCSI00`) and dynamic allocation
 (`BPXWDY2`) are AMODE 31 services. Because zash is 64-bit XPLINK, both
-are called through `src/zos_os31.S` (`ZASHOS31`), a small RMODE 24
-HLASM thunk that validates below-the-bar addresses (`__malloc31`),
-switches to AMODE 31 with `BASSM`, invokes the service with a standard
-OS parameter list, and switches back. `fetch()` loads each module on
-first use using an ordinary ASCII string literal (`"IGGCSI00"`,
-`"BPXWDY2 "`) since `-fzos-le-char-mode=ascii` remaps `fetch` to
-`__fetch_a`.
+are called through `src/zos_os31.S` (`ZASHOS31`), a small `RMODE 31`
+HLASM thunk. `fetch()` in AMODE 64 cannot load an AMODE 31 MVS module,
+so the thunk does it: it validates that the caller's block is below the
+bar (`__malloc31`), switches to AMODE 31 with `SAM31`, `LOAD`s the module
+on first use from the blank-padded IBM-1047 name in the block
+(`IGGCSI00`, `BPXWDY2 `), calls it with `BASR R14,R15` and a standard OS
+parameter list, and switches back with `SAM64`. Each `SAM64` is followed
+by `LLGTR R13,R13`, so a high half left dirty in AMODE 31 is cleared
+before R13 is used as a 64-bit address.
 
 The searches are narrow on purpose:
 
-- `CSIS1CAT` is `Y`, so a search touches one catalog and then the master
-  catalog.
+- `CSIS1CAT` is `Y`, so a search touches one catalog only (preventing
+  searching the master catalog after the user catalog).
 - The entry types are non-VSAM, generation data group and data set,
   cluster, alternate index and VSAM path (`ABCGHR`). Blank would add
   user catalog connectors and aliases, and those are not data set names.
 - The work area is 8 KB (`CSI_WORK` = 8192 bytes) and zash makes a
   single call (up to ~162 entries, capped cleanly without resume loops)
   to keep CAS load minimal.
-- The request asks for one field, `VOLSER`, as IBM's samples do. Catalog
+- `CSINUMEN` is `0` (no requested fields), so Catalog Management returns
+  50-byte name-only records without touching VOLSER/VVDS data. Catalog
   entries (type `0`) and entries in error (flag X'40') are skipped.
-- Failure is final. `csi_call()` catches `SIGABND`, `SIGSEGV`,
+- Failure is final. `os31_call_guarded()` catches `SIGABND`, `SIGSEGV`,
   `SIGILL`, `SIGFPE` and `SIGBUS` via `sigsetjmp(..., 1)` for the
-  duration of the call; an abend retires `csi_dead` so later Tabs
-  return immediately without retrying.
+  duration of the call; an abend retires `csi_dead` (or `bpx_dead`) so
+  later calls return immediately without retrying.
 
 PDS directories are read with `fopen("//'DSN'", "rb,recfm=u,blksize=256")`
 and decoded block by block. DD names come from walking the TIOT
@@ -656,7 +660,7 @@ implemented by staging through a `IBM-1047`-tagged temp file in
 `$TMPDIR` and converting between ASCII and EBCDIC on `fopen("//...")`
 (see `docs/mvs-redirection.md`). Catalog search, PDS and PDSE (`DSNTYPE(LIBRARY)`) member listing,
 TIOT DD completion, `alloc`/`free`, and MVS/DD redirection are all
-verified on z/OS 3.1 (`cbt`).
+verified on z/OS 3.1.
 
 ### Per-command z/OS options
 
@@ -1107,8 +1111,8 @@ terminal that is the default (`jobs.c`).
 ## Open questions
 
 - Should `set -o shareas` become the default once measured on z/OS?
-  **Decided: keep opt-in.** Measured on an idle z/OS 3.1 LPAR (`cbt`,
-  load `0.00`, 64-bit C run-time in dynamic LPA): `_BPX_SHAREAS=NO` vs
+  **Decided: keep opt-in.** Measured on an idle z/OS 3.1 LPAR (load
+  `0.00`, 64-bit C run-time in dynamic LPA): `_BPX_SHAREAS=NO` vs
   `YES` vs `REUSE` vs `set -o shareas` read `0.63 / 0.60 / 0.60 / 0.64 s`
   on 2000 external spawns, `0.80 / 0.82 / 0.78 / 0.80 s` on `pipeline`,
   and `0.19 / 0.18 / 0.18 / 0.19 s` on `deploy`. With the C run-time in
