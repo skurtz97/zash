@@ -161,8 +161,9 @@ bool sys_dd_names(mvs_name_fn *fn, void *arg);
 int sys_dynalloc(const char *request, char *msg, size_t msglen);
 
 bool sys_is_mvs_path(const char *path);
-int sys_mvs_open_in(const char *path);
-int sys_mvs_open_out(const char *path, bool append, bool noclobber, void **out);
+int sys_mvs_open_in(const char *path, const char *tmpdir);
+int sys_mvs_open_out(const char *path, bool append, bool noclobber,
+                     const char *tmpdir, void **out);
 int sys_mvs_out_fd(const void *out);
 bool sys_mvs_close_out(void *out, bool commit);
 

@@ -715,11 +715,10 @@ bool sys_is_mvs_path(const char *path) {
     return test_env("ZASH_TEST_MVSDIR") != nullptr && mvs_is_path(path);
 }
 
-static int posix_mvs_tmp(void) {
-    const char *dir = getenv("TMPDIR");
+static int posix_mvs_tmp(const char *tmpdir) {
     char tmpl[PATH_MAX];
     int n = snprintf(tmpl, sizeof tmpl, "%s/zashmvsXXXXXX",
-                     dir && *dir ? dir : "/tmp");
+                     tmpdir && *tmpdir ? tmpdir : "/tmp");
     if (n < 0 || (size_t)n >= sizeof tmpl) {
         errno = ENAMETOOLONG;
         return -1;
@@ -735,7 +734,7 @@ static int posix_mvs_tmp(void) {
     return copy;
 }
 
-int sys_mvs_open_in(const char *path) {
+int sys_mvs_open_in(const char *path, const char *tmpdir) {
     char real[PATH_MAX];
     if (!posix_mvs_map(path, real, sizeof real)) {
         errno = EINVAL;
@@ -744,7 +743,7 @@ int sys_mvs_open_in(const char *path) {
     FILE *f = fopen(real, "rb");
     if (!f)
         return -1;
-    int fd = posix_mvs_tmp();
+    int fd = posix_mvs_tmp(tmpdir);
     if (fd < 0) {
         int errnum = errno;
         fclose(f);
@@ -783,7 +782,7 @@ int sys_mvs_open_in(const char *path) {
 }
 
 int sys_mvs_open_out(const char *path, bool append, bool noclobber,
-                     void **out) {
+                     const char *tmpdir, void **out) {
     *out = nullptr;
     char real[PATH_MAX];
     if (!posix_mvs_map(path, real, sizeof real)) {
@@ -798,7 +797,7 @@ int sys_mvs_open_out(const char *path, bool append, bool noclobber,
             return -1;
         }
     }
-    int tfd = posix_mvs_tmp();
+    int tfd = posix_mvs_tmp(tmpdir);
     if (tfd < 0)
         return -1;
     int wfd = sys_dupfd(tfd, SYS_NFD);

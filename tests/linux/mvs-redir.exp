@@ -13,4 +13,7 @@ noclobber status: 2
 overwritten
 missing status: 2
 rdwr status: 2
+unexported bad tmpdir out status: 2
+from unexported tmpdir
+unexported bad tmpdir in status: 2
 [status 0]

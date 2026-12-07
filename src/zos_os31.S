@@ -74,6 +74,7 @@ ZASHOS31 RMODE 31
          LOAD  EPLOC=(R3),ERRET=ZOSFAIL
          SYSSTATE AMODE64=YES
          SAM64
+         LLGTR R13,R13
          ST    R0,EP-SAVE(R13)     R13 = block+SAVE
          LLGT  R2,EP-SAVE(R13)
          LTR   R2,R2
@@ -85,6 +86,7 @@ ZOSCALL  DS    0H
          SAM31
          BASR  R14,R15
          SAM64
+         LLGTR R13,R13
          ST    R15,RC-SAVE(R13)    keep the return code
 ZOSRET   DS    0H
          LLGTR R15,R13             clear dirty high half from AMODE 31
@@ -95,6 +97,7 @@ ZOSRET   DS    0H
          BR    R14
 ZOSFAIL  DS    0H
          SAM64
+         LLGTR R13,R13
          LGHI  R15,NOLOAD
          ST    R15,RC-SAVE(R13)
          J     ZOSRET
