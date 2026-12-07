@@ -89,6 +89,10 @@ PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin
 MANDIR = $(PREFIX)/share/man
 
+# Test helpers (runtest, ptydrive, sleep, ...).  Set before the first rule
+# that names one as a prerequisite: make expands those as it reads them.
+ZTOOLS = build/zos-tools
+
 CLANG_FORMAT = clang-format
 CLANG_TIDY   = clang-tidy
 
@@ -416,8 +420,6 @@ zos-zshellcheck: $(CHECK_SRC) src/sys_zos.c src/mvsfmt.c src/zos_os31.o $(HDRS)
 # /bin/sleep on z/OS takes whole seconds -- "0.3" is an error -- and the
 # tests order background jobs with sub-second sleeps.  The z/OS test runs
 # put a sleep that takes fractions in front of PATH.
-ZTOOLS = build/zos-tools
-
 $(ZTOOLS)/sleep: tests/tools/zos-sleep.c
 	@mkdir -p $(ZTOOLS)
 	$(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
