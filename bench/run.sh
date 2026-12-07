@@ -10,11 +10,36 @@
 # Set BENCH to run only some of the benchmarks: BENCH="report deploy";
 # BENCH=realistic runs the realistic/comprehensive group.
 #
-# CPU time is what a z/OS shop pays for, so that is what is reported; it
-# comes from the `times` builtin and needs nothing beyond POSIX sh and awk.
+# CPU time is what a z/OS shop pays for, so that is what is reported, in
+# seconds to the millisecond.  It comes from build/zos-tools/cpu (built by
+# `make bench`; BENCH_CLOCK names another), which reads getrusage(): a
+# shell's `times` builtin counts in 1/100 s, and most rows cost less than
+# a tenth of a second on z/OS, so its figures were a few ticks each.
+#
+# Each benchmark runs BENCH_R times per shell (default 3) and the lowest
+# CPU time is reported: what disturbs a run (another job on the LPAR or
+# core, cold caches) only ever adds CPU time, so the minimum is the
+# closest to what the script itself costs.
+#
+# Where taskset exists (Linux), the whole run is pinned to one CPU, 0 or
+# BENCH_PIN; BENCH_PIN= turns that off.  Unpinned, a row that starts
+# processes is charged for the scheduler moving them between cores: on a
+# desktop with performance and efficiency cores, pipeline.sh under zash
+# cost 0.77 to 3.16 s of CPU over five runs, most of it system time, and
+# 0.45 s within 1% pinned.  z/OS has no taskset and needs none.
+#
 # With no other shells named, whichever of dash, bash, ksh, zsh and oksh
 # exist are used, or /bin/sh if none does (z/OS, where that is IBM's sh).
+if [ -z "${BENCH_PINNED:-}" ] && [ -n "${BENCH_PIN-0}" ] &&
+    command -v taskset >/dev/null 2>&1; then
+    BENCH_PINNED=1
+    export BENCH_PINNED
+    exec taskset -c "${BENCH_PIN-0}" sh "$0" "$@"
+fi
 here=$(cd "$(dirname "$0")" && pwd)
+cpu=${BENCH_CLOCK:-$here/../build/zos-tools/cpu}
+rounds=${BENCH_R:-3}
+[ -x "$cpu" ] || { echo "run.sh: $cpu is not built; run make bench" >&2; exit 2; }
 [ $# -gt 0 ] || { echo "usage: run.sh shell[=label] [shell ...]" >&2; exit 2; }
 shells=
 labels=
@@ -45,28 +70,12 @@ if [ $# -eq 1 ]; then
     done
     [ -n "$found" ] || { shells=$shells" /bin/sh"; labels=${labels:+$labels|}sh; }
 fi
+# The benchmarks run in $work/run, and a shell's output is captured in
+# $work/out, outside it: a script that cleans up its own directory
+# (realistic/build.sh) must not delete the file being compared.
 work=${TMPDIR:-/tmp}/zash-bench.$$
-mkdir -p "$work" && cd "$work" || exit 1
+mkdir -p "$work/run" && cd "$work/run" || exit 1
 trap 'cd /; rm -rf "$work"' EXIT
-
-# Children's user+sys CPU so far, in seconds.  `times` must run in this
-# shell, not in a substitution, so it goes through a file.  The format
-# differs: ksh88 writes "0m 1.16s", bash "0m1.160s", oksh "0m01.16s".
-cpu() {
-    times >"$work/times"
-    cpu=$(awk 'NR == 2 {
-        t = 0
-        for (i = 1; i <= NF; i++) {
-            v = $i
-            if (v ~ /m/) {
-                split(v, a, "m")
-                t += a[1] * 60
-                if (a[2] != "") { sub(/s$/, "", a[2]); t += a[2] }
-            } else if (v ~ /s$/) { sub(/s$/, "", v); t += v }
-        }
-        printf "%.2f", t
-    }' "$work/times")
-}
 
 # Labels are `|`-separated, so one may contain a space ("z/OS sh").
 printf '%-12s' benchmark
@@ -88,21 +97,34 @@ row() {
     while [ -n "$rest" ]; do
         s=${rest%% *}
         if [ "$s" = "$rest" ]; then rest=; else rest=${rest#* }; fi
-        cpu
-        before=$cpu
-        # On stdin, not as a file name: z/OS zsh reads an ASCII-tagged script
-        # as bytes and fails to parse it, while every shell here reads stdin.
-        got=$($s <"$b" 2>/dev/null)
-        rc=$?
-        cpu
-        after=$cpu
-        [ -n "$want" ] || want=$got
-        if [ $rc -ne 0 ]; then
-            printf '%12s' "n/a" # the shell lacks a feature the test uses
-        elif [ "$got" = "$want" ]; then
-            printf '%12s' "$(awk "BEGIN { printf \"%.2f\", $after - $before }")"
+        best=
+        verdict=
+        n=0
+        while [ $n -lt "$rounds" ]; do
+            n=$((n + 1))
+            # On stdin, not as a file name: z/OS zsh reads an ASCII-tagged
+            # script as bytes and fails to parse it, while every shell here
+            # reads stdin.
+            rm -f "$work/out"
+            us=$("$cpu" "$work/out" "$s" <"$b" 2>/dev/null)
+            rc=$?
+            # No output file at all is a broken run, not an empty answer.
+            [ -f "$work/out" ] || rc=1
+            got=$(cat "$work/out" 2>/dev/null)
+            [ -n "$want" ] || want=$got
+            if [ $rc -ne 0 ]; then
+                verdict=n/a # the shell lacks a feature the test uses
+                break
+            elif [ "$got" != "$want" ]; then
+                verdict=differs
+                break
+            fi
+            if [ -z "$best" ] || [ "$us" -lt "$best" ]; then best=$us; fi
+        done
+        if [ -n "$verdict" ]; then
+            printf '%12s' "$verdict"
         else
-            printf '%12s' "differs"
+            printf '%12s' "$(awk "BEGIN { printf \"%.3f\", $best / 1000000 }")"
         fi
     done
     printf '\n'

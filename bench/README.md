@@ -14,6 +14,7 @@ On Linux, `make bench`: the body benchmarks, then the start-up table.
 On z/OS (ASCII build), from the source directory:
 
 ```sh
+make build/zos-tools/cpu build/zos-tools/now
 export PATH=/bin:/usr/bin:$PATH TMPDIR=$HOME/tmp _BPXK_AUTOCVT=ON
 sh bench/run.sh ./zash /bin/sh bash zsh oksh
 sh bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
@@ -46,6 +47,52 @@ Three things about that line are not optional:
 A full run takes about a minute and is best run detached
 (`nohup ... > bench.txt 2>&1 < /dev/null &`); otherwise an interrupted
 `ssh` session takes the run with it.
+
+## How the CPU time is measured
+
+`run.sh` reports CPU seconds, user plus system, to the millisecond. Each
+benchmark runs three times per shell (`BENCH_R`) and the lowest figure
+is kept. The clock is `build/zos-tools/cpu` (`tests/tools/cpu.c`): it
+forks the shell, waits for it, and takes the difference in
+`getrusage(RUSAGE_CHILDREN)`.
+
+Until 2026-12-06 the harness used the shell's `times` builtin. That
+reports `times()`, which counts in ticks of 1/100 s on both systems, and
+most rows cost under a tenth of a second on z/OS: a figure such as 0.03
+was three ticks, give or take one. The same 20,000-iteration loop read 0
+ticks and about 8,000 µs from `getrusage()`.
+
+What the numbers can be trusted for:
+
+- **z/OS.** Eight runs of `loop`, `strings`, `pipeline` and `spawn` were
+  each within 0.6 to 1.6% of their fastest. Two things the figure leaves
+  out:
+  - The user/system split. z/OS `getrusage()` reports a fixed three
+    quarters of the address space's CPU as user and a quarter as system,
+    whatever the program does (an arithmetic loop and a loop of 5,000
+    redirections split exactly alike), so `cpu` prints only the sum.
+  - Work done in another address space. `times()` and `getrusage()`
+    cover the job step's own TCB and SRB time (z/OS UNIX Assembler
+    Callable Services, BPX1TIM). zFS runs in its own colony address space
+    or in OMVS's, so the CPU it spends on a file the script reads or
+    writes is charged to neither shell. Rows heavy on file I/O undercount
+    on every shell alike.
+- **Linux.** On this desktop (performance and efficiency cores) a row
+  that starts processes is charged for the scheduler moving them between
+  cores: `pipeline` under zash cost 0.77 to 3.16 s over five unpinned
+  runs, 0.45 s within 1% pinned. `run.sh` therefore re-runs itself under
+  `taskset -c 0` when `taskset` exists (`BENCH_PIN` picks the CPU;
+  `BENCH_PIN=` turns pinning off). For before/after comparisons of a
+  change to zash itself, callgrind instruction counts are steadier still.
+
+Neither zoslib nor zopen measures CPU time: zoslib's `clock_gettime()`
+reads the TOD clock with STCKF, which is wall time. The MVS TIMEUSED
+macro gives a task's CPU time to the microsecond as well, but only for
+the calling task, and a benchmark's cost is in a child process, which
+`getrusage()` already covers.
+
+Figures in the top-level README measured before 2026-12-06 were taken
+with the old harness: two decimals, and unpinned on Linux.
 
 ## realistic/comprehensive
 
