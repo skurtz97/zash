@@ -5,7 +5,7 @@ make check        # Linux: functional tests against ./zash
 make asan         # Linux: the same tests against an ASan + UBSan build
 make valgrind     # Linux: the same tests under Valgrind
 make zos-check    # z/OS: functional tests only (no sanitizers there)
-make zos-heapcheck  # z/OS: the same tests with LE heap check zones on
+make zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 
 ./build/zos-tools/runtest -v ./zash pipes   # one group or name pattern, verbose
 ```

@@ -503,13 +503,14 @@ It compiles and runs on z/OS. `make zos-ascii` (the default `make` /
 `make zash` on z/OS) builds 64-bit XPLINK ASCII `./zash` with ibm-clang,
 the build zopen uses (EBCDIC builds have been deprecated and removed).
 `tests/zos/*` drive spawn, pipes, the environment handed to `spawn()`,
-tagging, TSO and the MVS decoders there, and `make zos-heapcheck` runs
-the whole suite under LE `HEAPCHK` and `HEAPZONES`, the nearest thing
-z/OS has to ASan. In that mode two signal tests (`posix/traps`,
-`scripts/signals`) fail, because a self-`kill` no longer ends the shell
-the way it does under `zos-check`; they pass in `zos-check` and pass
-individually under the same run options, and they have not been rewritten
-to allow for the mode. `sys_zos.c` hardware verification is complete on z/OS 3.1:
+tagging, TSO and the MVS decoders there. `make zos-heapcheck`, the
+nearest thing z/OS has to ASan, runs the whole suite twice, because IBM
+advises against using LE's two heap checkers together: once under
+`HEAPCHK(ON)` with heap pools off (HEAPCHK does not look inside pool
+cells) and `STORAGE(FE,DE,NONE)`, so the heap is validated on every
+request, free areas included, and unwritten storage reads as garbage;
+then under `HEAPZONES(32,ABEND,32,ABEND)`, a check zone after every
+element above and below the bar. `sys_zos.c` hardware verification is complete on z/OS 3.1:
 deferred tags with `_BPXK_AUTOCVT=OFF` writers, `SETCVTON` with `pccsid=0`
 across `spawn()`, explicit `fccsid=1047` on untagged EBCDIC scripts,
 `__ae_autoconvert_state()`, `sys_info()` control-block offsets, TIOT DD
@@ -692,7 +693,7 @@ possible is therefore made to run, or at least compile, on Linux:
 - `make zos-lint`: `sys_zos.c` compiled with all warnings against
   `tests/tools/zos-shim/zos_shim.h` (declarations transcribed from the
   z/OS headers), and every other file with the MVS branches forced on.
-- `make mvs-asan`: the whole suite under ASan/UBSan with the MVS
+- `make mvs-paths-linux-asan`: the whole suite under ASan/UBSan with the MVS
   branches on over the Linux platform layer: tagging hooks,
   `_TAG_REDIR_*` prefixes, `ZOS_*` variables.
 - Stand-in catalog. With `ZASH_TEST_CATALOG` naming a file,
@@ -744,7 +745,7 @@ Tests are written with the code, not after it.
 | `make asan`: the suite under ASan + UBSan | memory errors, undefined behaviour | Linux |
 | `make valgrind`: the suite under Valgrind, leak checking on | uninitialised reads, invalid frees, definite leaks | Linux |
 | `make asan` also runs LeakSanitizer | leaks, including memory lost when an error unwinds | Linux |
-| `make mvs-asan`, `make zos-lint`, `make fuzz` | the z/OS code paths, see [Checking z/OS code off z/OS](#checking-zos-code-off-zos) | Linux |
+| `make mvs-paths-linux-asan`, `make zos-lint`, `make fuzz` | the z/OS code paths, see [Checking z/OS code off z/OS](#checking-zos-code-off-zos) | Linux |
 | differential runs against dash, bash, ksh93 and mksh | disagreements on POSIX and ksh behaviour (`tests/posix/` expectations come from dash) | Linux |
 | `clang-tidy` (`make tidy`), `gcc -fanalyzer`, clang static analyzer | defects without a test | Linux |
 
