@@ -248,8 +248,8 @@ static memo_slot *memo_find(uint8_t kind, const char *pat, const char *pend,
     size_t mask = memo.cap - 1;
     for (size_t i = (size_t)(h >> 32) & mask;; i = (i + 1) & mask) {
         memo_slot *e = &memo.slot[i];
-        if (!e->kind || (e->kind == kind && e->pat == k[0] &&
-                         e->pend == k[1] && e->s == k[2] && e->send == k[3]))
+        if (!e->kind || (e->kind == kind && e->pat == k[0] && e->pend == k[1] &&
+                         e->s == k[2] && e->send == k[3]))
             return e;
     }
 }
@@ -317,8 +317,11 @@ static void memo_put(uint8_t kind, const char *pat, const char *pend,
     if (!e->kind)
         memo.used++;
     *e = (memo_slot){(uint32_t)(pat - memo.pbase),
-                     (uint32_t)(pend - memo.pbase), (uint32_t)(s - memo.sbase),
-                     (uint32_t)(send - memo.sbase), kind, result};
+                     (uint32_t)(pend - memo.pbase),
+                     (uint32_t)(s - memo.sbase),
+                     (uint32_t)(send - memo.sbase),
+                     kind,
+                     result};
 }
 
 /**
@@ -552,8 +555,8 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
  */
 bool pat_match(const char *pat, const char *s, const char *send) {
     size_t plen = strlen(pat);
-    if (memo.armed || !has_extglob(pat, plen) ||
-        (uintmax_t)plen > UINT32_MAX || (uintmax_t)(send - s) > UINT32_MAX)
+    if (memo.armed || !has_extglob(pat, plen) || (uintmax_t)plen > UINT32_MAX ||
+        (uintmax_t)(send - s) > UINT32_MAX)
         return pat_match_range(pat, pat + plen, s, send);
     memo.armed = true;
     memo.steps = 0;

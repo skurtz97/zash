@@ -442,6 +442,18 @@ $(ZTOOLS)/now: tests/tools/now.c
 	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/now.c; \
 	fi
 
+# The body benchmarks' clock: CPU time from getrusage(), to the
+# microsecond, where a shell's `times` counts in 1/100 s.  EBCDIC on
+# z/OS for the same reason as `now`.
+$(ZTOOLS)/cpu: tests/tools/cpu.c
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	        -o $@ tests/tools/cpu.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/cpu.c; \
+	fi
+
 # One child at a time, wall and CPU.  `bench/le-init.sh` cannot use a shell
 # loop for that: on z/OS the shell is an LE program, so its children would
 # pay the shell's own LE price instead of the price of a bare start.
@@ -597,7 +609,7 @@ zos-check: zos-ascii zos-zshellcheck $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/run
            $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
-bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn
+bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn $(ZTOOLS)/cpu
 	sh bench/run.sh $$(pwd)/zash
 	sh bench/startup.sh $$(pwd)/zash
 
