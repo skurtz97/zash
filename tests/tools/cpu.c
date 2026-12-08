@@ -2,13 +2,18 @@
  * @file cpu.c
  * @brief CPU time one command costs, in microseconds, for bench/run.sh.
  *
- *   cpu out prog [arg ...]
+ *   cpu timefile prog [arg ...]
  *
- * runs prog with its standard output in the file out, waits for it, and
- * prints the CPU time it and the descendants it waited for were charged:
- * user plus system, in microseconds.  The exit status is prog's (128 plus
- * the signal number if a signal ended it), so the caller can still tell a
- * shell that lacks a feature from one that ran.
+ * runs prog, waits for it, and writes to timefile the CPU time it and the
+ * descendants it waited for were charged: user plus system, in
+ * microseconds.  prog keeps cpu's standard input and output, so the caller
+ * captures its output exactly as it would capture the shell's own: through
+ * a pipe.  On z/OS that matters, because a shell writing to a file
+ * chooses the file's character set itself (zash tags it IBM-1047, the oksh
+ * port writes untagged ASCII), and two right answers would then compare
+ * unequal.  The exit status is prog's (128 plus the signal number if a
+ * signal ended it), so the caller can still tell a shell that lacks a
+ * feature from one that ran.
  *
  * A shell's `times` builtin is not fine enough for this.  It reports
  * times(), which counts in clock ticks of 1/100 s on z/OS and Linux both,
@@ -23,7 +28,6 @@
  * redirections split exactly alike (z/OS 3.1, 2026-12-06).
  */
 #include <errno.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <sys/resource.h>
 #include <sys/time.h>
@@ -40,7 +44,7 @@ static long long total(const struct rusage *r) {
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: cpu out prog [arg ...]\n");
+        fprintf(stderr, "usage: cpu timefile prog [arg ...]\n");
         return 2;
     }
     struct rusage before, after;
@@ -55,13 +59,6 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (pid == 0) {
-        int fd = open(argv[1], O_WRONLY | O_CREAT | O_TRUNC, 0600);
-        if (fd < 0 || dup2(fd, 1) < 0) {
-            perror(argv[1]);
-            _exit(126);
-        }
-        if (fd != 1)
-            close(fd);
         execvp(argv[2], argv + 2);
         perror(argv[2]);
         _exit(127);
@@ -77,7 +74,12 @@ int main(int argc, char **argv) {
         perror("cpu: getrusage");
         return 2;
     }
-    printf("%lld\n", total(&after) - total(&before));
+    FILE *f = fopen(argv[1], "w");
+    if (!f || fprintf(f, "%lld\n", total(&after) - total(&before)) < 0 ||
+        fclose(f) != 0) {
+        perror(argv[1]);
+        return 2;
+    }
     if (WIFEXITED(st))
         return WEXITSTATUS(st);
     return WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 1;

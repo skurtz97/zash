@@ -56,6 +56,14 @@ is kept. The clock is `build/zos-tools/cpu` (`tests/tools/cpu.c`): it
 forks the shell, waits for it, and takes the difference in
 `getrusage(RUSAGE_CHILDREN)`.
 
+Every run starts in a new, empty directory, so no benchmark sees files
+another left behind. The shell's output is captured through a pipe, as
+a command substitution would capture it, and must match the first
+shell's or the cell reads `differs`. A pipe rather than a file because
+on z/OS a shell writing a file picks the file's character set itself
+(zash writes IBM-1047 and tags it, the `oksh` port writes untagged
+ASCII), and two right answers would compare unequal.
+
 Until 2026-12-06 the harness used the shell's `times` builtin. That
 reports `times()`, which counts in ticks of 1/100 s on both systems, and
 most rows cost under a tenth of a second on z/OS: a figure such as 0.03
@@ -91,8 +99,9 @@ macro gives a task's CPU time to the microsecond as well, but only for
 the calling task, and a benchmark's cost is in a child process, which
 `getrusage()` already covers.
 
-Figures in the top-level README measured before 2026-12-06 were taken
-with the old harness: two decimals, and unpinned on Linux.
+The tables in the top-level README were measured with this harness on
+2026-12-07. Figures quoted elsewhere from before 2026-12-06 came from the
+old one: two decimals, and unpinned on Linux.
 
 ## realistic/comprehensive
 

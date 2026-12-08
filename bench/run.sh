@@ -70,12 +70,20 @@ if [ $# -eq 1 ]; then
     done
     [ -n "$found" ] || { shells=$shells" /bin/sh"; labels=${labels:+$labels|}sh; }
 fi
-# The benchmarks run in $work/run, and a shell's output is captured in
-# $work/out, outside it: a script that cleans up its own directory
-# (realistic/build.sh) must not delete the file being compared.
+# Every run starts in a new, empty $work/run, so no benchmark sees what
+# another one left (printf.sh leaves a file named out, where
+# realistic/build.sh wants a directory) and every shell starts from the
+# same state.  A shell's output is captured through a pipe, as a
+# command substitution captures it: written to a file on z/OS, it would
+# come out in whatever character set the shell picks for the file.  The
+# CPU time goes to $work/us, outside $work/run, where a script that
+# cleans up its own directory (realistic/build.sh) cannot delete it.
 work=${TMPDIR:-/tmp}/zash-bench.$$
-mkdir -p "$work/run" && cd "$work/run" || exit 1
+mkdir -p "$work" || exit 1
 trap 'cd /; rm -rf "$work"' EXIT
+fresh() {
+    cd "$work" && rm -rf run && mkdir run && cd run || exit 1
+}
 
 # Labels are `|`-separated, so one may contain a space ("z/OS sh").
 printf '%-12s' benchmark
@@ -105,12 +113,13 @@ row() {
             # On stdin, not as a file name: z/OS zsh reads an ASCII-tagged
             # script as bytes and fails to parse it, while every shell here
             # reads stdin.
-            rm -f "$work/out"
-            us=$("$cpu" "$work/out" "$s" <"$b" 2>/dev/null)
+            rm -f "$work/us"
+            fresh
+            got=$("$cpu" "$work/us" "$s" <"$b" 2>/dev/null)
             rc=$?
-            # No output file at all is a broken run, not an empty answer.
-            [ -f "$work/out" ] || rc=1
-            got=$(cat "$work/out" 2>/dev/null)
+            # No time at all is a broken run (cpu itself failed).
+            us=$(cat "$work/us" 2>/dev/null)
+            [ -n "$us" ] || rc=1
             [ -n "$want" ] || want=$got
             if [ $rc -ne 0 ]; then
                 verdict=n/a # the shell lacks a feature the test uses
