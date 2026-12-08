@@ -12,11 +12,12 @@
 # overflow.
 command -v chtag >/dev/null 2>&1 || exit 77
 
-# The nearest thing z/OS has to ASan: a check zone after every heap
-# element and a heap check on each request, both above the 2 GB bar as
-# well as below.  An overlay abends the shell (U4042) and prints CEE3716I,
-# either of which the loop below counts as a crash.
-_CEE_RUNOPTS='HEAPZONES(0,ABEND,32,ABEND) HEAPCHK(ON)'
+# The nearest thing z/OS has to ASan, as in the first pass of
+# make zos-heapcheck: the heap validated on every request, heap pools off
+# so that nothing escapes the check, new storage filled with X'FE' and
+# freed storage with X'DE'.  Damage abends the shell (U4042) and prints
+# CEE3716I, either of which the loop below counts as a crash.
+_CEE_RUNOPTS='HEAPCHK(ON) HEAPPOOLS(OFF) HEAPPOOLS64(OFF) STORAGE(FE,DE,NONE)'
 export _CEE_RUNOPTS
 
 echo text >of   # so every branch below has a file to look at

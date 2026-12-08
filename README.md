@@ -139,9 +139,10 @@ make other-docs      # spec and doc: the documentation tools z/OS lacks
 
 make zos-ascii       # z/OS default (make, make zash): 64-bit ASCII ./zash
 make zos-check       # z/OS: functional tests only, no sanitizers
-make zos-heapcheck   # z/OS: the same tests with LE heap check zones on
+make zos-heapcheck   # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 make zos-lint        # z/OS code paths compiled on Linux, against shims
-make mvs-asan        # the suite with SYS_MVS forced on, under ASan
+make mvs-paths-linux-asan  # Linux: the suite with the z/OS code paths
+                           # compiled in, under ASan and UBSan
 make zos-debug       # z/OS: unoptimised ./zash-dbg for dbx
 make zos-dbx         # z/OS: run ./zash-dbg under dbx
 make zos-amblist     # z/OS: CSECT map of the program object
@@ -216,14 +217,16 @@ The project is tested at several levels:
 - On z/OS `make zos-check` runs the same behavioural and
   process-accounting tests, plus a z/OS-only group (`tests/zos/`), via the
   parallel C23 test runner (`tests/tools/runtest.c`). There is no ASan,
-  UBSan or Valgrind there, but Language Environment can put a check zone
-  after every heap element and validate the heap on every request, so an
-  overlay becomes a U4042 abend: `make zos-heapcheck` runs the whole suite
-  that way, and `tests/zos/fuzz.sh` runs its own cases under it.
+  UBSan or Valgrind there, but Language Environment has two heap
+  checkers, and either turns damage into a U4042 abend. IBM advises
+  against using them together, so `make zos-heapcheck` runs the whole
+  suite twice: once validating the heap on every request (`HEAPCHK`, heap
+  pools off, new and freed storage filled), once with a check zone after
+  every element (`HEAPZONES`). `tests/zos/fuzz.sh` runs its own cases
+  under the first.
   `zos-check` also puts a bundled `sleep` first in `PATH`, because
   `/bin/sleep` rejects a fractional interval and four tests of job ordering
-  need one. Under the heap checker two signal tests fail, as they do not
-  in `zos-check` (see [DESIGN.md](DESIGN.md#testing)).
+  need one.
 - A debugger is `lldb` on Linux (`make debug`, `make attach`) and
   `dbx` on z/OS (`make zos-debug`, `make zos-dbx`). `make zos-amblist`
   maps the CSECTs of the program object when a module-level question
@@ -293,9 +296,8 @@ history and `fc`). It builds warning-free with Clang as
 C23 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 
 On z/OS it builds 64-bit ASCII with Open XL, passes its suite (including
-the `zos/` group) and debugs with `dbx`. The LE heap-checker run is the
-one exception: two signal tests fail there and pass in `zos-check`.
-`make zos-debug`, `zos-dbx`, `zos-heapcheck` and `zos-amblist` are the
+the `zos/` group) plain and under both LE heap checkers, and debugs with
+`dbx`. `make zos-debug`, `zos-dbx`, `zos-heapcheck` and `zos-amblist` are the
 entry points. See [DESIGN.md](DESIGN.md#roadmap).
 
 CPU seconds (user+sys, children included) on Linux x86-64, `make bench`,

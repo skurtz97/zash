@@ -1,5 +1,5 @@
 # Usage errors of the z/OS-only builtins tag, alloc and free.  These
-# exist only in z/OS builds (and in make mvs-asan's build); elsewhere the
+# exist only in z/OS builds (and in make mvs-paths-linux-asan's build); elsewhere the
 # test is skipped.  The real work is in tests/zos/builtins.sh.
 [ "$(command -v tag)" = tag ] || exit 77
 tag 2>/dev/null; echo "no file: $?"

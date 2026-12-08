@@ -35,10 +35,13 @@
 #
 #   make zos-ascii        z/OS default: 64-bit ASCII build of ./zash (IBM Open XL)
 #   make zos-check        z/OS: the functional test suite (64-bit ASCII)
-#   make zos-heapcheck    z/OS: the same tests under LE heap checking
+#   make zos-heapcheck    z/OS: the same tests twice, under LE HEAPCHK
+#                         and then under LE HEAPZONES
 #   make zos-leakcheck    z/OS: the same tests, LE leak reports into build/leaks
 #   make zos-lint         compile the z/OS code paths on Linux, shim headers
-#   make mvs-asan         the suite with SYS_MVS forced on, under ASan
+#   make mvs-paths-linux-asan
+#                         Linux: the suite with the z/OS (SYS_MVS) code
+#                         paths compiled in, under ASan and UBSan
 #   make zos-debug        z/OS debug build ./zash-dbg (dbx wants -g)
 #   make zos-dbx          z/OS: dbx on ./zash-dbg (BIN=zash-rdbg for the
 #                         optimised build, ARGS='-c "echo hi"')
@@ -397,7 +400,7 @@ zash-mvslint: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) -DZASH_LINT_MVS $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
 	    $(COMMON) src/sys_posix.c $(LDLIBS)
 
-mvs-asan: zash-mvslint $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+mvs-paths-linux-asan: zash-mvslint $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP='perf/startup' \
 	    ./$(ZTOOLS)/runtest ./zash-mvslint
 
@@ -505,12 +508,34 @@ check:
 	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
 
-# z/OS has no ASan, but Language Environment can put a check zone after
-# every heap element and validate the heap on every request, which turns
-# an overlay into a U4042 abend.  Meant for a run on the real system:
+# z/OS has no ASan, but Language Environment has two heap checkers, and
+# IBM advises against running them together (LE Programming Reference,
+# HEAPCHK), so the suite runs once under each.  Either turns damage into a
+# U4042 abend.
+#
+# ZHEAPCHK validates the whole heap on every request.  It does not look
+# inside heap pool cells, so the pools are off.  STORAGE fills new heap
+# with X'FE' and freed heap with X'DE': HEAPCHK then checks the free areas
+# too (a write after free), and a read of storage never written comes back
+# as garbage instead of a lucky zero.  The third STORAGE value, the stack,
+# has no effect on an AMODE 64 stack.
+#
+# ZHEAPZONES puts a 32-byte check zone after every element, below the bar
+# (__malloc31, for the AMODE 31 calls) and above, checked when it is
+# freed.  It covers heap pools as well, so those are left as the site has
+# them.
+#
+# Meant for a run on the real system:
 #   make zos-heapcheck
-zos-heapcheck: $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
-	_CEE_RUNOPTS='HEAPZONES(0,ABEND,32,ABEND) HEAPCHK(ON)' \
+ZHEAPCHK   = HEAPCHK(ON) HEAPPOOLS(OFF) HEAPPOOLS64(OFF) STORAGE(FE,DE,NONE)
+ZHEAPZONES = HEAPZONES(32,ABEND,32,ABEND)
+zos-heapcheck: zos-ascii zos-zshellcheck $(ZTOOLS)/sleep $(ZTOOLS)/csi \
+               $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+	@echo '== pass 1: $(ZHEAPCHK)'
+	_CEE_RUNOPTS='$(ZHEAPCHK)' \
+	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
+	@echo '== pass 2: $(ZHEAPZONES)'
+	_CEE_RUNOPTS='$(ZHEAPZONES)' \
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
 # LE's other checker: no per-call heap walk, but a report at normal
@@ -522,7 +547,8 @@ zos-heapcheck: $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fd
 # for every allocation still live, and that test recurses very deep.
 #
 #   make zos-leakcheck
-zos-leakcheck: zos-ascii $(ZTOOLS)/sleep $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+zos-leakcheck: zos-ascii zos-zshellcheck $(ZTOOLS)/sleep $(ZTOOLS)/csi \
+               $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	@rm -rf build/leaks && mkdir -p build/leaks
 	_CEE_RUNOPTS='HEAPCHK(ON,0,0,16,0)' \
 	    _CEE_DMPTARG="$$(pwd)/build/leaks" \
@@ -704,7 +730,7 @@ clean:
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
 	rm -f zash* zshellcheck* fuzz-mvsfmt compile_commands.json
 
-.PHONY: fuzz zos-lint mvs-asan all check asan valgrind bench compdb format tidy \
+.PHONY: fuzz zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \
         zos-ascii zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
