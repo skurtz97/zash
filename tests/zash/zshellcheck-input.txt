@@ -42,6 +42,12 @@ echo -n no newline
 test a == a
 [ a \< b ]
 alias -t ls
+pushd /tmp
+popd
+dirs -v
+[ -e "//'SYS1.PARMLIB'" ] || :
+test -d //DD:SYSIN || :
+[[ -f "//'A.B(MEM)'" ]] || :
 echo $RANDOM $SECONDS
 command typeset ct=1
 x=${y#@(a|b)}
@@ -64,3 +70,5 @@ time true
 f2() { local_x=1; }
 my_print() { :; }; my_print
 print() { :; }; print redefined
+[ -e //tmp ] || :
+[ -n "//'A.B'" ] || :

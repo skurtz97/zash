@@ -6,6 +6,7 @@
 #ifndef ZASH_EXEC_H
 #define ZASH_EXEC_H
 
+#include <limits.h>
 #include <signal.h>
 
 #include "ast.h"
@@ -68,6 +69,9 @@ enum {
      *  its redirections of 1 and 2 need not move the shell's own
      *  (run_writer()). */
     BI_WRITER = 1u << 3,
+    /** Changes what a command substitution run without a fork cannot put
+     *  back (cmdsub_forkless()): job, trap, alias or limit state. */
+    BI_FORK = 1u << 4,
 };
 
 /**
@@ -120,6 +124,22 @@ enum {
 
 void find_command(const char *name, cmdinfo *ci, unsigned flags);
 void builtin_cd_isolated(int argc, char **argv, int *status);
+
+/** @brief The working directory saved by cwd_save(). */
+typedef struct cwdsave {
+    int fd;          /**< open on ".", above the script's descriptors */
+    bool have_path;  /**< path holds getcwd() */
+    char *curdir;    /**< the logical directory, on the heap */
+    char path[PATH_MAX];
+} cwdsave;
+void cwd_save(cwdsave *c);
+void cwd_restore(cwdsave *c);
+size_t getopts_pos(void);
+void getopts_set_pos(size_t pos);
+
+void forkless_need_fork(void);
+bool forkless_active(void);
+void forkless_before_cd(void);
 void pwd_init(void);
 void func_define(const char *name, node *body, arena *owner, bool ksh);
 bool func_unset(const char *name);

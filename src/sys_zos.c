@@ -728,6 +728,9 @@ bool sys_has_catalog(void) {
  *
  * @return false if the catalog could not be searched.
  */
+static bool csi_run(const char *filter, mvs_name_fn *fn, void *arg,
+                    bool *truncated);
+
 bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
                       bool *truncated) {
     if (truncated)
@@ -749,6 +752,17 @@ bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
         csi_last_ts = now;
         csi_has_called = true;
     }
+    return csi_run(filter, fn, arg, truncated);
+}
+
+/**
+ * @brief One IGGCSI00 search, with no pacing: sys_catalog_list() paces
+ *        completion's generic searches, sys_mvs_stat() looks up one name.
+ */
+static bool csi_run(const char *filter, mvs_name_fn *fn, void *arg,
+                    bool *truncated) {
+    if (csi_dead || csi_in_flight)
+        return false;
     /* IGGCSI00 is AMODE 31, so all areas must live below 2 GB. */
     csi_req *r = __malloc31(sizeof *r);
     if (!r)
@@ -940,6 +954,74 @@ static bool mvs_path_plausible(const char *path) {
 
 bool sys_is_mvs_path(const char *path) {
     return mvs_is_path(path);
+}
+
+/** @brief sys_mvs_stat(): is the name the callback sees the one wanted? */
+typedef struct mvs_find {
+    const char *want;
+    bool found;
+} mvs_find;
+
+static void mvs_find_name(const char *name, char type, void *arg) {
+    (void)type;
+    mvs_find *f = arg;
+    if (!strcmp(name, f->want))
+        f->found = true;
+}
+
+/**
+ * @brief What an MVS name is, for `test` and `[[ ]]`.
+ *
+ * Without want_kind, `-e` on a data set or DD named without a member asks
+ * the catalog (one exact IGGCSI00 search) or the TIOT: no allocation, no
+ * ENQ, no RACF READ, and no HSM recall, as `stat()` needs no read access
+ * to a UNIX file.  Anything else is opened ("rb") and fldata() says what
+ * it is: about 3 ms on z/OS 3.1, 1 ms for a name the catalog lacks.
+ * That needs READ access and recalls a migrated data set.
+ *
+ * @param path      A path sys_is_mvs_path() accepts.
+ * @param want_kind Tell a sequential data set, a PDS and a member apart.
+ * @return The kind, MVSK_EXISTS when only existence was asked for (or
+ *         fldata() failed), or MVSK_NONE.
+ */
+mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
+    mvs_parts mp;
+    if (!mvs_split(path, &mp))
+        return MVSK_NONE;
+    if (!want_kind && !mp.member[0]) {
+        mvs_find f = {.want = mp.name};
+        bool ok = mp.dd ? sys_dd_names(mvs_find_name, &f)
+                        : csi_run(mp.name, mvs_find_name, &f, nullptr);
+        return ok && f.found ? MVSK_EXISTS : MVSK_NONE;
+    }
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return MVSK_NONE;
+    fldata_t fd;
+    char fn[FILENAME_MAX];
+    int rc = fldata(fp, fn, &fd);
+    mvs_kind kind = MVSK_EXISTS;
+    if (rc == 0) {
+        if (fd.__dsorgPDSmem) {
+            kind = MVSK_MEMBER;
+        } else if (fd.__dsorgPDSdir || fd.__dsorgPO) {
+            kind = MVSK_PDS;
+        } else if (fd.__dsorgPS) {
+            kind = MVSK_SEQ;
+        } else if (fd.__dsorgHFS) {
+            /* //DD:NAME allocated to a z/OS UNIX PATH(...) file or dir. */
+            struct stat st;
+            int fno = fileno(fp);
+            if (fno >= 0 && fstat(fno, &st) == 0) {
+                if (S_ISDIR(st.st_mode))
+                    kind = MVSK_PDS;
+                else if (S_ISREG(st.st_mode))
+                    kind = MVSK_SEQ;
+            }
+        }
+    }
+    fclose(fp);
+    return kind;
 }
 
 /**
@@ -1191,12 +1273,10 @@ int sys_open(const char *path, int flags, mode_t mode) {
 #ifdef O_CLOEXEC
     return open(path, flags | O_CLOEXEC, mode);
 #else
-    /*
-     * Not close-on-exec, which is harmless here: spawn() passes on only
-     * the descriptors in fd_map, and the shell closes redirection
-     * descriptors itself before any exec().
-     */
-    return open(path, flags, mode);
+    int fd = open(path, flags, mode);
+    if (fd >= 0)
+        (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+    return fd;
 #endif
 }
 

@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #ifdef __linux__
 #include <linux/capability.h>
 #include <sys/auxv.h>
@@ -713,6 +714,55 @@ static bool posix_mvs_map(const char *path, char *out, size_t outsz) {
 
 bool sys_is_mvs_path(const char *path) {
     return test_env("ZASH_TEST_MVSDIR") != nullptr && mvs_is_path(path);
+}
+
+/** @brief sys_mvs_stat(): is the name the callback sees the one wanted? */
+typedef struct mvs_find {
+    const char *want;
+    bool found;
+} mvs_find;
+
+static void mvs_find_name(const char *name, char type, void *arg) {
+    (void)type;
+    mvs_find *f = arg;
+    if (!strcmp(name, f->want))
+        f->found = true;
+}
+
+/**
+ * @brief What an MVS name is, for `test` and `[[ ]]`: the stand-in.
+ *
+ * As on z/OS, `-e` on a name without a member asks the catalog
+ * (ZASH_TEST_CATALOG, through csi_search() and the stub IGGCSI00) or the
+ * DD list (its `D` entries, through tiot_parse()).  A data set also
+ * exists if redirection has written it under ZASH_TEST_MVSDIR, where a
+ * directory stands for a PDS, `DSN(MEM)` for a member and any other file
+ * for a sequential data set.
+ */
+mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
+    mvs_parts mp;
+    if (!mvs_split(path, &mp))
+        return MVSK_NONE;
+    if (mp.dd && !mp.member[0]) {
+        mvs_find f = {.want = mp.name};
+        return sys_dd_names(mvs_find_name, &f) && f.found ? MVSK_EXISTS
+                                                          : MVSK_NONE;
+    }
+    if (!want_kind && !mp.member[0]) {
+        mvs_find f = {.want = mp.name};
+        bool trunc;
+        if (sys_catalog_list(mp.name, mvs_find_name, &f, &trunc) && f.found)
+            return MVSK_EXISTS;
+    }
+    char real[PATH_MAX];
+    struct stat st;
+    if (!posix_mvs_map(path, real, sizeof real) || stat(real, &st) != 0)
+        return MVSK_NONE;
+    if (!want_kind)
+        return MVSK_EXISTS;
+    if (S_ISDIR(st.st_mode))
+        return mp.member[0] ? MVSK_NONE : MVSK_PDS;
+    return mp.member[0] ? MVSK_MEMBER : MVSK_SEQ;
 }
 
 static int posix_mvs_tmp(const char *tmpdir) {

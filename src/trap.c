@@ -253,7 +253,10 @@ static void set_trap(int sig, const char *action) {
  */
 void trap_poll(void) {
     static bool running;
-    if (running)
+    /* Not inside a command substitution run without a fork: the action
+     * would run as part of the subshell, its output captured and its
+     * assignments undone.  The signal stays pending until it is over. */
+    if (running || forkless_active())
         return;
     running = true;
     while (trap_pending) {

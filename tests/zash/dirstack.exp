@@ -1,0 +1,49 @@
+~/a ~
+~/b ~/a ~
+~/c ~/b ~/a ~
+~/c ~/b ~/a ~
+ 0  ~/c
+ 1  ~/b
+ 2  ~/a
+ 3  ~
+HOME/c
+HOME/b
+HOME/a
+HOME
+~/b
+~
+~/a ~ ~/c ~/b
+HOME/a
+~ ~/a ~/c ~/b
+HOME
+~ ~/c ~/b
+~ ~/b
+~/b
+HOME/b
+SCRIPT: line 22: popd: directory stack empty
+empty=1
+SCRIPT: line 23: pushd: no other directory
+noother=1
+~/b ~/a
+~/b ~/a
+~/b
+missing=1
+range=1
+badarg=2
+badopt=2
+~/a ~
+~
+pkg .env in pkg/pkg
+dep .env in dep/dep
+back in pkg/pkg
+~ ~/a
+~ ~/b ~/a
+~ ~/b ~/a
+HOME
+~ ~/a ~
+HOME
+~/+1abc ~
+~/+0 ~
+~/+0 ~
+popd-endopt=2
+[status 0]

@@ -39,6 +39,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <termios.h>
 #include <unistd.h>
@@ -1020,6 +1021,58 @@ static void vi_replay(int times) {
 }
 
 /**
+ * @brief Read back the temporary file edited by `v`, refusing non-regular,
+ *        unowned, or oversized files.
+ * @return 0 on success (`*out` receives a NUL-terminated heap string), -1 on
+ *         failure.
+ */
+static int edit_read_tmp(const char *file, char **out) {
+    constexpr size_t edit_tmp_max = (size_t)1 << 20;
+    int flags = O_RDONLY | O_NONBLOCK;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    int fd = sys_open(file, flags, 0);
+    if (fd < 0)
+        return -1;
+    char *text = nullptr;
+    int rc = -1;
+    struct stat st;
+    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid())
+        goto cleanup;
+    size_t cap = 256;
+    size_t nread = 0;
+    text = xmalloc(cap);
+    while (nread + 1 < cap) {
+        ssize_t r = read(fd, text + nread, cap - nread - 1);
+        if (r < 0 && errno == EINTR)
+            continue;
+        if (r < 0)
+            goto cleanup;
+        if (r == 0)
+            break;
+        nread += (size_t)r;
+        if (nread + 1 == cap) {
+            if (cap >= edit_tmp_max)
+                break;
+            size_t ncap = cap * 2;
+            if (ncap > edit_tmp_max)
+                ncap = edit_tmp_max;
+            text = xrealloc(text, ncap);
+            cap = ncap;
+        }
+    }
+    text[nread] = '\0';
+    *out = text;
+    text = nullptr;
+    rc = 0;
+cleanup:
+    free(text);
+    close(fd);
+    return rc;
+}
+
+/**
  * @brief vi: edit the line in `$VISUAL` or `$EDITOR` (the `v` key).
  *
  * The line goes to a temporary file and the editor is run through the
@@ -1091,25 +1144,7 @@ static void edit_external(void) {
     raw_on();
     free(cmd.buf);
     char *text = nullptr;
-    size_t nread = 0;
-    if (status == 0 && wrote && (fd = open(file, O_RDONLY)) >= 0) {
-        text = xmalloc(256);
-        size_t cap = 256;
-        ssize_t r;
-        while (nread + 1 < cap) {
-            r = read(fd, text + nread, cap - nread - 1);
-            if (r < 0 && errno == EINTR)
-                continue;
-            if (r <= 0)
-                break;
-            nread += (size_t)r;
-            if (nread + 1 == cap) {
-                cap *= 2;
-                text = xrealloc(text, cap);
-            }
-        }
-        close(fd);
-        text[nread] = '\0';
+    if (status == 0 && wrote && edit_read_tmp(file, &text) == 0) {
         text[strcspn(text, "\n")] = '\0';
         vi_save_undo();
         set_line(text);

@@ -1,0 +1,23 @@
+allocate pds: 0
+allocate seq: 0
+write member: 0
+test -e //'DSN.SEQ': yes
+test -f //'DSN.SEQ': yes
+test -d //'DSN.SEQ': no
+test -e //'DSN': yes
+test -d //'DSN': yes
+test -f //'DSN': no
+test -e //'DSN(MEM1)': yes
+test -f //'DSN(MEM1)': yes
+test -d //'DSN(MEM1)': no
+test -e //'DSN(NOSUCH)': no
+test -e //'DSN.NOSUCH': no
+test -f //'DSN.NOSUCH': no
+test -e in lower case: yes
+alloc dd: 0
+test -e //DD:ZTDSTDD: yes
+test -f //DD:ZTDSTDD: yes
+test -e //DD:ZTDSTDD: no
+[[ -d DSN ]]: yes
+[[ -e DSN.NOSUCH ]]: no
+[status 0]

@@ -1,0 +1,41 @@
+1 v=f:a x=unset
+2 w=in:local x=global y=unset
+3 c=1 cnt=0
+4 z=2
+5 ex=1 parent=0
+6 options kept
+7 / same
+8 first=a
+8 inner=? next=b
+9 status=7
+9 false=1
+9 errexit=1 []
+10 y=kept file=to file
+10 y=out
+11 [before
+external
+after]
+12 [a
+B
+c]
+13 [one
+three
+two]
+14 [pre
+inner] none
+15 [body
+bye]
+16 [pre
+post]
+17 [start
+line 1999]
+18 status=3 cnt2=0
+19 [pre
+via-command-eval
+post]
+20 o:f:n
+21 31
+22 [sent]
+trapped
+23 hash=1
+[status 0]

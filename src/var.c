@@ -149,6 +149,11 @@ static void var_replace(var *v, char *text, unsigned flags) {
     var_changed(v, old);
 }
 
+/** @brief Capturing scopes active: none means no assignment looks. */
+static int captures;
+
+static void var_capture(var *v);
+
 /**
  * @brief Record a variable's current state in a scope, once per scope.
  *
@@ -163,6 +168,27 @@ void var_save(var *v, varscope *s) {
     s->saved = r;
     v->flags |= V_NOFREE; /* the save record owns the old text now */
     v->save_depth = s->depth;
+}
+
+/**
+ * @brief Before a variable changes: let the capturing scope it is changing
+ *        in record it, so that the change is undone when that scope ends.
+ *
+ * That is the innermost capturing scope, even if a function's or a
+ * command's own scope is inside it (`$(f)` where `f` assigns a global),
+ * unless such an inner scope already holds the variable's old state: a
+ * `local` or a temporary assignment, which that scope puts back itself.
+ */
+static void var_capture(var *v) {
+    if (!captures)
+        return;
+    for (varscope *s = var_scope; s; s = s->prev) {
+        if (s->capture) {
+            if (v->save_depth <= s->depth)
+                var_save(v, s);
+            return;
+        }
+    }
 }
 
 /**
@@ -281,8 +307,7 @@ void var_set_n(const char *name, size_t nlen, const char *value,
         value = fold_value(v, value);
     if (v->flags & (V_LJUST | V_RJUST | V_ZFILL))
         value = fit_value(v, value);
-    if (var_scope && var_scope->capture)
-        var_save(v, var_scope);
+    var_capture(v);
     unsigned keep = v->flags & ~(V_UNSET | V_NOFREE | V_DYNAMIC);
     if (opt.allexport)
         flags |= V_EXPORT;
@@ -331,8 +356,7 @@ bool var_unset(const char *name) {
         sh_warn("%s: is read only", name);
         return false;
     }
-    if (var_scope && var_scope->capture)
-        var_save(v, var_scope);
+    var_capture(v);
     char *text = make_text(name, nlen, "");
     var_replace(v, text, V_UNSET | (v->flags & V_NOFREE));
     v->flags &= ~V_NOFREE;
@@ -345,8 +369,7 @@ bool var_unset(const char *name) {
  */
 void var_set_flags(const char *name, unsigned flags) {
     var *v = var_find(name, strlen(name), true);
-    if (var_scope && var_scope->capture)
-        var_save(v, var_scope);
+    var_capture(v);
     v->flags |= flags;
     if (flags & V_EXPORT)
         env_dirty = true;
@@ -357,8 +380,7 @@ void var_set_flags(const char *name, unsigned flags) {
  */
 void var_set_width(const char *name, int width) {
     var *v = var_find(name, strlen(name), true);
-    if (var_scope && var_scope->capture)
-        var_save(v, var_scope);
+    var_capture(v);
     v->width = width;
 }
 
@@ -367,8 +389,7 @@ void var_set_width(const char *name, int width) {
  */
 void var_set_base(const char *name, int base) {
     var *v = var_find(name, strlen(name), true);
-    if (var_scope && var_scope->capture)
-        var_save(v, var_scope);
+    var_capture(v);
     v->base = base;
 }
 
@@ -381,8 +402,7 @@ void var_clear_flags(const char *name, unsigned flags) {
     var *v = var_find(name, strlen(name), false);
     if (!v)
         return;
-    if (var_scope && var_scope->capture)
-        var_save(v, var_scope);
+    var_capture(v);
     if (v->flags & flags & V_EXPORT)
         env_dirty = true;
     v->flags &= ~flags;
@@ -420,6 +440,8 @@ void scope_push(varscope *s, bool capture, bool is_func) {
     s->capture = capture;
     s->func = is_func;
     var_scope = s;
+    if (capture)
+        captures++;
 }
 
 /**
@@ -442,6 +464,8 @@ void scope_pop(void) {
         var_changed(v, old);
         free(r);
     }
+    if (s->capture)
+        captures--;
     var_scope = s->prev;
 }
 
@@ -673,6 +697,35 @@ void var_set_last_arg(const char *s) {
     }
     memcpy(last_arg_heap, s, len);
     last_arg_ptr = last_arg_heap;
+}
+
+/**
+ * @brief Save what the variable table does not hold: the `$RANDOM`
+ *        generator, the `SECONDS` origin and `$_`.
+ *
+ * A command substitution run without a fork (cmdsub_forkless()) restores
+ * them after its variable scope, whose restore of RANDOM and SECONDS
+ * would otherwise reseed them from stale text.
+ */
+void var_hidden_save(var_hidden *h) {
+    h->random_state = random_state;
+    h->random_seeded = random_seeded;
+    h->seconds_base = seconds_base;
+    h->last_arg = last_arg_ptr ? xstrdup(last_arg_ptr) : nullptr;
+}
+
+/** @brief Put back what var_hidden_save() saved, and free it. */
+void var_hidden_restore(var_hidden *h) {
+    random_state = h->random_state;
+    random_seeded = h->random_seeded;
+    seconds_base = h->seconds_base;
+    if (h->last_arg) {
+        var_set_last_arg(h->last_arg);
+        free(h->last_arg);
+        h->last_arg = nullptr;
+    } else {
+        last_arg_ptr = nullptr;
+    }
 }
 
 /** @brief Value of `$_`. */
