@@ -3,7 +3,7 @@
 # test is skipped.  The real work is in tests/zos/builtins.sh.
 [ "$(command -v tag)" = tag ] || exit 77
 tag 2>/dev/null; echo "no file: $?"
-tag -q f 2>/dev/null; echo "bad option: $?"
+tag -Z f 2>/dev/null; echo "bad option: $?"
 tag -t f 2>/dev/null; echo "-t without -c: $?"
 tag -c 2>/dev/null; echo "-c without code set: $?"
 alloc 2>/dev/null; echo "alloc alone: $?"
