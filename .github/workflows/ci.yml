@@ -50,6 +50,9 @@ jobs:
       - name: Run test suite under ASan + UBSan + LSan
         run: make asan CC="$CC"
 
+      - name: Smoke-fuzz MVS decoders and pattern matcher
+        run: make fuzz FUZZTIME=5 CC="$CC"
+
       - name: Verify staged install
         run: |
           make install DESTDIR="$RUNNER_TEMP/stage" PREFIX=/usr/local

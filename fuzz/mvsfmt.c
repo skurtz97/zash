@@ -100,6 +100,8 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
                 csi_build(field, key);
             }
             (void)mvs_dsn_ok(key);
+            mvs_parts mp;
+            (void)mvs_split(key, &mp);
             free(key);
         }
         break;

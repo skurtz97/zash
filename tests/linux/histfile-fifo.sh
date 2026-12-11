@@ -6,12 +6,12 @@ command -v timeout >/dev/null 2>&1 || exit 77
 mkfifo fifo || exit 77
 
 # Reading at startup.
-echo 'echo loaded' | HISTFILE=fifo ENV='' timeout -s KILL 5 "$TSH" -i 2>/dev/null
+echo 'echo loaded' | HISTFILE=fifo ENV='' timeout --foreground -s KILL 5 "$TSH" -i 2>/dev/null
 echo "load: $?"
 
 # Writing at exit: HISTFILE is looked up again then.  Input from a pipe is
 # not added to history, so it is loaded from a file to have something to save.
 echo 'echo old' >hist
 printf 'HISTFILE=fifo\necho saved\nexit\n' |
-    HISTFILE=hist ENV='' timeout -s KILL 5 "$TSH" -i 2>/dev/null
+    HISTFILE=hist ENV='' timeout --foreground -s KILL 5 "$TSH" -i 2>/dev/null
 echo "save: $?"

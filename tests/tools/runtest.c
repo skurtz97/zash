@@ -220,6 +220,20 @@ static char **make_envp(bool procstat, char *pwd_entry) {
     return envp;
 }
 
+/** @brief Write all `len` bytes to `fd`, retrying EINTR and short writes. */
+static int write_all(int fd, const char *p, size_t len) {
+    size_t off = 0;
+    while (off < len) {
+        ssize_t w = write(fd, p + off, len - off);
+        if (w < 0 && errno == EINTR)
+            continue;
+        if (w <= 0)
+            return -1;
+        off += (size_t)w;
+    }
+    return 0;
+}
+
 /** @brief Spawn `argv` with stdin=`in_fd` and stdout/stderr=`out_fd`. */
 static pid_t spawn_child(char *const *argv, char *const *envp, int in_fd,
                          int out_fd) {
@@ -230,16 +244,46 @@ static pid_t spawn_child(char *const *argv, char *const *envp, int in_fd,
                  (const char **)envp);
 #else
     posix_spawn_file_actions_t fa;
-    if (posix_spawn_file_actions_init(&fa) != 0)
-        return -1;
-    posix_spawn_file_actions_adddup2(&fa, in_fd, 0);
-    posix_spawn_file_actions_adddup2(&fa, out_fd, 1);
-    posix_spawn_file_actions_adddup2(&fa, out_fd, 2);
-    for (int fd = 3; fd < 10; fd++)
-        posix_spawn_file_actions_addclose(&fa, fd);
+    posix_spawnattr_t attr;
+    bool have_fa = false;
+    bool have_attr = false;
     pid_t pid = -1;
-    int rc = posix_spawnp(&pid, argv[0], &fa, nullptr, argv, envp);
-    posix_spawn_file_actions_destroy(&fa);
+    int rc = posix_spawn_file_actions_init(&fa);
+    if (rc != 0)
+        goto cleanup;
+    have_fa = true;
+    rc = posix_spawn_file_actions_adddup2(&fa, in_fd, 0);
+    if (rc == 0)
+        rc = posix_spawn_file_actions_adddup2(&fa, out_fd, 1);
+    if (rc == 0)
+        rc = posix_spawn_file_actions_adddup2(&fa, out_fd, 2);
+    for (int fd = 3; rc == 0 && fd < 10; fd++)
+        rc = posix_spawn_file_actions_addclose(&fa, fd);
+    if (rc != 0)
+        goto cleanup;
+    /* Reset inherited ignored signals (e.g. SIGHUP from non-interactive
+     * runners) so signal tests see standard defaults. */
+    rc = posix_spawnattr_init(&attr);
+    if (rc != 0)
+        goto cleanup;
+    have_attr = true;
+    sigset_t def;
+    sigemptyset(&def);
+    sigaddset(&def, SIGHUP);
+    sigaddset(&def, SIGINT);
+    sigaddset(&def, SIGQUIT);
+    sigaddset(&def, SIGTERM);
+    sigaddset(&def, SIGPIPE);
+    rc = posix_spawnattr_setsigdefault(&attr, &def);
+    if (rc == 0)
+        rc = posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF);
+    if (rc == 0)
+        rc = posix_spawnp(&pid, argv[0], &fa, &attr, argv, envp);
+cleanup:
+    if (have_attr)
+        posix_spawnattr_destroy(&attr);
+    if (have_fa)
+        posix_spawn_file_actions_destroy(&fa);
     if (rc != 0) {
         errno = rc;
         return -1;
@@ -530,6 +574,13 @@ int main(int argc, char **argv) {
     if (!find_on_path("gdiff", diffcmd, sizeof diffcmd))
         snprintf(diffcmd, sizeof diffcmd, "diff");
 
+#ifndef __MVS__
+    /* Close inherited high fds from parent runners (e.g. CI/IDE harnesses)
+     * so tests like zash/read-u see a clean descriptor table. */
+    for (int fd = 3; fd < 256; fd++)
+        (void)close(fd);
+#endif
+
     int devnull = open("/dev/null", O_RDONLY);
     if (devnull < 0) {
         perror("/dev/null");
@@ -770,9 +821,10 @@ int main(int argc, char **argv) {
             snprintf(got_path, sizeof got_path, "%s/got%d", g_work, s);
             int gfd = open(got_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
             if (gfd >= 0) {
-                (void)write(gfd, got.data, got.len);
+                int wrc = write_all(gfd, got.data, got.len);
                 close(gfd);
-                show_diff(diffcmd, exp_path, got_path);
+                if (wrc == 0)
+                    show_diff(diffcmd, exp_path, got_path);
             }
         }
     }
