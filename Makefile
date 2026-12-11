@@ -609,12 +609,25 @@ fuzz-arith: fuzz/arith.c src/arith.c src/util.c $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
 	    -fno-sanitize-recover=all -o $@ fuzz/arith.c src/arith.c src/util.c
 
-fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith
-	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern fuzz/corpus/parser fuzz/corpus/arith
+fuzz-printf: fuzz/printf.c src/printf.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/printf.c src/printf.c src/util.c
+
+fuzz-expand: fuzz/expand.c src/expand.c src/parser.c src/pattern.c src/arith.c \
+             src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/expand.c src/expand.c src/parser.c \
+	    src/pattern.c src/arith.c src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c
+
+fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand
+	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern fuzz/corpus/parser \
+	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand
 	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/mvsfmt
 	./fuzz-pattern -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/pattern
 	./fuzz-parser -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/parser
 	./fuzz-arith -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/arith
+	./fuzz-printf -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/printf
+	./fuzz-expand -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/expand
 
 valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
@@ -757,7 +770,7 @@ install: zshellcheck
 clean:
 	rm -rf build cov tests/out fuzz/corpus
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
-	rm -f zash* zshellcheck* fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith compile_commands.json
+	rm -f zash* zshellcheck* fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand compile_commands.json
 
 .PHONY: fuzz zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \
