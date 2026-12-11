@@ -19,9 +19,16 @@ test -e //'SKURTZ.TEST.PDS(TOOLONGNAME)': no
 test -e //'SKURTZ.TEST.SEQ: no
 test -e //DD:1BAD: no
 test -e //'SKURTZ.*': no
-test -s //'SKURTZ.TEST.SEQ': no
-test -r //'SKURTZ.TEST.SEQ': no
+test -s //'SKURTZ.TEST.SEQ': yes
+test -s //'SKURTZ.TEST.EMPTY': no
+test -r //'SKURTZ.TEST.SEQ': yes
+test -w //'SKURTZ.TEST.SEQ': yes
+test -x //'SKURTZ.TEST.SEQ': no
 test -n //'SKURTZ.NO.SUCH': yes
+glob-ds: //'SKURTZ.CAT.PDS' //'SKURTZ.CAT.SEQ'
+glob-mem: //'SKURTZ.CAT.PDS(MEMA)' //'SKURTZ.CAT.PDS(MEMB)'
+glob-dd: //DD:SYSUT1 //DD:SYSUT2
+glob-miss: //DD:NOMATCH*
 [[ -e CAT.PDS ]]: yes
 [[ -a DD:SYSUT1 ]]: yes
 [[ -d TEST.PDS ]]: yes

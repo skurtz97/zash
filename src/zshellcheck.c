@@ -427,7 +427,7 @@ static void check_set_option(const char *name, int line) {
 static bool mvs_file_test(const char *op, const word *operand) {
     char buf[128];
     if (!op || !operand || op[0] != '-' || !op[1] || op[2] ||
-        !strchr("efda", op[1]))
+        !strchr("efdasrw", op[1]))
         return false;
     const char *a = word_text(operand, buf, sizeof buf);
     return a && mvs_is_path(a);

@@ -154,6 +154,10 @@ static bool mvs_unary(char op, const char *arg) {
         }
     case 'd':
         return sys_mvs_stat(arg, true) == MVSK_PDS;
+    case 's':
+    case 'r':
+    case 'w':
+        return sys_mvs_access(arg, op);
     default:
         return false;
     }

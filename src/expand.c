@@ -9,6 +9,7 @@
  */
 #include "expand.h"
 
+#include <ctype.h>
 #include <inttypes.h>
 #include <pwd.h>
 #include <stdio.h>
@@ -16,7 +17,9 @@
 #include <string.h>
 
 #include "exec.h"
+#include "mvsfmt.h"
 #include "shell.h"
+#include "sys.h"
 #include "var.h"
 
 /**
@@ -93,6 +96,151 @@ static bool is_pattern_char(char c) {
            c == '(' || c == ')' || c == '|';
 }
 
+/** @brief State for MVS dataset/member/DD globbing callbacks. */
+typedef struct mvs_glob_ctx {
+    expansion *x;
+    const char *pat; /**< uppercased pattern for pat_match() */
+    const char *dsn; /**< PDS name for member matches, or nullptr */
+    bool dd;         /**< true for //DD:* matches */
+    size_t count;    /**< matches emitted so far (capped at mvs_glob_max) */
+} mvs_glob_ctx;
+
+constexpr size_t mvs_glob_max = 256;
+
+static void mvs_glob_cb(const char *name, char type, void *arg) {
+    (void)type;
+    mvs_glob_ctx *c = arg;
+    if (c->count >= mvs_glob_max)
+        return;
+    size_t nlen = strlen(name);
+    if (!pat_match(c->pat, name, name + nlen))
+        return;
+    char out[MVS_DSN_MAX + 16];
+    int n = c->dd    ? snprintf(out, sizeof out, "//DD:%s", name)
+            : c->dsn ? snprintf(out, sizeof out, "//'%s(%s)'", c->dsn, name)
+                     : snprintf(out, sizeof out, "//'%s'", name);
+    if (n > 0 && (size_t)n < sizeof out) {
+        field_add(c->x, arena_strndup(&scratch, out, (size_t)n));
+        c->count++;
+    }
+}
+
+/** @brief Copy `src[0..len)` uppercased into `dst`, keeping `\` escapes. */
+static void upper_pat(const char *src, size_t len, char *dst, size_t dstsz) {
+    size_t k = 0;
+    for (size_t i = 0; i < len && k + 1 < dstsz; i++) {
+        if (src[i] == '\\' && i + 1 < len && k + 2 < dstsz) {
+            dst[k++] = '\\';
+            dst[k++] = (char)toupper((unsigned char)src[++i]);
+        } else {
+            dst[k++] = (char)toupper((unsigned char)src[i]);
+        }
+    }
+    dst[k] = '\0';
+}
+
+/**
+ * @brief Expand an MVS glob (`//'HLQ.*'`, `//'PDS(MEM*)'`, `//DD:SYS*`).
+ * @return true if `s` was handled as an MVS glob (even if 0 matches).
+ */
+static bool mvs_glob(expansion *x, const char *s, const char *pat) {
+    if (s[0] != '/' || s[1] != '/' || !mvs_is_path(s))
+        return false;
+    if (!sys_has_catalog() && !sys_is_mvs_path(s))
+        return false;
+    char up[128];
+    if (s[2] != '\'') {
+        /* //DD:<pattern> */
+        if (strchr(s + 5, '('))
+            return true;
+        upper_pat(pat + 5, strlen(pat + 5), up, sizeof up);
+        mvs_glob_ctx ctx = {.x = x, .pat = up, .dd = true};
+        (void)sys_dd_names(mvs_glob_cb, &ctx);
+        return true;
+    }
+    size_t plen = strlen(pat);
+    if (plen < 4 || pat[plen - 1] != '\'')
+        return true;
+    const char *inner = pat + 3;
+    size_t ilen = plen - 4;
+    /* Find the '(' delimiter for PDS member globbing (may be \-escaped). */
+    const char *lp = nullptr;
+    size_t lp_skip = 1;
+    for (size_t i = 0; i < ilen; i++) {
+        if (inner[i] == '\\' && i + 1 < ilen) {
+            if (inner[i + 1] == '(') {
+                lp = inner + i;
+                lp_skip = 2;
+                break;
+            }
+            i++;
+            continue;
+        }
+        if (inner[i] == '(' && (i == 0 || !strchr("?*+@!", inner[i - 1]))) {
+            lp = inner + i;
+            lp_skip = 1;
+            break;
+        }
+    }
+    if (lp) {
+        size_t rp_skip = 0;
+        if (ilen >= 2 && inner[ilen - 2] == '\\' && inner[ilen - 1] == ')')
+            rp_skip = 2;
+        else if (ilen >= 1 && inner[ilen - 1] == ')')
+            rp_skip = 1;
+        else
+            return true;
+        char dsn[MVS_DSN_MAX + 1];
+        size_t dlen = 0;
+        for (const char *p = inner; p < lp && dlen < MVS_DSN_MAX; p++) {
+            if (*p == '\\' && p + 1 < lp)
+                p++;
+            dsn[dlen++] = (char)toupper((unsigned char)*p);
+        }
+        dsn[dlen] = '\0';
+        if (!mvs_dsn_ok(dsn))
+            return true;
+        const char *mstart = lp + lp_skip;
+        const char *mend = inner + ilen - rp_skip;
+        if (mend < mstart)
+            return true;
+        upper_pat(mstart, (size_t)(mend - mstart), up, sizeof up);
+        mvs_glob_ctx ctx = {.x = x, .pat = up, .dsn = dsn};
+        (void)sys_pds_members(dsn, mvs_glob_cb, &ctx);
+        return true;
+    }
+    /* Dataset glob: build a safe CSI filter prefix, then pat_match. */
+    upper_pat(inner, ilen, up, sizeof up);
+    char filter[MVS_DSN_MAX + 1];
+    size_t flen = 0;
+    for (size_t i = 0; up[i] && flen < MVS_DSN_MAX; i++) {
+        if (up[i] == '\\' && up[i + 1]) {
+            filter[flen++] = up[++i];
+            continue;
+        }
+        if (strchr("*?[]()!+@", up[i]))
+            break;
+        filter[flen++] = up[i];
+    }
+    if (flen == 0)
+        return true;
+    if (filter[flen - 1] == '.') {
+        if (flen + 2 > MVS_DSN_MAX)
+            return true;
+        filter[flen++] = '*';
+        filter[flen++] = '*';
+    } else if (flen + 1 <= MVS_DSN_MAX) {
+        filter[flen++] = '*';
+    }
+    filter[flen] = '\0';
+    if (!csi_filter_ok(filter))
+        return true;
+    mvs_glob_ctx ctx = {.x = x, .pat = up};
+    bool trunc = false;
+    (void)sys_catalog_list(filter, mvs_glob_cb, &ctx, &trunc);
+    return true;
+}
+
 /**
  * @brief Pathname-expand a finished field, or keep it if nothing matches.
  *
@@ -111,7 +259,9 @@ static void glob_field(expansion *x, const char *s) {
         sb_putc(&pat, s[i]);
     }
     int before = x->argc;
-    glob_expand(sb_cstr(&pat), glob_add, x);
+    const char *pstr = sb_cstr(&pat);
+    if (!mvs_glob(x, s, pstr))
+        glob_expand(pstr, glob_add, x);
     if (x->argc == before)
         field_add(x, s);
     else
