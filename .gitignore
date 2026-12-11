@@ -12,3 +12,9 @@ __pycache__/
 /build/
 *.dbg
 *.lst
+# zopen build output (see buildenv)
+/log/
+/log.DEV/
+/log.STABLE/
+/install/
+/.zoslib_hooks/

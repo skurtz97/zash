@@ -1,0 +1,6 @@
+MIT
+View license contents at https://github.com/skurtz97/zash/blob/main/LICENSE
+
+zash is its own zopen port (ZOPEN_DEV_TYPE=LOCAL in buildenv), so this
+directory holds no patches.  zopen-build reads the first line of this file
+for the license, and the metadata.json of every zopen package links here.
