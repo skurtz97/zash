@@ -565,14 +565,12 @@ static void read_ansi_quoted(pbuild *b) {
                 unget(c);
                 c = read_escape_digits(8, 3) & 0xff;
                 break;
-#if ZASH_ASCII
             case 'c':
                 c = pgetc();
                 if (c == PEOF)
                     syntax_error("unterminated quoted string");
                 c = c == '?' ? CH_DEL : c & 0x1f;
                 break;
-#endif
             case '\n':
                 input->lineno++;
                 break;

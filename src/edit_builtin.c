@@ -207,18 +207,9 @@ static void ob_flush(void) {
 
 /* ---- characters and cells -------------------------------------------- */
 
-/**
- * @brief Is this byte the second or later byte of a UTF-8 character?
- *
- * Always false in an EBCDIC build, where text is single-byte.
- */
+/** @brief Is this byte the second or later byte of a UTF-8 character? */
 static bool is_cont(char c) {
-#if ZASH_ASCII
     return ((unsigned char)c & 0xc0) == 0x80;
-#else
-    (void)c;
-    return false;
-#endif
 }
 
 /**
@@ -252,7 +243,7 @@ static size_t next_char(size_t pos) {
 /** @brief Is this byte part of a word, for word motions? */
 static bool is_word(char c) {
     return isalnum((unsigned char)c) || c == '_' || is_cont(c) ||
-           ((unsigned char)c >= 0x80 && ZASH_ASCII);
+           (unsigned char)c >= 0x80;
 }
 
 /** @brief Start of the word before `pos`. */
@@ -338,7 +329,7 @@ static void refresh(void) {
         if (shown) {
             if (w == 2) {
                 ob_putc('^');
-                ob_putc(ZASH_ASCII ? (char)((unsigned char)c ^ 0x40) : '?');
+                ob_putc((char)((unsigned char)c ^ 0x40));
             } else {
                 ob_putc(c);
             }
@@ -510,17 +501,9 @@ static int ctrl_byte(unsigned char d) {
     if (d == '?')
         return CH_DEL;
     d = (unsigned char)toupper(d);
-#if ZASH_ASCII
     if (d >= '@' && d <= '_')
         return (int)((unsigned)d & 0x1fu);
     return -1;
-#else
-    static const char letters[] = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_";
-    const char *at = strchr(letters, (char)d);
-    if (!at)
-        return -1;
-    return mvs_a2e[(size_t)(at - letters)];
-#endif
 }
 
 /**

@@ -67,11 +67,8 @@ const unsigned char mvs_a2e[256] = {
 
 /**
  * @brief Convert IBM-1047 text to the program's character set, in place.
- *        Nothing to do in an EBCDIC build.
  */
 void mvs_from_ebcdic(char *s, size_t n) {
-    if (!ZASH_ASCII)
-        return;
     for (size_t i = 0; i < n; i++)
         s[i] = (char)mvs_e2a[(unsigned char)s[i]];
 }
@@ -80,8 +77,6 @@ void mvs_from_ebcdic(char *s, size_t n) {
  * @brief Convert program text to IBM-1047, in place.
  */
 void mvs_to_ebcdic(char *s, size_t n) {
-    if (!ZASH_ASCII)
-        return;
     for (size_t i = 0; i < n; i++)
         s[i] = (char)mvs_a2e[(unsigned char)s[i]];
 }
@@ -369,7 +364,7 @@ bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
         char name[MVS_DSN_MAX + 1];
         mvs_name(e + CSIE_NAME, MVS_DSN_MAX, name);
         /* In an EBCDIC build the byte already is the character. */
-        char type = ZASH_ASCII ? (char)mvs_e2a[e[1]] : (char)e[1];
+        char type = (char)mvs_e2a[e[1]];
         if (type != 'U' && name[0])
             fn(name, type, arg);
         off += CSIE_FIXED + total;

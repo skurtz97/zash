@@ -600,7 +600,7 @@ void out_shown(output *o, const char *s, size_t n) {
             continue;
         out_write(o, s + run, i - run);
         out_putc(o, '^');
-        out_putc(o, ZASH_ASCII ? (char)((unsigned)c ^ 0x40u) : '?');
+        out_putc(o, (char)((unsigned)c ^ 0x40u));
         run = i + 1;
     }
     out_write(o, s + run, n - run);

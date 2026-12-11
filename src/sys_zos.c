@@ -190,7 +190,7 @@ bool sys_spawn_gives_tty(void) {
 /* ---- helpers ---------------------------------------------------------- */
 
 /** @brief CCSID of this program's own text: 819 if built ASCII, else 1047. */
-#define PROGRAM_CCSID (ZASH_ASCII ? 819 : 1047)
+#define PROGRAM_CCSID 819
 /** @brief CCSID that marks a file as binary. */
 #define CCSID_BINARY 65535
 
@@ -317,15 +317,13 @@ void sys_redir_tag(int fd, tag_stream stream, tag_mode mode, bool created) {
         return;
     }
     if (mode == TAG_UNSET) {
-        if (!ZASH_ASCII)
-            return;
         /*
-         * No _TAG_REDIR_* setting in an ASCII build: the file holds
-         * IBM-1047 text, as under /bin/sh.  A deferred tag would go to
-         * whichever program writes first, and a later writer in the other
-         * character set (zash and an EBCDIC tool in one `{ ...; } >f`)
-         * would then put unconverted bytes into it.  Untagged data
-         * already in the file is taken to be EBCDIC too.
+         * No _TAG_REDIR_* setting: the file holds IBM-1047 text, as under
+         * /bin/sh.  A deferred tag would go to whichever program writes
+         * first, and a later writer in the other character set (zash and an
+         * EBCDIC tool in one `{ ...; } >f`) would then put unconverted
+         * bytes into it.  Untagged data already in the file is taken to be
+         * EBCDIC too.
          */
         if (fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0 ||
             (!S_ISREG(st.st_mode) && !S_ISFIFO(st.st_mode)))
@@ -362,7 +360,7 @@ void sys_redir_tag(int fd, tag_stream stream, tag_mode mode, bool created) {
 static void pipe_tag(int fd[2]) {
     if (tag_redir[TAG_OUT] != TAG_UNSET)
         tag_deferred(fd[1], tag_redir[TAG_OUT] == TAG_TXT);
-    else if (ZASH_ASCII && opt.pipetag) {
+    else if (opt.pipetag) {
         tag_text(fd[1], 1047);
         cvt_1047(fd[0]); /* $( ) and `read` get EBCDIC writers' text */
         cvt_1047(fd[1]); /* builtins write ASCII */
@@ -372,15 +370,13 @@ static void pipe_tag(int fd[2]) {
 /**
  * @brief Tag a temporary file that will carry a here-document.
  *
- * In an ASCII build the file is tagged IBM-1047 text, and the shell's own
- * writes and reads are converted, so the text is EBCDIC on disk and any
- * reader gets its own character set.  Nothing to do in an EBCDIC build.
+ * The file is tagged IBM-1047 text, and the shell's own writes and reads
+ * are converted, so the text is EBCDIC on disk and any reader gets its
+ * own character set.
  */
 void sys_tmp_tag(int fd) {
-    if (ZASH_ASCII) {
-        tag_text(fd, 1047);
-        cvt_1047(fd);
-    }
+    tag_text(fd, 1047);
+    cvt_1047(fd);
 }
 
 /**
@@ -1064,10 +1060,13 @@ int sys_dd_info(const char *ddname, char *out, size_t outsz) {
     fldata_t fd;
     char fn[FILENAME_MAX];
     int rc = fldata(fp, fn, &fd);
+    int wn = -1;
+    if (rc == 0) {
+        const char *name = (fd.__dsname && fd.__dsname[0]) ? fd.__dsname : fn;
+        if (name[0])
+            wn = snprintf(out, outsz, "%s", name);
+    }
     fclose(fp);
-    if (rc != 0 || !fn[0])
-        return -1;
-    int wn = snprintf(out, outsz, "%s", fn);
     return wn > 0 && (size_t)wn < outsz ? 0 : -1;
 }
 
@@ -1389,33 +1388,30 @@ unsigned sys_init(void) {
      */
     (void)setenv("_EDC_SIG_DFLT", "1", 0);
     /*
-     * An ASCII build converts to and from tagged files and pipes itself;
-     * it must not depend on the user having set _BPXK_AUTOCVT.  An EBCDIC
-     * build leaves the process setting alone, like /bin/sh (verified on
-     * z/OS 3.1 with `_BPXK_AUTOCVT=OFF`).
+     * zash is an ASCII build and converts to and from tagged files and
+     * pipes itself; it must not depend on the user having set
+     * _BPXK_AUTOCVT.
      */
-    if (ZASH_ASCII) {
-        if (__ae_autoconvert_state(_CVTSTATE_QUERY) == _CVTSTATE_OFF)
-            __ae_autoconvert_state(_CVTSTATE_ON);
-        opt.pipetag = true;
-        /*
-         * An untagged standard output or error that is not a terminal is
-         * EBCDIC text by z/OS convention (and the EBCDIC tools the shell
-         * runs will write EBCDIC into it).  Convert to it, and tag it if
-         * nothing has been written yet, so that LE's AUTOTAG does not tag
-         * it ISO8859-1 on the shell's first write and mislabel what the
-         * tools write after.
-         */
-        for (int fd = 1; fd <= 2; fd++) {
-            struct stat st;
-            if (isatty(fd) || fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0)
-                continue;
-            if (!S_ISREG(st.st_mode) && !S_ISFIFO(st.st_mode))
-                continue;
-            if (S_ISFIFO(st.st_mode) || st.st_size == 0)
-                tag_text(fd, 1047);
-            cvt_1047(fd);
-        }
+    if (__ae_autoconvert_state(_CVTSTATE_QUERY) == _CVTSTATE_OFF)
+        __ae_autoconvert_state(_CVTSTATE_ON);
+    opt.pipetag = true;
+    /*
+     * An untagged standard output or error that is not a terminal is
+     * EBCDIC text by z/OS convention (and the EBCDIC tools the shell
+     * runs will write EBCDIC into it).  Convert to it, and tag it if
+     * nothing has been written yet, so that LE's AUTOTAG does not tag
+     * it ISO8859-1 on the shell's first write and mislabel what the
+     * tools write after.
+     */
+    for (int fd = 1; fd <= 2; fd++) {
+        struct stat st;
+        if (isatty(fd) || fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0)
+            continue;
+        if (!S_ISREG(st.st_mode) && !S_ISFIFO(st.st_mode))
+            continue;
+        if (S_ISFIFO(st.st_mode) || st.st_size == 0)
+            tag_text(fd, 1047);
+        cvt_1047(fd);
     }
     for (int i = 0; i < SYS_NFD; i++) {
         if (fcntl(i, F_GETFD) != -1)

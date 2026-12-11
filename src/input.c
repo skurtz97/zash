@@ -47,7 +47,7 @@ void input_push_fd(int fd, bool is_stdin) {
      * An ASCII build needs it for its own scripts; an EBCDIC build reads
      * IBM-1047 as it stands, and must not be handed a converted copy.
      */
-    if (SYS_MVS && ZASH_ASCII && !is_stdin)
+    if (SYS_MVS && !is_stdin)
         sys_input_cvt(fd);
     if (is_stdin) {
         if (isatty(fd))
