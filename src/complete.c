@@ -654,7 +654,7 @@ static size_t shown_name(char *out, const char *s) {
         if (iscntrl(c)) {
             if (out) {
                 out[n] = '^';
-                out[n + 1] = ZASH_ASCII ? (char)(c ^ 0x40) : '?';
+                out[n + 1] = (char)(c ^ 0x40);
             }
             n += 2;
         } else {

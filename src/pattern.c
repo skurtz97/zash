@@ -15,42 +15,9 @@
 
 #include "expand.h"
 
-/**
- * @brief Position of `c` in the alphabet `set`.
- * @return The index, or -1 if `c` is not in it.
- */
-static int index_in(const char *set, unsigned char c) {
-    const char *p = c ? strchr(set, c) : nullptr;
-    return p ? (int)(p - set) : -1;
-}
-
-/**
- * @brief Is `c` within the range `lo`-`hi` of a bracket expression?
- *
- * Letters are not contiguous in EBCDIC, so a range between two letters of
- * the same case, or between two digits, is taken by position in the
- * alphabet. Any other range is by character code.
- */
+/** @brief Is `c` within the range `lo`-`hi` of a bracket expression? */
 static bool in_range(unsigned char lo, unsigned char hi, unsigned char c) {
-#if ZASH_ASCII
-    /* Code order is alphabet order here: one comparison, no table. */
     return lo <= c && c <= hi;
-#else
-    static const char *const sets[] = {
-        "abcdefghijklmnopqrstuvwxyz",
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-        "0123456789",
-    };
-    for (size_t i = 0; i < ARRAY_LEN(sets); i++) {
-        int a = index_in(sets[i], lo);
-        int b = index_in(sets[i], hi);
-        if (a >= 0 && b >= 0) {
-            int k = index_in(sets[i], c);
-            return k >= a && k <= b;
-        }
-    }
-    return lo <= c && c <= hi;
-#endif
 }
 
 /**
