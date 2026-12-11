@@ -163,6 +163,8 @@ static double arg_double(printf_state *pf) {
  */
 static const char *copy_number(printf_state *pf, const char *f, char *spec,
                                size_t *n, size_t dot) {
+    /* Cap width/precision at 1 MiB so `%999999999s` / `%*f` cannot OOM. */
+    constexpr intmax_t width_max = 1 << 20;
     if (*f == '*') {
         intmax_t v = arg_int(pf, false);
         /*
@@ -170,18 +172,36 @@ static const char *copy_number(printf_state *pf, const char *f, char *spec,
          * so drop the '.' as well; a negative width is a '-' flag, which
          * snprintf() reads from the "%*d" this writes.
          */
-        if (dot && v < 0)
+        if (dot && v < 0) {
             *n = dot;
-        else
-            *n += (size_t)snprintf(spec + *n, 24, "%jd", v);
+            return f + 1;
+        }
+        if (v > width_max || v < -width_max) {
+            sh_warn("printf: field width or precision too large");
+            pf->status = 1;
+            return nullptr;
+        }
+        *n += (size_t)snprintf(spec + *n, 24, "%jd", v);
         return f + 1;
     }
-    int digits = 0;
+    intmax_t v = 0;
+    bool overflow = false;
+    const char *start = f;
     while (isdigit((unsigned char)*f)) {
-        if (digits++ < 9)
-            spec[(*n)++] = *f;
+        if (v > width_max)
+            overflow = true;
+        else
+            v = v * 10 + (*f - '0');
         f++;
     }
+    if (f == start)
+        return f;
+    if (overflow || v > width_max) {
+        sh_warn("printf: field width or precision too large");
+        pf->status = 1;
+        return nullptr;
+    }
+    *n += (size_t)snprintf(spec + *n, 24, "%jd", v);
     return f;
 }
 
@@ -203,10 +223,14 @@ static const char *convert(printf_state *pf, const char *f) {
         f++;
     }
     f = copy_number(pf, f, spec, &n, 0);
+    if (!f)
+        return nullptr;
     if (*f == '.') {
         size_t dot = n;
         spec[n++] = '.';
         f = copy_number(pf, f + 1, spec, &n, dot);
+        if (!f)
+            return nullptr;
     }
     switch (*f) {
     case 'd':
