@@ -288,6 +288,13 @@ int sys_tag_get(const char *path, sys_tag *tag) {
     return -1;
 }
 
+int sys_tag_get_fd(int fd, sys_tag *tag) {
+    (void)fd;
+    (void)tag;
+    errno = ENOSYS;
+    return -1;
+}
+
 /**
  * @brief Set a file tag. Unsupported here.
  * @return -1 with errno ENOSYS.
@@ -763,6 +770,30 @@ mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
     if (S_ISDIR(st.st_mode))
         return mp.member[0] ? MVSK_NONE : MVSK_PDS;
     return mp.member[0] ? MVSK_MEMBER : MVSK_SEQ;
+}
+
+int sys_dd_info(const char *ddname, char *out, size_t outsz) {
+    (void)ddname;
+    (void)out;
+    (void)outsz;
+    return -1;
+}
+
+bool sys_mvs_access(const char *path, char op) {
+    mvs_parts mp;
+    if (!mvs_split(path, &mp))
+        return false;
+    char real[PATH_MAX];
+    struct stat st;
+    if (!posix_mvs_map(path, real, sizeof real) || stat(real, &st) != 0)
+        return false;
+    if (op == 's')
+        return S_ISDIR(st.st_mode) || st.st_size > 0;
+    if (op == 'r')
+        return access(real, R_OK) == 0;
+    if (op == 'w')
+        return access(real, W_OK) == 0;
+    return false;
 }
 
 static int posix_mvs_tmp(const char *tmpdir) {

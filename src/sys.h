@@ -136,6 +136,7 @@ typedef struct sys_tag {
 } sys_tag;
 
 int sys_tag_get(const char *path, sys_tag *tag);
+int sys_tag_get_fd(int fd, sys_tag *tag);
 int sys_tag_set(const char *path, const char *codeset, int text);
 
 /* ---- MVS services (z/OS) --------------------------------------------- */
@@ -158,10 +159,12 @@ bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
                       bool *truncated);
 bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg);
 bool sys_dd_names(mvs_name_fn *fn, void *arg);
+int sys_dd_info(const char *ddname, char *out, size_t outsz);
 int sys_dynalloc(const char *request, char *msg, size_t msglen);
 
 bool sys_is_mvs_path(const char *path);
 mvs_kind sys_mvs_stat(const char *path, bool want_kind);
+bool sys_mvs_access(const char *path, char op);
 int sys_mvs_open_in(const char *path, const char *tmpdir);
 int sys_mvs_open_out(const char *path, bool append, bool noclobber,
                      const char *tmpdir, void **out);

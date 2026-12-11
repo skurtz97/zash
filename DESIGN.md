@@ -1156,6 +1156,26 @@ terminal that is the default (`jobs.c`).
    - Run `zash` against top `zopencommunity` `.env`/`buildenv` scripts to
      catch any remaining real-world compatibility gaps while keeping the
      YAGNI bar strict.
+10. Shell-native z/OS scripting integrations (never duplicating ZOAU):
+    - **Scope boundary:** Anything that works well as an external command
+      (dataset CRUD/listing, JCL submission, JES queries, operator commands)
+      belongs to ZOAU (`dls`, `mls`, `dtouch`, `jsub`, `jls`, `opercmd`).
+      `zash` owns only what must live inside the shell: grammar (`[[ ]]`,
+      globs, redirections), the shell's own TIOT (`alloc`/`free`), the
+      shell's own open file descriptors (`tag -u`), and zero-fork variables
+      (`ZOS_*`).
+    - **Implemented:**
+      - MVS & DD globbing in `src/expand.c` (`//'HLQ.'*\'`, `//'PDS('MEM*')'`,
+        `//DD:SYS*`), capped at 256 matches and reusing `IGGCSI00`, the PDS
+        directory reader, and the TIOT walker.
+      - Extended MVS `test` / `[[ ]]` predicates (`-s`, `-r`, `-w`) in
+        `src/test.c` and `src/sys_zos.c`, keeping `-e //'DSN'` open-free.
+      - In-process DD helpers in `alloc`: `-v VAR` (auto-picks an unused
+        `ZASHxxxx` DD name into `VAR`), `-q DDNAME` (quiet TIOT existence
+        check), and `-p DDNAME` (print backing dataset/USS path via
+        `fldata()`).
+      - Quiet tag & open-FD tag predicates in `tag`: `-q` (exit 0/1 match)
+        and `-u FD` (inspect an open descriptor via `fstat()`).
 
 ## Open questions
 

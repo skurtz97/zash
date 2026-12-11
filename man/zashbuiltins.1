@@ -344,17 +344,21 @@ It also accepts
 as another spelling of
 .Ql = .
 On z/OS
-.Fl e , Fl f
+.Fl e , Fl f , Fl d , Fl s , Fl r
 and
-.Fl d
+.Fl w
 also answer for MVS names, as described in
 .Xr zash 1 :
 .Fl e Pa //'DSN'
 is true of a cataloged data set,
 .Fl d
-of a PDS, and
+of a PDS,
 .Fl f
-of a sequential data set or a member.
+of a sequential data set or a member,
+.Fl s
+of a non-empty data set or member, and
+.Fl r / Fl w
+of readable/writable ones.
 .It Ic times
 Print the CPU time used by the shell and by its children.
 .It Ic trap Oo Fl p Oc Op Ar action signal ...
@@ -470,12 +474,27 @@ only.
 .El
 .Sh Z/OS ONLY
 .Bl -tag -width Ds
-.It Ic alloc Ar ...
-Allocate a data set through BPXWDYN.
+.It Ic alloc Oo Fl v Ar var Oc Ar keyword ...
+.It Ic alloc Fl q | Fl p Ar ddname
+Allocate a data set or UNIX path in the shell's address space through
+BPXWDYN.
+.Fl v Ar var
+picks an unused DD name (\fBZASH0001\fR..\fBZASH9999\fR) and stores it in
+.Ar var .
+.Fl q Ar ddname
+exits 0 if
+.Ar ddname
+is allocated in the TIOT and 1 otherwise;
+.Fl p Ar ddname
+prints the backing data set or UNIX path.
 .It Ic free Ar ...
-Release one.
-.It Ic tag Ar ...
-Set the data set tagging and conversion of a redirection.
+Release a dynamic allocation.
+.It Ic tag Oo Fl q Oc Oo Fl p | Fl t Fl c Ar cs | Fl m Fl c Ar cs | Fl b | Fl r Oc Oo Fl u Ar fd | Ar file ... Oc
+Inspect, test, or set z/OS UNIX file tags.
+.Fl q
+runs as a quiet predicate (exit 0 if every target matches, 1 otherwise);
+.Fl u Ar fd
+inspects an open file descriptor instead of file paths.
 .El
 .Sh SEE ALSO
 .Xr zash 1

@@ -1764,7 +1764,7 @@ static int b_times(int argc, char **argv) {
 const builtin builtins[] = {
 #if SYS_MVS
     /* z/OS only: `free` in particular must not hide procps on Linux. */
-    {"alloc", builtin_alloc, BI_FORK},
+    {"alloc", builtin_alloc, 0},
     {"free", builtin_free, BI_FORK},
     {"tag", builtin_tag, 0},
 #endif

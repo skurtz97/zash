@@ -6,7 +6,9 @@ cat >catalog <<'END'
 SKURTZ.CAT.SEQ
 SKURTZ.CAT.PDS
 SKURTZ.CAT.PDS(MEMA)
+SKURTZ.CAT.PDS(MEMB)
 DD:SYSUT1
+DD:SYSUT2
 END
 ZASH_TEST_MVSDIR="$PWD/mvs" ZASH_TEST_CATALOG="$PWD/catalog" "$TSH" <<'END'
 t() { if test "$@"; then echo "test $*: yes"; else echo "test $*: no"; fi; }
@@ -42,10 +44,20 @@ t -e "//'SKURTZ.TEST.SEQ"
 t -e //DD:1BAD
 t -e "//'SKURTZ.*'"
 
-# The other file tests stay false, and -n/-z are about the string.
+# -s, -r, -w answer for MVS names; other file tests (-x) stay false.
+: > "//'SKURTZ.TEST.EMPTY'"
 t -s "//'SKURTZ.TEST.SEQ'"
+t -s "//'SKURTZ.TEST.EMPTY'"
 t -r "//'SKURTZ.TEST.SEQ'"
+t -w "//'SKURTZ.TEST.SEQ'"
+t -x "//'SKURTZ.TEST.SEQ'"
 t -n "//'SKURTZ.NO.SUCH'"
+
+# MVS and DD globbing (catalog, PDS members, TIOT DDs).
+echo "glob-ds:" //\'SKURTZ.CAT.*\'
+echo "glob-mem:" //\'SKURTZ.CAT.PDS\(MEM*\)\'
+echo "glob-dd:" //DD:SYS*
+echo "glob-miss:" //DD:NOMATCH*
 
 # [[ ]] asks the same questions, -a included.
 [[ -e "//'SKURTZ.CAT.PDS'" ]]; echo "[[ -e CAT.PDS ]]: $(yn $?)"

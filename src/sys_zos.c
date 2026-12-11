@@ -441,6 +441,18 @@ void sys_input_cvt(int fd) {
     fcntl(fd, F_CONTROL_CVT, &cv);
 }
 
+/** @brief Populate `tag` from `st->st_tag`. */
+static void tag_from_stat(const struct stat *st, sys_tag *tag) {
+    tag->ccsid = st->st_tag.ft_ccsid;
+    tag->text = st->st_tag.ft_txtflag;
+    tag->codeset[0] = '\0';
+    if (tag->ccsid && tag->ccsid != CCSID_BINARY) {
+        char name[_CSNAME_LEN_MAX + 1] = "";
+        if (__toCSName((__ccsid_t)tag->ccsid, name) == 0)
+            snprintf(tag->codeset, sizeof tag->codeset, "%s", name);
+    }
+}
+
 /**
  * @brief Read a file's tag.
  * @param path The file.
@@ -451,14 +463,21 @@ int sys_tag_get(const char *path, sys_tag *tag) {
     struct stat st;
     if (stat(path, &st) < 0)
         return -1;
-    tag->ccsid = st.st_tag.ft_ccsid;
-    tag->text = st.st_tag.ft_txtflag;
-    tag->codeset[0] = '\0';
-    if (tag->ccsid && tag->ccsid != CCSID_BINARY) {
-        char name[_CSNAME_LEN_MAX + 1] = "";
-        if (__toCSName((__ccsid_t)tag->ccsid, name) == 0)
-            snprintf(tag->codeset, sizeof tag->codeset, "%s", name);
-    }
+    tag_from_stat(&st, tag);
+    return 0;
+}
+
+/**
+ * @brief Read an open file descriptor's tag.
+ * @param fd  The descriptor.
+ * @param tag Receives the CCSID, text flag and code set name.
+ * @return 0, or -1 with errno set.
+ */
+int sys_tag_get_fd(int fd, sys_tag *tag) {
+    struct stat st;
+    if (fstat(fd, &st) < 0)
+        return -1;
+    tag_from_stat(&st, tag);
     return 0;
 }
 
@@ -1022,6 +1041,65 @@ mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
     }
     fclose(fp);
     return kind;
+}
+
+/**
+ * @brief Return the backing data set or UNIX path for an allocated DD.
+ * @param ddname DD name (1..8 chars, case-insensitive).
+ * @param out    Receives the backing name.
+ * @param outsz  Size of `out`.
+ * @return 0 on success, -1 if the DD is not allocated or cannot be queried.
+ */
+int sys_dd_info(const char *ddname, char *out, size_t outsz) {
+    char path[20];
+    int n = snprintf(path, sizeof path, "//DD:%s", ddname);
+    if (n <= 0 || (size_t)n >= sizeof path)
+        return -1;
+    mvs_parts mp;
+    if (!mvs_split(path, &mp) || !mp.dd || mp.member[0])
+        return -1;
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return -1;
+    fldata_t fd;
+    char fn[FILENAME_MAX];
+    int rc = fldata(fp, fn, &fd);
+    fclose(fp);
+    if (rc != 0 || !fn[0])
+        return -1;
+    int wn = snprintf(out, outsz, "%s", fn);
+    return wn > 0 && (size_t)wn < outsz ? 0 : -1;
+}
+
+/**
+ * @brief Evaluate `-s`, `-r`, or `-w` on an MVS path.
+ */
+bool sys_mvs_access(const char *path, char op) {
+    mvs_parts mp;
+    if (!mvs_split(path, &mp))
+        return false;
+    const char *mode = op == 'w' ? "rb+" : "rb";
+    FILE *fp = fopen(path, mode);
+    if (!fp)
+        return false;
+    bool ok = true;
+    if (op == 's') {
+        fldata_t fd;
+        char fn[FILENAME_MAX];
+        int rc = fldata(fp, fn, &fd);
+        if (rc == 0 && fd.__dsorgHFS) {
+            struct stat st;
+            int fno = fileno(fp);
+            ok = fno >= 0 && fstat(fno, &st) == 0 && st.st_size > 0;
+        } else if (rc == 0 && (fd.__dsorgPDSdir || fd.__dsorgPO) &&
+                   !fd.__dsorgPDSmem) {
+            ok = true;
+        } else {
+            ok = fgetc(fp) != EOF;
+        }
+    }
+    fclose(fp);
+    return ok;
 }
 
 /**

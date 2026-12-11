@@ -12,6 +12,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
@@ -645,6 +646,54 @@ int builtin_ulimit(int argc, char **argv) {
 
 /* ---- z/OS builtins: tag, alloc, free ---------------------------------- */
 
+/** @brief Format one sys_tag in `chtag -p` style. */
+static void tag_fmt(const sys_tag *t, const char *label) {
+    char kind = t->ccsid == 0       ? '-'
+                : t->ccsid == 65535 ? 'b'
+                : t->text           ? 't'
+                                    : 'm';
+    const char *cs = t->ccsid == 0       ? "untagged"
+                     : t->ccsid == 65535 ? "binary"
+                     : t->codeset[0]     ? t->codeset
+                                         : "?";
+    if (!t->codeset[0] && t->ccsid && t->ccsid != 65535)
+        out_printf(&out1, "%c %-14d T=%s  %s\n", kind, t->ccsid,
+                   t->text ? "on " : "off", label);
+    else
+        out_printf(&out1, "%c %-14s T=%s  %s\n", kind, cs,
+                   t->text ? "on " : "off", label);
+}
+
+/** @brief Case-insensitive string equality (ASCII and EBCDIC safe). */
+static bool eq_ci(const char *a, const char *b) {
+    while (*a && *b) {
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
+            return false;
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+/** @brief Test whether `t` satisfies a `tag -q` predicate. */
+static bool tag_matches(const sys_tag *t, char mode, const char *codeset) {
+    if (mode == 'r')
+        return t->ccsid == 0;
+    if (mode == 'b')
+        return t->ccsid == 65535;
+    if (mode == 't' && (t->ccsid == 0 || t->ccsid == 65535 || !t->text))
+        return false;
+    if (mode == 'm' && (t->ccsid == 0 || t->ccsid == 65535 || t->text))
+        return false;
+    if (codeset) {
+        long num = 0;
+        if (parse_long(codeset, &num) && num >= 0)
+            return t->ccsid == num;
+        return t->codeset[0] && eq_ci(t->codeset, codeset);
+    }
+    return mode != 'p' || t->ccsid != 0;
+}
+
 /**
  * @brief Print one file's tag in `chtag -p` style.
  *
@@ -660,20 +709,7 @@ static int tag_print(const char *path) {
         sh_warn("tag: %s: %s", path, strerror(errno));
         return 1;
     }
-    char kind = t.ccsid == 0       ? '-'
-                : t.ccsid == 65535 ? 'b'
-                : t.text           ? 't'
-                                   : 'm';
-    const char *cs = t.ccsid == 0       ? "untagged"
-                     : t.ccsid == 65535 ? "binary"
-                     : t.codeset[0]     ? t.codeset
-                                        : "?";
-    if (!t.codeset[0] && t.ccsid && t.ccsid != 65535)
-        out_printf(&out1, "%c %-14d T=%s  %s\n", kind, t.ccsid,
-                   t.text ? "on " : "off", path);
-    else
-        out_printf(&out1, "%c %-14s T=%s  %s\n", kind, cs,
-                   t.text ? "on " : "off", path);
+    tag_fmt(&t, path);
     return 0;
 }
 
@@ -691,6 +727,8 @@ static int tag_print(const char *path) {
  */
 int builtin_tag(int argc, char **argv) {
     char mode = 'p';
+    bool quiet = false;
+    int fd_arg = -1;
     const char *codeset = nullptr;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
@@ -701,6 +739,8 @@ int builtin_tag(int argc, char **argv) {
         for (const char *p = argv[i] + 1; *p; p++) {
             if (strchr("ptmbr", *p)) {
                 mode = *p;
+            } else if (*p == 'q') {
+                quiet = true;
             } else if (*p == 'c') {
                 codeset = p[1] ? p + 1 : (i + 1 < argc ? argv[++i] : nullptr);
                 if (!codeset) {
@@ -708,19 +748,53 @@ int builtin_tag(int argc, char **argv) {
                     return 2;
                 }
                 break;
+            } else if (*p == 'u') {
+                const char *s =
+                    p[1] ? p + 1 : (i + 1 < argc ? argv[++i] : nullptr);
+                long v = -1;
+                if (!s || !parse_long(s, &v) || v < 0 || v > INT_MAX) {
+                    sh_warn("tag: -u: bad file descriptor");
+                    return 2;
+                }
+                fd_arg = (int)v;
+                break;
             } else {
                 sh_warn("tag: -%c: bad option", *p);
                 return 2;
             }
         }
     }
-    if (i == argc || ((mode == 't' || mode == 'm') && !codeset)) {
-        sh_warn("usage: tag [-p | -t -c codeset | -m -c codeset | -b | -r] "
-                "file...");
+    if (fd_arg >= 0) {
+        if (i < argc || (!quiet && mode != 'p')) {
+            sh_warn("usage: tag [-q [-t|-m|-b|-r] [-c codeset]] -u fd");
+            return 2;
+        }
+        sys_tag t;
+        if (sys_tag_get_fd(fd_arg, &t) < 0) {
+            if (!quiet)
+                sh_warn("tag: -u %d: %s", fd_arg, strerror(errno));
+            return 1;
+        }
+        if (quiet)
+            return tag_matches(&t, mode, codeset) ? 0 : 1;
+        char lbl[32];
+        snprintf(lbl, sizeof lbl, "fd %d", fd_arg);
+        tag_fmt(&t, lbl);
+        return 0;
+    }
+    if (i == argc || (!quiet && (mode == 't' || mode == 'm') && !codeset)) {
+        sh_warn("usage: tag [-q] [-p | -t -c codeset | -m -c codeset | -b | -r]"
+                " [-u fd | file...]");
         return 2;
     }
     int status = 0;
     for (; i < argc; i++) {
+        if (quiet) {
+            sys_tag t;
+            if (sys_tag_get(argv[i], &t) < 0 || !tag_matches(&t, mode, codeset))
+                return 1;
+            continue;
+        }
         if (mode == 'p') {
             status |= tag_print(argv[i]);
             continue;
@@ -737,6 +811,35 @@ int builtin_tag(int argc, char **argv) {
     return status;
 }
 
+/** @brief Callback state for picking an unused ZASHxxxx DD name. */
+typedef struct dd_probe {
+    const char *want;
+    bool used;
+} dd_probe;
+
+static void dd_probe_cb(const char *name, char type, void *arg) {
+    (void)type;
+    dd_probe *p = arg;
+    if (!strcmp(name, p->want))
+        p->used = true;
+}
+
+/** @brief Pick an unused ZASH0001..ZASH9999 DD name from the TIOT. */
+static int pick_ddname(char out[9]) {
+    static unsigned next_dd = 1;
+    for (unsigned tries = 0; tries < 9999; tries++) {
+        unsigned n = ((next_dd - 1 + tries) % 9999) + 1;
+        snprintf(out, 9, "ZASH%04u", n);
+        dd_probe p = {.want = out};
+        (void)sys_dd_names(dd_probe_cb, &p);
+        if (!p.used) {
+            next_dd = (n % 9999) + 1;
+            return 0;
+        }
+    }
+    return -1;
+}
+
 /**
  * @brief Run one BPXWDYN request built from a keyword and the arguments.
  * @param verb  "alloc" or "free".
@@ -744,8 +847,9 @@ int builtin_tag(int argc, char **argv) {
  * @param argv  Arguments. argv[1..] are the request's keywords.
  * @return 0, or 1 if BPXWDYN failed (its message is printed).
  */
-static int dynalloc(const char *verb, int argc, char **argv) {
-    if (argc < 2) {
+static int dynalloc(const char *verb, const char *extra_dd, int argc,
+                    char **argv) {
+    if (argc < 1) {
         sh_warn("usage: %s keyword...  (BPXWDYN syntax, e.g. %s)", verb,
                 verb[0] == 'a' ? "alloc dd(in) da('sys1.maclib') shr"
                                : "free dd(in)");
@@ -755,7 +859,12 @@ static int dynalloc(const char *verb, int argc, char **argv) {
     arena_marker mark = arena_mark(&scratch);
     sb_init(&sb, &scratch);
     sb_puts(&sb, verb);
-    for (int i = 1; i < argc; i++) {
+    if (extra_dd) {
+        sb_puts(&sb, " dd(");
+        sb_puts(&sb, extra_dd);
+        sb_putc(&sb, ')');
+    }
+    for (int i = 0; i < argc; i++) {
         sb_putc(&sb, ' ');
         sb_puts(&sb, argv[i]);
     }
@@ -773,17 +882,54 @@ static int dynalloc(const char *verb, int argc, char **argv) {
  * @brief The `alloc` builtin: dynamic allocation through BPXWDYN, so a
  *        DD exists in the shell's address space (z/OS only).
  *
- * `alloc dd(sysut1) da('my.data') shr msg(2)`.  A DD allocated here is
- * visible to commands that run in the same address space: builtins, and
- * external commands only with `_BPX_SHAREAS=YES` (`set -o shareas`).
+ * `alloc dd(sysut1) da('my.data') shr msg(2)`,
+ * `alloc -v VAR da('my.data') shr` (auto-assigns an unused DD name into VAR),
+ * `alloc -q DDNAME` (quiet check whether DDNAME is allocated), or
+ * `alloc -p DDNAME` (print the backing data set or UNIX path).
  */
 int builtin_alloc(int argc, char **argv) {
-    return dynalloc("alloc", argc, argv);
+    if (argc >= 2 && (!strcmp(argv[1], "-q") || !strcmp(argv[1], "-p"))) {
+        bool print = argv[1][1] == 'p';
+        if (argc != 3) {
+            sh_warn("usage: alloc %s ddname", argv[1]);
+            return 2;
+        }
+        if (!print) {
+            char path[20];
+            int n = snprintf(path, sizeof path, "//DD:%s", argv[2]);
+            if (n <= 0 || (size_t)n >= sizeof path)
+                return 1;
+            return sys_mvs_stat(path, false) != MVSK_NONE ? 0 : 1;
+        }
+        char backing[1024];
+        if (sys_dd_info(argv[2], backing, sizeof backing) < 0)
+            return 1;
+        out_printf(&out1, "%s\n", backing);
+        return 0;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "-v")) {
+        if (argc < 4 || !is_name(argv[2])) {
+            sh_warn("usage: alloc -v var keyword...");
+            return 2;
+        }
+        forkless_need_fork();
+        char ddname[9];
+        if (pick_ddname(ddname) < 0) {
+            sh_warn("alloc: no free DD name");
+            return 1;
+        }
+        int rc = dynalloc("alloc", ddname, argc - 3, argv + 3);
+        if (rc == 0)
+            var_set(argv[2], ddname, 0);
+        return rc;
+    }
+    forkless_need_fork();
+    return dynalloc("alloc", nullptr, argc - 1, argv + 1);
 }
 
 /**
  * @brief The `free` builtin: release a dynamic allocation (z/OS only).
  */
 int builtin_free(int argc, char **argv) {
-    return dynalloc("free", argc, argv);
+    return dynalloc("free", nullptr, argc - 1, argv + 1);
 }
