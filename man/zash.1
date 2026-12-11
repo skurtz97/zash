@@ -1,4 +1,4 @@
-.\" SPDX-License-Identifier: MIT OR Apache-2.0
+.\" SPDX-License-Identifier: MIT
 .\" SPDX-FileCopyrightText: 2026 Sean Kurtz
 .Dd December 1, 2026
 .Dt ZASH 1
@@ -516,6 +516,21 @@ the conversion and allocation rules are in
 .Pa DESIGN.md
 and
 .Pa docs/mvs-redirection.md .
+The file tests of
+.Ic test
+and
+.Ic [[ ]]
+know the same names:
+.Fl e
+is true of a cataloged data set, an allocated DD and an existing member,
+.Fl f
+of a sequential data set or a member, and
+.Fl d
+of a PDS or PDSE named without a member.
+.Fl e
+on a name without a member asks the catalog or the DD list and opens
+nothing; the other tests open the data set, which needs READ access and
+recalls one that HSM has migrated.
 .Ic tag
 inspects and sets file tags, and
 .Ic alloc

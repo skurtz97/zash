@@ -218,6 +218,7 @@ LPA change for a z/OS system.
 | `$(cmd args)` (external) | one `spawn()` with stdout on a pipe |
 | `$(echo ...)`, `$(printf ...)`, `$(pwd)` | none: output captured in memory |
 | `$(<file)` | none: the file is read directly |
+| `$(function args)` | none: the function runs in the shell as a subshell would, and what it changes is put back; the first thing it does that cannot be put back (an external command, a pipeline, `trap`, ...) forks there, and the child carries on |
 | `$(a \| b)`, all external | one `spawn()` each, no forks: the shell reads the last stage's pipe itself |
 | `$(echo "$x" \| sed ...)` | one `spawn()`: the builtin's output is written into the pipe by the shell |
 | a command that is not found, in any of the positions above | none: only the message is printed |
@@ -922,6 +923,7 @@ nothing measurable. Concretely:
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
 | `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
 | `base#number` | bash, ksh93 | 2 to 64, digits `0-9` `a-z` `A-Z` `@` `_` |
+| `pushd`, `popd`, `dirs` | bash | the zopen `.depsenv` of every package uses them when `type echo` reads as bash's and `[[ ]]` works; without them zash re-sourced the same `.env` forever |
 
 ### Deferred or declined
 
@@ -1068,46 +1070,92 @@ terminal that is the default (`jobs.c`).
    `alloc`/`free`, and MVS/DD redirection (done and verified on z/OS).
    A `tso` builtin is declined; see [Deferred or
    declined](#deferred-or-declined).
-6. File tests on MVS names. `alloc`, `free`, redirection and completion
-   treat `//'...'` and `//DD:` names as data sets and DDs; `test` and
-   `[[ ]]` still `stat()` them as UNIX paths, so every test is false.
-   POSIX leaves a path with exactly two leading slashes to the
-   implementation, so giving them their MVS meaning is within it.
-   Proposed, reusing what completion already calls:
-   - `-e //'DSN'`: the catalog has it (`IGGCSI00`).
-     `-e //'DSN(MEM)'`: and the member is in its directory
-     (`sys_pds_members()`, or a `BLDL`). `-e //DD:NAME`: the DD is
-     allocated (the TIOT, `sys_dd_names()`).
-   - `-f`: a sequential data set or a member. `-d`: a PDS or PDSE named
-     without a member, the analogue of a directory, as completion treats
-     it.
-   - `-s`: not empty, which needs an open; `-r`/`-w`: RACF access, which
-     a check-by-open would answer without an authorised service. Both
-     later, and measured.
-   - Unquoted `//DSN` takes the TSO prefix, as redirection does.
-   Cost: the operand's first two bytes are compared; anything else is
-   tested exactly as now, and off z/OS nothing changes. `zshellcheck`
-   would report such a test, since the IBM shell answers false.
+6. File tests on MVS names (done, and verified on z/OS 3.1 by
+   `tests/zos/dstest.sh`). `test` and `[[ ]]` give `//'DSN'`,
+   `//'DSN(MEM)'` and `//DD:NAME` their MVS meaning, which POSIX allows
+   for a path with exactly two leading slashes. Only names that pass the
+   same two-byte check and `sys_is_mvs_path()` as redirection take this
+   path; every other operand is `stat()`ed as before, and off z/OS
+   nothing changes.
+   - `-e //'DSN'`: one exact IGGCSI00 search, about 1.1 ms. It opens
+     nothing: no allocation, no ENQ, no RACF READ and no HSM recall, as
+     `stat()` needs no read access to a UNIX file. It does not wait out
+     the 150 ms that completion's generic searches are paced by.
+     `-e //DD:NAME` reads the TIOT.
+   - `-f` (a sequential data set or a member), `-d` (a PDS or PDSE named
+     without a member) and `-e` on a member open the name with `"rb"` and
+     ask `fldata()`: 2.6 to 3.4 ms, 1 ms for a name the catalog lacks.
+     That needs READ access and recalls a migrated data set.
+   - The other file tests (`-s`, `-r`, `-w`, ...) stay false, as for a
+     UNIX path that does not exist. `-s` and the access tests need an
+     open or a RACF check and are left until a script needs them.
+   - A bare `//DSN` is not given the TSO prefix: redirection and
+     completion do not guess the high-level qualifier either
+     (`mvs_is_path()`), and the three agree on which names are MVS names.
+   `zshellcheck` reports a file test on a literal MVS name, since the IBM
+   shell answers it false.
 7. Tuning: profile on z/OS, and use HLASM where it is justified.
    First finding, and the largest: Language Environment's 64-bit
    start-up costs about 4 ms per `fork()` and 28 ms per program start.
    The address mode is not the cause: a bare assembler program starts
    in 0.8 ms at 64 bits. The cost cannot be tuned away through LE
    options. See [the cost model](#the-cost-model).
-   Second finding: a command substitution that runs a shell function
-   forks. `bench/realistic/spool.sh` calls a `$(money ...)` helper 256
-   times; `ZASH_PROCSTAT=1` reports `forks=256` and the script reads
-   0.18 s of CPU against ksh93's 0.13 s. Inline the helper as a
-   `printf` -- a pure builtin, which `is_pure()` already runs in-process
-   -- and the same script reports `forks=0` and reads 0.12 s against
-   ksh's 0.13 s. ksh93 runs a function's `$( )` with no process at all,
-   isolating variables and the cwd by saving and restoring them; zash's
-   cheap paths in `cmdsub_collect()` cover `$(<file)`, externals and
-   pure builtins, and everything else falls to `cmdsub_fork()` at about
-   150 us of CPU per call against ksh93's 5 us. Closing it means a
-   forkless subshell for functions: save and restore variables, cwd,
-   traps, the descriptor table and options, and still fork for `exec`,
-   background jobs, and anything else that cannot be undone.
+   Second finding, and done: a command substitution that runs a shell
+   function used to fork. `bench/realistic/spool.sh` calls a
+   `$(money ...)` helper 256 times; `ZASH_PROCSTAT=1` reported
+   `forks=256`, about 150 us of CPU each on z/OS against ksh93's 5 us
+   for a substitution it runs without a process. Now `$(function)` runs
+   in the shell (`cmdsub_forkless()` in `exec.c`), and the same script
+   reports `forks=0`: 0.194 s of CPU to 0.080 on z/OS 3.1, 0.096 to
+   0.072 on Linux, and no other benchmark moved. The subshell is
+   simulated:
+   - Output collects in memory. A writer builtin's own redirection
+     (`printf ... >&2`) gets an output of its own (`run_writer()`).
+   - Variables are captured by a scope, which now records an assignment
+     even when a function's scope is inside it, unless an inner scope
+     holds the old value already (a `local`, a temporary assignment).
+     `getopts`' position, `$RANDOM`'s generator, `SECONDS` and `$_`,
+     which the table does not hold, are put back after it.
+   - Options, the loop and function depth and, if `cd` ran, the working
+     directory (`cwd_save()`) are put back. `exit`, `set -e` and errors
+     end the substitution, not the shell. Signal traps wait until it is
+     over.
+   - What cannot be put back forks at that point
+     (`forkless_need_fork()`): an external command or pipeline (they
+     write on descriptor 1, which is not the memory buffer), a
+     redirection of descriptor 1 on anything but a writer builtin, a
+     background job, a function definition, `unset -f`, and the builtins
+     flagged `BI_FORK` (`exec`, `trap`, job and alias builtins, `ulimit`,
+     `umask`, `pushd`, `popd`, `alloc`, `free`...). The state at that
+     moment is the subshell's, so the child carries on from there, and
+     the shell unwinds (`EXC_SUBFORK`) and reads the child's output after
+     what it has collected.
+   - It is not used with an ERR or DEBUG trap set, which would run inside
+     as the shell's own, or under job control, where `set` would resync
+     job control to a subshell's view.
+   `tests/zash/cmdsub-forkless.sh` checks each of these against the
+   forked path, which it must match line for line.
+8. Security hardening and documentation (in progress; see
+   [SECURITY.md](SECURITY.md)):
+   - Done: `FD_CLOEXEC` fallback in `sys_open()` on z/OS, `O_NOFOLLOW` +
+     `fstat()` ownership check + 1 MiB cap in vi-mode `edit_read_tmp()`,
+     pipe descriptor cleanup on `fork()` failure in `forkless_need_fork()`,
+     and clean signal/fd isolation in `tests/tools/runtest.c`.
+   - Next: add `libFuzzer` targets under `tests/fuzz/` for `parser.c`,
+     `expand.c`, `arith.c`, `pattern.c`, and `mvsfmt.c`, run as a short
+     ASan+UBSan gate in CI; pay down pre-existing `clang-tidy` warnings in
+     `var.c` so `make tidy` can be a hard CI gate.
+9. zopencommunity GA and ongoing z/OS polish (planned):
+   - Ship `v0.7` and connect `zopencommunity/zashport` with SHA-256
+     checksums on releases and `.pax.Z` artifacts.
+   - Clear remaining `VERIFY` notes in `src/sys_zos.c` and record a
+     baseline LE `RPTOPTS(ON) HEAPCHK(ON)` storage report.
+   - Short-TTL CSI prefix caching and inline truncation notices for MVS
+     tab completion; additional `zshellcheck` diagnostics for z/OS script
+     portability (`alloc` across subshells, tagged vs. untagged pipes).
+   - Run `zash` against top `zopencommunity` `.env`/`buildenv` scripts to
+     catch any remaining real-world compatibility gaps while keeping the
+     YAGNI bar strict.
 
 ## Open questions
 
