@@ -165,9 +165,15 @@ Chrome/Chromium to turn the two Markdown documents into HTML and PDF, and
 `make spec` needs `typst` (the CLI, or the Python package from
 `pip install typst`).
 
-On z/OS the tree carries a zopen `buildenv`, so `zopen build -gp`
-builds both test passes, installs into `$ZOPEN_INSTALL_DIR`, and writes a
-pax under `install/`.  `zopen build -s` stops in the prepared shell.
+On z/OS the tree is its own zopen port (`buildenv`, with
+`ZOPEN_DEV_TYPE=LOCAL`), so `zopen build -gp` builds this checkout, runs
+the test suite, installs into `$ZOPEN_INSTALL_DIR`, and writes a pax
+under `install/`. `zopen build -s` stops in the prepared shell. The files
+zopencommunity's pipeline uses (`cicd-*.groovy`, `CODEOWNERS`, and the
+`build_and_test`, `bump` and `codeql-workflow` workflows) are in place.
+The workflows run only once the repository belongs to zopencommunity;
+`ci.yml` is the CI here. [CONTRIBUTING.md](CONTRIBUTING.md) has the
+checks to run before a pull request.
 
 ## Checking a script's portability
 
@@ -300,20 +306,31 @@ the `zos/` group) plain and under both LE heap checkers, and debugs with
 `dbx`. `make zos-debug`, `zos-dbx`, `zos-heapcheck` and `zos-amblist` are the
 entry points. See [DESIGN.md](DESIGN.md#roadmap).
 
-CPU seconds (user+sys, children included) on Linux x86-64, `make bench`
-on 2026-12-07: every shell measured in one session, pinned to one CPU,
-with the host's `BASH_ENV` unset, and each figure the lowest of three
-runs, from `getrusage()` (see
+Both tables below measure **CPU time, in seconds**: user plus system
+time of the shell and of every child process it waited for, from
+`getrusage(RUSAGE_CHILDREN)`. They do not measure wall-clock time.
+Lower is better, and each cell is the lowest of three runs. Wall-clock
+start-up time is measured separately, in milliseconds, by
+`bench/startup.sh` (see [bench/README.md](bench/README.md#start-up)).
+
+Linux x86-64, `make bench` on 2026-12-07: every shell measured in one
+session, pinned to one CPU, with the host's `BASH_ENV` unset (see
 [bench/README.md](bench/README.md#how-the-cpu-time-is-measured)). Two
 complete runs agreed to within about 2% on every row that costs more
-than a few milliseconds. Earlier tables were measured unpinned, and the
-rows that create processes read as much as seven times higher for it: the
-scheduler moving processes between this desktop's performance and
-efficiency cores was charged to the shell.
+than a few milliseconds. On 2026-12-08 every row was measured again and
+cross-checked against `perf stat` task-clock, which counts every
+descendant whether it was waited for or not. Every row costing more than
+0.1 s was within 2% of this table, and the smallest rows within a few
+thousandths of a second. `perf` never read higher than the harness for
+any shell, so no shell's children were missed.
+Earlier tables were measured unpinned, and the rows that create
+processes read as much as seven times higher for it: the scheduler
+moving processes between this desktop's performance and efficiency
+cores was charged to the shell.
 
-| benchmark | zash | dash | bash | ksh93 | oksh |
+| benchmark (CPU seconds) | zash | dash | bash | ksh93 | oksh |
 | --- | --- | --- | --- | --- | --- |
-| `$(builtin)` x 40000 | 0.010 | 2.512 | 5.027 | 0.092 | 8.270 |
+| `$(builtin)` x 40000 \* | 0.010 | 2.512 | 5.027 | 0.092 | 8.270 |
 | function calls | 0.022 | 0.067 | 0.236 | 0.112 | 0.116 |
 | arithmetic loop | 0.047 | 0.179 | 0.505 | 0.256 | 0.307 |
 | `let` and integer variables | 0.063 | n/a | 0.757 | 0.335 | 0.431 |
@@ -323,7 +340,7 @@ efficiency cores was charged to the shell.
 | `case` dispatch | 0.021 | 0.064 | 0.181 | 0.094 | 0.128 |
 | small pipelines and `$(a \| b)` | 0.433 | 0.747 | 1.062 | 0.883 | 0.810 |
 | 2000 external commands | 0.310 | 0.312 | 0.470 | 0.355 | 0.482 |
-| subshells | 0.001 | 0.154 | 0.306 | 0.005 | 0.237 |
+| subshells \* | 0.001 | 0.154 | 0.306 | 0.005 | 0.237 |
 | background jobs | 0.016 | 0.013 | 0.026 | 0.030 | 0.021 |
 | redirections | 0.016 | 0.027 | 0.047 | 0.040 | 3.429 |
 | here-documents | 0.034 | 0.028 | 0.075 | 0.085 | 0.051 |
@@ -337,6 +354,18 @@ efficiency cores was charged to the shell.
 | pattern matching and `case` | 0.038 | 0.178 | 0.500 | 0.374 | 0.333 |
 | count a log by level and hour | 0.034 | 0.038 | 0.120 | 0.055 | 0.068 |
 | render and check 100 configs | 0.148 | 0.161 | 0.202 | 0.168 | 0.218 |
+
+\* zash creates no process in these rows, and neither does ksh93, while
+dash and bash create one per substitution or subshell: about 40,000
+and 3,000 processes, counted from the kernel's PID counter on
+2026-12-08. These ratios therefore compare running the construct inside
+the shell against creating a process for it, which is why they reach
+hundreds to thousands rather than the 3 to 12 times of the rows where
+every shell does the same work (about 3 times dash and 10 times bash).
+Against ksh93, the other shell that keeps these in-process, zash is
+about 9 times faster on `$(builtin)`. The subshell row, at 0.001 against
+0.005, is too close to the table's millisecond rounding to give a
+ratio.
 
 The `bench/` scripts double as tests: `bench/run.sh` compares each
 shell's output with the reference shell's, so a wrong answer fails
@@ -353,13 +382,33 @@ column is IBM's `/bin/sh`. It is not ksh93 (its usage string is
 `let` and `typeset -i` are measured against it, and the `(( ))` command,
 which ksh93 added, is `n/a` there: IBM's `sh` reads `((1))` as two nested
 subshells and reports `1: FSUM7351 not found`. `run.sh` gives that
-column the label `z/OS sh` when it is handed `/bin/sh` on z/OS. The
-lowest of three runs for every shell, all measured together on
-2026-12-07, z/OS 3.1:
+column the label `z/OS sh` when it is handed `/bin/sh` on z/OS. CPU
+seconds, the lowest of three runs for every shell, all measured together
+on 2026-12-07, z/OS 3.1.
 
-| benchmark | zash | z/OS sh | bash | zsh | oksh |
+z/OS keeps CPU time per address space, not per process: a process's
+time is its address space's job-step TCB and SRB time (z/OS UNIX
+Assembler Callable Services, `times`, BPX1TIM). A child spawned with
+`_BPX_SHAREAS=YES` shares its parent's address space, and the two
+figures then overlap. This table was measured with `_BPX_SHAREAS`
+unset, so every child had its own address space. That is inferred from
+the figures, since the run's environment was not recorded: measured
+again on 2026-12-08, the `2000 external commands` row reads 0.495
+against 0.537 unset, matching the table, and 0.464 against 0.414 with
+`_BPX_SHAREAS=YES`.
+
+That setting matters, because on the system behind these tables
+`/etc/profile` exports `_BPX_SHAREAS=YES` and `_BPX_SPAWN_SCRIPT=YES`
+to every login shell, and both shells pass it to the commands they
+start. In a login session the 2000 external commands take 0.78 s of
+wall time under zash and 0.73 under `sh`, against about 2.0 and 2.1 s
+without it. Both shells run them about 2.6 times faster, and `sh`
+then edges ahead of zash on this row. zash adds `_BPX_SHAREAS=YES` on
+its own only under `set -o shareas`, which is off by default.
+
+| benchmark (CPU seconds) | zash | z/OS sh | bash | zsh | oksh |
 | --- | --- | --- | --- | --- | --- |
-| `$(builtin)` x 40000 | 0.038 | 12.123 | 108.119 | 51.358 | port bug |
+| `$(builtin)` x 40000 \* | 0.038 | 12.123 | 108.119 | 51.358 | port bug |
 | function calls | 0.063 | 0.672 | 1.130 | 0.616 | 0.519 |
 | arithmetic loop | 0.130 | 1.531 | 2.095 | 0.985 | 1.352 |
 | `let` and integer variables | 0.173 | 2.240 | 3.010 | 1.461 | 1.803 |
@@ -369,7 +418,7 @@ lowest of three runs for every shell, all measured together on
 | `case` dispatch | 0.062 | 0.649 | 0.787 | 0.346 | 0.587 |
 | small pipelines and `$(a \| b)` | 0.626 | 1.392 | 13.109 | 6.683 | port bug |
 | 2000 external commands | 0.488 | 0.531 | 5.363 | 2.880 | 1.402 |
-| subshells | 0.003 | 0.763 | 7.901 | 3.734 | 1.413 |
+| subshells \* | 0.003 | 0.763 | 7.901 | 3.734 | 1.413 |
 | background jobs | 0.084 | 0.121 | 0.512 | 0.235 | 0.094 |
 | redirections | 0.255 | 0.346 | 0.439 | 0.323 | 8.961 |
 | here-documents | 0.304 | 1.230 | 0.491 | 0.976 | 1.016 |
@@ -385,14 +434,24 @@ lowest of three runs for every shell, all measured together on
 | render and check 100 configs | 0.158 | 0.207 | 1.131 | 0.626 | port bug |
 | file tagging and auto-conversion | 0.364 | 0.764 | 2.040 | 2.357 | n/a |
 
-The gap is process creation: every command substitution and pipeline
-stage costs a full z/OS spawn there, from 12 s (`sh`, 40000
-substitutions) to 51 s (zsh) and 108 s (bash). zash does those
-substitutions and `print`/`echo` pipeline stages in-shell, so it beats
+\* As on Linux, zash creates no process in these rows and the other
+shells create one per substitution or subshell. The gap is process
+creation: in the other shells every command substitution and pipeline
+stage is a new z/OS process, and 40,000 substitutions cost from 12 s
+(`sh`, 0.3 ms each) to 51 s (zsh) and 108 s (bash, 2.7 ms each). zash
+runs them inside the shell for about 1 µs each, so the ratio in these
+rows is the cost of a z/OS process divided by the cost of a few hundred
+instructions. That is roughly 300 to 3,000 times, and it is not a
+measure of how fast zash interprets: the rows where every shell does
+the same work, from function calls to `getopts`, put zash at 8 to 13
+times faster than `sh`, and 25 times on pattern matching. zash does those substitutions and
+`print`/`echo` pipeline stages in-shell, so it beats
 the `z/OS sh` column on every row they both run. Plain external
-commands cost zash 0.49 against `sh` 0.53, so nothing was traded away
-for the rest, and `zz-fgcd`, 200 foreground subshells, the one row it
-used to lose, is now 0.009 against `sh` 0.053.
+commands cost zash 0.49 against `sh` 0.53 in separate address spaces,
+and 0.46 against 0.41 with `_BPX_SHAREAS=YES` (above), so on that one
+row `sh` keeps a small edge in a login session. `zz-fgcd`, 200
+foreground subshells, the other row zash used to lose, is now 0.009
+against `sh` 0.053.
 
 The performance work of #116 to #119 took the in-shell rows further
 down (as the old two-decimal harness measured it). On z/OS, pattern matching went from 0.36 to 0.12 s, parameter
@@ -489,15 +548,20 @@ On z/OS, `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
 `ZOS_*` variables, MVS data set/PDS/PDSE/DD Tab completion, MVS/DD
 redirection, manual pages (`man/zash.1`, `man/zashbuiltins.1`), all
 `sys_zos.c` hardware checks, and the `_BPX_SHAREAS` benchmark sweep are
-complete. Remaining items:
+complete, and so are `test` and `[[ ]]` on MVS names:
+`[ -e "//'SKURTZ.JCL(TEST)'" ]`, `[ -d "//'SKURTZ.JCL'" ]` and
+`[ -e //DD:SYSIN ]` answer as the catalog, the PDS directory and the
+DD list say (`-e` on a data set asks the catalog and opens nothing). In
+the IBM shell every such test is false.
 
-1. `test` and `[[ ]]` on MVS names, so that a script can ask about a data
-   set the way it asks about a file before it `alloc`s or redirects to
-   it: `[ -e "//'SKURTZ.JCL(TEST)'" ]`, `[ -d "//'SKURTZ.JCL'" ]`,
-   `[ -e //DD:SYSIN ]`. Today every such test is false, in zash and in
-   the IBM shell alike, because the name is looked up as a UNIX path.
+A `$( )` that calls a shell function no longer forks either: the
+function runs in the shell as a subshell would, and forks only when it
+does something that cannot be undone, such as running an external
+command. `bench/realistic/spool.sh`, which calls such a helper 256
+times, went from 0.194 s of CPU to 0.080 on z/OS
+([DESIGN.md](DESIGN.md#roadmap), item 7).
 
-A `tso` builtin was on this list and is declined: `tsocmd` runs a TSO/E
+A `tso` builtin was on the roadmap and is declined: `tsocmd` runs a TSO/E
 command in under 0.02 s with no measurable CPU and keeps its return code,
 and `alloc`/`free` already cover what scripts need TSO for most.
 
@@ -506,5 +570,4 @@ item is where it is.
 
 ## License
 
-SPDX: `MIT OR Apache-2.0`, at your option. See
-[LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

@@ -7,10 +7,12 @@
 
 #include "ast.h"
 
+#include <time.h>
+
 /**
  * @brief Variable flags.
  */
-enum {
+enum : unsigned {
     V_EXPORT = 1u << 0,
     V_READONLY = 1u << 1,
     V_UNSET = 1u << 2,   /**< known name with no value */
@@ -91,6 +93,16 @@ void scope_pop(void);
 void scope_unwind(varscope *to);
 bool var_make_local(const char *name);
 void var_save(var *v, varscope *s);
+
+/** @brief State behind `$RANDOM`, `SECONDS` and `$_` (var_hidden_save()). */
+typedef struct var_hidden {
+    unsigned random_state;
+    bool random_seeded;
+    time_t seconds_base;
+    char *last_arg; /**< heap copy, or nullptr */
+} var_hidden;
+void var_hidden_save(var_hidden *h);
+void var_hidden_restore(var_hidden *h);
 
 /**
  * @brief Field-splitting classes of a byte: not a separator, IFS white space,

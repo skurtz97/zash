@@ -170,7 +170,8 @@ zash-posix: $(OBJS)
 # not run.  A separate program, built from zash's parser with ZASH_CHECK
 # defined and its own main; zash is not linked with any of it, and in zash
 # the parser's ZASH_CHECK hook compiles to nothing.
-CHECK_SRC = src/zshellcheck.c src/parser.c src/util.c src/alias.c src/input.c
+CHECK_SRC = src/zshellcheck.c src/parser.c src/util.c src/alias.c src/input.c \
+            src/mvsfmt.c
 
 zshellcheck: $(CHECK_SRC) $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
@@ -415,9 +416,9 @@ zos-ascii: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
 
 # On z/OS the input layer reads a script in the character set it is tagged
 # with (sys_input_cvt()), so the platform layer is linked as well.
-zos-zshellcheck: $(CHECK_SRC) src/sys_zos.c src/mvsfmt.c src/zos_os31.o $(HDRS)
+zos-zshellcheck: $(CHECK_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) -DZASH_CHECK $(ZCFLAGS) -fzos-le-char-mode=ascii \
-	    -o zshellcheck $(CHECK_SRC) src/sys_zos.c src/mvsfmt.c src/zos_os31.o \
+	    -o zshellcheck $(CHECK_SRC) src/sys_zos.c src/zos_os31.o \
 	    $(LDLIBS)
 
 # /bin/sleep on z/OS takes whole seconds -- "0.3" is an error -- and the
@@ -589,15 +590,20 @@ zos-lint:
 	    $(CC) $(CPPFLAGS) $(CSTD) $(WARN) -DZASH_LINT_MVS -fsyntax-only $$f || exit 1; \
 	done
 
-# Fuzz the MVS decoders (needs clang with libFuzzer): FUZZTIME seconds.
+# Fuzz the MVS decoders and pattern matcher (needs clang with libFuzzer).
 FUZZTIME = 60
 fuzz-mvsfmt: fuzz/mvsfmt.c src/mvsfmt.c src/mvsfmt.h src/charset.h
 	$(CC) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
 	    -fno-sanitize-recover=all -o $@ fuzz/mvsfmt.c src/mvsfmt.c
 
-fuzz: fuzz-mvsfmt
-	mkdir -p fuzz/corpus
-	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus
+fuzz-pattern: fuzz/pattern.c src/pattern.c src/expand.h src/shell.h
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/pattern.c src/pattern.c
+
+fuzz: fuzz-mvsfmt fuzz-pattern
+	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern
+	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/mvsfmt
+	./fuzz-pattern -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/pattern
 
 valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
@@ -740,7 +746,7 @@ install: zshellcheck
 clean:
 	rm -rf build cov tests/out fuzz/corpus
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
-	rm -f zash* zshellcheck* fuzz-mvsfmt compile_commands.json
+	rm -f zash* zshellcheck* fuzz-mvsfmt fuzz-pattern compile_commands.json
 
 .PHONY: fuzz zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \

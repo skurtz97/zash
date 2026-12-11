@@ -373,6 +373,9 @@ static const struct {
     {"local", lacks_both, "local"},
     {"setvar", lacks_both, "setvar"},
     {"chdir", lacks_both, "chdir"},
+    {"pushd", lacks_both, "pushd, a bash builtin"},
+    {"popd", lacks_both, "popd, a bash builtin"},
+    {"dirs", lacks_both, "dirs, a bash builtin"},
     {"bind", lacks_both, "bind"},
     {"alloc", lacks_both, "alloc, a zash builtin"},
     {"free", lacks_both, "free, a zash builtin"},
@@ -414,6 +417,20 @@ static void check_set_option(const char *name, int line) {
         lacks |= lacks_ibm;
     if (lacks)
         report_named(line, lacks, "set -o ", name);
+}
+
+/**
+ * @brief Is this a file test whose operand is a literal MVS name?  zash
+ *        asks the catalog; the IBM shell stat()s it as a UNIX path and
+ *        answers false, and POSIX leaves a leading `//` to the shell.
+ */
+static bool mvs_file_test(const char *op, const word *operand) {
+    char buf[128];
+    if (!op || !operand || op[0] != '-' || !op[1] || op[2] ||
+        !strchr("efda", op[1]))
+        return false;
+    const char *a = word_text(operand, buf, sizeof buf);
+    return a && mvs_is_path(a);
 }
 
 /**
@@ -485,6 +502,8 @@ static void check_args(const char *name, const word *args, int line) {
             const char *a = word_text(w, buf, sizeof buf);
             if (a && !strcmp(a, "=="))
                 report(line, lacks_both, "== in test; = is portable");
+            if (a && strcmp(a, "-a") && mvs_file_test(a, w->next))
+                report(line, lacks_both, "a file test on an MVS name");
             if (++n == 2)
                 mid = w;
             if (!w->next && !strcmp(name, "[") && a && !strcmp(a, "]"))
@@ -539,6 +558,11 @@ static void walk_cond(const cond *c, int line) {
         return;
     if (c->kind == CN_BINARY && c->op == CO_REGEX)
         report(line, lacks_both, "=~ in [[ ]]");
+    if (c->kind == CN_UNARY) {
+        char op[3] = {'-', c->uop, '\0'};
+        if (mvs_file_test(op, c->a))
+            report(line, lacks_both, "a file test on an MVS name");
+    }
     bool pattern = c->kind == CN_BINARY &&
                    (c->op == CO_MATCH || c->op == CO_NOMATCH);
     if (c->a)

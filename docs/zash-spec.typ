@@ -253,7 +253,7 @@
   #v(0.6fr)
   #align(center)[
     #text(size: 9pt, fill: luma(100))[
-      Sean Kurtz · MIT OR Apache-2.0
+      Sean Kurtz · MIT
     ]
   ]
 ]

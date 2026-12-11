@@ -119,4 +119,22 @@ pid_t spawn(const char *, const int, const int[], const struct inheritance *,
 
 /* #pragma linkage is ignored by clang on Linux */
 #pragma GCC diagnostic ignored "-Wunknown-pragmas"
+/* <stdio.h>: fldata(), for sys_mvs_stat().  The bit-fields up to
+ * __dsorgPDSE as z/OS 3.1's stdio.h declares them; the device type, which
+ * is an enum there, and the device-specific union are not used here. */
+#include <stdio.h>
+typedef struct __fileData {
+    unsigned int __recfmF : 1, __recfmV : 1, __recfmU : 1, __recfmS : 1,
+        __recfmBlk : 1, __recfmASA : 1, __recfmM : 1, __dsorgPO : 1,
+        __dsorgPDSmem : 1, __dsorgPDSdir : 1, __dsorgPS : 1,
+        __dsorgConcat : 1, __dsorgMem : 1, __dsorgHiper : 1,
+        __dsorgTemp : 1, __dsorgVSAM : 1, __dsorgHFS : 1, __openmode : 2,
+        __modeflag : 4, __dsorgPDSE : 1, __vsamRLS : 3, __vsamEA : 1,
+        __recfmB : 1, __reserve2 : 3;
+    int __device;
+    unsigned long __blksize, __maxreclen;
+    char *__dsname;
+} fldata_t;
+int fldata(FILE *file, char *filename, fldata_t *info);
+
 #endif

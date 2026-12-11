@@ -1,4 +1,4 @@
-.\" SPDX-License-Identifier: MIT OR Apache-2.0
+.\" SPDX-License-Identifier: MIT
 .\" SPDX-FileCopyrightText: 2026 Sean Kurtz
 .Dd December 1, 2026
 .Dt ZASHBUILTINS 1
@@ -94,6 +94,29 @@ a description of it.
 Start the next iteration of the
 .Ar n
 (default 1) enclosing loop.
+.It Ic dirs Oo Fl clpv Oc Op Cm + Ns Ar n | Cm - Ns Ar n
+Print the directory stack of
+.Ic pushd
+and
+.Ic popd ,
+the working directory first, with
+.Ev HOME
+written as
+.Ql ~ .
+.Fl l
+writes
+.Ev HOME
+out,
+.Fl p
+puts one directory on a line,
+.Fl v
+numbers them, and
+.Fl c
+empties the stack.
+.Cm + Ns Ar n
+and
+.Cm - Ns Ar n
+print one entry, counted from the left or from the right of the list.
 .It Ic echo Oo Fl n Oc Op Ar arg ...
 Write the arguments separated by spaces, interpreting backslash
 escapes, which is the XSI behaviour.
@@ -220,10 +243,36 @@ writes to
 .Ar fd
 instead of standard output, taking the number either attached or as the
 next argument.
+.It Ic popd Oo Fl n Oc Op Cm + Ns Ar n | Cm - Ns Ar n
+Remove the top of the directory stack and change to the directory under
+it, then print the stack as
+.Ic dirs
+does.
+.Fl n
+removes the entry under the top without changing directory;
+.Cm + Ns Ar n
+and
+.Cm - Ns Ar n
+remove that entry instead.
 .It Ic printf Ar format Op Ar arg ...
 Write according to
 .Ar format ,
 repeating it as often as the arguments require.
+.It Ic pushd Oo Fl n Oc Op Ar dir | Cm + Ns Ar n | Cm - Ns Ar n
+Change to
+.Ar dir
+as
+.Ic cd
+does and push the directory left onto the stack, then print the stack.
+.Fl n
+only adds
+.Ar dir
+under the top.
+With no operand the top two entries change places;
+.Cm + Ns Ar n
+and
+.Cm - Ns Ar n
+rotate the stack until that entry is on top.
 .It Ic pwd Oo Fl L | Fl P Oc
 Print the working directory, logically or physically.
 .It Ic read Oo Fl r Oc Oo Fl t Ar seconds Oc Oo Fl u Ar fd Oc Op Ar name ...
@@ -294,6 +343,18 @@ It also accepts
 .Ql ==
 as another spelling of
 .Ql = .
+On z/OS
+.Fl e , Fl f
+and
+.Fl d
+also answer for MVS names, as described in
+.Xr zash 1 :
+.Fl e Pa //'DSN'
+is true of a cataloged data set,
+.Fl d
+of a PDS, and
+.Fl f
+of a sequential data set or a member.
 .It Ic times
 Print the CPU time used by the shell and by its children.
 .It Ic trap Oo Fl p Oc Op Ar action signal ...
@@ -419,12 +480,11 @@ Set the data set tagging and conversion of a redirection.
 .Sh SEE ALSO
 .Xr zash 1
 .Sh STANDARDS
-The commands above are POSIX except where they are described as a ksh
-or
+The commands above are POSIX except where they are described as a ksh,
 .Bx
-extension:
-.Ic bind , chdir , fc , hash , integer , local , print , setvar ,
-.Ic typeset , ulimit ,
+or bash extension:
+.Ic bind , chdir , dirs , fc , hash , integer , local , popd , print ,
+.Ic pushd , setvar , typeset , ulimit ,
 and
 .Ic whence
 are not in POSIX, and

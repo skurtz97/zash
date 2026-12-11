@@ -1,0 +1,32 @@
+test -e //'SKURTZ.CAT.SEQ': yes
+test -e //'skurtz.cat.seq': yes
+test -e //'SKURTZ.CAT': no
+test -e //'SKURTZ.TEST.SEQ': yes
+test -e //'SKURTZ.NO.SUCH': no
+test -e //DD:SYSUT1: yes
+test -e //dd:sysut1: yes
+test -e //DD:SYSUT9: no
+test -e //'SKURTZ.TEST.PDS(MEM1)': yes
+test -e //'SKURTZ.TEST.PDS(NOPE)': no
+test -f //'SKURTZ.TEST.SEQ': yes
+test -d //'SKURTZ.TEST.SEQ': no
+test -f //'SKURTZ.TEST.PDS(MEM1)': yes
+test -d //'SKURTZ.TEST.PDS(MEM1)': no
+test -d //'SKURTZ.TEST.PDS': yes
+test -f //'SKURTZ.TEST.PDS': no
+test -e //'SKURTZ..BAD': no
+test -e //'SKURTZ.TEST.PDS(TOOLONGNAME)': no
+test -e //'SKURTZ.TEST.SEQ: no
+test -e //DD:1BAD: no
+test -e //'SKURTZ.*': no
+test -s //'SKURTZ.TEST.SEQ': no
+test -r //'SKURTZ.TEST.SEQ': no
+test -n //'SKURTZ.NO.SUCH': yes
+[[ -e CAT.PDS ]]: yes
+[[ -a DD:SYSUT1 ]]: yes
+[[ -d TEST.PDS ]]: yes
+[[ -f TEST.PDS(MEM1) ]]: yes
+[[ -e NO.SUCH ]]: no
+test -d //tmp: yes
+test -e //NOTMVS: no
+[status 0]

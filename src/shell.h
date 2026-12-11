@@ -9,7 +9,7 @@
 /**
  * @brief The release version.  buildenv reads this line for the package.
  */
-#define ZASH_VERSION "0.7.0"
+#define ZASH_VERSION "0.7.1"
 
 #include <setjmp.h>
 #include <stdarg.h>
@@ -258,7 +258,13 @@ static inline void out_putc(output *o, char c) {
  * @brief Kinds of shell exception: an error that aborts the current command,
  * and a request to exit the shell.
  */
-enum { EXC_ERROR = 1, EXC_EXIT };
+enum {
+    EXC_ERROR = 1,
+    EXC_EXIT,
+    /** A command substitution run without a fork has handed the rest of
+     *  its work to a child (forkless_need_fork()): unwind to it. */
+    EXC_SUBFORK,
+};
 
 /*
  * Global state an exception must put back: the variable scopes, redirections

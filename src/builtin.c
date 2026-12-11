@@ -314,6 +314,8 @@ static int b_unset(int argc, char **argv) {
         } else
             sh_error("unset: %s: bad option", argv[i]);
     }
+    if (functions)
+        forkless_need_fork(); /* the function table is not put back */
     int status = 0;
     for (; i < argc; i++) {
         if (!is_name(argv[i])) {
@@ -669,6 +671,16 @@ void getopts_reset(const char *value) {
         getopts_off = 0;
 }
 
+/** @brief The position inside the current argument (cmdsub_forkless()). */
+size_t getopts_pos(void) {
+    return getopts_off;
+}
+
+/** @brief Put back a position from getopts_pos(). */
+void getopts_set_pos(size_t pos) {
+    getopts_off = pos;
+}
+
 /**
  * @brief Assign OPTIND from inside `getopts` without triggering a reset.
  */
@@ -913,12 +925,18 @@ static const char *cdpath_search(const char *dest, bool *print) {
     }
 }
 
+/** pushd and popd: the next b_cd() prints the stack's job, not the
+ *  directory it found through CDPATH.  b_cd() clears it on entry. */
+static bool cd_quiet;
+
 /**
  * @brief The `cd` and `chdir` builtins: `cd [-L | -P] [dir | -]`.
  *
  * Keeps PWD and OLDPWD up to date.
  */
 static int b_cd(int argc, char **argv) {
+    bool quiet = cd_quiet;
+    cd_quiet = false;
     bool physical = false;
     bool err_on_pwd = false; /* POSIX.1-2024: -e */
     bool print = false;
@@ -987,6 +1005,7 @@ static int b_cd(int argc, char **argv) {
         }
     }
     char buf[PATH_MAX];
+    forkless_before_cd();
     if (chdir(target) < 0) {
         if (chdir(dest) < 0) {
             sh_warn("cd: %s: %s", dest, strerror(errno));
@@ -1008,9 +1027,38 @@ static int b_cd(int argc, char **argv) {
     var_set("PWD", target, V_EXPORT);
     free(curdir);
     curdir = xstrdup(target);
-    if (print)
+    if (print && !quiet)
         out_printf(&out1, "%s\n", target);
     return 0;
+}
+
+/**
+ * @brief Remember the working directory, physical and logical, so that
+ *        cwd_restore() can put the shell back after a `cd`.
+ */
+void cwd_save(cwdsave *c) {
+    /* Above the descriptors a script can name: `3<file` must not take it. */
+    int fd = sys_open(".", O_RDONLY, 0);
+    c->fd = fd >= 0 ? sys_dupfd(fd, SYS_NFD) : -1;
+    if (fd >= 0)
+        close(fd);
+    c->have_path = getcwd(c->path, sizeof c->path) != nullptr;
+    c->curdir = xstrdup(get_curdir());
+}
+
+/** @brief Go back to the directory cwd_save() recorded, and free it. */
+void cwd_restore(cwdsave *c) {
+    bool restored = c->fd >= 0 && fchdir(c->fd) == 0;
+    if (c->fd >= 0)
+        close(c->fd);
+    if (!restored)
+        restored = chdir(c->curdir) == 0;
+    if (!restored && c->have_path)
+        (void)chdir(c->path);
+    free(curdir);
+    curdir = c->curdir;
+    c->curdir = nullptr;
+    c->fd = -1;
 }
 
 /**
@@ -1025,10 +1073,8 @@ static int b_cd(int argc, char **argv) {
  * @param status  Where the `cd` status goes.
  */
 void builtin_cd_isolated(int argc, char **argv, int *status) {
-    int cwd = sys_open(".", O_RDONLY, 0);
-    char path[PATH_MAX];
-    bool have_path = getcwd(path, sizeof path) != nullptr;
-    char *saved = xstrdup(get_curdir());
+    cwdsave c;
+    cwd_save(&c);
     bool had_pwd = var_get("PWD") != nullptr;
     bool had_oldpwd = var_get("OLDPWD") != nullptr;
     char *pwd = had_pwd ? xstrdup(var_get("PWD")) : nullptr;
@@ -1046,13 +1092,7 @@ void builtin_cd_isolated(int argc, char **argv, int *status) {
     }
     exc_handler = prev;
 
-    bool restored = cwd >= 0 && fchdir(cwd) == 0;
-    if (cwd >= 0)
-        close(cwd);
-    if (!restored)
-        restored = chdir(saved) == 0;
-    if (!restored && have_path)
-        (void)chdir(path);
+    cwd_restore(&c);
     if (had_pwd)
         var_set("PWD", pwd, V_EXPORT);
     else
@@ -1061,11 +1101,318 @@ void builtin_cd_isolated(int argc, char **argv, int *status) {
         var_set("OLDPWD", oldpwd, V_EXPORT);
     else
         var_unset("OLDPWD");
-    free(curdir);
-    curdir = saved;
     free(pwd);
     free(oldpwd);
     *status = result;
+}
+
+/* ---- directory stack: pushd, popd, dirs ------------------------------- */
+
+/*
+ * bash's directory stack.  Entry 0 is always the working directory, so it
+ * is not stored; dstack[0] is entry 1, the one `popd` returns to.  Every
+ * package zopen generates sources its dependencies through a `.depsenv`
+ * that uses pushd and popd whenever `type echo` reads as bash's and `[[ ]]`
+ * works, which is true of zash, so without these a zash that sources one
+ * re-sources the same `.env` until it runs out of CPU.
+ */
+static char **dstack;
+static size_t dstack_n, dstack_cap;
+
+/** @brief Entry i of the whole stack, 0 being the working directory. */
+static const char *dstack_get(size_t i) {
+    return i ? dstack[i - 1] : get_curdir();
+}
+
+/** @brief Put a copy of dir at dstack[at], moving the rest down. */
+static void dstack_insert(size_t at, const char *dir) {
+    if (dstack_n == dstack_cap) {
+        dstack_cap = dstack_cap ? dstack_cap * 2 : 8;
+        dstack = xrealloc(dstack, dstack_cap * sizeof *dstack);
+    }
+    memmove(dstack + at + 1, dstack + at, (dstack_n - at) * sizeof *dstack);
+    dstack[at] = xstrdup(dir);
+    dstack_n++;
+}
+
+/** @brief Drop dstack[at]. */
+static void dstack_remove(size_t at) {
+    free(dstack[at]);
+    memmove(dstack + at, dstack + at + 1, (dstack_n - at - 1) * sizeof *dstack);
+    dstack_n--;
+}
+
+/**
+ * @brief Read `+N` or `-N` as an index into the whole stack.
+ * @param arg  The argument.
+ * @param idx  Receives the index, counted from the top (`+N`, the left of
+ *             `dirs`) or from the bottom (`-N`).
+ * @return 1 if it is an index in range, 0 if it is not an index at all,
+ *         -1 if it is one but out of range (after a message).
+ */
+static int dstack_index(const char *cmd, const char *arg, size_t *idx) {
+    if ((arg[0] != '+' && arg[0] != '-') || !arg[1])
+        return 0;
+    size_t n = 0;
+    bool overflow = false;
+    for (const char *p = arg + 1; *p; p++) {
+        if (*p < '0' || *p > '9')
+            return 0;
+        if (n > dstack_n)
+            overflow = true;
+        else
+            n = n * 10 + (size_t)(*p - '0');
+    }
+    if (overflow || n > dstack_n) {
+        sh_warn("%s: %s: directory stack index out of range", cmd, arg);
+        return -1;
+    }
+    *idx = arg[0] == '+' ? n : dstack_n - n;
+    return 1;
+}
+
+/** @brief cd to dir as `cd -- dir` would, printing nothing of its own. */
+static int dstack_cd(const char *dir) {
+    char *argv[] = {"cd", "--", (char *)dir, nullptr};
+    cd_quiet = true;
+    return b_cd(3, argv);
+}
+
+/** @brief Write one entry, `~` for $HOME unless long is set. */
+static void dstack_put(const char *dir, bool long_form) {
+    const char *home = var_get("HOME");
+    size_t hl = home ? strlen(home) : 0;
+    if (!long_form && hl > 1 && !strncmp(dir, home, hl) &&
+        (dir[hl] == '/' || !dir[hl]))
+        out_printf(&out1, "~%s", dir + hl);
+    else
+        out_printf(&out1, "%s", dir);
+}
+
+/** @brief The whole stack on one line, as pushd, popd and dirs print it. */
+static void dstack_print(void) {
+    for (size_t i = 0; i <= dstack_n; i++) {
+        if (i)
+            out_printf(&out1, " ");
+        dstack_put(dstack_get(i), false);
+    }
+    out_printf(&out1, "\n");
+}
+
+/**
+ * @brief The `pushd` builtin: `pushd [-n] [dir | +N | -N]`.
+ *
+ * With dir, cd there and put the old directory on the stack (`-n`: only
+ * add dir below the top, without moving).  With no operand, swap the top
+ * two.  `+N` and `-N` rotate the stack until that entry is on top.  Prints
+ * the stack, as bash does.
+ */
+static int b_pushd(int argc, char **argv) {
+    bool no_cd = false;
+    bool end_opts = false;
+    int i = 1;
+    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
+        size_t idx;
+        if (!strcmp(argv[i], "--")) {
+            end_opts = true;
+            i++;
+            break;
+        }
+        if (!strcmp(argv[i], "-n")) {
+            no_cd = true;
+            continue;
+        }
+        int r = dstack_index("pushd", argv[i], &idx);
+        if (r < 0)
+            return 1;
+        if (r > 0)
+            break;
+        sh_warn("pushd: %s: bad option", argv[i]);
+        return 2;
+    }
+    if (argc - i > 1) {
+        sh_warn("pushd: too many arguments");
+        return 2;
+    }
+    if (i == argc) {
+        if (!dstack_n) {
+            sh_warn("pushd: no other directory");
+            return 1;
+        }
+        if (no_cd) {
+            dstack_print();
+            return 0;
+        }
+        char *top = xstrdup(get_curdir());
+        if (dstack_cd(dstack[0]) != 0) {
+            free(top);
+            return 1;
+        }
+        free(dstack[0]);
+        dstack[0] = top;
+        dstack_print();
+        return 0;
+    }
+    size_t k = 0;
+    int r = end_opts ? 0 : dstack_index("pushd", argv[i], &k);
+    if (r < 0)
+        return 1;
+    if (r > 0) {
+        if (k == 0) {
+            dstack_print();
+            return 0;
+        }
+        /* Rotate: entry k comes to the top, the ones above it go under. */
+        size_t total = dstack_n + 1;
+        char **rot = xmalloc(total * sizeof *rot);
+        for (size_t j = 0; j < total; j++)
+            rot[j] = xstrdup(dstack_get((k + j) % total));
+        int status = no_cd ? 0 : dstack_cd(rot[0]);
+        if (status == 0) {
+            for (size_t j = 1; j < total; j++) {
+                free(dstack[j - 1]);
+                dstack[j - 1] = rot[j];
+            }
+            free(rot[0]);
+        } else {
+            for (size_t j = 0; j < total; j++)
+                free(rot[j]);
+        }
+        free(rot);
+        if (status != 0)
+            return 1;
+        dstack_print();
+        return 0;
+    }
+    if (no_cd) {
+        dstack_insert(0, argv[i]);
+    } else {
+        char *old = xstrdup(get_curdir());
+        if (dstack_cd(argv[i]) != 0) {
+            free(old);
+            return 1;
+        }
+        dstack_insert(0, old);
+        free(old);
+    }
+    dstack_print();
+    return 0;
+}
+
+/**
+ * @brief The `popd` builtin: `popd [-n] [+N | -N]`.
+ *
+ * Removes the top entry and cd's to the next (`-n`: removes the next
+ * without moving).  `+N` and `-N` remove that entry; removing entry 0
+ * moves, as plain popd does.  Prints the stack.
+ */
+static int b_popd(int argc, char **argv) {
+    bool no_cd = false;
+    bool end_opts = false;
+    size_t idx = 0;
+    bool have_idx = false;
+    for (int i = 1; i < argc; i++) {
+        if (!end_opts && !strcmp(argv[i], "--")) {
+            end_opts = true;
+            continue;
+        }
+        if (!end_opts && !strcmp(argv[i], "-n")) {
+            no_cd = true;
+            continue;
+        }
+        if (have_idx) {
+            sh_warn("popd: too many arguments");
+            return 2;
+        }
+        int r = dstack_index("popd", argv[i], &idx);
+        if (r < 0)
+            return 1;
+        if (r == 0) {
+            sh_warn("popd: %s: bad argument", argv[i]);
+            return 2;
+        }
+        have_idx = true;
+    }
+    if (!dstack_n) {
+        sh_warn("popd: directory stack empty");
+        return 1;
+    }
+    if (idx == 0) {
+        if (!no_cd && dstack_cd(dstack[0]) != 0)
+            return 1;
+        dstack_remove(0);
+    } else {
+        dstack_remove(idx - 1);
+    }
+    dstack_print();
+    return 0;
+}
+
+/**
+ * @brief The `dirs` builtin: `dirs [-clpv] [+N | -N]`.
+ *
+ * Prints the stack, `~` for $HOME: on one line, or one entry a line
+ * (`-p`), numbered (`-v`), unabbreviated (`-l`).  `-c` empties it.
+ */
+static int b_dirs(int argc, char **argv) {
+    bool clear = false, long_form = false, lines = false, numbered = false;
+    bool end_opts = false;
+    bool have_idx = false;
+    size_t idx = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!end_opts && !strcmp(argv[i], "--")) {
+            end_opts = true;
+            continue;
+        }
+        int r = dstack_index("dirs", argv[i], &idx);
+        if (r < 0)
+            return 1;
+        if (r > 0) {
+            have_idx = true;
+            continue;
+        }
+        if (end_opts || argv[i][0] != '-' || !argv[i][1]) {
+            sh_warn("dirs: %s: bad argument", argv[i]);
+            return 2;
+        }
+        for (const char *p = argv[i] + 1; *p; p++) {
+            if (*p == 'c') {
+                clear = true;
+            } else if (*p == 'l') {
+                long_form = true;
+            } else if (*p == 'p') {
+                lines = true;
+            } else if (*p == 'v') {
+                lines = numbered = true;
+            } else {
+                sh_warn("dirs: -%c: bad option", *p);
+                return 2;
+            }
+        }
+    }
+    if (clear) {
+        forkless_need_fork();
+        while (dstack_n)
+            dstack_remove(dstack_n - 1);
+        return 0;
+    }
+    if (have_idx) {
+        dstack_put(dstack_get(idx), long_form);
+        out_printf(&out1, "\n");
+        return 0;
+    }
+    for (size_t i = 0; i <= dstack_n; i++) {
+        if (numbered)
+            out_printf(&out1, "%2zu  ", i);
+        else if (i && !lines)
+            out_printf(&out1, " ");
+        dstack_put(dstack_get(i), long_form);
+        if (lines)
+            out_printf(&out1, "\n");
+    }
+    if (!lines)
+        out_printf(&out1, "\n");
+    return 0;
 }
 
 /**
@@ -1417,40 +1764,43 @@ static int b_times(int argc, char **argv) {
 const builtin builtins[] = {
 #if SYS_MVS
     /* z/OS only: `free` in particular must not hide procps on Linux. */
-    {"alloc", builtin_alloc, 0},
-    {"free", builtin_free, 0},
+    {"alloc", builtin_alloc, BI_FORK},
+    {"free", builtin_free, BI_FORK},
     {"tag", builtin_tag, 0},
 #endif
     {".", b_dot, BI_SPECIAL},
     {":", b_true, BI_SPECIAL | BI_PURE | BI_WRITER},
     {"[", builtin_test, BI_PURE},
-    {"alias", builtin_alias, 0},
-    {"autoload", builtin_typeset, 0},
-    {"bg", builtin_bg, 0},
-    {"bind", b_bind, 0},
+    {"alias", builtin_alias, BI_FORK},
+    {"autoload", builtin_typeset, BI_FORK},
+    {"bg", builtin_bg, BI_FORK},
+    {"bind", b_bind, BI_FORK},
     {"break", b_break, BI_SPECIAL},
     {"cd", b_cd, BI_CD},
     {"chdir", b_cd, BI_CD},
     {"command", builtin_command, 0},
     {"continue", b_continue, BI_SPECIAL},
+    {"dirs", b_dirs, 0},
     {"echo", b_echo, BI_PURE | BI_WRITER},
     {"eval", b_eval, BI_SPECIAL},
-    {"exec", builtin_exec, BI_SPECIAL},
+    {"exec", builtin_exec, BI_SPECIAL | BI_FORK},
     {"exit", b_exit, BI_SPECIAL},
     {"export", b_export, BI_SPECIAL},
     {"false", b_false, BI_PURE | BI_WRITER},
-    {"fc", builtin_fc, 0},
-    {"fg", builtin_fg, 0},
+    {"fc", builtin_fc, BI_FORK},
+    {"fg", builtin_fg, BI_FORK},
     {"functions", builtin_typeset, 0},
     {"getopts", b_getopts, 0},
-    {"hash", b_hash, 0},
+    {"hash", b_hash, BI_FORK},
     {"integer", builtin_typeset, 0},
     {"jobs", builtin_jobs, BI_PURE},
-    {"kill", builtin_kill, 0},
+    {"kill", builtin_kill, BI_FORK},
     {"let", builtin_let, 0},
     {"local", b_local, 0},
+    {"popd", b_popd, BI_FORK},
     {"print", builtin_print, BI_PURE | BI_WRITER},
     {"printf", builtin_printf, BI_PURE | BI_WRITER},
+    {"pushd", b_pushd, BI_FORK},
     {"pwd", b_pwd, BI_PURE | BI_WRITER},
     {"read", b_read, 0},
     {"readonly", b_readonly, BI_SPECIAL},
@@ -1460,15 +1810,15 @@ const builtin builtins[] = {
     {"shift", b_shift, BI_SPECIAL},
     {"test", builtin_test, BI_PURE},
     {"times", b_times, BI_SPECIAL},
-    {"trap", builtin_trap, BI_SPECIAL},
+    {"trap", builtin_trap, BI_SPECIAL | BI_FORK},
     {"true", b_true, BI_PURE | BI_WRITER},
     {"type", b_type, BI_PURE | BI_WRITER},
     {"typeset", builtin_typeset, 0},
-    {"ulimit", builtin_ulimit, 0},
-    {"umask", b_umask, 0},
-    {"unalias", builtin_unalias, 0},
+    {"ulimit", builtin_ulimit, BI_FORK},
+    {"umask", b_umask, BI_FORK},
+    {"unalias", builtin_unalias, BI_FORK},
     {"unset", b_unset, BI_SPECIAL},
-    {"wait", builtin_wait, 0},
+    {"wait", builtin_wait, BI_FORK},
     {"whence", builtin_whence, BI_PURE | BI_WRITER},
 };
 

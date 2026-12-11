@@ -373,6 +373,11 @@ static bool redir_pop_ex(bool keep, bool commit);
  * @return false if a redirection failed (a message has been printed).
  */
 bool redir_push(const redir *list, redirsave *sv) {
+    /* A command substitution without a fork collects in memory, not on
+     * descriptor 1, so moving 1 needs the real subshell. */
+    for (const redir *r = list; r && forkless_active(); r = r->next)
+        if (r->fd == 1)
+            forkless_need_fork();
     int max = count_redirs(list);
     begin_save(sv, max);
     for (const redir *r = list; r; r = r->next) {

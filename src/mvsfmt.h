@@ -70,6 +70,24 @@ typedef int csi_call_fn(csi_area *a, void *ctx);
 bool csi_filter_ok(const char *filter);
 bool mvs_dsn_ok(const char *dsn);
 bool mvs_is_path(const char *path);
+
+/** @brief What an MVS name is, as `test` asks (sys_mvs_stat()). */
+typedef enum mvs_kind {
+    MVSK_NONE,   /**< not there, or not something zash can tell exists */
+    MVSK_EXISTS, /**< there, kind not asked for or not known */
+    MVSK_SEQ,    /**< a sequential data set */
+    MVSK_PDS,    /**< a PDS or PDSE named without a member */
+    MVSK_MEMBER, /**< a member (or a GDG generation) */
+} mvs_kind;
+
+/** @brief An MVS path taken apart by mvs_split(). */
+typedef struct mvs_parts {
+    bool dd;                    /**< `//DD:NAME`, not `//'DSN'` */
+    char name[MVS_DSN_MAX + 1]; /**< data set or DD name, upper case */
+    char member[9];             /**< what was in parentheses, or "" */
+} mvs_parts;
+
+bool mvs_split(const char *path, mvs_parts *out);
 void csi_build(unsigned char *field, const char *filter);
 bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
                void *arg);

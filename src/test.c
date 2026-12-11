@@ -132,6 +132,34 @@ static intmax_t to_int(test_state *t, const char *s) {
 }
 
 /**
+ * @brief A file test on an MVS name: `//'DSN'`, `//'DSN(MEM)'`, `//DD:NAME`.
+ *
+ * `-e` is true of a cataloged data set, an allocated DD and an existing
+ * member; `-f` of a sequential data set or a member, the analogue of a
+ * regular file; `-d` of a PDS or PDSE named without a member, the
+ * analogue of a directory.  The other file tests stay false, as they are
+ * for a UNIX path that does not exist.
+ */
+static bool mvs_unary(char op, const char *arg) {
+    switch (op) {
+    case 'e':
+        return sys_mvs_stat(arg, false) != MVSK_NONE;
+    case 'f':
+        switch (sys_mvs_stat(arg, true)) {
+        case MVSK_SEQ:
+        case MVSK_MEMBER:
+            return true;
+        default:
+            return false;
+        }
+    case 'd':
+        return sys_mvs_stat(arg, true) == MVSK_PDS;
+    default:
+        return false;
+    }
+}
+
+/**
  * @brief Evaluate a unary test such as `-f file` or `-n string`.
  * @param op  The operator's letter.
  * @param arg Its operand.
@@ -148,6 +176,13 @@ bool test_unary(char op, const char *arg) {
         return parse_long(arg, &fd) && fd >= 0 && fd <= INT_MAX &&
                isatty((int)fd) != 0;
     }
+    default:
+        break;
+    }
+    /* Two bytes keep every other path off the MVS branch, as in redir.c. */
+    if (arg[0] == '/' && arg[1] == '/' && sys_is_mvs_path(arg))
+        return mvs_unary(op, arg);
+    switch (op) {
     case 'r':
         return access(arg, R_OK) == 0;
     case 'w':

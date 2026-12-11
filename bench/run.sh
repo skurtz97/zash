@@ -86,6 +86,7 @@ fresh() {
 }
 
 # Labels are `|`-separated, so one may contain a space ("z/OS sh").
+echo "CPU seconds (user + system, the shell and the children it waited for), lowest of $rounds runs"
 printf '%-12s' benchmark
 rest=$labels
 while [ -n "$rest" ]; do

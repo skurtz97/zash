@@ -234,6 +234,69 @@ bool mvs_is_path(const char *path) {
            (path[3] == 'D' || path[3] == 'd') && path[4] == ':';
 }
 
+/** @brief A character of a DD name, member name or relative generation. */
+static bool mvs_name_char(int c) {
+    return isupper(c) || isdigit(c) || c == '@' || c == '#' || c == '$';
+}
+
+/**
+ * @brief Take an MVS path apart: `//'DSN'`, `//'DSN(MEM)'`, `//DD:NAME` or
+ *        `//DD:NAME(MEM)`, case-insensitively.
+ *
+ * The part in parentheses is a member name or, for a generation data
+ * group, a relative generation such as `0`, `+1` or `-2`: up to 8
+ * characters of a name, digits, `+` and `-`, which the open interprets.
+ *
+ * @param path A path mvs_is_path() accepts.
+ * @param out  Receives the parts, names folded to upper case.
+ * @return false if the path is not a well-formed name, which no data set
+ *         or DD can have.
+ */
+bool mvs_split(const char *path, mvs_parts *out) {
+    *out = (mvs_parts){.dd = false};
+    if (!mvs_is_path(path))
+        return false;
+    const char *p = path + 2;
+    size_t len;
+    if (*p == '\'') {
+        p++;
+        len = strlen(p);
+        if (len < 2 || p[len - 1] != '\'')
+            return false;
+        len--;
+    } else {
+        out->dd = true;
+        p += 3; /* DD: */
+        len = strlen(p);
+    }
+    const char *paren = memchr(p, '(', len);
+    size_t nlen = paren ? (size_t)(paren - p) : len;
+    if (paren) {
+        if (len < nlen + 3 || p[len - 1] != ')')
+            return false;
+        size_t mlen = len - nlen - 2; /* without ( and ) */
+        if (mlen > 8)
+            return false;
+        for (size_t i = 0; i < mlen; i++) {
+            int c = toupper((unsigned char)paren[1 + i]);
+            if (!mvs_name_char(c) && c != '+' && c != '-')
+                return false;
+            out->member[i] = (char)c;
+        }
+    }
+    if (nlen == 0 || nlen > (out->dd ? 8 : MVS_DSN_MAX))
+        return false;
+    for (size_t i = 0; i < nlen; i++)
+        out->name[i] = (char)toupper((unsigned char)p[i]);
+    if (out->dd) {
+        for (size_t i = 0; i < nlen; i++)
+            if (!mvs_name_char((unsigned char)out->name[i]))
+                return false;
+        return isdigit((unsigned char)out->name[0]) == 0;
+    }
+    return mvs_dsn_ok(out->name);
+}
+
 /**
  * @brief Fill in the selection criteria for a name-only search.
  *

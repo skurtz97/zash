@@ -85,6 +85,30 @@ What the numbers can be trusted for:
     or in OMVS's, so the CPU it spends on a file the script reads or
     writes is charged to neither shell. Rows heavy on file I/O undercount
     on every shell alike.
+  - Processes that share an address space. A process's time is its
+    address space's: TIMSUTIME is the job step's SRB plus TCB time
+    less the kernel portion (BPX1TIM, "MVS-related information"), and
+    `w_getpsent()` says that with more than one process in an address
+    space the figure is the whole address space's. A child spawned with
+    `_BPX_SHAREAS=YES` (or REUSE, or MUST) runs in its parent's address
+    space, and the two figures then overlap. zash asks for that only
+    under `set -o shareas`, which is off by default, so before trusting
+    a z/OS table check that `_BPX_SHAREAS` is not exported in the
+    measuring session (it was not on the system behind the README
+    tables, 2026-12-08).
+- **Both systems.** Only children that were waited for are counted.
+  `getrusage()` and `times()` add a child's time to the parent's when
+  `wait()` or `waitpid()` reports it, and discard it if the child is
+  never waited for (C Runtime Library Reference, `getrusage()`; BPX1TIM
+  usage notes). A shell that left a pipeline stage or a background job
+  unreaped would look cheaper than it is. On Linux this was checked on
+  2026-12-08 against `perf stat -e task-clock`, which counts every
+  descendant whether or not it was waited for. Every row and every shell
+  agreed within 1% on rows that create no process. On rows that do,
+  `perf` read lower by up to 21% (dash, 40,000 substitutions), for zash
+  and the other shells alike. That is the cost of creating the processes,
+  which `perf` attributes differently; the harness is not missing any
+  CPU time.
 - **Linux.** On this desktop (performance and efficiency cores) a row
   that starts processes is charged for the scheduler moving them between
   cores: `pipeline` under zash cost 0.77 to 3.16 s over five unpinned
@@ -150,14 +174,24 @@ run-time is built at. The address mode is not a variable: [an assembler
 program with no C run-time](#is-it-the-address-mode-or-the-c-runtime)
 starts in 0.8 ms at either width.
 
-Before the run-time was LPA-resident (2.1 era):
+Before the run-time was LPA-resident (2.1 era). The `fork()` rows are
+CPU time, parent plus child, from `times()` in `bench/probes/fk3.c`; the
+start row is wall-clock time, from `time` around a loop of starts in
+`bench/probes/run.sh`. Milliseconds per operation:
 
 | | `-m64` | `-m32` | ratio |
 | --- | --- | --- | --- |
-| `fork()` + `wait()`, empty parent | 4.20 ms | 0.10 ms | 42× |
-| the same, 8 MB touched | 7.20 ms | 3.30 ms | 2× |
-| the same, 64 MB touched | 28.2 ms | 27.7 ms | 1.0× |
-| start a trivial program | 29.5 ms | 1.1 ms | 27× |
+| `fork()` + `wait()`, empty parent (CPU) | 4.20 ms | 0.10 ms | 42× |
+| the same, 8 MB touched (CPU) | 7.20 ms | 3.30 ms | 2× |
+| the same, 64 MB touched (CPU) | 28.2 ms | 27.7 ms | 1.0× |
+| start a trivial program (wall) | 29.5 ms | 1.1 ms | 27× |
+
+`times()` counts in ticks of 1/100 s, and `fk3` divides the tick count
+of 100 forks by 100, so 0.10 ms is a single tick: the resolution of the
+probe, not a measured 0.10. Each of the four `times()` fields it sums is
+truncated separately, so what it shows is that the fork costs well under
+half a millisecond of CPU, not how far under. `N=10000 sh
+bench/probes/run.sh` resolves it to a hundredth of that.
 
 Those two fixed costs are gone. With the 64-bit run-time in the LPA
 (2.2, `-std=c23`), the same probes read 1.5-1.6 ms per start at either
@@ -227,9 +261,10 @@ It is the C runtime, and the address mode is free. The probe is the
 same empty program written in HLASM, with no LE and no XPLINK, just a
 return code and `SVC 3` (EXIT), at each width, against the C version:
 
-100 starts each, three rounds, the same numbers every round:
+100 starts each, three rounds, the same numbers every round. Wall-clock
+milliseconds per start:
 
-| program | AMODE | run-time | per start |
+| program | AMODE | run-time | per start (wall) |
 | --- | --- | --- | --- |
 | `tiny31` | 31 | none | 0.8 ms |
 | `tiny64` | 64 | none | 0.8 ms |
@@ -259,7 +294,10 @@ The obvious suspect for a 4 ms `fork()` and a 28 ms start is LE's own
 sizing: `HEAP64`, `HEAPPOOLS64`, `STACK64`. None of them moves the
 number.
 
-| `_CEE_RUNOPTS` | fork | start |
+`fork` is CPU milliseconds per `fork()` + `wait()` (`fk3`, from
+`times()`); `start` is wall-clock milliseconds per start.
+
+| `_CEE_RUNOPTS` | fork (CPU) | start (wall) |
 | --- | --- | --- |
 | defaults | 4.4 ms | 29.4 ms |
 | `HEAPPOOLS64(OFF)` | 4.2 ms | 29.4 ms |
@@ -288,9 +326,10 @@ keeps that to one.
 
 ### None of them does: the cost is a wait
 
-No option moves it. Not one, including POSIX:
+No option moves it. Not one, including POSIX. Wall-clock milliseconds
+per start:
 
-| `_CEE_RUNOPTS` | start |
+| `_CEE_RUNOPTS` | start (wall) |
 | --- | --- |
 | defaults | 30.5 ms |
 | `POSIX(OFF)` | 30.5-31.0 ms |
@@ -331,16 +370,19 @@ SETPROG LPA,ADD,MODNAME=CELQLIB,DSNAME=CEE.SCEERUN2     # + CELQDCPP, CELQDEST,
                                                        # CELQV004, IBMHV011
 ```
 
-Measured either side of that, 40 starts, milliseconds per start:
+Measured either side of that, 40 starts, milliseconds per start. The
+`fork()` row is CPU time (`fk3`, `times()`, so 0.10 is the one-tick
+floor described above); every other row is wall-clock time
+(`build/zos-tools/spawn`):
 
 | | before | after |
 | --- | --- | --- |
-| `c32` (`-m32`) | 1.61 | 1.61 |
-| `c64` (`-m64`) | 5.83 | 1.63 |
-| `pr64` (`-m64`, `printf`) | 6.06 | 1.79 |
-| `fork()` + `wait()`, empty parent, `-m64` | 4.20 | 0.10 |
-| `/bin/zsh`, the 64-bit shell | 31.42 | 2.83 |
-| two 64-bit starts at once | 2 × 28 ms | 2 × 1.6 ms |
+| `c32` (`-m32`), wall | 1.61 | 1.61 |
+| `c64` (`-m64`), wall | 5.83 | 1.63 |
+| `pr64` (`-m64`, `printf`), wall | 6.06 | 1.79 |
+| `fork()` + `wait()`, empty parent, `-m64`, CPU | 4.20 | 0.10 |
+| `/bin/zsh`, the 64-bit shell, wall | 31.42 | 2.83 |
+| two 64-bit starts at once, wall | 2 × 28 ms | 2 × 1.6 ms |
 
 So the 27× ratio of this section was a system not running the advice IBM
 gives in its own 64-bit programming guide, and the address mode keeps its
@@ -378,7 +420,7 @@ does. Milliseconds per start, the fastest of five rounds, 2026-12-05.
 
 z/OS 3.1, ASCII build, 64-bit, C run-time in the dynamic LPA:
 
-| shell | `-c :` | `script` |
+| shell | `-c :` (wall) | `script` (wall) |
 | --- | --- | --- |
 | zash | 1.37 ms | 1.40 ms |
 | z/OS sh (IBM's `/bin/sh`) | 2.17 ms | 2.23 ms |
@@ -393,7 +435,7 @@ the LPA.
 Linux x86-64, the same script, with the host's `BASH_ENV` unset (an
 lmod start-up file there made every non-interactive bash take 22 ms):
 
-| shell | `-c :` | `script` |
+| shell | `-c :` (wall) | `script` (wall) |
 | --- | --- | --- |
 | zash | 0.50 ms | 0.51 ms |
 | dash | 0.56 ms | 0.53 ms |
@@ -453,7 +495,7 @@ tests `$?` against 1 will see 2 for a failed redirection.
 
 z/OS, ASCII build, `-m64`, 200 starts:
 
-| shell | `-c :` | `script` |
+| shell | `-c :` (wall) | `script` (wall) |
 | --- | --- | --- |
 | zash | 1.34 ms | 1.37 ms |
 | /bin/sh (IBM's) | 2.21 ms | 2.24 ms |
@@ -467,7 +509,7 @@ one line of script is not what the time goes on.
 
 Linux, same framework, 200 starts:
 
-| shell | `-c :` | `script` |
+| shell | `-c :` (wall) | `script` (wall) |
 | --- | --- | --- |
 | zash | 1.08 ms | 1.15 ms |
 | oksh | 1.10 ms | 0.92 ms |
@@ -497,9 +539,10 @@ time, each timed from the write to its echo.
 python3 bench/editor.py ./zash dash bash     # any shells, it types at each
 ```
 
-Linux, `-O3`, 20 and then 50 starts, keys medians of 200:
+Linux, `-O3`, 20 and then 50 starts, keys medians of 200, all
+wall-clock time on a pseudo-terminal:
 
-| editor | start | one key |
+| editor | start (wall) | one key (wall) |
 | --- | --- | --- |
 | built-in | 0.94-1.02 ms | 7.2-8.5 us |
 | libedit | 1.20-1.27 ms | 7.2-7.4 us |
@@ -539,7 +582,7 @@ XPLINK. `-m31` does not exist and is rejected.)
 
 Measured against `/bin/sh`, CPU seconds, ASCII build, same box:
 
-| benchmark | zash `-m64` | zash `-m32` | z/OS sh |
+| benchmark (CPU seconds) | zash `-m64` | zash `-m32` | z/OS sh |
 | --- | --- | --- | --- |
 | `jobs` (200 `( : ) &`) | 0.08 | 0.07 | 0.12 |
 | `zz-bgsub` (200 `( : ) &`) | 0.06 | 0.08 | 0.12 |

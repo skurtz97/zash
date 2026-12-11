@@ -61,6 +61,27 @@ static bool cmdsub_ran;
  */
 static int cmdsub_status;
 
+/**
+ * @brief A command substitution being run without a fork (cmdsub_forkless()).
+ *
+ * Its subshell is the shell itself, with what it changes put back at the
+ * end.  What cannot be put back (forkless_need_fork()) forks the subshell
+ * there and then: the child carries on from that point, and the shell
+ * unwinds to here and collects the child's output after its own.
+ */
+typedef struct forkless {
+    struct forkless *prev; /**< the substitution this one runs inside */
+    jmploc jl;             /**< where the shell unwinds to */
+    bool child;            /**< this process is the subshell forked off */
+    pid_t pid;             /**< in the shell: that subshell */
+    int rd;                /**< in the shell: its output, or -1 */
+    bool cwd_saved;        /**< `cd` ran: cwd holds where the shell was */
+    cwdsave cwd;
+} forkless;
+
+/** @brief The innermost forkless substitution, or nullptr. */
+static forkless *fl_top;
+
 /* ---- command table --------------------------------------------------- */
 
 /**
@@ -567,22 +588,17 @@ void exec_init(void) {
 /* ---- processes ------------------------------------------------------- */
 
 /**
- * @brief fork() a copy of the shell.
- *
- * The child is a subshell: it forgets the parent's jobs and traps, and
- * under job control joins the process group of the job being launched.
- *
- * @return 0 in the child, the child's pid in the parent.  A failed fork
- *         raises an error.
+ * @brief fork() a copy of the shell, returning -1 on failure without raising.
  */
-pid_t fork_shell(void) {
+static pid_t fork_shell_try(void) {
     flush_all();
     (void)shell_pid(); /* fix $$ before the pid changes */
     pid_t pid = fork();
     if (pid < 0)
-        sh_error("cannot fork: %s", strerror(errno));
+        return -1;
     if (pid == 0) {
         in_subshell = true;
+        fl_top = nullptr; /* a real subshell: nothing to hand on */
         stat_spawns = stat_forks = 0;
         if (job_launching)
             job_child_setup(); /* while SIGTTOU is still ignored */
@@ -593,6 +609,22 @@ pid_t fork_shell(void) {
         if (job_launching)
             job_add_proc(job_launching, pid);
     }
+    return pid;
+}
+
+/**
+ * @brief fork() a copy of the shell.
+ *
+ * The child is a subshell: it forgets the parent's jobs and traps, and
+ * under job control joins the process group of the job being launched.
+ *
+ * @return 0 in the child, the child's pid in the parent.  A failed fork
+ *         raises an error.
+ */
+pid_t fork_shell(void) {
+    pid_t pid = fork_shell_try();
+    if (pid < 0)
+        sh_error("cannot fork: %s", strerror(errno));
     return pid;
 }
 
@@ -922,6 +954,9 @@ static bool guarded_prep(node *n, simple_cmd *sc) {
         exc_catch(&jl);
         simple_prep(n, sc);
     } else {
+        exc_handler = prev;
+        if (exc_code == EXC_SUBFORK)
+            exc_raise(EXC_SUBFORK);
         ok = false;
     }
     exc_handler = prev;
@@ -1191,8 +1226,8 @@ static int run_special_guarded(const builtin *bi, simple_cmd *sc) {
     int saved_func = func_depth;
     if (setjmp(jl.buf)) {
         exc_handler = prev;
-        if (exc_code == EXC_EXIT)
-            exc_raise(EXC_EXIT);
+        if (exc_code != EXC_ERROR)
+            exc_raise(exc_code);
         arena_release(&scratch, mark);
         loop_depth = saved_loop;
         dot_depth = saved_dot;
@@ -1248,6 +1283,18 @@ static int run_writer(simple_cmd *sc, bool special) {
         }
         return 2;
     }
+    /*
+     * In a command substitution run without a fork out1 collects in
+     * memory.  Output sent elsewhere gets an output of its own, and the
+     * collected text stays where it is; output not redirected goes on
+     * being collected.
+     */
+    int target = plan.map[1] == FD_CLOSED ? -1 : plan.map[1];
+    bool mem = out1.fd == OUT_MEM;
+    bool swap = mem;
+    if (target == 1)
+        swap = false; /* not redirected: keep collecting */
+    output saved1 = out1;
     int saved_out = out1.fd;
     out_flush(&out1);
     jmploc jl;
@@ -1257,17 +1304,30 @@ static int run_writer(simple_cmd *sc, bool special) {
         exc_handler = prev;
         out_flush(&out1);
         out1.err = 0;
-        out1.fd = saved_out;
+        if (swap) {
+            free(out1.buf);
+            out1 = saved1;
+        } else {
+            out1.fd = saved_out;
+        }
         plan_close(&plan);
         (void)plan_finish(&plan, false);
         exc_raise(exc_code);
     }
     exc_catch(&jl);
-    out1.fd = plan.map[1] == FD_CLOSED ? -1 : plan.map[1];
+    if (swap)
+        out1 = (output){.fd = target};
+    else if (!mem)
+        out1.fd = target;
     int saved_err = err_redirect(plan_errfd(&plan));
     int status = finish_builtin(sc->cmd.bi->fn(sc->argc, sc->argv));
     err_restore(saved_err);
-    out1.fd = saved_out;
+    if (swap) {
+        free(out1.buf);
+        out1 = saved1;
+    } else {
+        out1.fd = saved_out;
+    }
     exc_handler = prev;
     plan_close(&plan);
     if (!plan_finish(&plan, true) && status == 0)
@@ -1289,6 +1349,9 @@ static int run_builtin(simple_cmd *sc) {
     varscope vs;
     redirsave rs;
     int status;
+
+    if (bi->flags & BI_FORK)
+        forkless_need_fork();
 
     if (scoped) {
         scope_push(&vs, false, false);
@@ -1478,6 +1541,7 @@ static int simple_run(simple_cmd *sc, unsigned flags) {
     case C_FUNC:
         return run_function(sc, flags);
     case C_EXTERNAL:
+        forkless_need_fork(); /* it writes on descriptor 1 */
         return run_external(sc, flags, -1, -1, nullptr, nullptr);
     case C_NOTFOUND: {
         /* The message belongs on the command's stderr, not ours.  A file
@@ -1538,6 +1602,12 @@ static int run_pure(simple_cmd *sc, output *o) {
         exc_catch(&jl);
         status = sc->cmd.bi->fn(sc->argc, sc->argv);
     } else {
+        if (exc_code == EXC_SUBFORK) {
+            exc_handler = prev;
+            if (o != &out1)
+                out1 = saved;
+            exc_raise(EXC_SUBFORK);
+        }
         status = exitstatus ? exitstatus : 2;
     }
     exc_handler = prev;
@@ -2089,13 +2159,158 @@ static int cmdsub_pipe(simple_cmd *sc, strbuf *sb) {
     return status;
 }
 
+/* ---- command substitution without a fork ----------------------------- */
+
+/** @brief Is a command substitution running without a fork? */
+bool forkless_active(void) {
+    return fl_top != nullptr;
+}
+
+/**
+ * @brief Before `cd` in a forkless substitution: remember where the shell
+ *        is, once, so that the end of the substitution can go back.
+ */
+void forkless_before_cd(void) {
+    if (fl_top && !fl_top->cwd_saved) {
+        cwd_save(&fl_top->cwd);
+        fl_top->cwd_saved = true;
+    }
+}
+
+/**
+ * @brief Make the innermost forkless substitution a real subshell, now.
+ *
+ * Called before anything whose effect could not be put back: a command
+ * that writes on descriptor 1, a pipeline, a background job, a function
+ * definition, a trap or job builtin (BI_FORK).  The shell's state at this
+ * point is exactly the subshell's, so the child carries on from here with
+ * its output going to a pipe, and returns to cmdsub_forkless() only to
+ * exit.  The shell unwinds to cmdsub_forkless() (EXC_SUBFORK), which
+ * keeps what was collected so far and reads the rest from the pipe.
+ * Outside a forkless substitution it does nothing.
+ */
+void forkless_need_fork(void) {
+    forkless *f = fl_top;
+    if (!f)
+        return;
+    int p[2];
+    if (sys_pipe(p) < 0)
+        sh_error("cannot create pipe: %s", strerror(errno));
+    pid_t pid = fork_shell_try(); /* the child's fl_top is nullptr */
+    if (pid < 0) {
+        int err = errno;
+        close(p[0]);
+        close(p[1]);
+        sh_error("cannot fork: %s", strerror(err));
+    }
+    if (pid == 0) {
+        dup2(p[1], 1);
+        close(p[0]);
+        close(p[1]);
+        free(out1.buf); /* what came before is the shell's to keep */
+        out1 = (output){.fd = 1};
+        f->child = true;
+        return;
+    }
+    close(p[1]);
+    f->pid = pid;
+    f->rd = p[0];
+    exc_raise(EXC_SUBFORK);
+}
+
+/**
+ * @brief Can `$(function ...)` run without a fork here?
+ *
+ * Not when an ERR or DEBUG trap is set, which would run inside the
+ * substitution as the shell's own, and not under job control, where `set`
+ * would bring job control in line with a subshell's view (jc_sync()).
+ */
+static bool forkless_ok(void) {
+    bool ok = true;
+    if (trap_err_set || trap_debug_set || jc_active())
+        ok = false;
+    return ok;
+}
+
+/**
+ * @brief Run `$(function ...)` in the shell itself, as ksh93 does.
+ *
+ * A fork costs about 150 us of CPU on z/OS for the 5 us a short helper
+ * function needs (DESIGN.md, roadmap item 7).  The subshell is simulated:
+ * output collects in memory, variables in a capturing scope, and the
+ * options, working directory, `getopts` position, `$RANDOM`, `SECONDS`
+ * and `$_` are put back at the end.  `exit` and errors end the
+ * substitution, not the shell.  What cannot be put back forks
+ * (forkless_need_fork()), and the output is the part collected here
+ * followed by the child's.
+ *
+ * @param sc The command, a function call.
+ * @param sb Receives the output.
+ * @return Its exit status.
+ */
+static int cmdsub_forkless(simple_cmd *sc, strbuf *sb) {
+    forkless f = {.prev = fl_top, .pid = -1, .rd = -1};
+    forkless *volatile fp = &f; /* changed by forkless_need_fork() */
+    output saved_out = out1;
+    options saved_opt = opt;
+    bool saved_sub = in_subshell;
+    int saved_loop = loop_depth;
+    int saved_dot = dot_depth;
+    int saved_func = func_depth;
+    size_t saved_gpos = getopts_pos();
+    var_hidden hidden;
+    var_hidden_save(&hidden);
+    arena_marker mark = arena_mark(&scratch);
+    varscope vs;
+    jmploc *prev = exc_handler;
+    volatile int status;
+
+    scope_push(&vs, true, false);
+    out1 = (output){.fd = OUT_MEM};
+    in_subshell = true;
+    fl_top = fp;
+    if (setjmp(fp->jl.buf) == 0) {
+        exc_catch(&fp->jl);
+        status = simple_run(sc, 0);
+    } else {
+        status = exitstatus; /* exit, an error, or EXC_SUBFORK (below) */
+    }
+    exc_handler = prev;
+    if (fp->child)
+        exit_shell(status); /* the subshell forked off has finished */
+    fl_top = fp->prev;
+    output got = out1;
+    out1 = saved_out;
+    scope_pop();
+    opt = saved_opt;
+    in_subshell = saved_sub;
+    loop_depth = saved_loop;
+    dot_depth = saved_dot;
+    func_depth = saved_func;
+    skip_kind = SKIP_NONE;
+    getopts_set_pos(saved_gpos);
+    var_hidden_restore(&hidden);
+    if (fp->cwd_saved)
+        cwd_restore(&fp->cwd);
+    arena_release(&scratch, mark);
+    sb_put(sb, got.buf, got.len);
+    free(got.buf);
+    if (fp->rd >= 0) {
+        read_all(fp->rd, sb);
+        close(fp->rd);
+        status = wait_fg(fp->pid);
+    }
+    return status;
+}
+
 /**
  * @brief Pick the cheapest way to run a command substitution and collect its
  * output.
  *
- * `$(<file)` is read directly. A pure builtin runs in the shell. An
- * external command is spawned. A pipeline spawns its stages. Only the
- * rest forks.
+ * `$(<file)` is read directly. A pure builtin runs in the shell, and so
+ * does a function, until it does something that needs the real subshell
+ * (cmdsub_forkless()). An external command is spawned. A pipeline spawns
+ * its stages. Only the rest forks.
  */
 static int cmdsub_collect(node *n, strbuf *sb) {
     if (n->kind == N_PIPE)
@@ -2132,6 +2347,8 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         free(o.buf);
         return status;
     }
+    if (sc.argc && sc.cmd.kind == C_FUNC && forkless_ok())
+        return cmdsub_forkless(&sc, sb);
     if (sc.argc && sc.cmd.kind == C_NOTFOUND) {
         if (!n->redirs)
             return simple_run(&sc, 0); /* the message goes to our stderr */
@@ -2416,6 +2633,7 @@ int eval_node(node *n, unsigned flags) {
         break;
     }
     case N_PIPE:
+        forkless_need_fork(); /* the last stage writes on descriptor 1 */
         status = eval_pipe(n, flags, nullptr);
         leaf = true;
         break;
@@ -2450,6 +2668,7 @@ int eval_node(node *n, unsigned flags) {
         status = eval_time(n, flags);
         break;
     case N_BG:
+        forkless_need_fork(); /* the job and $! are the subshell's */
         status = eval_background(n->u.body);
         break;
     case N_GROUP:
@@ -2472,6 +2691,7 @@ int eval_node(node *n, unsigned flags) {
         status = eval_case(n, flags);
         break;
     case N_FUNC:
+        forkless_need_fork(); /* the function table is not put back */
         func_define(n->u.func.name, n->u.func.body, n->u.func.arena,
                     n->u.func.ksh);
         break;

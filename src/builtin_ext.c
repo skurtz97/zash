@@ -388,6 +388,7 @@ int builtin_typeset(int argc, char **argv) {
     }
     if (fn_mode) {
         if (fn_autoload || fn_trace || fn_clear_trace) {
+            forkless_need_fork(); /* the function table is not put back */
             int status = 0;
             for (; i < argc; i++) {
                 if (!is_name(argv[i])) {
