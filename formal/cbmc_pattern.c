@@ -68,8 +68,9 @@ void sb_puts(strbuf *sb, const char *s) {
 }
 
 int main(void) {
-    char pat[5];
-    char s[5];
+    /* 1. Arbitrary 0..3-byte symbolic pattern vs. symbolic string. */
+    char pat[4];
+    char s[4];
     size_t plen = nondet_size_t();
     size_t slen = nondet_size_t();
     __CPROVER_assume(plen < sizeof pat);
@@ -88,5 +89,10 @@ int main(void) {
     s[slen] = '\0';
 
     (void)pat_match(pat, s, s + slen);
+
+    /* 2. Extended glob and POSIX character class paths on symbolic input. */
+    (void)pat_match("+(a|b)", s, s + slen);
+    if (slen >= 1)
+        (void)pat_match("[[:alpha:]]", s, s + 1);
     return 0;
 }
