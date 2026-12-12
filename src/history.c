@@ -147,10 +147,19 @@ static int hist_open(const char *path, int flags, mode_t mode) {
     if (fd < 0)
         return -1;
     struct stat st;
-    errno = 0;
-    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != geteuid() || (trunc && ftruncate(fd, 0) < 0)) {
-        int errnum = errno ? errno : EACCES;
+    if (fstat(fd, &st) < 0) {
+        int errnum = errno;
+        close(fd);
+        errno = errnum;
+        return -1;
+    }
+    if (!S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
+        close(fd);
+        errno = EACCES;
+        return -1;
+    }
+    if (trunc && ftruncate(fd, 0) < 0) {
+        int errnum = errno;
         close(fd);
         errno = errnum;
         return -1;

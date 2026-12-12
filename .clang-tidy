@@ -53,9 +53,16 @@ Checks: >
   -readability-function-size,
   -readability-inconsistent-declaration-parameter-name,
   -bugprone-implicit-widening-of-multiplication-result,
-  -performance-no-int-to-ptr
+  -performance-no-int-to-ptr,
+  -readability-implicit-bool-conversion,
+  -bugprone-signed-bitwise
 
 # Not enabled, on purpose:
+#   readability-implicit-bool-conversion
+#                       (in C, `&&`, `||`, `!` and comparisons yield `int`,
+#                        not `bool`, so every `bool x = a && b;` fires)
+#   bugprone-signed-bitwise
+#                       (flags every unsuffixed shift count like `1u << 8`)
 #   bugprone-easily-swappable-parameters  (sb_put(b, s, n) style is fine)
 #   bugprone-assignment-in-if-condition   (the tree uses `if ((x = f()))`
 #                                          rarely and deliberately)
@@ -80,7 +87,7 @@ Checks: >
 #                       (noise in a parser and a bit-twiddling arithmetic
 #                        scanner)
 
-WarningsAsErrors: ''
+WarningsAsErrors: '*'
 HeaderFilterRegex: '^.*/src/.*\.h$'
 FormatStyle: file
 SystemHeaders: false

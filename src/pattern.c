@@ -148,9 +148,8 @@ static const char *find_extglob_end(const char *p, const char *pend) {
         }
         if (*p == '(') {
             depth++;
-        } else if (*p == ')') {
-            if (--depth == 0)
-                return p;
+        } else if (*p == ')' && --depth == 0) {
+            return p;
         }
     }
     return nullptr;
@@ -175,7 +174,7 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
  */
 
 /** @brief Which function an answer belongs to. */
-enum { memo_group = 1, memo_plus = 2 };
+enum : uint8_t { MEMO_GROUP = 1, MEMO_PLUS = 2 };
 
 /** @brief One answer. `kind` 0 marks an empty slot. */
 typedef struct memo_slot {
@@ -185,12 +184,12 @@ typedef struct memo_slot {
 } memo_slot;
 
 /** @brief Group steps one match may take before it gets a table. */
-constexpr unsigned memo_after = 4096;
+static constexpr unsigned memo_after = 4096;
 /** @brief Slots in a new table; it doubles when half full. */
-constexpr size_t memo_initial = 1024;
+static constexpr size_t memo_initial = 1024;
 /** @brief The table stops growing here (about 20 MB, and only for a match
  *         that needs it: `+(+(a))b` against 1000 a's). */
-constexpr size_t memo_most = (size_t)1 << 20;
+static constexpr size_t memo_most = (size_t)1 << 20;
 
 /** @brief The table of the pat_match() in progress, if it has one. */
 static struct {
@@ -206,9 +205,12 @@ static struct {
 /** @brief The slot for a key: its own, or the empty one where it would go. */
 static memo_slot *memo_find(uint8_t kind, const char *pat, const char *pend,
                             const char *s, const char *send) {
-    uint32_t k[4] = {(uint32_t)(pat - memo.pbase),
-                     (uint32_t)(pend - memo.pbase), (uint32_t)(s - memo.sbase),
-                     (uint32_t)(send - memo.sbase)};
+    uint32_t k[4] = {
+        (uint32_t)(pat - memo.pbase),
+        (uint32_t)(pend - memo.pbase),
+        (uint32_t)(s - memo.sbase),
+        (uint32_t)(send - memo.sbase),
+    };
     uint64_t h = kind;
     for (int i = 0; i < 4; i++)
         h = (h ^ k[i]) * UINT64_C(0x9e3779b97f4a7c15);
@@ -283,12 +285,14 @@ static void memo_put(uint8_t kind, const char *pat, const char *pend,
     memo_slot *e = memo_find(kind, pat, pend, s, send);
     if (!e->kind)
         memo.used++;
-    *e = (memo_slot){(uint32_t)(pat - memo.pbase),
-                     (uint32_t)(pend - memo.pbase),
-                     (uint32_t)(s - memo.sbase),
-                     (uint32_t)(send - memo.sbase),
-                     kind,
-                     result};
+    *e = (memo_slot){
+        (uint32_t)(pat - memo.pbase),
+        (uint32_t)(pend - memo.pbase),
+        (uint32_t)(s - memo.sbase),
+        (uint32_t)(send - memo.sbase),
+        kind,
+        result,
+    };
 }
 
 /**
@@ -367,11 +371,11 @@ static bool match_ext_plus(const char *body, const char *bend, const char *rest,
         return ext_plus_scan(body, bend, rest, pend, s, send);
     /* The group's closing `)` identifies the group, so it stands for body
      * and rest in the key. */
-    int known = memo_get(memo_plus, bend, pend, s, send);
+    int known = memo_get(MEMO_PLUS, bend, pend, s, send);
     if (known >= 0)
         return known;
     bool ok = ext_plus_scan(body, bend, rest, pend, s, send);
-    memo_put(memo_plus, bend, pend, s, send, ok);
+    memo_put(MEMO_PLUS, bend, pend, s, send, ok);
     return ok;
 }
 
@@ -423,11 +427,11 @@ static bool ext_group(const char *pat, const char *close, const char *pend,
                       const char *s, const char *send) {
     if (!memo_on())
         return ext_group_scan(pat, close, pend, s, send);
-    int known = memo_get(memo_group, pat, pend, s, send);
+    int known = memo_get(MEMO_GROUP, pat, pend, s, send);
     if (known >= 0)
         return known;
     bool ok = ext_group_scan(pat, close, pend, s, send);
-    memo_put(memo_group, pat, pend, s, send, ok);
+    memo_put(MEMO_GROUP, pat, pend, s, send, ok);
     return ok;
 }
 

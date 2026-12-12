@@ -42,6 +42,24 @@ jobs:
       - name: Lint z/OS code paths and POSIX Makefile
         run: make zos-lint CC="$CC"
 
+      - name: Run clang-tidy static analysis
+        run: |
+          ver="${CC#clang-}"
+          tidy="clang-tidy-$ver"
+          if ! command -v "$tidy" >/dev/null 2>&1; then
+            sudo apt-get update || true
+            sudo apt-get install -y --no-install-recommends "$tidy"
+          fi
+          make tidy CC="$CC" CLANG_TIDY="$tidy"
+
+      - name: Run CBMC bounded model checking
+        run: |
+          if ! command -v cbmc >/dev/null 2>&1; then
+            sudo apt-get update || true
+            sudo apt-get install -y --no-install-recommends cbmc
+          fi
+          make cbmc CC="$CC"
+
       - name: Run functional and interactive test suite
         env:
           ZASH_TEST_SKIP: perf/startup

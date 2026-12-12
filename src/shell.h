@@ -30,9 +30,12 @@
 #endif
 
 /**
- * @brief Warn if a function's result is ignored (GCC and Clang).
+ * @brief Checked integer arithmetic (C23 `<stdckdint.h>` semantics without
+ *        requiring a C23 libc header).  Returns true on overflow.
  */
-#define NODISCARD [[nodiscard]]
+#define zash_ckd_add(res, a, b) __builtin_add_overflow((a), (b), (res))
+#define zash_ckd_sub(res, a, b) __builtin_sub_overflow((a), (b), (res))
+#define zash_ckd_mul(res, a, b) __builtin_mul_overflow((a), (b), (res))
 
 /**
  * @brief Keep a function out of line (a cold path that would otherwise
@@ -81,9 +84,9 @@ void __gcov_dump(void);
 
 /* ---- heap ------------------------------------------------------------ */
 
-void *xmalloc(size_t n);
-void *xrealloc(void *p, size_t n);
-char *xstrdup(const char *s);
+[[nodiscard]] void *xmalloc(size_t n);
+[[nodiscard]] void *xrealloc(void *p, size_t n);
+[[nodiscard]] char *xstrdup(const char *s);
 
 /* ---- arenas ---------------------------------------------------------- */
 
@@ -258,7 +261,7 @@ static inline void out_putc(output *o, char c) {
  * @brief Kinds of shell exception: an error that aborts the current command,
  * and a request to exit the shell.
  */
-enum {
+enum : int {
     EXC_ERROR = 1,
     EXC_EXIT,
     /** A command substitution run without a fork has handed the rest of
@@ -414,6 +417,6 @@ char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]);
 
 bool is_name(const char *s);
 size_t name_len(const char *s);
-bool parse_long(const char *s, long *out);
+[[nodiscard]] bool parse_long(const char *s, long *out);
 
 #endif

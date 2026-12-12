@@ -17,7 +17,7 @@
 /**
  * @brief Flags for eval_node().
  */
-enum {
+enum : unsigned {
     EV_EXIT = 1u << 0,   /**< the shell exits after this: exec is allowed */
     EV_TESTED = 1u << 1, /**< status is being tested: errexit does not apply */
 };
@@ -25,7 +25,7 @@ enum {
 /**
  * @brief Flags for run_input().
  */
-enum {
+enum : unsigned {
     RI_TOP = 1u << 0,       /**< the main loop: recover from errors if a tty */
     RI_EXEC_LAST = 1u << 1, /**< the last command may replace the shell */
     RI_RECOVER = 1u << 2,   /**< a startup file: recover, but no prompt */
@@ -34,7 +34,7 @@ enum {
 /**
  * @brief Kinds of non-local exit handled without exceptions.
  */
-typedef enum skip_type {
+typedef enum skip_type : uint8_t {
     SKIP_NONE,
     SKIP_BREAK,
     SKIP_CONTINUE,
@@ -61,7 +61,7 @@ int shell_exec_try(char **argv, char **envp);
 /**
  * @brief Builtin properties.
  */
-enum {
+enum : unsigned {
     BI_SPECIAL = 1u << 0, /**< POSIX special builtin */
     BI_PURE = 1u << 1,
     BI_CD = 1u << 2, /**< changes directory state; see builtin_cd_isolated() */
@@ -101,7 +101,12 @@ typedef struct func {
 /**
  * @brief What a command name can refer to.
  */
-typedef enum cmdkind { C_NOTFOUND, C_BUILTIN, C_FUNC, C_EXTERNAL } cmdkind;
+typedef enum cmdkind : uint8_t {
+    C_NOTFOUND,
+    C_BUILTIN,
+    C_FUNC,
+    C_EXTERNAL
+} cmdkind;
 
 /**
  * @brief The result of looking a command name up.
@@ -127,9 +132,9 @@ void builtin_cd_isolated(int argc, char **argv, int *status);
 
 /** @brief The working directory saved by cwd_save(). */
 typedef struct cwdsave {
-    int fd;          /**< open on ".", above the script's descriptors */
-    bool have_path;  /**< path holds getcwd() */
-    char *curdir;    /**< the logical directory, on the heap */
+    int fd;         /**< open on ".", above the script's descriptors */
+    bool have_path; /**< path holds getcwd() */
+    char *curdir;   /**< the logical directory, on the heap */
     char path[PATH_MAX];
 } cwdsave;
 void cwd_save(cwdsave *c);

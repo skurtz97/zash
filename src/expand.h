@@ -10,7 +10,7 @@
 /**
  * @brief Flags for expand_string().
  */
-enum {
+enum : unsigned {
     XS_TILDE = 1u << 0, /**< expand a leading ~ */
 };
 

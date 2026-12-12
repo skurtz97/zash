@@ -98,6 +98,7 @@ ZTOOLS = build/zos-tools
 
 CLANG_FORMAT = clang-format
 CLANG_TIDY   = clang-tidy
+CBMC         = cbmc
 
 LLDB = lldb
 DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer 
@@ -629,6 +630,10 @@ fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand
 	./fuzz-printf -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/printf
 	./fuzz-expand -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/expand
 
+# Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
+cbmc:
+	CBMC="$(CBMC)" CC="$(CC)" sh formal/run-cbmc.sh
+
 valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
 	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit perf/startup" \
@@ -772,7 +777,7 @@ clean:
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
 	rm -f zash* zshellcheck* fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand compile_commands.json
 
-.PHONY: fuzz zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
+.PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \
         zos-ascii zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \

@@ -163,8 +163,9 @@ void var_save(var *v, varscope *s) {
     if (v->save_depth == s->depth)
         return;
     varsave *r = xmalloc(sizeof *r);
-    *r = (varsave){s->saved, v,       v->text,      v->flags,
-                   v->width, v->base, v->save_depth};
+    *r = (varsave){
+        s->saved, v, v->text, v->flags, v->width, v->base, v->save_depth,
+    };
     s->saved = r;
     v->flags |= V_NOFREE; /* the save record owns the old text now */
     v->save_depth = s->depth;

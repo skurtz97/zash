@@ -53,10 +53,10 @@ void *xmalloc(size_t n) {
  * @return The resized block.  The shell exits if memory is exhausted.
  */
 void *xrealloc(void *p, size_t n) {
-    p = realloc(p, n ? n : 1);
-    if (!p)
+    void *q = realloc(p, n ? n : 1);
+    if (!q)
         out_of_memory();
-    return p;
+    return q;
 }
 
 /**
@@ -126,7 +126,7 @@ arena scratch;
  * @brief Round a size up to the arena alignment.
  */
 static size_t align_up(size_t n) {
-    return (n + ARENA_ALIGN - 1) & ~(size_t)(ARENA_ALIGN - 1);
+    return (n + ARENA_ALIGN - 1) & ~(ARENA_ALIGN - 1);
 }
 
 /**
@@ -305,10 +305,14 @@ void arena_unref(arena *a) {
  * @param extra Bytes about to be appended. Room for a NUL is added.
  */
 void sb_reserve(strbuf *b, size_t extra) {
-    size_t need = b->len + extra + 1;
+    size_t need;
+    if (zash_ckd_add(&need, b->len, extra) || zash_ckd_add(&need, need, 1))
+        out_of_memory();
     if (need <= b->cap)
         return;
-    size_t cap = b->cap ? b->cap * 2 : 32;
+    size_t cap = 32;
+    if (b->cap && zash_ckd_mul(&cap, b->cap, 2))
+        cap = need;
     if (cap < need)
         cap = need;
     /* A new builder takes its first block directly. */

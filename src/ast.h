@@ -23,7 +23,12 @@ typedef struct caseitem caseitem;
 /**
  * @brief Kinds of word part.
  */
-typedef enum part_kind { P_LIT, P_PARAM, P_CMDSUB, P_ARITH } part_kind;
+typedef enum part_kind : uint8_t {
+    P_LIT,
+    P_PARAM,
+    P_CMDSUB,
+    P_ARITH
+} part_kind;
 
 /**
  * @brief One part of a word.
@@ -46,12 +51,12 @@ typedef struct wpart {
 /**
  * @brief What a parameter name refers to, decided when it is parsed.
  */
-typedef enum param_type { PT_VAR, PT_POS, PT_SPECIAL } param_type;
+typedef enum param_type : uint8_t { PT_VAR, PT_POS, PT_SPECIAL } param_type;
 
 /**
  * @brief The operator of a parameter expansion.
  */
-typedef enum param_op {
+typedef enum param_op : uint8_t {
     PS_NORMAL,
     PS_LENGTH,   /**< `${#x}`  */
     PS_MINUS,    /**< `${x-w}` */
@@ -91,7 +96,7 @@ typedef struct word {
 /**
  * @brief Redirection operators.
  */
-typedef enum redir_op {
+typedef enum redir_op : uint8_t {
     R_IN,      /**< <   */
     R_OUT,     /**< >   */
     R_CLOBBER, /**< >|  */
@@ -125,7 +130,7 @@ typedef struct caseitem {
 /**
  * @brief Kinds of command.
  */
-typedef enum node_kind {
+typedef enum node_kind : uint8_t {
     N_SIMPLE,
     N_PIPE,
     N_AND,
@@ -149,7 +154,7 @@ typedef enum node_kind {
 /**
  * @brief Kinds of node in a `[[ ]]` expression.
  */
-typedef enum cond_kind {
+typedef enum cond_kind : uint8_t {
     CN_AND,    /**< left && right */
     CN_OR,     /**< left || right */
     CN_NOT,    /**< ! left */
@@ -161,7 +166,7 @@ typedef enum cond_kind {
 /**
  * @brief Binary operators of `[[ ]]`.
  */
-typedef enum cond_op {
+typedef enum cond_op : uint8_t {
     CO_MATCH,    /**< `=`, `==`: a matches the pattern b */
     CO_NOMATCH,  /**< `!=`: a does not match the pattern b */
     CO_REGEX,    /**< `=~`: a matches the extended regular expression b */
