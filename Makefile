@@ -130,24 +130,24 @@ AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
-       src/parser.h src/shell.h src/sys.h src/var.h
+       src/parser.h src/shell.h src/sys.h src/var.h src/zbc.h
 COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
          src/interact.c src/jobs.c src/main.c src/mvsfmt.c src/parser.c src/pattern.c \
          src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
-         src/util.c src/var.c src/edit_builtin.c
+         src/util.c src/var.c src/edit_builtin.c src/zbc.c
 OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
        src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
        src/interact.o src/jobs.o src/main.o src/mvsfmt.o src/parser.o src/pattern.o \
        src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
-       src/util.o src/var.o src/edit_builtin.o src/sys_$(SYS).o
+       src/util.o src/var.o src/edit_builtin.o src/zbc.o src/sys_$(SYS).o
 
 # z/OS builds zash with IBM Open XL (ibm-clang, not clang) and without
 # posix_spawn, so plain `make` builds the z/OS release build + tools there.
 # z/OS /bin/make is POSIX make (no $(shell), no conditionals), so the shell
 # picks.
 all:
-	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos zos-zshellcheck zos-zashfmt; $(MAKE) zash zshellcheck zashfmt
+	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos zos-zshellcheck zos-zashfmt zos-zashc; $(MAKE) zash zshellcheck zashfmt zashc
 
 # The z/OS default release build: 64-bit XPLINK, ASCII.  `make` and `make zash`
 # both land here on z/OS.
@@ -206,6 +206,23 @@ zashfmt-posix: $(FMT_SRC) $(HDRS)
 
 zashfmt-asan: $(FMT_SRC) $(HDRS)
 	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(FMT_SRC) $(LDLIBS)
+
+# zashc: Lua-style (luac) binary compiler emitting portable .zashc IR.
+ZASHC_SRC = tools/zashc.c src/zbc.c src/parser.c src/util.c src/alias.c \
+            src/input.c src/mvsfmt.c
+
+zashc: $(ZASHC_SRC) $(HDRS)
+	@if uname -s | grep OS/390 >/dev/null; then \
+	    $(MAKE) zos-zashc; \
+	else \
+	    $(MAKE) zashc-posix; \
+	fi
+
+zashc-posix: $(ZASHC_SRC) $(HDRS)
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) $(LDFLAGS) -o zashc $(ZASHC_SRC) $(LDLIBS)
+
+zashc-asan: $(ZASHC_SRC) $(HDRS)
+	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(ZASHC_SRC) $(LDLIBS)
 
 
 # Debug build: unoptimised, full debug info, separate binary.
@@ -444,6 +461,10 @@ zos-zashfmt: $(FMT_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) -Isrc $(ZCFLAGS) \
 	    -o zashfmt $(FMT_SRC) src/sys_zos.c src/zos_os31.o $(LDLIBS)
 
+zos-zashc: $(ZASHC_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
+	$(ZCC) $(ZCPPFLAGS) -Isrc $(ZCFLAGS) \
+	    -o zashc $(ZASHC_SRC) src/sys_zos.c src/zos_os31.o $(LDLIBS)
+
 # /bin/sleep on z/OS takes whole seconds -- "0.3" is an error -- and the
 # tests order background jobs with sub-second sleeps.  The z/OS test runs
 # put a sleep that takes fractions in front of PATH.
@@ -663,7 +684,7 @@ valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	    ./$(ZTOOLS)/runtest ./zash
 
 # z/OS: 64-bit ASCII release build + companion tools.
-zos-check: zos zos-zshellcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
+zos-check: zos zos-zshellcheck zos-zashfmt zos-zashc $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
            $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
@@ -681,6 +702,8 @@ compdb:
 	printf ',\n{"directory":"%s","file":"tools/zashfmt.c","command":"%s %s -Isrc %s -c tools/zashfmt.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zshellcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zshellcheck.c"}' \
+	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
+	printf ',\n{"directory":"%s","file":"tools/zashc.c","command":"%s %s -Isrc %s -c tools/zashc.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf '\n]\n'; } > compile_commands.json
 
@@ -777,31 +800,33 @@ spec:
 # The pages are mdoc.  groff is on z/OS as well as Linux, so this is the same
 # check on both; -z reads the markup without writing the page.
 man:
-	groff -mdoc -Tutf8 -ww -z man/zash.1 man/zashbuiltins.1 man/zshellcheck.1 man/zashfmt.1
+	groff -mdoc -Tutf8 -ww -z man/zash.1 man/zashbuiltins.1 man/zshellcheck.1 man/zashfmt.1 man/zashc.1
 
 # The documentation that needs a tool z/OS does not have: typst for the
 # specification, Doxygen for the source reference.
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/zashfmt.c tools/zshellcheck.c
+	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/zashfmt.c tools/zshellcheck.c tools/zashc.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
-install: zshellcheck zashfmt
+install: zshellcheck zashfmt zashc
 	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1
 	cp zash $(DESTDIR)$(BINDIR)/zash
 	cp zshellcheck $(DESTDIR)$(BINDIR)/zshellcheck
 	cp zashfmt $(DESTDIR)$(BINDIR)/zashfmt
-	cp man/zash.1 man/zashbuiltins.1 man/zshellcheck.1 man/zashfmt.1 $(DESTDIR)$(MANDIR)/man1/
+	cp zashc $(DESTDIR)$(BINDIR)/zashc
+	cp man/zash.1 man/zashbuiltins.1 man/zshellcheck.1 man/zashfmt.1 man/zashc.1 $(DESTDIR)$(MANDIR)/man1/
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    chtag -tc ISO8859-1 $(DESTDIR)$(MANDIR)/man1/zash.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zashbuiltins.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zshellcheck.1 \
-	        $(DESTDIR)$(MANDIR)/man1/zashfmt.1; \
+	        $(DESTDIR)$(MANDIR)/man1/zashfmt.1 \
+	        $(DESTDIR)$(MANDIR)/man1/zashc.1; \
 	    if command -v groff >/dev/null 2>&1; then \
 	        mkdir -p $(DESTDIR)$(MANDIR)/cat1; \
-	        for p in zash zashbuiltins zshellcheck zashfmt; do \
+	        for p in zash zashbuiltins zshellcheck zashfmt zashc; do \
 	            groff -mdoc -Tascii -P-cbo "man/$$p.1" 2>/dev/null | \
 	                $(ZICONV) -f ISO8859-1 -t IBM-1047 \
 	                > "$(DESTDIR)$(MANDIR)/cat1/$$p.1" && \
@@ -823,7 +848,7 @@ clean:
 
 .PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \
-        zos zos-zshellcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-debug \
+        zos zos-zshellcheck zos-zashfmt zos-zashc zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
         zos-dump-live
