@@ -345,10 +345,18 @@ static void emit_quoted(expansion *x, const char *s, size_t n) {
         sb_put(&x->text, s, n);
         break;
     case X_PATTERN:
-        for (size_t i = 0; i < n; i++) {
-            if (is_pattern_char(s[i]))
-                sb_putc(&x->text, '\\');
-            sb_putc(&x->text, s[i]);
+        for (size_t i = 0; i < n;) {
+            size_t span = zvec_find_any8(s + i, n - i, '*', '?', '[', '\\', '+',
+                                         '@', '!', '(');
+            if (span > 0) {
+                sb_put(&x->text, s + i, span);
+                i += span;
+            }
+            if (i < n) {
+                if (is_pattern_char(s[i]))
+                    sb_putc(&x->text, '\\');
+                sb_putc(&x->text, s[i++]);
+            }
         }
         break;
     }
@@ -701,7 +709,7 @@ static const char *trim_literal(const char *val, size_t n, const char *pat,
         return val;
     const char *lit = star_first ? pat + 1 : pat;
     size_t ll = pl - 1;
-    if (strcspn(lit, "*?[\\(") < ll)
+    if (zvec_find_any8(lit, ll, '*', '?', '[', '\\', '(', '(', '(', '(') < ll)
         return val;
     *done = true;
     *lenp = n;

@@ -54,23 +54,30 @@ static void zb_reserve(zbuf *b, size_t extra) {
     b->cap = ncap;
 }
 
-static void zb_u8(zbuf *b, uint8_t v) {
-    zb_reserve(b, 1);
+static inline void zb_u8(zbuf *b, uint8_t v) {
+    if (!b->data || b->cap - b->len < 1)
+        zb_reserve(b, 1);
     b->data[b->len++] = v;
 }
 
-static void zb_u16(zbuf *b, uint16_t v) {
-    zb_reserve(b, 2);
-    b->data[b->len++] = (unsigned char)(v & 0xffu);
-    b->data[b->len++] = (unsigned char)((v >> 8) & 0xffu);
+static inline void zb_u16(zbuf *b, uint16_t v) {
+    if (!b->data || b->cap - b->len < 2)
+        zb_reserve(b, 2);
+    unsigned char *p = b->data + b->len;
+    p[0] = (unsigned char)(v & 0xffu);
+    p[1] = (unsigned char)((v >> 8) & 0xffu);
+    b->len += 2;
 }
 
-static void zb_u32(zbuf *b, uint32_t v) {
-    zb_reserve(b, 4);
-    b->data[b->len++] = (unsigned char)(v & 0xffu);
-    b->data[b->len++] = (unsigned char)((v >> 8) & 0xffu);
-    b->data[b->len++] = (unsigned char)((v >> 16) & 0xffu);
-    b->data[b->len++] = (unsigned char)((v >> 24) & 0xffu);
+static inline void zb_u32(zbuf *b, uint32_t v) {
+    if (!b->data || b->cap - b->len < 4)
+        zb_reserve(b, 4);
+    unsigned char *p = b->data + b->len;
+    p[0] = (unsigned char)(v & 0xffu);
+    p[1] = (unsigned char)((v >> 8) & 0xffu);
+    p[2] = (unsigned char)((v >> 16) & 0xffu);
+    p[3] = (unsigned char)((v >> 24) & 0xffu);
+    b->len += 4;
 }
 
 static void zb_bytes(zbuf *b, const void *src, size_t n) {

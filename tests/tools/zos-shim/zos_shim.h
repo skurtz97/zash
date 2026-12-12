@@ -137,4 +137,28 @@ typedef struct __fileData {
 } fldata_t;
 int fldata(FILE *file, char *filename, fldata_t *info);
 
+typedef struct __amrctype {
+    union {
+        int __error;
+        struct {
+            unsigned short __syscode, __rc;
+        } __abend;
+        struct {
+            unsigned char __fdbk_fill, __rc, __ftncd, __fdbk;
+        } __feedback;
+        struct {
+            unsigned short __svc99_info, __svc99_error;
+        } __alloc;
+    } __code;
+    unsigned int __RBA;
+    unsigned int __last_op;
+} __amrc_type;
+
+extern __amrc_type *__amrc;
+#define __IO_INIT 0
+#define __SVC99_ALLOC 50
+#define __SVC99_ALLOC_NEW 51
+#define __SVC99_UNALLOC 52
+#define __VSAM_OPEN_FAIL 100
+
 #endif

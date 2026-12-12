@@ -819,6 +819,21 @@ static const char *get_zos_jobname(void) {
     return zos_info(SI_JOBNAME);
 }
 
+/** @brief Value of `$ZOS_JOBID`: the JES job ID from JSABJBID. */
+static const char *get_zos_jobid(void) {
+    return zos_info(SI_JOBID);
+}
+
+/** @brief Value of `$ZOS_SMFID`: the 4-char SMF ID from SMCASID. */
+static const char *get_zos_smfid(void) {
+    return zos_info(SI_SMFID);
+}
+
+/** @brief Value of `$ZOS_IPLVOL`: the 6-char SYSRES volume from UCBVOLI. */
+static const char *get_zos_iplvol(void) {
+    return zos_info(SI_IPLVOL);
+}
+
 static const char *get_zos_maxprocsys(void) {
     return zos_info(SI_MAXPROCSYS);
 }
@@ -955,6 +970,9 @@ void var_init(char **envp) {
         static char release[] = "ZOS_RELEASE=";
         static char asid[] = "ZOS_ASID=";
         static char jobname[] = "ZOS_JOBNAME=";
+        static char jobid[] = "ZOS_JOBID=";
+        static char smfid[] = "ZOS_SMFID=";
+        static char iplvol[] = "ZOS_IPLVOL=";
         static char maxprocsys[] = "ZOS_MAXPROCSYS=";
         static char maxprocuser[] = "ZOS_MAXPROCUSER=";
         static char maxfileproc[] = "ZOS_MAXFILEPROC=";
@@ -971,6 +989,9 @@ void var_init(char **envp) {
         set_dynamic(release, get_zos_release);
         set_dynamic(asid, get_zos_asid);
         set_dynamic(jobname, get_zos_jobname);
+        set_dynamic(jobid, get_zos_jobid);
+        set_dynamic(smfid, get_zos_smfid);
+        set_dynamic(iplvol, get_zos_iplvol);
         set_dynamic(maxprocsys, get_zos_maxprocsys);
         set_dynamic(maxprocuser, get_zos_maxprocuser);
         set_dynamic(maxfileproc, get_zos_maxfileproc);
