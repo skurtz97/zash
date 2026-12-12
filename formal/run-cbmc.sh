@@ -25,7 +25,7 @@ prep() {
     src=$1
     out=$2
     shift 2
-    "$CPP" -E -D__CPROVER__ -D'nullptr=((void *)0)' \
+    "$CPP" -E -D__CPROVER__ -D__NO_CTYPE -D'nullptr=((void *)0)' \
         -Isrc "$@" "$src" \
         | sed -E \
             -e 's/\[\[nodiscard\]\]//g' \
