@@ -92,11 +92,12 @@ creation and character encoding.
   `strcat`, `gets`, `scanf`, `alloca`) are forbidden.
 - **Safe C23 subset & formal-methods boundary:** Pure decoders,
   matchers, formatters and platform helpers (`mvsfmt.c`, `pattern.c`,
-  `printf.c`, `sys_*.c`) avoid `setjmp`/`longjmp`, use explicit
+  `printf.c`, `sys_*.c`) avoid `setjmp`/`longjmp` and use explicit
   `[[nodiscard]]` integer/boolean return codes, typed enums, and checked
-  arithmetic, and are verified with bounded model checking (**CBMC**,
-  `make cbmc`) and `clang-tidy` (`make tidy`) in CI alongside
-  ASan/UBSan/LSan and `libFuzzer`.
+  arithmetic, so that they can be model-checked. Bounded model checking
+  (**CBMC**, `make cbmc`) covers `mvsfmt.c` and `util.c` so far
+  (`formal/`); the rest is checked by `clang-tidy` (`make tidy`),
+  ASan/UBSan/LSan and `libFuzzer` in CI.
 - Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes
   -Wmissing-prototypes -Wconversion`, and the tree stays warning-free.
 
@@ -1156,9 +1157,10 @@ terminal that is the default (`jobs.c`).
      pipe descriptor cleanup on `fork()` failure in `forkless_need_fork()`,
      1 MiB width/precision cap in `src/printf.c`, and clean signal/fd
      isolation in `tests/tools/runtest.c`.
-   - Six `libFuzzer` targets (`fuzz/mvsfmt.c`, `fuzz/pattern.c`,
-     `fuzz/parser.c`, `fuzz/arith.c`, `fuzz/printf.c`, `fuzz/expand.c`)
-     run under ASan+UBSan in CI via `make fuzz`, plus adversarial
+   - Seven `libFuzzer` targets (`fuzz/mvsfmt.c`, `fuzz/pattern.c`,
+     `fuzz/parser.c`, `fuzz/arith.c`, `fuzz/printf.c`, `fuzz/expand.c`,
+     `fuzz/bytecode.c` for the `.zashc` decoder) run under ASan+UBSan in
+     CI via `make fuzz`, plus adversarial
      regression tests in `tests/zash/security.sh`.
 9. zopencommunity GA and ongoing z/OS polish (in progress):
    - Done: cleared all `VERIFY` notes in `src/sys_zos.c`, added CSI
@@ -1197,8 +1199,9 @@ terminal that is the default (`jobs.c`).
       and `make tidy` as a hard CI gate.
     - Bounded model checking (**CBMC**, `make cbmc`) harnesses under
       `formal/` for the pure, `setjmp`-free decoders and core helpers
-      (`mvsfmt.c`, `util.c`) run in CI alongside the 6 `libFuzzer`
-      targets (`mvsfmt`, `pattern`, `parser`, `arith`, `printf`, `expand`).
+      (`mvsfmt.c`, `util.c`) run in CI alongside the 7 `libFuzzer`
+      targets (`mvsfmt`, `pattern`, `parser`, `arith`, `printf`, `expand`,
+      `bytecode`).
 
 ## Open questions
 
