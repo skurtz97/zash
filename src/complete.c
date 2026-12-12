@@ -169,7 +169,7 @@ static void add_commands(candidates *c, const char *prefix) {
 /* ---- MVS names ---------------------------------------------------------- */
 
 /** @brief Most candidates one MVS listing may add (bounds memory). */
-#define MVS_MAX_CANDIDATES 1024
+static constexpr int MVS_MAX_CANDIDATES = 1024;
 
 /** @brief TTL (ms) for reusing the last CSI query without re-hitting CAS. */
 static constexpr long CSI_CACHE_TTL_MS = 5000;

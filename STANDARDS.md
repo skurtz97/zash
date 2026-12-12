@@ -10,14 +10,15 @@ This document defines the engineering standards, language dialect, type conventi
   * Linux (cross-development and sanitizers): Clang with `-std=c23`.
   * z/OS (native compilation): IBM Open XL C/C++ 2.2+ (`ibm-clang`) with `-std=c23`.
   * Forbidden: Classic IBM XL C/C++ (`xlc`). The legacy compiler does not support modern C standards and must not be targeted.
-* Standard C23 Features:
-  * Keywords and constants: `nullptr` (never `NULL`), `bool`, `true`, `false`, `static_assert`, `alignas`.
-  * Attributes: `[[noreturn]]`, `[[nodiscard]]`, `[[fallthrough]]`.
+* Standard C23 Features (use consistently across all `src/` and `tools/`):
+  * Keywords and constants: `nullptr` (never `NULL`), `bool`, `true`, `false`, `static_assert`, `alignas`, `alignof`.
+  * Typed constants: Prefer `static constexpr` for all scalar compile-time constants, buffer limits, and capacities (for example, `static constexpr size_t BLK_MAX = 128;`) instead of `#define` numeric macros or anonymous-enum constant hacks.
+  * Typed enumerations: Every `enum` — named or anonymous — must declare an explicit fixed underlying type (`typedef enum name : uint8_t { ... } name;` or `enum : unsigned { ... };`) so struct sizes and signedness are explicit and ABI-stable.
+  * Attributes (use lightly, only where load-bearing): `[[noreturn]]` on non-returning error/exit functions, `[[nodiscard]]` on fallible public APIs and allocators whose return value must not be ignored, `[[fallthrough]]` on intentional switch fallthroughs, and `[[maybe_unused]]` only for conditional-compilation parameters. Do not clutter trivial helpers with unnecessary attributes.
   * Macro-wrapped attributes: Compiler-specific attributes without standardized C23 syntax must be wrapped in macros (for example, `PRINTFLIKE(fmt, args)` and `UNREACHABLE()`).
-  * Typed constants: Scalar typed constants must use `constexpr` (for example, `constexpr size_t mvs_dsn_max = 44;`).
   * Limitation with IBM Open XL C/C++ 2.2: String literals cannot be initialized as `static constexpr char[]` due to an open compiler bug regarding negative character representation; string constants must remain `static const char[]`.
-  * Feature test macros: Constants evaluated by preprocessor `#if` directives cannot use `constexpr` and must remain macros or anonymous enums.
-  * Standard library constraint: Do not rely on newer C23 library headers not yet supported across target libcs (such as `<stdbit.h>` or `<stdckdint.h>`).
+  * Feature test macros: Constants evaluated by preprocessor `#if` directives cannot use `constexpr` and must remain macros.
+  * Standard library constraint: Do not rely on newer C23 library headers not yet supported across target libcs (such as `<stdbit.h>` or `<stdckdint.h>`); use `zash_ckd_add`/`zash_ckd_sub`/`zash_ckd_mul` in `src/shell.h` for overflow-checked integer arithmetic.
 
 ### 1.2 Compiler Flags and Warnings
 Warnings are treated as fatal defects. Code must compile warning-free under both Clang on Linux and `ibm-clang` on z/OS.
@@ -54,7 +55,7 @@ typedef struct name {
     /* members */
 } name;
 
-typedef enum name {
+typedef enum name : uint8_t {
     /* enumerators */
 } name;
 ```
@@ -70,13 +71,14 @@ typedef struct node {
 } node;
 ```
 
-Enumerations used strictly to group integer constants, flag bits, or key codes without creating a distinct type must remain anonymous and omit typedefs:
+Enumerations used strictly to group related bit flags without creating a distinct type must still declare an explicit underlying type (`enum : unsigned`); standalone scalar limits should use `static constexpr` instead:
 
 ```c
-enum {
-    tui_max_w = 500,
-    tui_max_h = 200
+enum : unsigned {
+    FLAG_READ  = 1u << 0,
+    FLAG_WRITE = 1u << 1,
 };
+static constexpr size_t MAX_ITEMS = 500;
 ```
 
 ### 2.2 Namespace Collision Prevention

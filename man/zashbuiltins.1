@@ -495,9 +495,41 @@ Inspect, test, or set z/OS UNIX file tags.
 runs as a quiet predicate (exit 0 if every target matches, 1 otherwise);
 .Fl u Ar fd
 inspects an open file descriptor instead of file paths.
+.It Ic withdd Ar DD=DSN Ns Oo :disp Oc ... Li -- Ar command Op Ar arg ...
+Scoped DD allocation block: allocates one or more DDs in the current TIOT
+.Pq or Ar DD=dummy No or Ar DD=path:/path ,
+runs
+.Ar command
+(a builtin, shell function, or external utility), and guarantees every
+allocated DD is freed in reverse order on return, error, or interrupt.
+.It Ic steplib Oo Fl c | Ar value Li -- Ar command Op Ar arg ... Oc
+Inspect, catalog-check
+.Pq Fl c ,
+or scope
+.Ev STEPLIB
+for a single command invocation without modifying the parent shell's
+environment.
+.It Ic complete Oo Fl p | Fl r | Fl W Ar words | Fl A Ar action Oc Op Ar cmd ...
+Register, list
+.Pq Fl p ,
+or remove
+.Pq Fl r
+programmable tab completions for interactive editing.
+.Fl W
+supplies a space-separated word list;
+.Fl A
+selects a built-in generator
+.Pq Cm dsn , dd , file , command , No or Cm var .
+ZOAU dataset utilities
+.Pq Ic dcat , dcp , ddiff , decho , dgrep , dhead , dinfo , dls , dmv , drm , dtail , dtouch , dunzip , dzip , jsub
+default to
+.Fl A Cm dsn
+using the cached CSI catalog.
 .El
 .Sh SEE ALSO
-.Xr zash 1
+.Xr zash 1 ,
+.Xr zashfmt 1 ,
+.Xr zshellcheck 1
 .Sh STANDARDS
 The commands above are POSIX except where they are described as a ksh,
 .Bx

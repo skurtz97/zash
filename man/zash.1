@@ -576,9 +576,28 @@ Read by an interactive non-login shell.
 .It Pa $HISTFILE
 Interactive history.
 .El
+.Sh z/OS SYSTEM VARIABLES
+On z/OS,
+.Nm
+provides lazy dynamic variables read directly from MVS control blocks
+only when expanded (zero startup or environment cost):
+.Ev ZOS_SYSNAME
+.Pq Li CVTSNAME ,
+.Ev ZOS_SYSPLEX
+.Pq Li ECVTSPLX ,
+.Ev ZOS_SYSCLONE
+.Pq Li ECVTCLON ,
+.Ev ZOS_LPARNAME
+.Pq Li ECVTLPNM ,
+.Ev ZOS_RELEASE ,
+.Ev ZOS_ASID ,
+and
+.Ev ZOS_JOBNAME .
 .Sh SEE ALSO
 .Xr sh 1 ,
-.Xr zashbuiltins 1
+.Xr zashbuiltins 1 ,
+.Xr zashfmt 1 ,
+.Xr zshellcheck 1
 .Pp
 .Pa DESIGN.md
 for the implementation and the deliberate differences,

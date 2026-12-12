@@ -54,8 +54,10 @@ List files whose formatting differs from
 .Nm Ns 's
 output.
 .It Fl d
-Check mode: list files whose formatting differs and exit with status 1 if any
-file would change (suitable for CI gates).
+Check mode: report
+.Ql file:line: formatting differs
+at the first differing line and exit with status 1 if any file would change
+(suitable for CI gates).
 .It Fl s
 Skip syntax validation.
 .It Fl V , Fl -version

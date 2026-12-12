@@ -18,7 +18,7 @@
 /**
  * @brief Number of hash buckets for variables.
  */
-#define VTAB_SIZE ((size_t)128)
+static constexpr size_t VTAB_SIZE = 128;
 
 /**
  * @brief The saved state of one variable, to be restored when a scope ends.
