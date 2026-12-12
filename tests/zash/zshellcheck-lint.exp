@@ -12,6 +12,42 @@
 (standard input):12: ZSC112: read without -r mangles backslashes
 (standard input):13: ZSC113: comparing two constant literals (did you forget $ before a variable name?)
 (standard input):14: ZSC114: check command exit status directly with 'if cmd; then' instead of testing $?
+(standard input):15: ZSC115: unquoted variable expansion; quote "$var" to prevent word splitting and globbing
+(standard input):16: ZSC116: trap action expands now when set, not when triggered; use single quotes
+(standard input):17: ZSC117: tilde ~ does not expand inside quotes; use "$HOME" or leave ~ unquoted
+(standard input):18: ZSC118: assigning $@ or $* to a scalar variable loses argument boundaries
+(standard input):19: ZSC119: mixing "$@" with adjacent text produces unexpected word boundaries
+(standard input):20: ZSC120: avoid variables in printf format string; use printf '%s' "$var"
+(standard input):21: ZSC121: -n/-z with literal text around an expansion is always true/false
+(standard input):22: ZSC122: avoid deprecated -a/-o in [ ... ]; use [ ... ] && [ ... ] or ||
+(standard input):23: ZSC123: numeric test operator used with non-integer literal operand
+(standard input):24: ZSC124: quoted RHS of =~ in [[ ]] matches literally, not as a regex
+(standard input):25: ZSC125: quote the RHS of ==/!= in [[ ]] to prevent glob matching
+(standard input):26: ZSC126: single literal operand in [ ... ] is always true (even [ false ])
+(standard input):27: ZSC127: comparing identical operands is always true or false
+(standard input):28: ZSC128: A && B || C is not if-then-else; C also runs if B fails
+(standard input):29: ZSC129: 2>&1 before >file redirects stderr to the old stdout; put >file before 2>&1
+(standard input):30: ZSC130: variable assignment or read in a pipeline runs in a subshell and is lost in the parent
+(standard input):31: ZSC131: avoid 'ls | grep'; use a glob or find instead
+(standard input):32: ZSC132: consider 'grep -c' instead of 'grep | wc -l'
+(standard input):33: ZSC133: sudo does not affect redirects; pipe to 'sudo tee' instead
+(standard input):34: ZSC134: ssh/ffmpeg inside a while-read loop may consume stdin; add -n or < /dev/null
+(standard input):35: ZSC135: use "${var:?}/..." with rm -rf to avoid deleting / if var is empty
+(standard input):36: ZSC136: destructive rm -rf on / or /*
+(standard input):37: ZSC137: use ./* or -- so filenames starting with '-' are not parsed as options
+(standard input):38: ZSC138: iterating over find output breaks on spaces/globs; use find -exec or while read
+(standard input):39: ZSC139: 'for x in $(cat ...)' splits on words, not lines; use 'while IFS= read -r'
+(standard input):40: ZSC140: echo -e/-n is unportable across shells; use printf instead
+(standard input):41: ZSC141: 'local' is only valid inside a function
+(standard input):42: ZSC142: break/continue is only valid inside a loop
+(standard input):43: ZSC143: exit/return status must be in 0..255
+(standard input):44: ZSC144: nested for loop reuses outer loop variable
+(standard input):45: ZSC145: single quoted expansion in 'for ... in' only iterates once
+(standard input):46: ZSC146: unreachable case branch after catch-all '*'
+(standard input):47: ZSC147: quote the pattern after find -name/-path so the shell does not expand it
+(standard input):48: ZSC148: 'ls | wc -l' breaks on filenames with newlines; use a glob loop or find
+(standard input):49: ZSC149: shell strips single quotes in //'DSN'; quote as "//'DSN'" so TSO userid is not prefixed
+(standard input):50: ZSC150: sed -i is non-POSIX and unavailable on z/OS (write to a temp file and mv)
 bad=1
 clean=0
 (standard input):1: ZSC103: declare/export and assign separately to avoid masking command substitution exit status

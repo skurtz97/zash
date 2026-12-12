@@ -70,13 +70,13 @@ size_t sys_stack_size(void) {
 
 /* ---- formatter options and limits ------------------------------------ */
 
-/** @brief Maximum nesting depth of compound blocks tracked by zfmt. */
+/** @brief Maximum nesting depth of compound blocks tracked by zashfmt. */
 static constexpr size_t BLK_MAX = 128;
 /** @brief Maximum pending here-documents queued on a single line. */
 static constexpr size_t HDOC_MAX = 16;
 /** @brief Maximum length of a here-document delimiter word. */
 static constexpr size_t HDOC_DELIM_MAX = 128;
-/** @brief Maximum input file size accepted by zfmt (16 MiB). */
+/** @brief Maximum input file size accepted by zashfmt (16 MiB). */
 static constexpr size_t FMT_FILE_MAX = (size_t)16 << 20;
 
 /** @brief Formatter CLI options. */

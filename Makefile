@@ -146,7 +146,7 @@ OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
 # posix_spawn, so plain `make` builds the ASCII z/OS build there.  z/OS make
 # is POSIX make, with no $(shell) and no conditionals, so the shell picks.
 all:
-	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos-ascii; $(MAKE) zash
+	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos-ascii zos-zshellcheck zos-zashfmt; $(MAKE) zash zshellcheck zashfmt
 
 # The z/OS default build: 64-bit XPLINK, ASCII characters.  `make` and
 # `make zash` both land here on z/OS, so their recipe is zos-ascii's.
