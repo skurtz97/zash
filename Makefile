@@ -794,6 +794,12 @@ install: zshellcheck zashfmt
 	cp zshellcheck $(DESTDIR)$(BINDIR)/zshellcheck
 	cp zashfmt $(DESTDIR)$(BINDIR)/zashfmt
 	cp man/zash.1 man/zashbuiltins.1 man/zshellcheck.1 man/zashfmt.1 $(DESTDIR)$(MANDIR)/man1/
+	@if uname -s | grep OS/390 >/dev/null; then \
+	    chtag -tc ISO8859-1 $(DESTDIR)$(MANDIR)/man1/zash.1 \
+	        $(DESTDIR)$(MANDIR)/man1/zashbuiltins.1 \
+	        $(DESTDIR)$(MANDIR)/man1/zshellcheck.1 \
+	        $(DESTDIR)$(MANDIR)/man1/zashfmt.1; \
+	fi
 
 # Everything a build writes is under build/, docs/, cov/, tests/out/,
 # fuzz/corpus/, named zash*, or a .o/.txt in the tree root, so clean
