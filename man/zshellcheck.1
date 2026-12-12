@@ -55,11 +55,11 @@ The options are:
 .Bl -tag -width Ds
 .It Fl W , Fl -lint
 Enable ShellCheck-style bug and z/OS pitfall checks
-.Pq Cm ZSC101 Ns \[en] Ns Cm ZSC108
+.Pq Cm ZSC101 Ns \[en] Ns Cm ZSC114
 in addition to the selected portability target:
 unquoted expansions or constant literals in
 .Ql [ ... ]
-.Pq Cm ZSC101 , ZSC106 ,
+.Pq Cm ZSC101 , ZSC106 , ZSC113 ,
 unchecked
 .Ic cd
 .Pq Cm ZSC102 ,
@@ -74,15 +74,34 @@ inside a subshell or pipeline
 truncating a file being read by the same command
 .Pq Cm ZSC105 ,
 unquoted
-.Ql $@
+.Ql $@ ,
+.Ql $* ,
 or
-.Ql $*
-.Pq Cm ZSC107 ,
-and unreachable commands after
+.Ql $(...)
+.Pq Cm ZSC107 , ZSC109 ,
+unreachable commands after
 .Ic exit
 or
 .Ic return
-.Pq Cm ZSC108 .
+.Pq Cm ZSC108 ,
+iterating over
+.Ic ls
+output in
+.Ic for
+.Pq Cm ZSC110 ,
+useless
+.Ic cat
+in a pipeline
+.Pq Cm ZSC111 ,
+.Ic read
+without
+.Fl r
+.Pq Cm ZSC112 ,
+and testing
+.Ql $?
+in
+.Ql [ ... ]
+.Pq Cm ZSC114 .
 .It Fl t Cm posix | ibm | all | lint
 Report only what that target lacks, or
 .Cm lint

@@ -6,6 +6,12 @@
 (standard input):6: ZSC106: -n/-z on a constant literal (did you forget $ before a variable name?)
 (standard input):7: ZSC107: unquoted $@ or $*; quote "$@" to preserve argument boundaries
 (standard input):8: ZSC108: unreachable command after exit or return
+(standard input):9: ZSC109: unquoted command substitution $(...); quote "$(...)" to prevent word splitting
+(standard input):10: ZSC110: iterating over ls output breaks on spaces/globs; use a glob instead
+(standard input):11: ZSC111: useless use of cat in pipeline; redirect input or pass the file directly
+(standard input):12: ZSC112: read without -r mangles backslashes
+(standard input):13: ZSC113: comparing two constant literals (did you forget $ before a variable name?)
+(standard input):14: ZSC114: check command exit status directly with 'if cmd; then' instead of testing $?
 bad=1
 clean=0
 (standard input):1: ZSC103: declare/export and assign separately to avoid masking command substitution exit status

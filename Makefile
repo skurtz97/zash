@@ -677,7 +677,10 @@ compdb:
 	    [ "$$first" = 1 ] || printf ',\n'; first=0; \
 	    printf '{"directory":"%s","file":"%s","command":"%s %s %s -c %s"}' \
 	        "$$(pwd)" "$$f" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)" "$$f"; \
-	done; printf '\n]\n'; } > compile_commands.json
+	done; \
+	printf ',\n{"directory":"%s","file":"src/zshellcheck.c","command":"%s %s -DZASH_CHECK %s -c src/zshellcheck.c"}' \
+	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
+	printf '\n]\n'; } > compile_commands.json
 
 format:
 	$(CLANG_FORMAT) -i src/*.c src/*.h
@@ -779,7 +782,7 @@ man:
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c src/zashfmt.c
+	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c src/zashfmt.c src/zshellcheck.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
