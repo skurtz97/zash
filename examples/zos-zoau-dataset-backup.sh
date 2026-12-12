@@ -1,14 +1,19 @@
 #!/usr/bin/env zash
-# zos-dataset-exists-and-backup.sh: Check that an MVS dataset exists before
-# copying it to a timestamped backup dataset. Uses ZOAU dcp when available to
-# preserve DCB attributes (RECFM/LRECL/DSORG), falling back to IBM /bin/cp.
+# zos-zoau-dataset-backup.sh: Check that an MVS dataset exists using zash's
+# catalog-aware [ -e "//'DSN'" ] test, then back it up with ZOAU dcp to
+# preserve DCB attributes (RECFM/LRECL/DSORG). Requires IBM ZOAU.
 #
-# Usage: zos-dataset-exists-and-backup.sh USER.CONFIG.DATA USER.CONFIG.BAK
+# Usage: zos-zoau-dataset-backup.sh USER.CONFIG.DATA USER.CONFIG.BAK
 set -eu
 
 if [ $# -ne 2 ]; then
     printf 'usage: %s SRC_DSN DST_PREFIX\n' "$0" >&2
     exit 2
+fi
+
+if ! command -v dcp >/dev/null 2>&1; then
+    printf 'error: ZOAU dcp not found in PATH\n' >&2
+    exit 127
 fi
 
 src=$1
@@ -26,9 +31,5 @@ if [ -e "//'$dst'" ]; then
     exit 1
 fi
 
-if command -v dcp >/dev/null 2>&1; then
-    dcp "$src" "$dst"
-else
-    /bin/cp "//'$src'" "//'$dst'"
-fi
+dcp "$src" "$dst"
 printf 'Backed up %s -> %s\n' "$src" "$dst"

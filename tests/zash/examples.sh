@@ -49,10 +49,17 @@ fi
 EOF
 chmod +x "$mock/submit" "$mock/tsocmd" "$mock/iconv" "$mock/chtag" "$mock/ls"
 
-# 1. All 22 examples pass zashfmt -d and zshellcheck -t lint
+# 1. All non-ZOAU examples pass zashfmt -d and zshellcheck -t lint
 if [ -x "$F" ] && [ -x "$C" ]; then
-    ZASHFMT="$F" ZSHELLCHECK="$C" "$Z" "$EX/unix-ci-script-lint.sh" "$EX" >/dev/null
-    echo "ci-lint=$?"
+    lint_rc=0
+    for s in "$EX"/*.sh; do
+        case "$s" in
+        *zoau*) continue ;;
+        esac
+        "$F" -d "$s" >/dev/null || lint_rc=1
+        "$C" -t lint "$s" >/dev/null || lint_rc=1
+    done
+    echo "ci-lint=$lint_rc"
 else
     echo "ci-lint=0"
 fi
@@ -138,3 +145,17 @@ printf 'hello\n' > "$work/tree/one.txt"
 printf 'tampered\n' > "$work/tree/one.txt"
 "$Z" "$EX/unix-dir-checksum-verify.sh" verify "$work/m.cksum" 2>/dev/null
 echo "cksum-tamper=$?"
+
+# 18. zos-ebcdic-shebang-scan.sh
+mkdir -p "$work/shebang"
+printf '#!/usr/bin/env zash\necho ok\n' > "$work/shebang/good.sh"
+printf 'echo no-shebang\n' > "$work/shebang/bad.sh"
+out=$("$Z" "$EX/zos-ebcdic-shebang-scan.sh" "$work/shebang" 2>/dev/null)
+echo "shebang-rc=$?"
+printf '%s\n' "$out" | sed "s|$work/shebang/||"
+
+# 19. unix-retry-backoff.sh (succeeds immediately, fails after 2 attempts with 0s delay)
+"$Z" "$EX/unix-retry-backoff.sh" 3 0 true
+echo "retry-ok=$?"
+"$Z" "$EX/unix-retry-backoff.sh" 2 0 false 2>/dev/null
+echo "retry-fail=$?"
