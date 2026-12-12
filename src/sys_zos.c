@@ -792,7 +792,7 @@ static void os31_trap(int sig) {
  */
 static int os31_call_guarded(os31_blk *b, bool *abended) {
     static const int sigs[] = {SIGABND, SIGSEGV, SIGILL, SIGFPE, SIGBUS};
-    enum { NSIG_OS31 = sizeof sigs / sizeof sigs[0] };
+    static constexpr int NSIG_OS31 = (int)(sizeof sigs / sizeof sigs[0]);
     struct sigaction sa = {.sa_handler = os31_trap}, old[NSIG_OS31];
     sigemptyset(&sa.sa_mask);
     for (int i = 0; i < NSIG_OS31; i++)
@@ -1156,7 +1156,8 @@ mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
     }
     FILE *fp = fopen(path, "rb");
     if (!fp) {
-        /* Empty VSAM clusters, VSAM LDS, and GDG bases cannot be opened "rb". */
+        /* Empty VSAM clusters, VSAM LDS and GDG bases cannot be opened
+         * "rb". */
         if (!mp.dd && !mp.member[0]) {
             mvs_find f = {.want = mp.name};
             if (csi_run(mp.name, mvs_find_name, &f, nullptr) && f.found)

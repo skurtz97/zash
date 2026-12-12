@@ -122,7 +122,7 @@ typedef struct cmdinfo {
 /**
  * @brief Flags for find_command().
  */
-enum {
+enum : unsigned {
     FC_NOFUNC = 1u << 0,  /**< skip functions (the `command` builtin) */
     FC_DEFPATH = 1u << 1, /**< search the default PATH (command -p) */
 };

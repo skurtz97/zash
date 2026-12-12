@@ -352,9 +352,8 @@ int builtin_printf(int argc, char **argv) {
                 out_escaped(&out1, esc, false);
                 f += len - 1;
             } else if (*f != '%') {
-                size_t span =
-                    zvec_find_any4(f, (size_t)(fmt_end - f), '%', '\\', '%',
-                                   '\\');
+                size_t span = zvec_find_any4(f, (size_t)(fmt_end - f), '%',
+                                             '\\', '%', '\\');
                 out_write(&out1, f, span);
                 f += span - 1;
             } else if (f[1] == '%') {

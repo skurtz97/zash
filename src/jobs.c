@@ -54,7 +54,11 @@ typedef struct job {
 } job;
 
 /** @brief What a job as a whole is doing. */
-typedef enum job_state { JOB_RUNNING, JOB_STOPPED, JOB_DONE } job_state;
+typedef enum job_state : uint8_t {
+    JOB_RUNNING,
+    JOB_STOPPED,
+    JOB_DONE,
+} job_state;
 
 job *job_list;
 
@@ -287,7 +291,7 @@ static const char *job_state_text(const job *j, char *buf, size_t n) {
 }
 
 /** @brief How a job is printed. */
-enum {
+enum : unsigned {
     JP_LONG = 1u << 0, /**< Include the process ID (`jobs -l`). */
     JP_PIDS = 1u << 1, /**< Print only the process group ID (`jobs -p`). */
 };

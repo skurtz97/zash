@@ -669,15 +669,28 @@ fuzz-expand: fuzz/expand.c src/expand.c src/parser.c src/pattern.c src/arith.c \
 	    -fno-sanitize-recover=all -o $@ fuzz/expand.c src/expand.c src/parser.c \
 	    src/pattern.c src/arith.c src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c
 
-fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand
+fuzz-bytecode: fuzz/bytecode.c src/bytecode.c src/parser.c src/unparse.c src/alias.c \
+               src/input.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/bytecode.c src/bytecode.c src/parser.c \
+	    src/unparse.c src/alias.c src/input.c src/util.c
+
+# fuzz-bytecode starts from the POSIX tests compiled by zashc: a fresh
+# corpus would spend a short CI run finding the header.
+fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand \
+      fuzz-bytecode zashc
 	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern fuzz/corpus/parser \
-	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand
+	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand fuzz/corpus/bytecode
+	for f in tests/posix/*.sh; do \
+	    ./zashc -o "fuzz/corpus/bytecode/$${f##*/}c" "$$f" 2>/dev/null || :; \
+	done
 	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/mvsfmt
 	./fuzz-pattern -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/pattern
 	./fuzz-parser -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/parser
 	./fuzz-arith -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/arith
 	./fuzz-printf -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/printf
 	./fuzz-expand -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/expand
+	./fuzz-bytecode -max_total_time=$(FUZZTIME) -max_len=65536 fuzz/corpus/bytecode
 
 # Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
 cbmc:
@@ -849,7 +862,7 @@ install: zashcheck zashfmt zashc
 clean:
 	rm -rf build cov tests/out fuzz/corpus
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
-	rm -f zash* zashcheck* fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand compile_commands.json
+	rm -f zash* fuzz-* compile_commands.json
 
 .PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \

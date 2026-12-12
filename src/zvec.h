@@ -14,6 +14,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #if defined(__MVS__) && defined(__VEC__)
 #include <vecintrin.h>
@@ -91,6 +92,36 @@ static inline size_t zvec_find_any8(const char *s, size_t n, unsigned char c0,
         unsigned char c = (unsigned char)s[i];
         if (c == c0 || c == c1 || c == c2 || c == c3 || c == c4 || c == c5 ||
             c == c6 || c == c7)
+            return i;
+    }
+    return n;
+}
+
+/**
+ * @brief Return the index of the first byte in `s[0..n-1]` that occurs in the
+ *        16-byte table `set`, or `n` if none does.
+ *
+ * For sets of more than eight bytes; pad a shorter set by repeating one of
+ * its members, never with NUL unless NUL is meant to match.
+ */
+static inline size_t zvec_find_set16(const char *s, size_t n,
+                                     const unsigned char set[static 16]) {
+    size_t i = 0;
+#if ZASH_HAS_ZVEC
+    if (n >= 16) {
+        const vector unsigned char needles = vec_xl(0, set);
+        for (; i + 16 <= n; i += 16) {
+            vector unsigned char chunk =
+                vec_xl(0, (const unsigned char *)(s + i));
+            vector unsigned char res = vec_find_any_eq_idx(chunk, needles);
+            unsigned idx = vec_extract(res, 7);
+            if (idx < 16)
+                return i + idx;
+        }
+    }
+#endif
+    for (; i < n; i++) {
+        if (memchr(set, (unsigned char)s[i], 16))
             return i;
     }
     return n;

@@ -971,7 +971,10 @@ static size_t first_diff_line(const char *a, size_t alen, const char *b,
         }
     }
 #ifdef __MVS__
-    sys_input_cvt(fd);
+    /* Only a file zashfmt opened: stdin's conversion state belongs to the
+     * caller and every program sharing it (STANDARDS 5.2, input.c). */
+    if (!is_stdin)
+        sys_input_cvt(fd);
 #endif
 
     size_t srclen = 0;

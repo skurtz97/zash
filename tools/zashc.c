@@ -193,7 +193,10 @@ int main(int argc, char **argv) {
         free(raw);
     } else {
 #ifdef __MVS__
-        sys_input_cvt(fd);
+        /* Only a file zashc opened: stdin's conversion state belongs to
+         * the caller and every program sharing it (STANDARDS 5.2). */
+        if (!is_stdin)
+            sys_input_cvt(fd);
 #endif
         arg0 = is_stdin ? "(standard input)" : in_path;
         cur_lineno = 1;

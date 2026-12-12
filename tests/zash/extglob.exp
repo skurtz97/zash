@@ -17,4 +17,6 @@ glob-at: egdir/a.c egdir/b.h
 glob-bang: egdir/a.c egdir/b.h
 unbalanced: parser) parser) feat arser)
 unbalanced-case: yes
+quoted-bar: literal
+quoted-bar: a no
 [status 0]

@@ -23,7 +23,7 @@
 /**
  * @brief Kinds of token.
  */
-typedef enum tok_kind {
+typedef enum tok_kind : uint8_t {
     T_EOF,
     T_NL,
     T_SEMI,
@@ -42,7 +42,7 @@ typedef enum tok_kind {
 /**
  * @brief Reserved words.
  */
-typedef enum keyword {
+typedef enum keyword : uint8_t {
     KW_NONE,
     KW_IF,
     KW_THEN,
@@ -179,7 +179,7 @@ typedef struct pbuild {
  * @brief What surrounds the text being read, which decides what ends it and
  * which characters are special.
  */
-typedef enum lex_mode {
+typedef enum lex_mode : uint8_t {
     M_WORD,     /**< a command word: ends at a metacharacter */
     M_DQ,       /**< inside "...": ends at the closing quote */
     M_BRACE,    /**< the word in ${x:-word}: ends at } */
