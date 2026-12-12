@@ -1,0 +1,14 @@
+(standard input):1: ZSC101: unquoted expansion in [ ... ]; quote "$var" to prevent word splitting
+(standard input):2: ZSC102: cd without error check; use 'cd ... || exit' or 'cd ... || return'
+(standard input):3: ZSC103: declare/export and assign separately to avoid masking command substitution exit status
+(standard input):4: ZSC104: alloc/free inside a subshell or pipeline will not affect the parent shell's TIOT
+(standard input):5: ZSC105: redirecting output to the same file being read truncates it before reading
+(standard input):6: ZSC106: -n/-z on a constant literal (did you forget $ before a variable name?)
+(standard input):7: ZSC107: unquoted $@ or $*; quote "$@" to preserve argument boundaries
+(standard input):8: ZSC108: unreachable command after exit or return
+bad=1
+clean=0
+(standard input):1: ZSC103: declare/export and assign separately to avoid masking command substitution exit status
+(standard input):1: local (not in POSIX sh)
+combined=1
+[status 0]

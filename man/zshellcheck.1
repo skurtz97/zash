@@ -8,7 +8,8 @@
 .Nd report what in a shell script POSIX sh or the z/OS /bin/sh would not run
 .Sh SYNOPSIS
 .Nm
-.Op Fl t Cm posix | ibm | all
+.Op Fl W
+.Op Fl t Cm posix | ibm | all | lint
 .Op Ar file ...
 .Sh DESCRIPTION
 .Nm
@@ -50,13 +51,49 @@ Nothing is run.
 A script that defines a function named like a builtin is not reported
 for calling it after the definition.
 .Pp
-The option is:
+The options are:
 .Bl -tag -width Ds
-.It Fl t Cm posix | ibm | all
-Report only what that target lacks.
+.It Fl W , Fl -lint
+Enable ShellCheck-style bug and z/OS pitfall checks
+.Pq Cm ZSC101 Ns \[en] Ns Cm ZSC108
+in addition to the selected portability target:
+unquoted expansions or constant literals in
+.Ql [ ... ]
+.Pq Cm ZSC101 , ZSC106 ,
+unchecked
+.Ic cd
+.Pq Cm ZSC102 ,
+.Ic export Ns / Ns Ic local Ns / Ns Ic readonly Ns / Ns Ic typeset
+masking
+.Ql $(...)
+exit status
+.Pq Cm ZSC103 ,
+.Ic alloc Ns / Ns Ic free
+inside a subshell or pipeline
+.Pq Cm ZSC104 ,
+truncating a file being read by the same command
+.Pq Cm ZSC105 ,
+unquoted
+.Ql $@
+or
+.Ql $*
+.Pq Cm ZSC107 ,
+and unreachable commands after
+.Ic exit
+or
+.Ic return
+.Pq Cm ZSC108 .
+.It Fl t Cm posix | ibm | all | lint
+Report only what that target lacks, or
+.Cm lint
+for bug and z/OS pitfall checks alone.
 The default,
 .Cm all ,
-reports what either lacks.
+reports what either
+.Cm posix
+or
+.Cm ibm
+lacks.
 .El
 .Pp
 Each finding is one line:
@@ -76,7 +113,8 @@ deploy.sh:12: (( )) arithmetic command (not in z/OS sh)
 deploy.sh:30: set -o pipefail (not in z/OS sh)
 .Ed
 .Sh SEE ALSO
-.Xr zash 1
+.Xr zash 1 ,
+.Xr zashfmt 1
 .Sh BUGS
 Only what can be seen without running the script is reported: a command
 name or an option that comes from an expansion is not checked, and

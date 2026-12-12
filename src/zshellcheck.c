@@ -84,8 +84,14 @@ size_t sys_stack_size(void) {
 
 /* ---- findings -------------------------------------------------------- */
 
-/** @brief Which shells lack something: a bit for each target. */
-enum { lacks_posix = 1, lacks_ibm = 2, lacks_both = 3 };
+/** @brief Which checks to run: portability targets plus ShellCheck-style lint.
+ */
+enum : unsigned {
+    lacks_posix = 1,
+    lacks_ibm = 2,
+    lacks_both = 3,
+    lacks_lint = 4,
+};
 
 /** @brief One thing to report. */
 typedef struct finding {
@@ -172,9 +178,14 @@ static void print_findings(const char *file) {
         if (repeat)
             continue;
         unsigned lacks = f->lacks & targets;
-        const char *where = lacks == lacks_both    ? "POSIX sh, z/OS sh"
-                            : lacks == lacks_posix ? "POSIX sh"
-                                                   : "z/OS sh";
+        if (lacks == lacks_lint) {
+            out_printf(&out1, "%s:%d: %s\n", file, f->line, f->msg);
+            continue;
+        }
+        unsigned port = lacks & lacks_both;
+        const char *where = port == lacks_both    ? "POSIX sh, z/OS sh"
+                            : port == lacks_posix ? "POSIX sh"
+                                                  : "z/OS sh";
         out_printf(&out1, "%s:%d: %s (not in %s)\n", file, f->line, f->msg,
                    where);
     }
@@ -282,6 +293,9 @@ static const char *word_text(const word *w, char *buf, size_t n) {
     return buf;
 }
 
+static int subshell_depth;
+static bool status_checked;
+
 static void walk(const node *n);
 static void walk_parts(const wpart *p, int line, bool glob);
 
@@ -340,6 +354,12 @@ static void walk_parts(const wpart *p, int line, bool glob) {
             break;
         case P_PARAM: {
             const param *pm = p->u.param;
+            if (!p->quoted && pm->type == PT_SPECIAL &&
+                (pm->special == '@' || pm->special == '*') &&
+                pm->op == PS_NORMAL)
+                report(line, lacks_lint,
+                       "ZSC107: unquoted $@ or $*; quote \"$@\" to preserve "
+                       "argument boundaries");
             if (pm->type == PT_VAR &&
                 ((pm->nlen == 6 && !memcmp(pm->name, "RANDOM", 6)) ||
                  (pm->nlen == 7 && !memcmp(pm->name, "SECONDS", 7))))
@@ -349,7 +369,9 @@ static void walk_parts(const wpart *p, int line, bool glob) {
             break;
         }
         case P_CMDSUB:
+            subshell_depth++;
             walk(p->u.cmd);
+            subshell_depth--;
             break;
         case P_ARITH:
             walk_arith(p->u.arith, line);
@@ -529,6 +551,126 @@ static void check_args(const char *name, const word *args, int line) {
     }
 }
 
+/** @brief Does @p w contain an unquoted parameter or command substitution? */
+static bool has_unquoted_exp(const word *w) {
+    for (const wpart *p = w ? w->parts : nullptr; p; p = p->next) {
+        if (!p->quoted && (p->kind == P_PARAM || p->kind == P_CMDSUB))
+            return true;
+    }
+    return false;
+}
+
+/** @brief Does @p w consist purely of literal text (no expansions)? */
+static bool is_pure_literal(const word *w) {
+    if (!w || !w->parts)
+        return false;
+    for (const wpart *p = w->parts; p; p = p->next) {
+        if (p->kind != P_LIT)
+            return false;
+    }
+    return true;
+}
+
+/** @brief Does @p w look like `name=...` containing a command substitution? */
+static bool assigns_cmdsub(const word *w) {
+    if (!w)
+        return false;
+    bool has_eq = false;
+    bool has_sub = false;
+    for (const wpart *p = w->parts; p; p = p->next) {
+        if (p->kind == P_LIT && memchr(p->u.lit.s, '=', p->u.lit.len))
+            has_eq = true;
+        else if (p->kind == P_CMDSUB)
+            has_sub = true;
+    }
+    return has_eq && has_sub;
+}
+
+/**
+ * @brief Run ShellCheck-style bug and z/OS pitfall checks on a simple command.
+ */
+static void lint_simple(const node *n, const char *name, const word *args,
+                        int line) {
+    if (!(targets & lacks_lint))
+        return;
+
+    /* ZSC105: output redirection truncating a file read by the same command. */
+    for (const redir *r = n->redirs; r; r = r->next) {
+        if (r->op != R_OUT && r->op != R_CLOBBER)
+            continue;
+        char obuf[256];
+        const char *outp = word_text(r->target, obuf, sizeof obuf);
+        if (!outp || !strcmp(outp, "/dev/null"))
+            continue;
+        bool same = false;
+        for (const redir *ri = n->redirs; ri && !same; ri = ri->next) {
+            if (ri->op != R_IN)
+                continue;
+            char ibuf[256];
+            const char *inp = word_text(ri->target, ibuf, sizeof ibuf);
+            if (inp && !strcmp(inp, outp))
+                same = true;
+        }
+        for (const word *a = args; a && !same; a = a->next) {
+            char abuf[256];
+            const char *ap = word_text(a, abuf, sizeof abuf);
+            if (ap && !strcmp(ap, outp))
+                same = true;
+        }
+        if (same)
+            report(line, lacks_lint,
+                   "ZSC105: redirecting output to the same file being read "
+                   "truncates it before reading");
+    }
+
+    if (!name)
+        return;
+
+    /* ZSC101 / ZSC106: [ ... ] and test pitfalls. */
+    if (!strcmp(name, "[") || !strcmp(name, "test")) {
+        char buf[64];
+        for (const word *a = args; a; a = a->next) {
+            if (has_unquoted_exp(a))
+                report(line, lacks_lint,
+                       "ZSC101: unquoted expansion in [ ... ]; quote \"$var\" "
+                       "to prevent word splitting");
+            const char *op = word_text(a, buf, sizeof buf);
+            if (op && (!strcmp(op, "-n") || !strcmp(op, "-z")) && a->next) {
+                const word *v = a->next;
+                if (!(!strcmp(name, "[") && !v->next) && is_pure_literal(v))
+                    report(line, lacks_lint,
+                           "ZSC106: -n/-z on a constant literal (did you "
+                           "forget $ before a variable name?)");
+            }
+        }
+    }
+
+    /* ZSC102: cd without checking exit status. */
+    if (!strcmp(name, "cd") && !status_checked)
+        report(line, lacks_lint,
+               "ZSC102: cd without error check; use 'cd ... || exit' or "
+               "'cd ... || return'");
+
+    /* ZSC103: export/local/readonly/typeset masking $(...) exit status. */
+    if (!strcmp(name, "export") || !strcmp(name, "local") ||
+        !strcmp(name, "readonly") || !strcmp(name, "typeset")) {
+        for (const word *a = args; a; a = a->next) {
+            if (assigns_cmdsub(a)) {
+                report(line, lacks_lint,
+                       "ZSC103: declare/export and assign separately to avoid "
+                       "masking command substitution exit status");
+                break;
+            }
+        }
+    }
+
+    /* ZSC104: z/OS alloc/free inside a subshell or pipeline. */
+    if (subshell_depth > 0 && (!strcmp(name, "alloc") || !strcmp(name, "free")))
+        report(line, lacks_lint,
+               "ZSC104: alloc/free inside a subshell or pipeline will not "
+               "affect the parent shell's TIOT");
+}
+
 /**
  * @brief Report what a simple command uses that the targets lack.
  * @param n The command.
@@ -548,16 +690,19 @@ static void walk_simple(const node *n) {
         w = w->next;
         name = next;
     }
-    if (!name || is_func(name, line))
+    if (!name || is_func(name, line)) {
+        lint_simple(n, nullptr, w ? w->next : nullptr, line);
         return;
+    }
+    char copy[64];
+    snprintf(copy, sizeof copy, "%s", name);
+    lint_simple(n, copy, w->next, line);
     for (size_t i = 0; i < ARRAY_LEN(unportable); i++) {
-        if (!strcmp(unportable[i].name, name)) {
+        if (!strcmp(unportable[i].name, copy)) {
             report(line, unportable[i].lacks, unportable[i].msg);
             return;
         }
     }
-    char copy[64];
-    snprintf(copy, sizeof copy, "%s", name);
     check_args(copy, w->next, line);
 }
 
@@ -589,6 +734,15 @@ static void walk_redirs(const redir *r, int line) {
                    r->op != R_HERE);
 }
 
+/** @brief Is @p n an unconditional `exit` or `return` simple command? */
+static bool is_uncond_exit(const node *n) {
+    if (!n || n->kind != N_SIMPLE || !n->u.simple.args)
+        return false;
+    char buf[16];
+    const char *name = word_text(n->u.simple.args, buf, sizeof buf);
+    return name && (!strcmp(name, "exit") || !strcmp(name, "return"));
+}
+
 /**
  * @brief Report what a command tree uses that the targets lack.
  * @param n The tree.
@@ -605,31 +759,61 @@ static void walk(const node *n) {
         walk_simple(n);
         break;
     case N_PIPE:
+        subshell_depth++;
         for (int i = 0; i < n->u.pipe.n; i++)
             walk(n->u.pipe.cmds[i]);
+        subshell_depth--;
         break;
     case N_AND:
-    case N_OR:
-    case N_SEQ:
+    case N_OR: {
+        bool prev = status_checked;
+        status_checked = true;
         walk(n->u.bin.left);
+        status_checked = prev;
         walk(n->u.bin.right);
         break;
-    case N_NOT:
+    }
+    case N_SEQ:
+        walk(n->u.bin.left);
+        if (is_uncond_exit(n->u.bin.left) && n->u.bin.right)
+            report(n->u.bin.right->lineno, lacks_lint,
+                   "ZSC108: unreachable command after exit or return");
+        walk(n->u.bin.right);
+        break;
+    case N_NOT: {
+        bool prev = status_checked;
+        status_checked = true;
+        walk(n->u.body);
+        status_checked = prev;
+        break;
+    }
     case N_BG:
     case N_SUBSHELL:
+        subshell_depth++;
+        walk(n->u.body);
+        subshell_depth--;
+        break;
     case N_GROUP:
         walk(n->u.body);
         break;
-    case N_IF:
+    case N_IF: {
+        bool prev = status_checked;
+        status_checked = true;
         walk(n->u.if_.cond);
+        status_checked = prev;
         walk(n->u.if_.then_part);
         walk(n->u.if_.else_part);
         break;
+    }
     case N_WHILE:
-    case N_UNTIL:
+    case N_UNTIL: {
+        bool prev = status_checked;
+        status_checked = true;
         walk(n->u.loop.cond);
+        status_checked = prev;
         walk(n->u.loop.body);
         break;
+    }
     case N_FOR:
         if (n->u.for_.menu)
             report(line, lacks_posix, "select");
@@ -686,6 +870,8 @@ static int check_file(const char *path) {
     arg0 = name;
     clear_findings();
     nfuncs = 0;
+    subshell_depth = 0;
+    status_checked = false;
     arena *pa = arena_new();
     volatile int status = 0;
 
@@ -727,7 +913,7 @@ static int check_file(const char *path) {
 
 /** @brief Print the usage message. */
 static void usage(output *o) {
-    out_puts(o, "usage: zshellcheck [-t posix|ibm|all] [file...]\n");
+    out_puts(o, "usage: zshellcheck [-W] [-t posix|ibm|all|lint] [file...]\n");
 }
 
 /**
@@ -743,6 +929,7 @@ int main(int argc, char **argv) {
      * zash's is; and the platform layer reads each script by its tag. */
     (void)sys_init();
 #endif
+    bool add_lint = false;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
         if (!strcmp(argv[i], "--")) {
@@ -753,10 +940,15 @@ int main(int argc, char **argv) {
             usage(&out1);
             out_puts(&out1,
                      "Report what in a shell script POSIX sh (posix) or the "
-                     "z/OS /bin/sh (ibm)\nwould not run.  Exit status 0: "
+                     "z/OS /bin/sh (ibm)\nwould not run, and (-W / -t lint) "
+                     "common shell bugs and z/OS pitfalls.\nExit status 0: "
                      "nothing found, 1: something found, 2: error.\n");
             flush_all();
             return 0;
+        }
+        if (!strcmp(argv[i], "-W") || !strcmp(argv[i], "--lint")) {
+            add_lint = true;
+            continue;
         }
         const char *t = nullptr;
         if (!strcmp(argv[i], "-t") && i + 1 < argc)
@@ -769,12 +961,16 @@ int main(int argc, char **argv) {
             targets = lacks_ibm;
         } else if (t && !strcmp(t, "all")) {
             targets = lacks_both;
+        } else if (t && !strcmp(t, "lint")) {
+            targets = lacks_lint;
         } else {
             usage(&out2);
             flush_all();
             return 2;
         }
     }
+    if (add_lint)
+        targets |= lacks_lint;
     int status = 0;
     if (i == argc) {
         status = check_file("-");
