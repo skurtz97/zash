@@ -983,9 +983,9 @@ static void assign_words(const word *assigns) {
  * @brief Perform a prepared command's assignments permanently (special
  * builtins).
  */
-static void assign_all(const simple_cmd *sc) {
+static void assign_all(const simple_cmd *sc, int flags) {
     for (int i = 0; i < sc->nassign; i++)
-        assign_text(sc->atext[i], 0);
+        assign_text(sc->atext[i], flags);
 }
 
 /**
@@ -1357,7 +1357,8 @@ static int run_builtin(simple_cmd *sc) {
         scope_push(&vs, false, false);
         assign_temp(sc);
     } else {
-        assign_all(sc);
+        /* `VAR=val exec cmd` exports VAR to the executed utility. */
+        assign_all(sc, bi->fn == builtin_exec && sc->argc > 1 ? V_EXPORT : 0);
     }
     if (n->redirs && writer_redirs(sc)) {
         status = run_writer(sc, special);

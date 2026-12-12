@@ -1,0 +1,32 @@
+ci-lint=0
+//MYJOB JOB (ACCT1),'ZASH SUBMIT',
+JOB JOB00123 submitted
+//STEP1    EXEC PGM=IEFBR14
+TSO-OK: LISTALC STATUS
+rexx-fail=12
+cvt=HELLO ZOS
+chtag=ok
+ISO8859-1 a_ascii.txt
+UNTAGGED  b_untagged.txt
+scratch-cleaned=ok
+bpx-ok=0
+bpx-rc=7
+bpx-badwd=12
+steplib=NONE
+le-opts=ok
+_BPXK_AUTOCVT: ON
+jcl-0=0
+jcl-1=4
+jcl-2=8
+jcl-9=12
+log-truncated=ok
+deployed=v2
+2
+1
+2 ERROR disk full
+OK total:  15
+ERR total: 3
+parallel-ok=0
+All files verified OK
+cksum-tamper=1
+[status 0]
