@@ -515,7 +515,7 @@ Linux build compiles the z/OS-only branches away entirely.
 
 It compiles and runs on z/OS. `make` (the default release build on z/OS) builds
 64-bit XPLINK ASCII `./zash`, `./zshellcheck` (`tools/zshellcheck.c`), and
-`./zashfmt` (`tools/zashfmt.c`) with `ibm-clang` — the exact build `zopen` uses
+`./zashfmt` (`tools/zashfmt.c`) with `ibm-clang` -- the exact build `zopen` uses
 (EBCDIC builds have been deprecated and removed).
 `tests/zos/*` drive spawn, pipes, the environment handed to `spawn()`,
 tagging, TSO and the MVS decoders there. `make zos-heapcheck`, the

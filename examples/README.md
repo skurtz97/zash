@@ -4,7 +4,7 @@ Practical shell scripts written for **z/OS first** (z/OS UNIX, native MVS
 integration, and optional IBM ZOAU workflows), formatted with `zashfmt` and
 verified with `zshellcheck -t lint`.
 
-## z/OS-Specific Examples — No ZOAU Required (19)
+## z/OS-Specific Examples -- No ZOAU Required (19)
 
 | Script | Purpose |
 |---|---|
