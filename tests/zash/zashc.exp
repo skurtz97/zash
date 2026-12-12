@@ -1,0 +1,17 @@
+parse-only=0
+no-output=ok
+compile=0
+hello world (5)
+hello zos (5)
+arg=ok
+run-rc=0
+; zashc IR v1 (3 top-level commands)
+[L1] FUNC greet()
+  [L1] GROUP
+    [L4] SEQ
+      [L2] SIMPLE
+stripped=ok
+arg=other
+bad-syntax=2
+corrupt-rc=2
+[status 0]

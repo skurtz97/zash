@@ -1,0 +1,55 @@
+.\" SPDX-License-Identifier: MIT
+.\" SPDX-FileCopyrightText: 2026 Sean Kurtz
+.Dd December 12, 2026
+.Dt ZASHC 1
+.Os
+.Sh NAME
+.Nm zashc
+.Nd compile zash shell scripts into portable .zashc binary IR
+.Sh SYNOPSIS
+.Nm
+.Op Fl lps
+.Op Fl o Ar output
+.Op Ar file | Li -
+.Sh DESCRIPTION
+.Nm
+parses a shell script with the parser of
+.Xr zash 1
+and writes a compact, endian-independent binary IR file
+.Pq Pa .zashc ,
+similar to
+.Xr luac 1 .
+When
+.Xr zash 1
+opens a
+.Pa .zashc
+file, it detects the 4-byte magic header
+.Pq Ql \e033ZBC
+and executes the decoded command trees directly without lexing or parsing.
+.Pp
+The options are:
+.Bl -tag -width Ds
+.It Fl l
+List (disassemble) the compiled IR to standard output.
+Works on both shell source files and existing
+.Pa .zashc
+binaries.
+.It Fl o Ar output
+Write the compiled binary to
+.Ar output
+instead of the default
+.Pa name.zashc
+(or
+.Pa zashc.out
+when reading standard input).
+.It Fl p
+Parse only: validate syntax without writing an output file.
+.It Fl s
+Strip line-number metadata from the output binary.
+.El
+.Sh EXIT STATUS
+0 on success, 2 on usage, I/O, or syntax error.
+.Sh SEE ALSO
+.Xr zash 1 ,
+.Xr zashfmt 1 ,
+.Xr zshellcheck 1

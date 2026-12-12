@@ -1034,9 +1034,6 @@ static void usage(void) {
 
 int main(int argc, char **argv) {
     stack_init();
-#ifdef __MVS__
-    (void)sys_init();
-#endif
     fmt_opts opts = {.indent = 4};
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1] != '\0'; i++) {
