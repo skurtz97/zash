@@ -549,11 +549,18 @@ const char *sys_info(sys_info_kind kind) {
     case SI_SYSNAME:
         mvs_name(cvt + 0x154, 8, buf);
         break;
-    case SI_SYSPLEX: {
+    case SI_SYSPLEX:
+    case SI_SYSCLONE:
+    case SI_LPARNAME: {
         const unsigned char *ecvt = ptr31((uintptr_t)(cvt + 0x8c));
         if (!ecvt)
             return "";
-        mvs_name(ecvt + 8, 8, buf);
+        if (kind == SI_SYSPLEX)
+            mvs_name(ecvt + 8, 8, buf);
+        else if (kind == SI_SYSCLONE)
+            mvs_name(ecvt + 0x108, 2, buf); /* ECVTCLON (MVS Data Areas v1) */
+        else
+            mvs_name(ecvt + 0x158, 8, buf); /* ECVTLPNM (MVS Data Areas v1) */
         break;
     }
     case SI_RELEASE: {

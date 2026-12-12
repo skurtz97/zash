@@ -54,8 +54,8 @@ for calling it after the definition.
 The options are:
 .Bl -tag -width Ds
 .It Fl W , Fl -lint
-Enable 50 ShellCheck-style bug and z/OS pitfall checks
-.Pq Cm ZSC101 Ns \[en] Ns Cm ZSC150
+Enable 53 ShellCheck-style bug and z/OS pitfall checks
+.Pq Cm ZSC101 Ns \[en] Ns Cm ZSC153
 in addition to the selected portability target, covering:
 .Bl -bullet -compact
 .It
@@ -174,7 +174,11 @@ losing its single quotes
 .Pq Cm ZSC149 ,
 and non-POSIX
 .Ic sed Fl i
-.Pq Cm ZSC150 .
+.Pq Cm ZSC150 ,
+plus ZOAU and
+.Ev STEPLIB
+pitfalls
+.Pq Cm ZSC151 Ns \[en] Ns Cm ZSC153 .
 .El
 .It Fl t Cm posix | ibm | all | lint
 Report only what that target lacks, or

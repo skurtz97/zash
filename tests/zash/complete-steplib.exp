@@ -1,0 +1,14 @@
+complete -A dsn dcp
+complete -A dsn dls
+complete -A dsn dgrep
+complete -W 'start stop reload' myservice
+complete -A dd myddtool
+removed=1
+(unset)
+ORIG.LOADLIB
+inner=NONE
+outer=ORIG.LOADLIB
+check-none=0
+withdd-usage=2
+withdd-badspec=2
+[status 0]

@@ -629,6 +629,12 @@ static bool is_exit_status_word(const word *w) {
            w->parts->u.param->op == PS_NORMAL;
 }
 
+/** @brief ZOAU dataset commands that expect bare MVS dataset names. */
+static const char *const zoau_ds_cmds[] = {
+    "dcat", "dcp", "ddiff", "decho",  "dgrep",  "dhead", "dinfo", "dls",
+    "dmv",  "drm", "dtail", "dtouch", "dunzip", "dzip",  "jsub",
+};
+
 /** @brief Does @p w contain an unquoted non-numeric variable (excluding $@/$*)?
  */
 static bool has_unquoted_var(const word *w) {
@@ -1009,12 +1015,18 @@ static void lint_simple(const node *n, const char *name, const word *args,
     if (!(targets & LACKS_LINT))
         return;
 
-    /* ZSC118: assigning $@ or $* to a scalar variable loses word boundaries. */
+    /* ZSC118 / ZSC153: assignment hazards. */
     for (const word *as = n->u.simple.assigns; as; as = as->next) {
         if (has_at_or_star_param(as))
             report(line, LACKS_LINT,
                    "ZSC118: assigning $@ or $* to a scalar variable loses "
                    "argument boundaries");
+        char abuf[256];
+        const char *at = word_text(as, abuf, sizeof abuf);
+        if (at && !strncmp(at, "STEPLIB=", 8) && strstr(at + 8, "//'"))
+            report(line, LACKS_LINT,
+                   "ZSC153: STEPLIB uses bare colon-separated dataset names, "
+                   "not //'DSN'");
     }
 
     /* ZSC105 / ZSC129: redirection hazards. */
@@ -1243,6 +1255,29 @@ static void lint_simple(const node *n, const char *name, const word *args,
                        "ZSC150: sed -i is non-POSIX and unavailable on z/OS "
                        "(write to a temp file and mv)");
                 break;
+            }
+        }
+    }
+
+    /* ZSC151 / ZSC152: ZOAU dataset command pitfalls. */
+    if (in_list(zoau_ds_cmds, ARRAY_LEN(zoau_ds_cmds), name)) {
+        bool rep_slash = false;
+        bool rep_glob = false;
+        char zbuf[256];
+        for (const word *a = args; a; a = a->next) {
+            const char *s = word_text(a, zbuf, sizeof zbuf);
+            if (!rep_slash && s && !strncmp(s, "//'", 3)) {
+                report(line, LACKS_LINT,
+                       "ZSC151: ZOAU commands expect bare dataset names "
+                       "(e.g. SYS1.PARMLIB), not //'DSN'");
+                rep_slash = true;
+            }
+            if (!rep_glob && has_unquoted_glob(a)) {
+                report(
+                    line, LACKS_LINT,
+                    "ZSC152: quote dataset wildcards for ZOAU commands "
+                    "(e.g. 'USER.*') so the shell does not glob local files");
+                rep_glob = true;
             }
         }
     }

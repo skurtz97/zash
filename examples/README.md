@@ -4,11 +4,12 @@ Practical shell scripts written for **z/OS first** (z/OS UNIX, native MVS
 integration, and optional IBM ZOAU workflows), formatted with `zashfmt` and
 verified with `zshellcheck -t lint`.
 
-## z/OS-Specific Examples — No ZOAU Required (18)
+## z/OS-Specific Examples — No ZOAU Required (19)
 
 | Script | Purpose |
 |---|---|
 | [zos-alloc-read-dataset.sh](zos-alloc-read-dataset.sh) | Allocate an MVS dataset to a DD with `alloc`, stream via `//DD:`, and `free` on `EXIT` |
+| [zos-withdd-read.sh](zos-withdd-read.sh) | Scoped `withdd` block + `$ZOS_SYSNAME`/`$ZOS_SYSPLEX`/`$ZOS_SYSCLONE`/`$ZOS_LPARNAME` |
 | [zos-pds-member-inventory.sh](zos-pds-member-inventory.sh) | Check PDS/PDSE catalog existence and required members with `[ -f "//'DSN(MEM)'" ]` |
 | [zos-submit-jcl-template.sh](zos-submit-jcl-template.sh) | Render a JCL job from a here-document template and submit via `submit` (or `-n` dry run) |
 | [zos-dd-pipeline-transform.sh](zos-dd-pipeline-transform.sh) | Filter and sort an MVS input DD directly into an output DD without temp files |

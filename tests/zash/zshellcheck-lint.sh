@@ -54,6 +54,9 @@ find . -name *.c
 ls | wc -l
 cat //'SYS1.PARMLIB'
 sed -i 's/a/b/' file
+dcp "//'SYS1.PARMLIB'" OUT.DATA
+dls USER.*
+STEPLIB="//'CEE.SCEERUN'" cmd
 IN
 echo "bad=$?"
 
@@ -96,6 +99,9 @@ case "$x" in foo) echo foo;; *) echo rest;; esac
 find . -name '*.c'
 cat "//'SYS1.PARMLIB'"
 sed 's/a/b/' file > file.tmp
+dcp SYS1.PARMLIB OUT.DATA
+dls 'USER.*'
+STEPLIB=CEE.SCEERUN:CBC.SCCNCMP cmd
 IN
 echo "clean=$?"
 

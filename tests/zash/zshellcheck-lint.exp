@@ -48,6 +48,9 @@
 (standard input):48: ZSC148: 'ls | wc -l' breaks on filenames with newlines; use a glob loop or find
 (standard input):49: ZSC149: shell strips single quotes in //'DSN'; quote as "//'DSN'" so TSO userid is not prefixed
 (standard input):50: ZSC150: sed -i is non-POSIX and unavailable on z/OS (write to a temp file and mv)
+(standard input):51: ZSC151: ZOAU commands expect bare dataset names (e.g. SYS1.PARMLIB), not //'DSN'
+(standard input):52: ZSC152: quote dataset wildcards for ZOAU commands (e.g. 'USER.*') so the shell does not glob local files
+(standard input):53: ZSC153: STEPLIB uses bare colon-separated dataset names, not //'DSN'
 bad=1
 clean=0
 (standard input):1: ZSC103: declare/export and assign separately to avoid masking command substitution exit status

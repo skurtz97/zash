@@ -792,6 +792,16 @@ static const char *get_zos_sysplex(void) {
     return zos_info(SI_SYSPLEX);
 }
 
+/** @brief Value of `$ZOS_SYSCLONE`: the 1-2 char system clone ID. */
+static const char *get_zos_sysclone(void) {
+    return zos_info(SI_SYSCLONE);
+}
+
+/** @brief Value of `$ZOS_LPARNAME`: the LPAR name from ECVTLPNM. */
+static const char *get_zos_lparname(void) {
+    return zos_info(SI_LPARNAME);
+}
+
 /** @brief Value of `$ZOS_RELEASE`: version and release, "03.02.00". */
 static const char *get_zos_release(void) {
     return zos_info(SI_RELEASE);
@@ -906,12 +916,16 @@ void var_init(char **envp) {
     if (SYS_MVS) {
         static char sysname[] = "ZOS_SYSNAME=";
         static char sysplex[] = "ZOS_SYSPLEX=";
+        static char sysclone[] = "ZOS_SYSCLONE=";
+        static char lparname[] = "ZOS_LPARNAME=";
         static char release[] = "ZOS_RELEASE=";
         static char asid[] = "ZOS_ASID=";
         static char jobname[] = "ZOS_JOBNAME=";
         /* Read from control blocks only when a script asks. */
         set_dynamic(sysname, get_zos_sysname);
         set_dynamic(sysplex, get_zos_sysplex);
+        set_dynamic(sysclone, get_zos_sysclone);
+        set_dynamic(lparname, get_zos_lparname);
         set_dynamic(release, get_zos_release);
         set_dynamic(asid, get_zos_asid);
         set_dynamic(jobname, get_zos_jobname);
