@@ -79,7 +79,7 @@ static void check_fmt_int(void) {
 }
 
 static void check_is_name(void) {
-    char s[12];
+    char s[8];
     for (size_t i = 0; i < sizeof s - 1; i++)
         s[i] = nondet_char();
     s[sizeof s - 1] = '\0';

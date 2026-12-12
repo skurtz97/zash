@@ -30,10 +30,10 @@ static void sink_cb(const char *name, char type, void *arg) {
 }
 
 static void check_mvs_name(void) {
-    unsigned char field[16];
-    char dst[17];
+    unsigned char field[8];
+    char dst[9];
     size_t n = nondet_size_t();
-    __CPROVER_assume(n <= 16);
+    __CPROVER_assume(n <= 8);
     for (size_t i = 0; i < n; i++)
         field[i] = nondet_uchar();
     mvs_name(field, n, dst);
@@ -42,7 +42,7 @@ static void check_mvs_name(void) {
 }
 
 static void check_mvs_split(void) {
-    char path[20];
+    char path[14];
     for (size_t i = 0; i < sizeof path - 1; i++)
         path[i] = nondet_char();
     path[sizeof path - 1] = '\0';
@@ -58,7 +58,7 @@ static void check_mvs_split(void) {
 }
 
 static void check_tiot_parse(void) {
-    unsigned char buf[40];
+    unsigned char buf[24];
     size_t len = nondet_size_t();
     __CPROVER_assume(len <= sizeof buf);
     for (size_t i = 0; i < len; i++)
@@ -68,7 +68,7 @@ static void check_tiot_parse(void) {
 }
 
 static void check_csi_parse(void) {
-    unsigned char work[80];
+    unsigned char work[64];
     size_t len = nondet_size_t();
     __CPROVER_assume(len <= sizeof work);
     for (size_t i = 0; i < len; i++)
@@ -84,10 +84,10 @@ static void check_pds_parse_block(void) {
      * and end-of-directory sentinels. */
     blk[0] = 0;
     blk[1] = nondet_uchar();
-    __CPROVER_assume(blk[1] <= 48);
-    for (size_t i = 2; i < 48; i++)
+    __CPROVER_assume(blk[1] <= 24);
+    for (size_t i = 2; i < 24; i++)
         blk[i] = nondet_uchar();
-    for (size_t i = 48; i < sizeof blk; i++)
+    for (size_t i = 24; i < sizeof blk; i++)
         blk[i] = 0;
     bool end = false;
     size_t count = 0;

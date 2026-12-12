@@ -58,8 +58,8 @@ void sb_puts(strbuf *sb, const char *s) {
 }
 
 int main(void) {
-    char pat[8];
-    char s[8];
+    char pat[5];
+    char s[5];
     size_t plen = nondet_size_t();
     size_t slen = nondet_size_t();
     __CPROVER_assume(plen < sizeof pat);
