@@ -49,6 +49,7 @@ shparam shellparam;
  */
 unsigned char ifs_class[256];
 char ifs_first = ' ';
+bool ifs_default = true;
 
 /**
  * @brief Hash a variable name to a bucket.
@@ -613,6 +614,7 @@ static void ifs_changed(const char *value) {
         ifs_class[(unsigned char)*p] = space ? IFS_SPACE : IFS_HARD;
     }
     ifs_first = value[0];
+    ifs_default = strcmp(value, " \t\n") == 0;
 }
 
 /**

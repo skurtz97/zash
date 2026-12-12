@@ -369,9 +369,16 @@ static void emit_split(expansion *x, const char *s, size_t n) {
     while (i < n) {
         unsigned char cls = ifs_class[(unsigned char)s[i]];
         if (cls == IFS_NONE) {
-            size_t j = i + 1;
-            while (j < n && ifs_class[(unsigned char)s[j]] == IFS_NONE)
-                j++;
+            size_t j;
+            if (ifs_default) {
+                j = i + 1 +
+                    zvec_find_any4(s + i + 1, n - (i + 1), ' ', '\t', '\n',
+                                   '\n');
+            } else {
+                j = i + 1;
+                while (j < n && ifs_class[(unsigned char)s[j]] == IFS_NONE)
+                    j++;
+            }
             put_field_bytes(x, s + i, j - i, true);
             i = j;
             continue;
