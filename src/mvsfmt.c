@@ -65,20 +65,54 @@ const unsigned char mvs_a2e[256] = {
     0xdc, 0x8d, 0x8e, 0xdf,
 };
 
+#ifdef __MVS__
+/**
+ * @brief Hardware-accelerated in-place byte translation using z/Architecture
+ *        TR (256 bytes per instruction) and EXRL for the trailing 1..255 bytes.
+ *
+ * Uses "a" constraints (R1..R15) so R0 is never chosen as base or EXRL length.
+ */
+static inline void mvs_tr(char *s, size_t n, const unsigned char tbl[256]) {
+    while (n >= 256) {
+        __asm__ volatile(" TR 0(256,%0),0(%1)" : : "a"(s), "a"(tbl) : "memory");
+        s += 256;
+        n -= 256;
+    }
+    if (n > 0) {
+        size_t len = n - 1;
+        __asm__ volatile(" EXRL %0,TR%=T\n"
+                         " J TR%=E\n"
+                         "TR%=T TR 0(1,%1),0(%2)\n"
+                         "TR%=E DS 0H"
+                         :
+                         : "a"(len), "a"(s), "a"(tbl)
+                         : "memory");
+    }
+}
+#endif
+
 /**
  * @brief Convert IBM-1047 text to the program's character set, in place.
  */
 void mvs_from_ebcdic(char *s, size_t n) {
+#ifdef __MVS__
+    mvs_tr(s, n, mvs_e2a);
+#else
     for (size_t i = 0; i < n; i++)
         s[i] = (char)mvs_e2a[(unsigned char)s[i]];
+#endif
 }
 
 /**
  * @brief Convert program text to IBM-1047, in place.
  */
 void mvs_to_ebcdic(char *s, size_t n) {
+#ifdef __MVS__
+    mvs_tr(s, n, mvs_a2e);
+#else
     for (size_t i = 0; i < n; i++)
         s[i] = (char)mvs_a2e[(unsigned char)s[i]];
+#endif
 }
 
 /** @brief EBCDIC blank, as MVS pads names. */
@@ -91,6 +125,9 @@ static constexpr unsigned char EB_BLANK = 0x40;
  * @param dst   Receives the trimmed name. At least n+1 bytes.
  */
 void mvs_name(const unsigned char *field, size_t n, char *dst) {
+#ifdef __clang__
+#pragma clang loop unroll(disable)
+#endif
     while (n && (field[n - 1] == EB_BLANK || field[n - 1] == 0))
         n--;
     memcpy(dst, field, n);
@@ -318,12 +355,20 @@ void csi_build(unsigned char *field, const char *filter) {
      */
     field[CSIS1CAT] = EB_Y;
     /*
-     * Entry types: non-VSAM, generation data group and data set, cluster,
-     * alternate index, VSAM path.  Blank would add user catalog connectors
-     * and aliases, which are not data set names.
+     * Entry types in IBM-1047: non-VSAM (A), GDG base (B), VSAM cluster (C),
+     * alternate index (G), generation data set (H), VSAM path (R).  When the
+     * filter has a dot (multi-qualifier), also include dataset aliases (X);
+     * single-qualifier filters omit X so master-catalog HLQ aliases do not
+     * pollute HLQ completion.  Pre-encoded in IBM-1047 to avoid a runtime
+     * translation call on every CSI search.
      */
-    memcpy(field + CSIDTYPS, "ABCGHR  ", 8);
-    mvs_to_ebcdic((char *)field + CSIDTYPS, 8);
+    static constexpr unsigned char dtyps_base[8] = {
+        0xC1, 0xC2, 0xC3, 0xC7, 0xC8, 0xD9, 0x40, 0x40, /* "ABCGHR  " */
+    };
+    static constexpr unsigned char dtyps_alias[8] = {
+        0xC1, 0xC2, 0xC3, 0xC7, 0xC8, 0xD9, 0xE7, 0x40, /* "ABCGHRX " */
+    };
+    memcpy(field + CSIDTYPS, strchr(filter, '.') ? dtyps_alias : dtyps_base, 8);
     field[CSINUMEN] = 0;
     field[CSINUMEN + 1] = 0;
 }

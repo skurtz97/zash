@@ -731,13 +731,15 @@ bool sys_is_mvs_path(const char *path) {
 typedef struct mvs_find {
     const char *want;
     bool found;
+    char type;
 } mvs_find;
 
 static void mvs_find_name(const char *name, char type, void *arg) {
-    (void)type;
     mvs_find *f = arg;
-    if (!strcmp(name, f->want))
+    if (!strcmp(name, f->want)) {
         f->found = true;
+        f->type = type;
+    }
 }
 
 /**
@@ -748,7 +750,8 @@ static void mvs_find_name(const char *name, char type, void *arg) {
  * DD list (its `D` entries, through tiot_parse()).  A data set also
  * exists if redirection has written it under ZASH_TEST_MVSDIR, where a
  * directory stands for a PDS, `DSN(MEM)` for a member and any other file
- * for a sequential data set.
+ * for a sequential data set.  Catalog-only VSAM ('C'/'G'/'R') and GDG
+ * base ('B') entries classify as MVSK_VSAM / MVSK_GDG, matching z/OS.
  */
 mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
     mvs_parts mp;
@@ -767,8 +770,20 @@ mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
     }
     char real[PATH_MAX];
     struct stat st;
-    if (!posix_mvs_map(path, real, sizeof real) || stat(real, &st) != 0)
+    if (!posix_mvs_map(path, real, sizeof real) || stat(real, &st) != 0) {
+        if (want_kind && !mp.dd && !mp.member[0]) {
+            mvs_find f = {.want = mp.name};
+            bool trunc;
+            if (sys_catalog_list(mp.name, mvs_find_name, &f, &trunc) &&
+                f.found) {
+                if (f.type == 'C' || f.type == 'G' || f.type == 'R')
+                    return MVSK_VSAM;
+                if (f.type == 'B')
+                    return MVSK_GDG;
+            }
+        }
         return MVSK_NONE;
+    }
     if (!want_kind)
         return MVSK_EXISTS;
     if (S_ISDIR(st.st_mode))

@@ -7,6 +7,9 @@ SKURTZ.CAT.SEQ
 SKURTZ.CAT.PDS
 SKURTZ.CAT.PDS(MEMA)
 SKURTZ.CAT.PDS(MEMB)
+C SKURTZ.CAT.KSDS
+B SKURTZ.CAT.GDG
+X SKURTZ.CAT.ALIAS
 DD:SYSUT1
 DD:SYSUT2
 END
@@ -65,6 +68,15 @@ echo "glob-miss:" //DD:NOMATCH*
 [[ -d "//'SKURTZ.TEST.PDS'" ]]; echo "[[ -d TEST.PDS ]]: $(yn $?)"
 [[ -f "//'SKURTZ.TEST.PDS(MEM1)'" ]]; echo "[[ -f TEST.PDS(MEM1) ]]: $(yn $?)"
 [[ -e "//'SKURTZ.NO.SUCH'" ]]; echo "[[ -e NO.SUCH ]]: $(yn $?)"
+
+# VSAM clusters (-f), GDG bases (-d), and dataset aliases (-e).
+t -e "//'SKURTZ.CAT.KSDS'"
+t -f "//'SKURTZ.CAT.KSDS'"
+t -d "//'SKURTZ.CAT.KSDS'"
+t -e "//'SKURTZ.CAT.GDG'"
+t -d "//'SKURTZ.CAT.GDG'"
+t -f "//'SKURTZ.CAT.GDG'"
+t -e "//'SKURTZ.CAT.ALIAS'"
 
 # A UNIX path with two leading slashes is not an MVS name.
 t -d //tmp

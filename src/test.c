@@ -135,10 +135,10 @@ static intmax_t to_int(test_state *t, const char *s) {
  * @brief A file test on an MVS name: `//'DSN'`, `//'DSN(MEM)'`, `//DD:NAME`.
  *
  * `-e` is true of a cataloged data set, an allocated DD and an existing
- * member; `-f` of a sequential data set or a member, the analogue of a
- * regular file; `-d` of a PDS or PDSE named without a member, the
- * analogue of a directory.  The other file tests stay false, as they are
- * for a UNIX path that does not exist.
+ * member; `-f` of a sequential data set, a member, or a VSAM data set, the
+ * analogue of a regular file; `-d` of a PDS, PDSE, or GDG base named without
+ * a member/generation, the analogue of a directory.  The other file tests
+ * stay false, as they are for a UNIX path that does not exist.
  */
 static bool mvs_unary(char op, const char *arg) {
     switch (op) {
@@ -148,12 +148,19 @@ static bool mvs_unary(char op, const char *arg) {
         switch (sys_mvs_stat(arg, true)) {
         case MVSK_SEQ:
         case MVSK_MEMBER:
+        case MVSK_VSAM:
             return true;
         default:
             return false;
         }
     case 'd':
-        return sys_mvs_stat(arg, true) == MVSK_PDS;
+        switch (sys_mvs_stat(arg, true)) {
+        case MVSK_PDS:
+        case MVSK_GDG:
+            return true;
+        default:
+            return false;
+        }
     case 's':
     case 'r':
     case 'w':

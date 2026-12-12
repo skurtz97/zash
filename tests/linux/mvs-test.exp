@@ -25,7 +25,7 @@ test -r //'SKURTZ.TEST.SEQ': yes
 test -w //'SKURTZ.TEST.SEQ': yes
 test -x //'SKURTZ.TEST.SEQ': no
 test -n //'SKURTZ.NO.SUCH': yes
-glob-ds: //'SKURTZ.CAT.PDS' //'SKURTZ.CAT.SEQ'
+glob-ds: //'SKURTZ.CAT.ALIAS' //'SKURTZ.CAT.GDG' //'SKURTZ.CAT.KSDS' //'SKURTZ.CAT.PDS' //'SKURTZ.CAT.SEQ'
 glob-mem: //'SKURTZ.CAT.PDS(MEMA)' //'SKURTZ.CAT.PDS(MEMB)'
 glob-dd: //DD:SYSUT1 //DD:SYSUT2
 glob-miss: //DD:NOMATCH*
@@ -34,6 +34,13 @@ glob-miss: //DD:NOMATCH*
 [[ -d TEST.PDS ]]: yes
 [[ -f TEST.PDS(MEM1) ]]: yes
 [[ -e NO.SUCH ]]: no
+test -e //'SKURTZ.CAT.KSDS': yes
+test -f //'SKURTZ.CAT.KSDS': yes
+test -d //'SKURTZ.CAT.KSDS': no
+test -e //'SKURTZ.CAT.GDG': yes
+test -d //'SKURTZ.CAT.GDG': yes
+test -f //'SKURTZ.CAT.GDG': no
+test -e //'SKURTZ.CAT.ALIAS': yes
 test -d //tmp: yes
 test -e //NOTMVS: no
 [status 0]
