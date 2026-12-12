@@ -99,10 +99,6 @@ ZTOOLS = build/zos-tools
 CLANG_FORMAT = clang-format
 CLANG_TIDY   = clang-tidy
 CBMC         = cbmc
-CBMCFLAGS    = --bounds-check --pointer-check --div-by-zero-check \
-               --signed-overflow-check --pointer-overflow-check \
-               --undefined-shift-check \
-               -D'nullptr=((void *)0)' -Dconstexpr=const
 
 LLDB = lldb
 DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer 
@@ -636,9 +632,7 @@ fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand
 
 # Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
 cbmc:
-	$(CBMC) $(CBMCFLAGS) --unwind 50 -Isrc formal/cbmc_mvsfmt.c src/mvsfmt.c
-	$(CBMC) $(CBMCFLAGS) --unwind 16 -D_XOPEN_SOURCE=700 -Isrc formal/cbmc_pattern.c src/pattern.c
-	$(CBMC) $(CBMCFLAGS) --unwind 32 -D_XOPEN_SOURCE=700 -Isrc formal/cbmc_util.c src/util.c
+	CBMC="$(CBMC)" CC="$(CC)" sh formal/run-cbmc.sh
 
 valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
