@@ -87,7 +87,7 @@ static forkless *fl_top;
 /**
  * @brief Number of buckets in the command table.
  */
-#define CTAB_SIZE ((size_t)256)
+static constexpr size_t CTAB_SIZE = 256;
 /**
  * @brief PATH used by `command -p` and when PATH is unset.
  */
@@ -2737,7 +2737,7 @@ int eval_node(node *n, unsigned flags) {
 /* ---- the read-eval loop ---------------------------------------------- */
 
 /** @brief Most end-of-files in a row an interactive shell ignores. */
-#define EOF_IGNORE_MAX 50
+static constexpr int EOF_IGNORE_MAX = 50;
 
 /**
  * @brief Read commands from the current input and run them until it ends.

@@ -16,7 +16,7 @@
 #include "var.h"
 
 /** @brief Number of hash buckets. Aliases are few, so this is small. */
-#define ATAB_SIZE ((size_t)32)
+static constexpr size_t ATAB_SIZE = 32;
 
 static alias *atab[ATAB_SIZE];
 

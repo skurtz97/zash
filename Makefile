@@ -799,6 +799,15 @@ install: zshellcheck zashfmt
 	        $(DESTDIR)$(MANDIR)/man1/zashbuiltins.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zshellcheck.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zashfmt.1; \
+	    if command -v groff >/dev/null 2>&1; then \
+	        mkdir -p $(DESTDIR)$(MANDIR)/cat1; \
+	        for p in zash zashbuiltins zshellcheck zashfmt; do \
+	            groff -mdoc -Tascii -P-cbo "man/$$p.1" 2>/dev/null | \
+	                $(ZICONV) -f ISO8859-1 -t IBM-1047 \
+	                > "$(DESTDIR)$(MANDIR)/cat1/$$p.1" && \
+	            chtag -tc IBM-1047 "$(DESTDIR)$(MANDIR)/cat1/$$p.1"; \
+	        done; \
+	    fi; \
 	fi
 
 # Everything a build writes is under build/, docs/, cov/, tests/out/,
