@@ -1,5 +1,5 @@
-# zfmt: deterministic shell script formatter tests.
-F=${ZFMT:-$TESTS/../zfmt}
+# zashfmt: deterministic shell script formatter tests.
+F=${ZASHFMT:-$TESTS/../zashfmt}
 
 # 1. Shebang, comments, nested if/elif/else/for/case/function, blank-line collapse
 "$F" <<'IN'

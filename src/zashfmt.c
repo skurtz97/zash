@@ -1,14 +1,12 @@
 /**
- * @file zfmt.c
- * @brief zfmt: deterministic, lossless formatter for POSIX, Korn and zash
- *        shell scripts.
+ * @file zashfmt.c
+ * @brief zashfmt: deterministic, lossless ASCII formatter for zash, POSIX,
+ *        Korn and similar shell scripts.
  *
  * Pre-validates scripts with zash's own parser (parser.c) before formatting so
  * broken scripts are never rewritten.  Preserves shebangs, comments, quoting
  * styles, MVS dataset literals and here-documents verbatim while normalizing
  * indentation, trailing whitespace, blank-line runs and trailing newlines.
- *
- * On z/OS, `-w` preserves the original file's CCSID/text tag.
  */
 #include "parser.h"
 
@@ -30,7 +28,7 @@
 /* ---- minimal shell-core hooks for parser.c / input.c / util.c -------- */
 
 options opt;
-const char *arg0 = "zfmt";
+const char *arg0 = "zashfmt";
 int cur_lineno;
 redirsave *redir_top;
 varscope *var_scope;
@@ -67,17 +65,6 @@ char *path_search(const char *name, const char *path, bool executable) {
 size_t sys_stack_size(void);
 size_t sys_stack_size(void) {
     return 0;
-}
-int sys_tag_get(const char *path, sys_tag *tag) {
-    (void)path;
-    (void)tag;
-    return -1;
-}
-int sys_tag_set(const char *path, const char *codeset, int text) {
-    (void)path;
-    (void)codeset;
-    (void)text;
-    return -1;
 }
 #endif
 
@@ -912,8 +899,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
 }
 
 /**
- * @brief Atomically rewrite @p path with @p data, preserving mode and (on
- *        z/OS) file tag.
+ * @brief Atomically rewrite @p path with @p data, preserving permissions.
  */
 [[nodiscard]] static bool write_inplace(const char *path, const char *data,
                                         size_t len) {
@@ -921,13 +907,8 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     if (stat(path, &st) < 0)
         return false;
 
-    sys_tag tag = {0};
-    bool has_tag = false;
-    if (SYS_MVS && sys_tag_get(path, &tag) == 0 && tag.ccsid != 0)
-        has_tag = true;
-
     size_t plen = strlen(path);
-    static const char suffix[] = ".zfmt.XXXXXX";
+    static const char suffix[] = ".zashfmt.XXXXXX";
     size_t tlen;
     if (zash_ckd_add(&tlen, plen, sizeof suffix)) {
         errno = ENAMETOOLONG;
@@ -943,19 +924,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
         return false;
     }
 
-    bool ok = true;
-    /* On z/OS, restore the original tag BEFORE writing and enable conversion
-     * on fd so an IBM-1047-tagged script is converted back to EBCDIC on write.
-     */
-    if (has_tag && tag.codeset[0] != '\0') {
-        ok = sys_tag_set(tmp, tag.codeset, tag.text ? 1 : 0) == 0;
-#ifdef __MVS__
-        if (ok)
-            sys_input_cvt(fd);
-#endif
-    }
-    if (ok && (!write_all(fd, data, len) || fchmod(fd, st.st_mode & 07777) < 0))
-        ok = false;
+    bool ok = write_all(fd, data, len) && fchmod(fd, st.st_mode & 07777) == 0;
     if (close(fd) < 0)
         ok = false;
     if (ok && rename(tmp, path) < 0)
@@ -979,12 +948,9 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     if (!is_stdin) {
         fd = open(path, O_RDONLY);
         if (fd < 0) {
-            fprintf(stderr, "zfmt: %s: %s\n", path, strerror(errno));
+            fprintf(stderr, "zashfmt: %s: %s\n", path, strerror(errno));
             return 2;
         }
-#ifdef __MVS__
-        sys_input_cvt(fd);
-#endif
     }
 
     size_t srclen = 0;
@@ -992,7 +958,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     if (!is_stdin)
         close(fd);
     if (!src) {
-        fprintf(stderr, "zfmt: %s: %s\n", label, strerror(errno));
+        fprintf(stderr, "zashfmt: %s: %s\n", label, strerror(errno));
         return 2;
     }
 
@@ -1010,17 +976,17 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     int rc = 0;
     if (opts->write_files) {
         if (is_stdin) {
-            fprintf(stderr, "zfmt: -w cannot be used with stdin\n");
+            fprintf(stderr, "zashfmt: -w cannot be used with stdin\n");
             rc = 2;
         } else if (differs) {
             if (!opts->skip_syntax && !check_syntax(formatted, fmtlen, label)) {
                 fprintf(stderr,
-                        "zfmt: %s: internal error: formatted output failed "
+                        "zashfmt: %s: internal error: formatted output failed "
                         "syntax check; file left untouched\n",
                         path);
                 rc = 2;
             } else if (!write_inplace(path, formatted, fmtlen)) {
-                fprintf(stderr, "zfmt: %s: %s\n", path, strerror(errno));
+                fprintf(stderr, "zashfmt: %s: %s\n", path, strerror(errno));
                 rc = 2;
             }
         }
@@ -1029,7 +995,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
             printf("%s\n", label);
     } else {
         if (!write_all(STDOUT_FILENO, formatted, fmtlen)) {
-            fprintf(stderr, "zfmt: write: %s\n", strerror(errno));
+            fprintf(stderr, "zashfmt: write: %s\n", strerror(errno));
             rc = 2;
         }
     }
@@ -1040,8 +1006,9 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
 }
 
 static void usage(void) {
-    fprintf(stderr,
-            "usage: zfmt [-i spaces] [-ci] [-w | -l | -d] [-s] [file ...]\n");
+    fprintf(
+        stderr,
+        "usage: zashfmt [-i spaces] [-ci] [-w | -l | -d] [-s] [file ...]\n");
 }
 
 int main(int argc, char **argv) {
@@ -1057,7 +1024,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (strcmp(argv[i], "-V") == 0 || strcmp(argv[i], "--version") == 0) {
-            printf("zfmt %s\n", ZASH_VERSION);
+            printf("zashfmt %s\n", ZASH_VERSION);
             return 0;
         }
         if (strcmp(argv[i], "-i") == 0) {
@@ -1067,7 +1034,7 @@ int main(int argc, char **argv) {
             }
             long n = 0;
             if (!parse_long(argv[i], &n) || n < 0 || n > 16) {
-                fprintf(stderr, "zfmt: invalid indent: %s\n", argv[i]);
+                fprintf(stderr, "zashfmt: invalid indent: %s\n", argv[i]);
                 return 2;
             }
             opts.indent = (int)n;
@@ -1082,7 +1049,7 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "-s") == 0) {
             opts.skip_syntax = true;
         } else {
-            fprintf(stderr, "zfmt: unknown option: %s\n", argv[i]);
+            fprintf(stderr, "zashfmt: unknown option: %s\n", argv[i]);
             usage();
             return 2;
         }

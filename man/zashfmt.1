@@ -1,9 +1,9 @@
 .Dd December 12, 2026
-.Dt ZFMT 1
+.Dt ZASHFMT 1
 .Os
 .Sh NAME
-.Nm zfmt
-.Nd deterministic formatter for POSIX, Korn and zash shell scripts
+.Nm zashfmt
+.Nd deterministic ASCII formatter for zash, POSIX and Korn shell scripts
 .Sh SYNOPSIS
 .Nm
 .Op Fl i Ar spaces
@@ -13,8 +13,8 @@
 .Op Ar file ...
 .Sh DESCRIPTION
 .Nm
-formats shell scripts deterministically while preserving shebangs, comments,
-quoting styles, MVS data set literals and here-documents verbatim.
+formats ASCII shell scripts deterministically while preserving shebangs,
+comments, quoting styles, MVS data set literals and here-documents verbatim.
 Before formatting,
 .Nm
 validates each script with
@@ -47,8 +47,7 @@ pattern clauses one level inside
 .It Fl w
 Write the formatted result back to each
 .Ar file
-in place using an atomic temporary file and rename.
-File permissions and, on z/OS, file tags (CCSID and text flag) are preserved.
+in place using an atomic temporary file and rename, preserving permissions.
 The formatted output is syntax-checked before replacing the original file.
 .It Fl l
 List files whose formatting differs from
