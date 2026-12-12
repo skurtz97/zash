@@ -40,7 +40,7 @@ static void zb_reserve(zbuf *b, size_t extra) {
         out_printf(&out2, "zashc: output too large\n");
         exit_shell(2);
     }
-    if (need <= b->cap)
+    if (b->data && need <= b->cap)
         return;
     size_t ncap = b->cap ? b->cap : 256;
     while (ncap < need) {
