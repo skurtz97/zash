@@ -42,13 +42,13 @@ typedef struct spawn_req {
 } spawn_req;
 
 /* Create a process running `path`.  Returns its pid, or -1 with errno. */
-pid_t sys_spawn(const spawn_req *rq);
+[[nodiscard]] pid_t sys_spawn(const spawn_req *rq);
 bool sys_spawn_gives_tty(void);
 
 /* Like pipe(), dup-above-min and open(), with close-on-exec set. */
-int sys_pipe(int fd[2]);
-int sys_dupfd(int fd, int min);
-int sys_open(const char *path, int flags, mode_t mode);
+[[nodiscard]] int sys_pipe(int fd[2]);
+[[nodiscard]] int sys_dupfd(int fd, int min);
+[[nodiscard]] int sys_open(const char *path, int flags, mode_t mode);
 
 /* Returns the mask of descriptors 0..SYS_NFD-1 open at startup. */
 unsigned sys_init(void);
@@ -70,7 +70,7 @@ bool sys_setid(void);
  * @brief Give up any capabilities the shell holds (Linux; elsewhere a no-op).
  * @return false if some are still held afterwards.
  */
-bool sys_drop_caps(void);
+[[nodiscard]] bool sys_drop_caps(void);
 
 /* How much stack the shell may count on, in bytes; 0 if nothing bounds it. */
 size_t sys_stack_size(void);
@@ -95,7 +95,7 @@ const char *sys_strsignal(int sig);
 /**
  * @brief What a `_TAG_REDIR_*` variable asks for.
  */
-typedef enum tag_mode {
+typedef enum tag_mode : uint8_t {
     TAG_UNSET, /**< variable not set: the default behaviour */
     TAG_TXT,   /**< treat or tag as text */
     TAG_BIN,   /**< treat or tag as binary */
@@ -104,7 +104,7 @@ typedef enum tag_mode {
 /**
  * @brief Which standard stream a redirection is for.
  */
-typedef enum tag_stream { TAG_IN, TAG_OUT, TAG_ERR } tag_stream;
+typedef enum tag_stream : uint8_t { TAG_IN, TAG_OUT, TAG_ERR } tag_stream;
 
 /**
  * @brief The cached values of `_TAG_REDIR_IN`, `_OUT` and `_ERR`,
@@ -135,16 +135,16 @@ typedef struct sys_tag {
     char codeset[32]; /**< name of the CCSID, or "" */
 } sys_tag;
 
-int sys_tag_get(const char *path, sys_tag *tag);
-int sys_tag_get_fd(int fd, sys_tag *tag);
-int sys_tag_set(const char *path, const char *codeset, int text);
+[[nodiscard]] int sys_tag_get(const char *path, sys_tag *tag);
+[[nodiscard]] int sys_tag_get_fd(int fd, sys_tag *tag);
+[[nodiscard]] int sys_tag_set(const char *path, const char *codeset, int text);
 
 /* ---- MVS services (z/OS) --------------------------------------------- */
 
 /**
  * @brief Facts about the system, for the ZOS_* variables and the prompt.
  */
-typedef enum sys_info_kind {
+typedef enum sys_info_kind : uint8_t {
     SI_SYSNAME, /**< system (LPAR) name */
     SI_SYSPLEX, /**< sysplex name */
     SI_RELEASE, /**< z/OS version and release, "03.02" */
@@ -155,20 +155,21 @@ typedef enum sys_info_kind {
 const char *sys_info(sys_info_kind kind);
 
 bool sys_has_catalog(void);
-bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
-                      bool *truncated);
-bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg);
-bool sys_dd_names(mvs_name_fn *fn, void *arg);
-int sys_dd_info(const char *ddname, char *out, size_t outsz);
-int sys_dynalloc(const char *request, char *msg, size_t msglen);
+[[nodiscard]] bool sys_catalog_list(const char *filter, mvs_name_fn *fn,
+                                    void *arg, bool *truncated);
+[[nodiscard]] bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg);
+[[nodiscard]] bool sys_dd_names(mvs_name_fn *fn, void *arg);
+[[nodiscard]] int sys_dd_info(const char *ddname, char *out, size_t outsz);
+[[nodiscard]] int sys_dynalloc(const char *request, char *msg, size_t msglen);
 
 bool sys_is_mvs_path(const char *path);
 mvs_kind sys_mvs_stat(const char *path, bool want_kind);
 bool sys_mvs_access(const char *path, char op);
-int sys_mvs_open_in(const char *path, const char *tmpdir);
-int sys_mvs_open_out(const char *path, bool append, bool noclobber,
-                     const char *tmpdir, void **out);
+[[nodiscard]] int sys_mvs_open_in(const char *path, const char *tmpdir);
+[[nodiscard]] int sys_mvs_open_out(const char *path, bool append,
+                                   bool noclobber, const char *tmpdir,
+                                   void **out);
 int sys_mvs_out_fd(const void *out);
-bool sys_mvs_close_out(void *out, bool commit);
+[[nodiscard]] bool sys_mvs_close_out(void *out, bool commit);
 
 #endif

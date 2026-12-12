@@ -80,7 +80,7 @@ static bool eat(arith *a, char c) {
  * @return The value of the expression.
  */
 /** @brief How deep one variable's value may refer to another's. */
-constexpr int var_expr_max = 1024;
+static constexpr int var_expr_max = 1024;
 
 static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
                                         bool range) {
@@ -673,9 +673,9 @@ static const uint8_t aop_needs[] = {
 };
 
 /** @brief Longest compiled expression, in steps. */
-constexpr int acode_max = 256;
+static constexpr int acode_max = 256;
 /** @brief Deepest stack it may use. */
-constexpr int astack_max = 64;
+static constexpr int astack_max = 64;
 
 /** @brief State of one compilation. */
 typedef struct acomp {
@@ -1011,9 +1011,9 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
  */
 
 /** @brief Slots in the cache. */
-constexpr unsigned acache_slots = 64;
+static constexpr unsigned acache_slots = 64;
 /** @brief Longer texts are not cached. */
-constexpr size_t acache_text_max = 120;
+static constexpr size_t acache_text_max = 120;
 
 /** @brief One cached expression. */
 typedef struct acache {

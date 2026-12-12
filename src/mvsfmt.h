@@ -72,7 +72,7 @@ bool mvs_dsn_ok(const char *dsn);
 bool mvs_is_path(const char *path);
 
 /** @brief What an MVS name is, as `test` asks (sys_mvs_stat()). */
-typedef enum mvs_kind {
+typedef enum mvs_kind : uint8_t {
     MVSK_NONE,   /**< not there, or not something zash can tell exists */
     MVSK_EXISTS, /**< there, kind not asked for or not known */
     MVSK_SEQ,    /**< a sequential data set */
@@ -87,21 +87,22 @@ typedef struct mvs_parts {
     char member[9];             /**< what was in parentheses, or "" */
 } mvs_parts;
 
-bool mvs_split(const char *path, mvs_parts *out);
+[[nodiscard]] bool mvs_split(const char *path, mvs_parts *out);
 void csi_build(unsigned char *field, const char *filter);
-bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
-               void *arg);
-bool csi_search(const char *filter, csi_area *a, csi_call_fn *call, void *ctx,
-                mvs_name_fn *fn, void *arg, bool *truncated);
+[[nodiscard]] bool csi_parse(const unsigned char *work, size_t worklen,
+                             mvs_name_fn *fn, void *arg);
+[[nodiscard]] bool csi_search(const char *filter, csi_area *a,
+                              csi_call_fn *call, void *ctx, mvs_name_fn *fn,
+                              void *arg, bool *truncated);
 
 /* ---- PDS directories and the TIOT -------------------------------------- */
 
 /** @brief Size of a PDS directory block. */
 constexpr unsigned PDS_DIRBLK = 256;
 
-bool pds_parse_block(const unsigned char *blk, mvs_name_fn *fn, void *arg,
-                     bool *end);
-bool tiot_parse(const unsigned char *entries, size_t maxlen, mvs_name_fn *fn,
-                void *arg);
+[[nodiscard]] bool pds_parse_block(const unsigned char *blk, mvs_name_fn *fn,
+                                   void *arg, bool *end);
+[[nodiscard]] bool tiot_parse(const unsigned char *entries, size_t maxlen,
+                              mvs_name_fn *fn, void *arg);
 
 #endif

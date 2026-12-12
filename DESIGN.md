@@ -66,15 +66,20 @@ creation and character encoding.
   which is checked from time to time to keep the code honest. The
   z/OS XL C/C++ (`xlc`) is not a target.
 - What the code uses from C23: `[[noreturn]]`, `[[nodiscard]]`,
-  `[[fallthrough]]`, `static_assert`, `alignas`, `<stdbool.h>`,
+  `[[fallthrough]]`, `static_assert`, `alignas`, `constexpr`, `nullptr`,
+  fixed-underlying-type enums (`enum name : uint8_t`), `<stdbool.h>`,
   designated initialisers, compound literals, flexible array members,
   `static` array parameters. Standard-library additions newer than both
-  systems' libcs (`<stdbit.h>`, `<stdckdint.h>`) are not used.
+  systems' libcs (`<stdbit.h>`, `<stdckdint.h>`) are not included
+  directly; checked integer arithmetic (`zash_ckd_add`, `zash_ckd_sub`,
+  `zash_ckd_mul`) is provided in `src/shell.h` via
+  `__builtin_*_overflow`, which both Clang and IBM Open XL support.
 - Three attributes are used directly, as standard attributes:
   `[[noreturn]]` and `[[nodiscard]]` on declarations and
-  `[[fallthrough]]` in a `switch`. Two more, `UNREACHABLE()` and
-  `PRINTFLIKE` for format checking, remain macros in `shell.h` because
-  the standard has no spelling for them yet.
+  `[[fallthrough]]` in a `switch`. Every fallible function in a public
+  header carries `[[nodiscard]]` so ignored errors fail at compile time.
+  Two more, `UNREACHABLE()` and `PRINTFLIKE` for format checking, remain
+  macros in `shell.h` because the standard has no spelling for them yet.
 - Constants are `constexpr` where a typed constant is better: the
   IGGCSI00 work-area offsets and sizes, `MVS_DSN_MAX`, `CSI_WORK`,
   `PDS_DIRBLK`. A `constexpr` in C is a constant expression, so it can
@@ -83,7 +88,15 @@ creation and character encoding.
   `#if` reads, and sets of related integer constants, stay macros and
   anonymous `enum`s: `#if` cannot see a `constexpr`.
 - `nullptr` everywhere a null pointer constant is meant; `NULL` is not
-  used.
+  used. Unsafe C89 functions (`atoi`, `atol`, `sprintf`, `strcpy`,
+  `strcat`, `gets`, `scanf`, `alloca`) are forbidden.
+- **Safe C23 subset & formal-methods boundary:** Pure decoders,
+  matchers, formatters and platform helpers (`mvsfmt.c`, `pattern.c`,
+  `printf.c`, `sys_*.c`) avoid `setjmp`/`longjmp`, use explicit
+  `[[nodiscard]]` integer/boolean return codes, typed enums, and checked
+  arithmetic, and are verified with bounded model checking (**CBMC**,
+  `make cbmc`) and `clang-tidy` (`make tidy`) in CI alongside
+  ASan/UBSan/LSan and `libFuzzer`.
 - Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes
   -Wmissing-prototypes -Wconversion`, and the tree stays warning-free.
 
@@ -1135,28 +1148,28 @@ terminal that is the default (`jobs.c`).
      job control to a subshell's view.
    `tests/zash/cmdsub-forkless.sh` checks each of these against the
    forked path, which it must match line for line.
-8. Security hardening and documentation (in progress; see
+8. Security hardening and documentation (done; see
    [SECURITY.md](SECURITY.md)):
-   - Done: `FD_CLOEXEC` fallback in `sys_open()` on z/OS, `O_NOFOLLOW` +
+   - `FD_CLOEXEC` fallback in `sys_open()` on z/OS, `O_NOFOLLOW` +
      `fstat()` ownership check + 1 MiB cap in vi-mode `edit_read_tmp()`,
      pipe descriptor cleanup on `fork()` failure in `forkless_need_fork()`,
-     and clean signal/fd isolation in `tests/tools/runtest.c`.
-   - Next: add `libFuzzer` targets under `tests/fuzz/` for `parser.c`,
-     `expand.c`, `arith.c`, `pattern.c`, and `mvsfmt.c`, run as a short
-     ASan+UBSan gate in CI; pay down pre-existing `clang-tidy` warnings in
-     `var.c` so `make tidy` can be a hard CI gate.
-9. zopencommunity GA and ongoing z/OS polish (planned):
-   - Ship `v0.7` and connect `zopencommunity/zashport` with SHA-256
-     checksums on releases and `.pax.Z` artifacts.
-   - Clear remaining `VERIFY` notes in `src/sys_zos.c` and record a
-     baseline LE `RPTOPTS(ON) HEAPCHK(ON)` storage report.
-   - Short-TTL CSI prefix caching and inline truncation notices for MVS
-     tab completion; additional `zshellcheck` diagnostics for z/OS script
-     portability (`alloc` across subshells, tagged vs. untagged pipes).
-   - Run `zash` against top `zopencommunity` `.env`/`buildenv` scripts to
-     catch any remaining real-world compatibility gaps while keeping the
-     YAGNI bar strict.
-10. Shell-native z/OS scripting integrations (never duplicating ZOAU):
+     1 MiB width/precision cap in `src/printf.c`, and clean signal/fd
+     isolation in `tests/tools/runtest.c`.
+   - Six `libFuzzer` targets (`fuzz/mvsfmt.c`, `fuzz/pattern.c`,
+     `fuzz/parser.c`, `fuzz/arith.c`, `fuzz/printf.c`, `fuzz/expand.c`)
+     run under ASan+UBSan in CI via `make fuzz`, plus adversarial
+     regression tests in `tests/zash/security.sh`.
+9. zopencommunity GA and ongoing z/OS polish (in progress):
+   - Done: cleared all `VERIFY` notes in `src/sys_zos.c`, added CSI
+     prefix caching and inline truncation notices for MVS tab completion,
+     and verified 519/519 installed `zopencommunity` `.env` scripts
+     source cleanly under `zash`.
+   - Next: connect `zopencommunity/zashport` with SHA-256 checksums on
+     releases and `.pax.Z` artifacts, record a baseline LE
+     `RPTOPTS(ON) HEAPCHK(ON)` storage report, and add `zshellcheck`
+     diagnostics for z/OS script portability (`alloc` across subshells,
+     tagged vs. untagged pipes).
+10. Shell-native z/OS scripting integrations (done; never duplicating ZOAU):
     - **Scope boundary:** Anything that works well as an external command
       (dataset CRUD/listing, JCL submission, JES queries, operator commands)
       belongs to ZOAU (`dls`, `mls`, `dtouch`, `jsub`, `jls`, `opercmd`).
@@ -1176,6 +1189,14 @@ terminal that is the default (`jobs.c`).
         `fldata()`).
       - Quiet tag & open-FD tag predicates in `tag`: `-q` (exit 0/1 match)
         and `-u FD` (inspect an open descriptor via `fstat()`).
+11. Safe C23 subset and semi-formal verification:
+    - Enforce `[[nodiscard]]` on fallible public APIs, explicit fixed
+      underlying types on enums, portable checked-arithmetic helpers
+      (`zash_ckd_add`/`zash_ckd_sub`/`zash_ckd_mul`), zero `atoi()`,
+      and `make tidy` as a hard CI gate.
+    - Bounded model checking (**CBMC**, `make cbmc`) harnesses under
+      `formal/` for the pure, `setjmp`-free decoders and engines
+      (`mvsfmt.c`, `pattern.c`, `printf.c` bounds/parsing) run in CI.
 
 ## Open questions
 

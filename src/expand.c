@@ -105,7 +105,7 @@ typedef struct mvs_glob_ctx {
     size_t count;    /**< matches emitted so far (capped at mvs_glob_max) */
 } mvs_glob_ctx;
 
-constexpr size_t mvs_glob_max = 256;
+static constexpr size_t mvs_glob_max = 256;
 
 static void mvs_glob_cb(const char *name, char type, void *arg) {
     (void)type;

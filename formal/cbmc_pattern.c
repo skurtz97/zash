@@ -1,0 +1,82 @@
+/**
+ * @file cbmc_pattern.c
+ * @brief CBMC bounded model checking harness for src/pattern.c (pat_match).
+ *
+ * Proves absence of out-of-bounds reads, null dereferences, and undefined
+ * behaviour in shell glob and character-class matching over arbitrary
+ * symbolic patterns and input strings.
+ */
+#include "cbmc_compat.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdlib.h>
+
+#include "../src/expand.h"
+#include "../src/shell.h"
+
+#ifdef __CPROVER__
+char nondet_char(void);
+size_t nondet_size_t(void);
+#endif
+
+/* Minimal stubs for standalone verification of pattern.c. */
+options opt;
+arena scratch;
+uintptr_t stack_base;
+size_t stack_budget = (size_t)1 << 20;
+
+void *xmalloc(size_t n) {
+    void *p = malloc(n ? n : 1);
+    __CPROVER_assume(p != nullptr);
+    return p;
+}
+
+void *xrealloc(void *p, size_t n) {
+    void *q = realloc(p, n ? n : 1);
+    __CPROVER_assume(q != nullptr);
+    return q;
+}
+
+char *arena_strndup(arena *a, const char *s, size_t n) {
+    (void)a;
+    (void)s;
+    (void)n;
+    abort();
+}
+
+void sb_reserve(strbuf *sb, size_t need) {
+    (void)sb;
+    (void)need;
+    abort();
+}
+
+void sb_puts(strbuf *sb, const char *s) {
+    (void)sb;
+    (void)s;
+    abort();
+}
+
+int main(void) {
+    char pat[8];
+    char s[8];
+    size_t plen = nondet_size_t();
+    size_t slen = nondet_size_t();
+    __CPROVER_assume(plen < sizeof pat);
+    __CPROVER_assume(slen < sizeof s);
+
+    for (size_t i = 0; i < plen; i++) {
+        pat[i] = nondet_char();
+        __CPROVER_assume(pat[i] != '\0');
+    }
+    pat[plen] = '\0';
+
+    for (size_t i = 0; i < slen; i++) {
+        s[i] = nondet_char();
+        __CPROVER_assume(s[i] != '\0');
+    }
+    s[slen] = '\0';
+
+    (void)pat_match(pat, s, s + slen);
+    return 0;
+}

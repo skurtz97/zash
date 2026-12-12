@@ -169,8 +169,11 @@ static char *prompt_escapes(const char *raw) {
             if (gethostname(host, sizeof host) < 0)
                 host[0] = '\0';
             host[sizeof host - 1] = '\0';
-            if (*p == 'h')
-                host[strcspn(host, ".")] = '\0';
+            if (*p == 'h') {
+                char *dot = strchr(host, '.');
+                if (dot)
+                    *dot = '\0';
+            }
             put_protected(&sb, host);
             break;
         case 'u': {
@@ -193,10 +196,15 @@ static char *prompt_escapes(const char *raw) {
             if (*p == 'W') {
                 const char *slash = strrchr(pwd, '/');
                 put_protected(&sb, slash && slash[1] ? slash + 1 : pwd);
-            } else if (home && *home && !strncmp(pwd, home, strlen(home)) &&
-                       (pwd[strlen(home)] == '/' || !pwd[strlen(home)])) {
-                sb_putc(&sb, '~');
-                put_protected(&sb, pwd + strlen(home));
+            } else if (home && *home) {
+                size_t hlen = strlen(home);
+                if (strlen(pwd) >= hlen && !memcmp(pwd, home, hlen) &&
+                    (pwd[hlen] == '/' || !pwd[hlen])) {
+                    sb_putc(&sb, '~');
+                    put_protected(&sb, pwd + hlen);
+                } else {
+                    put_protected(&sb, pwd);
+                }
             } else {
                 put_protected(&sb, pwd);
             }
@@ -213,7 +221,9 @@ static char *prompt_escapes(const char *raw) {
                 if (gethostname(host, sizeof host) < 0)
                     host[0] = '\0';
                 host[sizeof host - 1] = '\0';
-                host[strcspn(host, ".")] = '\0';
+                char *dot = strchr(host, '.');
+                if (dot)
+                    *dot = '\0';
                 sys = host;
             }
             put_protected(&sb, sys);

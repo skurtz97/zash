@@ -44,7 +44,7 @@ char *edit_readline(const char *prompt, size_t *len);
  * "keys=action" word, reporting the problem itself and returning -1;
  * edit_bind_list() prints the action names, one per line.
  */
-int edit_bind(const char *spec);
+[[nodiscard]] int edit_bind(const char *spec);
 void edit_bind_list(void);
 
 /* ---- complete.c ------------------------------------------------------ */

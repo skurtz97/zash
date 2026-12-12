@@ -45,10 +45,16 @@ int cur_lineno;
 redirsave *redir_top;
 varscope *var_scope;
 
-void arith_unwind(void) {}
-void redir_unwind(redirsave *to) { (void)to; }
-void scope_unwind(varscope *to) { (void)to; }
-void trap_poll(void) {}
+void arith_unwind(void) {
+}
+void redir_unwind(redirsave *to) {
+    (void)to;
+}
+void scope_unwind(varscope *to) {
+    (void)to;
+}
+void trap_poll(void) {
+}
 bool interact_read(input_src *in) {
     (void)in;
     return false;
@@ -71,7 +77,9 @@ char *path_search(const char *name, const char *path, bool executable) {
 /* z/OS links the platform layer (for sys_input_cvt()); elsewhere the stack
  * budget falls back to util.c's default. */
 size_t sys_stack_size(void);
-size_t sys_stack_size(void) { return 0; }
+size_t sys_stack_size(void) {
+    return 0;
+}
 #endif
 
 /* ---- findings -------------------------------------------------------- */
@@ -164,7 +172,7 @@ static void print_findings(const char *file) {
         if (repeat)
             continue;
         unsigned lacks = f->lacks & targets;
-        const char *where = lacks == lacks_both ? "POSIX sh, z/OS sh"
+        const char *where = lacks == lacks_both    ? "POSIX sh, z/OS sh"
                             : lacks == lacks_posix ? "POSIX sh"
                                                    : "z/OS sh";
         out_printf(&out1, "%s:%d: %s (not in %s)\n", file, f->line, f->msg,
@@ -323,7 +331,8 @@ static void walk_parts(const wpart *p, int line, bool glob) {
             if (!glob || p->quoted)
                 break;
             for (size_t i = 0; i + 1 < p->u.lit.len; i++) {
-                if (p->u.lit.s[i + 1] == '(' && strchr("?*+@!", p->u.lit.s[i])) {
+                if (p->u.lit.s[i + 1] == '(' &&
+                    strchr("?*+@!", p->u.lit.s[i])) {
                     report(line, lacks_both, "extended glob pattern");
                     break;
                 }
@@ -391,12 +400,12 @@ static const char *const posix_opts[] = {
 
 /** @brief `set -o` names the z/OS /bin/sh knows (its own `set -o`). */
 static const char *const ibm_opts[] = {
-    "allexport", "bgnice",     "emacs",   "errexit",  "gmacs",
-    "ignoreeof", "interactive", "jdebug", "keyword",  "korn",
-    "logical",   "login",      "markdirs", "monitor", "noclobber",
-    "noexec",    "noglob",     "nolog",   "notify",   "nounset",
-    "pipecurrent", "privileged", "tdebug", "trackall", "verbose",
-    "vi",        "warnstopped", "xtrace",
+    "allexport",   "bgnice",      "emacs",    "errexit",  "gmacs",
+    "ignoreeof",   "interactive", "jdebug",   "keyword",  "korn",
+    "logical",     "login",       "markdirs", "monitor",  "noclobber",
+    "noexec",      "noglob",      "nolog",    "notify",   "nounset",
+    "pipecurrent", "privileged",  "tdebug",   "trackall", "verbose",
+    "vi",          "warnstopped", "xtrace",
 };
 
 /** @brief Is `name` one of `n` names? */
@@ -509,8 +518,8 @@ static void check_args(const char *name, const word *args, int line) {
             if (!w->next && !strcmp(name, "[") && a && !strcmp(a, "]"))
                 n--;
         }
-        const char *op = n == 3 && mid ? word_text(mid, buf, sizeof buf)
-                                       : nullptr;
+        const char *op =
+            n == 3 && mid ? word_text(mid, buf, sizeof buf) : nullptr;
         if (op && (!strcmp(op, "<") || !strcmp(op, ">")))
             report(line, lacks_ibm, "< or > in test");
     } else if (!strcmp(name, "alias")) {
@@ -563,8 +572,8 @@ static void walk_cond(const cond *c, int line) {
         if (mvs_file_test(op, c->a))
             report(line, lacks_both, "a file test on an MVS name");
     }
-    bool pattern = c->kind == CN_BINARY &&
-                   (c->op == CO_MATCH || c->op == CO_NOMATCH);
+    bool pattern =
+        c->kind == CN_BINARY && (c->op == CO_MATCH || c->op == CO_NOMATCH);
     if (c->a)
         walk_parts(c->a->parts, line, false);
     if (c->b)

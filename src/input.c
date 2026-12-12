@@ -211,10 +211,9 @@ int input_fill(void) {
  */
 void input_sync(void) {
     input_src *in = input;
-    if (in->seekable && in->p < in->end) {
-        if (lseek(in->fd, -(off_t)(in->end - in->p), SEEK_CUR) != (off_t)-1)
-            in->end = in->p;
-    }
+    if (in->seekable && in->p < in->end &&
+        lseek(in->fd, -(off_t)(in->end - in->p), SEEK_CUR) != (off_t)-1)
+        in->end = in->p;
 }
 
 /**

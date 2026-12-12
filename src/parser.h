@@ -101,7 +101,7 @@ void parser_restore(const void *state);
  * zshellcheck builds parser.c with ZASH_CHECK defined and implements
  * parser_note(); in zash PARSER_NOTE() is empty and costs nothing.
  */
-typedef enum parse_note {
+typedef enum parse_note : uint8_t {
     NOTE_ANSI_QUOTE, /**< `$'...'`, decoded as it is read */
 } parse_note;
 

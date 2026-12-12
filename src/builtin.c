@@ -304,15 +304,16 @@ static int b_unset(int argc, char **argv) {
     int i = 1;
     bool functions = false;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "-f"))
+        if (!strcmp(argv[i], "-f")) {
             functions = true;
-        else if (!strcmp(argv[i], "-v"))
+        } else if (!strcmp(argv[i], "-v")) {
             functions = false;
-        else if (!strcmp(argv[i], "--")) {
+        } else if (!strcmp(argv[i], "--")) {
             i++;
             break;
-        } else
+        } else {
             sh_error("unset: %s: bad option", argv[i]);
+        }
     }
     if (functions)
         forkless_need_fork(); /* the function table is not put back */

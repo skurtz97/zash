@@ -108,7 +108,7 @@ void var_hidden_restore(var_hidden *h);
  * @brief Field-splitting classes of a byte: not a separator, IFS white space,
  * or any other IFS character.
  */
-enum { IFS_NONE, IFS_SPACE, IFS_HARD };
+enum : unsigned char { IFS_NONE, IFS_SPACE, IFS_HARD };
 extern unsigned char ifs_class[256];
 extern char ifs_first; /**< separator for "$*"; '\0' if IFS is empty */
 

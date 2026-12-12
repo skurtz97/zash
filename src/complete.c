@@ -60,7 +60,7 @@ static void add(candidates *c, const char *head, const char *tail) {
     size_t hl = strlen(head);
     size_t tl = strlen(tail);
     char *s = xmalloc(hl + tl + 2);
-    memcpy(s, head, hl);
+    memcpy(s, head, hl + 1);
     memcpy(s + hl, tail, tl + 1);
     c->list[c->count++] = s;
 }
@@ -155,7 +155,7 @@ static void add_commands(candidates *c, const char *prefix) {
     alias_each(add_name, &x);
     const char *path = var_get("PATH");
     for (const char *p = path ? path : "";;) {
-        size_t len = strcspn(p, ":");
+        size_t len = *p ? strcspn(p, ":") : 0;
         arena_marker mark = arena_mark(&scratch);
         add_files(c, len ? arena_strndup(&scratch, p, len) : ".", "", prefix,
                   true);
@@ -354,7 +354,7 @@ static bool add_mvs(candidates *c, const char *typed, bool *truncated,
     *dsn_out = false;
     if (!sys_has_catalog())
         return false;
-    char up[128];
+    char up[128] = {0};
     size_t len = strlen(typed);
     if (len < 2) /* the caller checked for "//"; keep the contract visible */
         return false;

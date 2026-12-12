@@ -349,7 +349,9 @@ typedef struct test_entry {
 static bool test_next(FILE *f, test_entry *e) {
     char line[128];
     while (fgets(line, sizeof line, f)) {
-        line[strcspn(line, "\n")] = '\0';
+        char *nl = strchr(line, '\n');
+        if (nl)
+            *nl = '\0';
         const char *p = line;
         e->type = 'A';
         e->member[0] = '\0';
@@ -367,7 +369,9 @@ static bool test_next(FILE *f, test_entry *e) {
         char *paren = strchr(e->name, '(');
         if (paren && e->type == 'A') {
             *paren = '\0';
-            paren[strcspn(paren + 1, ")") + 1] = '\0';
+            char *close = strchr(paren + 1, ')');
+            if (close)
+                *close = '\0';
             snprintf(e->member, sizeof e->member, "%.8s", paren + 1);
             e->type = 'M';
         }

@@ -11,6 +11,7 @@
 
 #include "charset.h"
 
+#include <assert.h>
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
@@ -473,15 +474,15 @@ static int read_escape_digits(int base, int maxlen) {
     for (int i = 0; i < maxlen; i++) {
         int c = pgetc();
         int d;
-        if (c >= '0' && c <= '7')
+        if (c >= '0' && c <= '7') {
             d = c - '0';
-        else if (base == 16 && (c == '8' || c == '9'))
+        } else if (base == 16 && (c == '8' || c == '9')) {
             d = c - '0';
-        else if (base == 16 && c >= 'a' && c <= 'f')
+        } else if (base == 16 && c >= 'a' && c <= 'f') {
             d = 10 + (c - 'a');
-        else if (base == 16 && c >= 'A' && c <= 'F')
+        } else if (base == 16 && c >= 'A' && c <= 'F') {
             d = 10 + (c - 'A');
-        else {
+        } else {
             unget(c);
             break;
         }
@@ -897,8 +898,7 @@ static void read_word(int escaped) {
         isdigit((unsigned char)p->u.lit.s[0])) {
         int c = pgetc();
         if (c == '<' || c == '>') {
-            char digit[2] = {p->u.lit.s[0], '\0'};
-            read_redir_op(c, atoi(digit));
+            read_redir_op(c, p->u.lit.s[0] - '0');
             return;
         }
         unget(c);
@@ -1345,6 +1345,7 @@ static node *parse_simple(void) {
             rtail = &(*rtail)->next;
         } else if (t == T_WORD) {
             word *w = tok.word;
+            assert(w != nullptr);
             /* After "x=1" the command name is still to come, and a word
              * after a blank-ended alias is checked too ("sudo ll"). */
             bool name_pos =
@@ -2197,8 +2198,9 @@ static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
  */
 void parser_save(void *state) {
     parser_state *ps = state;
-    *ps = (parser_state){pa,        tok,     tok_pushed,       here_head,
-                         here_tail, in_cond, alias_ended_blank};
+    *ps = (parser_state){
+        pa, tok, tok_pushed, here_head, here_tail, in_cond, alias_ended_blank,
+    };
     if (here_tail == &here_head)
         ps->here_tail = nullptr;
     parser_reset();

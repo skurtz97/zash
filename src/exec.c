@@ -45,7 +45,7 @@ int dot_depth;
  * ksh93's limit.  The stack check (stack_low()) stays underneath, for a
  * small stack and for the recursion that is not counted.
  */
-constexpr int nest_max = 1024;
+static constexpr int nest_max = 1024;
 /** @brief run_input() levels in progress: `eval`, `.`, scripts. */
 static int input_depth;
 long stat_spawns;
@@ -2829,10 +2829,10 @@ int run_input(unsigned flags) {
          * that ignores it (ignoreeof, with SIGHUP ignored) would spin.
          * Ignore at most EOF_IGNORE_MAX in a row, as FreeBSD sh does.
          */
-        if (!eof)
+        if (!eof) {
             eofs_ignored = 0;
-        else if (recover && input->tty && eofs_ignored < EOF_IGNORE_MAX &&
-                 interact_refuse_eof()) {
+        } else if (recover && input->tty && eofs_ignored < EOF_IGNORE_MAX &&
+                   interact_refuse_eof()) {
             eofs_ignored++;
             input->eof = false; /* ^D ignored: prompt again */
             continue;
