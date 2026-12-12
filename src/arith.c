@@ -918,7 +918,7 @@ static int short_circuits(int bop, intmax_t x) {
  */
 static intmax_t run(const char *expr, const ainsn *code, int n) {
     arith a = {.p = expr, .expr = expr};
-    intmax_t st[astack_max];
+    intmax_t st[astack_max] = {0};
     size_t sp = 0;
     for (const ainsn *i = code; i < code + n; i++) {
         /* compile() made sure of it (emit()). */
@@ -948,9 +948,13 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
             break;
         }
         case A_ASSIGN:
+            if (sp < 1)
+                UNREACHABLE();
             assign(&a, i->u.name, i->nlen, st[sp - 1]);
             break;
         case A_OPASSIGN: {
+            if (sp < 1)
+                UNREACHABLE();
             intmax_t v = apply(&a, (binop)i->bop,
                                var_value(&a, i->u.name, i->nlen), st[sp - 1]);
             assign(&a, i->u.name, i->nlen, v);
@@ -958,37 +962,57 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
             break;
         }
         case A_NEG:
+            if (sp < 1)
+                UNREACHABLE();
             st[sp - 1] = wrap_sub(0, st[sp - 1]);
             break;
         case A_NOT:
+            if (sp < 1)
+                UNREACHABLE();
             st[sp - 1] = !st[sp - 1];
             break;
         case A_BNOT:
+            if (sp < 1)
+                UNREACHABLE();
             st[sp - 1] = ~st[sp - 1];
             break;
         case A_SC_BEGIN:
+            if (sp < 1)
+                UNREACHABLE();
             a.noeval += short_circuits(i->bop, st[sp - 1]);
             break;
         case A_SC_END:
+            if (sp < 2)
+                UNREACHABLE();
             a.noeval -= short_circuits(i->bop, st[sp - 2]);
             [[fallthrough]];
         case A_BIN:
+            if (sp < 2)
+                UNREACHABLE();
             sp--;
             st[sp - 1] = apply(&a, (binop)i->bop, st[sp - 1], st[sp]);
             break;
         case A_TERN_Q:
+            if (sp < 1)
+                UNREACHABLE();
             a.noeval += !st[sp - 1];
             break;
         case A_TERN_C:
+            if (sp < 2)
+                UNREACHABLE();
             a.noeval -= !st[sp - 2];
             a.noeval += st[sp - 2] != 0;
             break;
         case A_TERN_END:
+            if (sp < 3)
+                UNREACHABLE();
             a.noeval -= st[sp - 3] != 0;
             sp -= 2;
             st[sp - 1] = st[sp - 1] ? st[sp] : st[sp + 1];
             break;
         case A_POP:
+            if (sp < 1)
+                UNREACHABLE();
             sp--;
             break;
         }
