@@ -179,7 +179,7 @@ static intmax_t wrap_mul(intmax_t x, intmax_t y) {
  * @brief The binary operators, in no particular order (precedence comes from
  * scan_binop()).
  */
-typedef enum binop {
+typedef enum binop : uint8_t {
     OP_POW,
     OP_MUL,
     OP_DIV,

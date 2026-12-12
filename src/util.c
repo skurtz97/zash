@@ -736,12 +736,10 @@ static unsigned message_number(const char *fmt) {
  * where "not found" and the reason are.  The bounds count bytes as they
  * are shown: a control character takes two (out_shown()).
  */
-enum {
-    WARN_NAME_MAX = 512,
-    WARN_TEXT_MAX = 3072,
-    WARN_TEXT_HEAD = 2048,
-    WARN_TEXT_TAIL = 1000,
-};
+static constexpr size_t WARN_NAME_MAX = 512;
+static constexpr size_t WARN_TEXT_MAX = 3072;
+static constexpr size_t WARN_TEXT_HEAD = 2048;
+static constexpr size_t WARN_TEXT_TAIL = 1000;
 
 /**
  * @brief How many bytes out_shown() writes for `n` bytes of `s`.

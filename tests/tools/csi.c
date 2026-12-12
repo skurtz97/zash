@@ -24,7 +24,7 @@
 #include "mvsfmt.h"
 
 /** @brief Offsets in a CSI return work area (src/mvsfmt.c). */
-enum {
+enum : unsigned {
     WORK = 4096,       /**< size passed to csi_parse() */
     USDLN = 8,         /**< +8: bytes of return information used */
     FIRST = 14,        /**< offset of the first entry */

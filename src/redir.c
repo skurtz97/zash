@@ -37,7 +37,7 @@
 /**
  * @brief What a redirection turned out to refer to.
  */
-typedef enum resolved {
+typedef enum resolved : uint8_t {
     RK_ERROR,
     RK_FD,    /**< a newly opened descriptor, to be closed after use */
     RK_DUP,   /**< an existing descriptor number */
