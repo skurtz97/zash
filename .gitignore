@@ -5,7 +5,7 @@
 compile_commands.json
 tests/out/
 cov/
-/fuzz-mvsfmt
+/fuzz-*
 fuzz/corpus/
 crash-*
 __pycache__/
