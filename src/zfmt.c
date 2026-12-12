@@ -943,12 +943,20 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
         return false;
     }
 
-    bool ok = write_all(fd, data, len) && fchmod(fd, st.st_mode & 07777) == 0;
-    if (close(fd) < 0)
+    bool ok = true;
+    /* On z/OS, restore the original tag BEFORE writing and enable conversion
+     * on fd so an IBM-1047-tagged script is converted back to EBCDIC on write.
+     */
+    if (has_tag && tag.codeset[0] != '\0') {
+        ok = sys_tag_set(tmp, tag.codeset, tag.text ? 1 : 0) == 0;
+#ifdef __MVS__
+        if (ok)
+            sys_input_cvt(fd);
+#endif
+    }
+    if (ok && (!write_all(fd, data, len) || fchmod(fd, st.st_mode & 07777) < 0))
         ok = false;
-
-    if (ok && has_tag && tag.codeset[0] != '\0' &&
-        sys_tag_set(tmp, tag.codeset, tag.text ? 1 : 0) < 0)
+    if (close(fd) < 0)
         ok = false;
     if (ok && rename(tmp, path) < 0)
         ok = false;
