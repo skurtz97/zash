@@ -1195,8 +1195,9 @@ terminal that is the default (`jobs.c`).
       (`zash_ckd_add`/`zash_ckd_sub`/`zash_ckd_mul`), zero `atoi()`,
       and `make tidy` as a hard CI gate.
     - Bounded model checking (**CBMC**, `make cbmc`) harnesses under
-      `formal/` for the pure, `setjmp`-free decoders and engines
-      (`mvsfmt.c`, `pattern.c`, `printf.c` bounds/parsing) run in CI.
+      `formal/` for the pure, `setjmp`-free decoders and core helpers
+      (`mvsfmt.c`, `util.c`) run in CI alongside the 6 `libFuzzer`
+      targets (`mvsfmt`, `pattern`, `parser`, `arith`, `printf`, `expand`).
 
 ## Open questions
 
