@@ -14,7 +14,7 @@
 
 #include "exec.h"
 #include "var.h"
-#include "zbc.h"
+#include "bytecode.h"
 #include "interact.h"
 #include "parser.h"
 

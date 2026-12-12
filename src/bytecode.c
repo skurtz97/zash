@@ -1,5 +1,5 @@
 /**
- * @file zbc.c
+ * @file bytecode.c
  * @brief Binary IR (.zashc) encoder, decoder, and disassembler.
  *
  * Wire format (all integers explicit little-endian for x86-64 <-> s390x
@@ -13,7 +13,7 @@
  *   [16 .. 16+strtab_len-1]  string pool (NUL-terminated strings)
  *   [16+strtab_len .. EOF]   tagged AST stream
  */
-#include "zbc.h"
+#include "bytecode.h"
 
 #include <errno.h>
 #include <stdio.h>

@@ -1,5 +1,5 @@
 /**
- * @file zbc.h
+ * @file bytecode.h
  * @brief Binary IR (.zashc) serialization, loading, and disassembly.
  *
  * A `.zashc` file is a pre-parsed, endian-independent binary representation

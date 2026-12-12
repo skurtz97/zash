@@ -135,17 +135,17 @@ AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
-       src/parser.h src/shell.h src/sys.h src/var.h src/zbc.h
+       src/parser.h src/shell.h src/sys.h src/var.h src/bytecode.h
 COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
          src/interact.c src/jobs.c src/main.c src/mvsfmt.c src/parser.c src/pattern.c \
          src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
-         src/util.c src/var.c src/edit_builtin.c src/zbc.c
+         src/util.c src/var.c src/edit_builtin.c src/bytecode.c
 OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
        src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
        src/interact.o src/jobs.o src/main.o src/mvsfmt.o src/parser.o src/pattern.o \
        src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
-       src/util.o src/var.o src/edit_builtin.o src/zbc.o src/sys_$(SYS).o
+       src/util.o src/var.o src/edit_builtin.o src/bytecode.o src/sys_$(SYS).o
 
 # z/OS builds zash with IBM Open XL (ibm-clang, not clang) and without
 # posix_spawn, so plain `make` builds the z/OS release build + tools there.
@@ -213,7 +213,7 @@ zashfmt-asan: $(FMT_SRC) $(HDRS)
 	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(FMT_SRC) $(LDLIBS)
 
 # zashc: Lua-style (luac) binary compiler emitting portable .zashc IR.
-ZASHC_SRC = tools/zashc.c src/zbc.c src/parser.c src/util.c src/alias.c \
+ZASHC_SRC = tools/zashc.c src/bytecode.c src/parser.c src/util.c src/alias.c \
             src/input.c src/mvsfmt.c
 
 zashc: $(ZASHC_SRC) $(HDRS)

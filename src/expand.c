@@ -21,6 +21,7 @@
 #include "shell.h"
 #include "sys.h"
 #include "var.h"
+#include "zvec.h"
 
 /**
  * @brief What an expansion is producing.
@@ -325,14 +326,8 @@ static void put_field_bytes(expansion *x, const char *s, size_t n,
     x->mask.len += n;
     x->have = true;
     x->sep = SEP_NONE;
-    if (unquoted && !x->glob) {
-        for (size_t i = 0; i < n; i++) {
-            if (s[i] == '*' || s[i] == '?' || s[i] == '[' || s[i] == '(') {
-                x->glob = true;
-                break;
-            }
-        }
-    }
+    if (unquoted && !x->glob && zvec_has_any4(s, n, '*', '?', '[', '('))
+        x->glob = true;
 }
 
 /**

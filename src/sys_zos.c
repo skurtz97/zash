@@ -33,6 +33,7 @@
 
 #include "charset.h"
 #include "sys.h"
+#include "zvec.h"
 
 /* IGGCSI00 and BPXWDY2 are AMODE 31 OS-linkage modules.  Under -m64 they are
  * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.S)
@@ -391,12 +392,11 @@ void sys_tmp_tag(int fd) {
 static int sniff_ccsid(int fd) {
     unsigned char buf[512];
     ssize_t n = pread(fd, buf, sizeof buf, 0);
-    int nl_e = 0;
-    int nl_a = 0;
-    for (ssize_t i = 0; i < n; i++) {
-        nl_e += buf[i] == 0x15;
-        nl_a += buf[i] == 0x0a;
-    }
+    if (n <= 0)
+        return 0;
+    bool nl_e = false;
+    bool nl_a = false;
+    zvec_has_pair(buf, (size_t)n, 0x15, 0x0a, &nl_e, &nl_a);
     if (nl_e && !nl_a)
         return 1047;
     if (nl_a && !nl_e)
