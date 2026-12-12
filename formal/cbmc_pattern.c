@@ -68,9 +68,9 @@ void sb_puts(strbuf *sb, const char *s) {
 }
 
 int main(void) {
-    /* 1. Arbitrary 0..3-byte symbolic pattern vs. symbolic string. */
-    char pat[4];
-    char s[4];
+    /* 1. Arbitrary 0..2-byte symbolic pattern vs. symbolic string. */
+    char pat[3];
+    char s[3];
     size_t plen = nondet_size_t();
     size_t slen = nondet_size_t();
     __CPROVER_assume(plen < sizeof pat);

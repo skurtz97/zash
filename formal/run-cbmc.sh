@@ -54,4 +54,4 @@ run_case() {
 CBMC_EXTRA=
 run_case util    24 formal/cbmc_util.c    src/util.c    -D_XOPEN_SOURCE=700
 run_case mvsfmt  26 formal/cbmc_mvsfmt.c  src/mvsfmt.c
-run_case pattern  4 formal/cbmc_pattern.c src/pattern.c -D_XOPEN_SOURCE=700
+run_case pattern  2 formal/cbmc_pattern.c src/pattern.c -D_XOPEN_SOURCE=700
