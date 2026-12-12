@@ -967,7 +967,7 @@ static size_t first_diff_line(const char *a, size_t alen, const char *b,
         }
     }
 #ifdef __MVS__
-    sys_input_cvt(fd, is_stdin);
+    sys_input_cvt(fd);
 #endif
 
     size_t srclen = 0;
