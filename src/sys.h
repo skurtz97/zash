@@ -152,6 +152,9 @@ typedef enum sys_info_kind : uint8_t {
     SI_RELEASE,      /**< z/OS version and release, "03.02" */
     SI_ASID,         /**< address space ID of the shell, 4 hex digits */
     SI_JOBNAME,      /**< job name of the shell's address space */
+    SI_JOBID,        /**< JES job ID (ASCBASSB -> ASSBJSAB -> JSABJBID) */
+    SI_SMFID,        /**< SMF system ID (CVTSMCA -> SMCASID) */
+    SI_IPLVOL,       /**< SYSRES IPL volume serial (CVTSYSAD -> UCBVOLI) */
     SI_MAXPROCSYS,   /**< BPXPRMxx MAXPROCSYS (cached, 10m TTL) */
     SI_MAXPROCUSER,  /**< BPXPRMxx MAXPROCUSER (cached, 10m TTL) */
     SI_MAXFILEPROC,  /**< BPXPRMxx MAXFILEPROC (cached, 10m TTL) */

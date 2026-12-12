@@ -634,6 +634,29 @@ const char *sys_info(sys_info_kind kind) {
         mvs_name(name, 8, buf);
         break;
     }
+    case SI_JOBID: {
+        const unsigned char *assb = ptr31((uintptr_t)(ascb + 0x150));
+        const unsigned char *jsab =
+            assb ? ptr31((uintptr_t)(assb + 0xa8)) : nullptr;
+        if (!jsab)
+            return "";
+        mvs_name(jsab + 0x14, 8, buf); /* JSABJBID (MVS Data Areas v3) */
+        break;
+    }
+    case SI_SMFID: {
+        const unsigned char *smca = ptr31((uintptr_t)(cvt + 0xc4));
+        if (!smca)
+            return "";
+        mvs_name(smca + 0x10, 4, buf); /* SMCASID (MVS Data Areas v4) */
+        break;
+    }
+    case SI_IPLVOL: {
+        const unsigned char *ucb = ptr31((uintptr_t)(cvt + 0x30));
+        if (!ucb)
+            return "";
+        mvs_name(ucb + 0x1c, 6, buf); /* UCBVOLI in SYSRES UCB common seg */
+        break;
+    }
     case SI_MAXPROCSYS:
     case SI_MAXPROCUSER:
     case SI_MAXFILEPROC:
@@ -1463,6 +1486,31 @@ int sys_mvs_out_fd(const void *out) {
 }
 
 /**
+ * @brief Format z/OS `__amrc` SVC 99 / VSAM RPL / MVS I/O diagnostic suffix
+ *        for actionable error messages (empty string if no MVS error is set).
+ */
+static void mvs_amrc_detail(char *buf, size_t sz) {
+    buf[0] = '\0';
+    const __amrc_type *am = __amrc;
+    if (!am || am->__last_op == __IO_INIT)
+        return;
+    unsigned op = am->__last_op;
+    if (op == __SVC99_ALLOC || op == __SVC99_ALLOC_NEW ||
+        op == __SVC99_UNALLOC) {
+        if (am->__code.__alloc.__svc99_error || am->__code.__alloc.__svc99_info)
+            snprintf(buf, sz, " (SVC99 error=0x%04X info=0x%04X)",
+                     am->__code.__alloc.__svc99_error,
+                     am->__code.__alloc.__svc99_info);
+    } else if (op >= __VSAM_OPEN_FAIL) {
+        snprintf(buf, sz, " (VSAM op=%u rc=%u fdbk=%u)", op,
+                 am->__code.__feedback.__rc, am->__code.__feedback.__fdbk);
+    } else if (am->__code.__error != 0) {
+        snprintf(buf, sz, " (MVS op=%u code=0x%08X)", op,
+                 (unsigned)am->__code.__error);
+    }
+}
+
+/**
  * @brief Write newline-delimited lines from `src_fd` as individual VSAM
  *        records (IBM-1047, without trailing '\n').
  */
@@ -1518,8 +1566,10 @@ static bool mvs_write_records(int src_fd, FILE *f, const char *path) {
                 mvs_to_ebcdic(line, len);
                 if (fwrite(line, 1, len, f) != len) {
                     int e = errno;
-                    sh_warn("cannot write %s: %s", path,
-                            strerror(e ? e : EIO));
+                    char detail[64];
+                    mvs_amrc_detail(detail, sizeof detail);
+                    sh_warn("cannot write %s: %s%s", path,
+                            strerror(e ? e : EIO), detail);
                     ok = false;
                     goto quit;
                 }
@@ -1531,7 +1581,10 @@ static bool mvs_write_records(int src_fd, FILE *f, const char *path) {
         mvs_to_ebcdic(line, len);
         if (fwrite(line, 1, len, f) != len) {
             int e = errno;
-            sh_warn("cannot write %s: %s", path, strerror(e ? e : EIO));
+            char detail[64];
+            mvs_amrc_detail(detail, sizeof detail);
+            sh_warn("cannot write %s: %s%s", path, strerror(e ? e : EIO),
+                    detail);
             ok = false;
         }
     }
@@ -1566,7 +1619,11 @@ bool sys_mvs_close_out(void *out, bool commit) {
         record_mode = f != nullptr;
     }
     if (!f) {
-        sh_warn("cannot create %s: %s", h->path, strerror(errno));
+        int e = errno;
+        char detail[64];
+        mvs_amrc_detail(detail, sizeof detail);
+        sh_warn("cannot create %s: %s%s", h->path, strerror(e ? e : EIO),
+                detail);
         ok = false;
         goto quit;
     }
