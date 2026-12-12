@@ -78,7 +78,9 @@ int main(void) {
 
     for (size_t i = 0; i < plen; i++) {
         pat[i] = nondet_char();
-        __CPROVER_assume(pat[i] != '\0');
+        /* Exclude '(' here so extglob mutual recursion doesn't blow up symex;
+         * extglob paths are verified directly below on symbolic subjects. */
+        __CPROVER_assume(pat[i] != '\0' && pat[i] != '(');
     }
     pat[plen] = '\0';
 
