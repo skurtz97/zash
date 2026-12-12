@@ -34,7 +34,7 @@ written but not yet verified on z/OS, it says so.
 16. [Testing](#testing)
 17. [Deliberate differences from other shells](#deliberate-differences-from-other-shells)
 18. [Extensions](#extensions)
-19. [zshellcheck](#zshellcheck)
+19. [zashcheck](#zashcheck)
 20. [The interactive layer](#the-interactive-layer)
 21. [Job control](#job-control)
 22. [Roadmap](#roadmap)
@@ -155,7 +155,7 @@ One directory, one module per file, each with a narrow header.
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O) |
 | `zos_os31.S` | `RMODE 31` HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
 | `main.c` | startup, options, exit |
-| `zshellcheck.c` | the portability checker, a separate program ([zshellcheck](#zshellcheck)) |
+| `zashcheck.c` | the portability checker, a separate program ([zashcheck](#zashcheck)) |
 
 Everything except `sys_zos.c` compiles and runs on Linux. That is a
 design constraint, not a convenience: it is what lets the sanitizers and
@@ -514,7 +514,7 @@ Code outside `sys_*.c` tests `SYS_MVS`, a compile-time 0 or 1, so the
 Linux build compiles the z/OS-only branches away entirely.
 
 It compiles and runs on z/OS. `make` (the default release build on z/OS) builds
-64-bit XPLINK ASCII `./zash`, `./zshellcheck` (`tools/zshellcheck.c`), and
+64-bit XPLINK ASCII `./zash`, `./zashcheck` (`tools/zashcheck.c`), and
 `./zashfmt` (`tools/zashfmt.c`) with `ibm-clang` -- the exact build `zopen` uses
 (EBCDIC builds have been deprecated and removed).
 `tests/zos/*` drive spawn, pipes, the environment handed to `spawn()`,
@@ -960,9 +960,9 @@ nothing measurable. Concretely:
   does not: no script in the corpus uses them, and `-p` would have to
   ignore `ENV`, `PATH` and the exported environment to mean anything.
 
-## zshellcheck
+## zashcheck
 
-`zshellcheck` (`tools/zshellcheck.c`) reports what in a script POSIX.1-2024
+`zashcheck` (`tools/zashcheck.c`) reports what in a script POSIX.1-2024
 sh or the z/OS `/bin/sh` lacks. It is zash's parser (`parser.c`,
 `input.c`, `alias.c`, `util.c`) with its own `main()`, built as a separate
 program so that zash carries none of it. It runs nothing: it parses the
@@ -976,7 +976,7 @@ whole file and walks the tree.
   zash's `parser.o` is the same machine code with or without the hook.
 - The shell-core symbols the shared files reach (error unwinding, `PATH`
   lookup for `alias -t`, interactive input) have one-line definitions in
-  `zshellcheck.c`, so the evaluator is not linked.
+  `zashcheck.c`, so the evaluator is not linked.
 - A function the script defines is not reported as the builtin of the
   same name from its definition on.
 
@@ -1106,7 +1106,7 @@ terminal that is the default (`jobs.c`).
    - A bare `//DSN` is not given the TSO prefix: redirection and
      completion do not guess the high-level qualifier either
      (`mvs_is_path()`), and the three agree on which names are MVS names.
-   `zshellcheck` reports a file test on a literal MVS name, since the IBM
+   `zashcheck` reports a file test on a literal MVS name, since the IBM
    shell answers it false.
 7. Tuning: profile on z/OS, and use HLASM where it is justified.
    First finding, and the largest: Language Environment's 64-bit
@@ -1167,7 +1167,7 @@ terminal that is the default (`jobs.c`).
      source cleanly under `zash`.
    - Next: connect `zopencommunity/zashport` with SHA-256 checksums on
      releases and `.pax.Z` artifacts, record a baseline LE
-     `RPTOPTS(ON) HEAPCHK(ON)` storage report, and add `zshellcheck`
+     `RPTOPTS(ON) HEAPCHK(ON)` storage report, and add `zashcheck`
      diagnostics for z/OS script portability (`alloc` across subshells,
      tagged vs. untagged pipes).
 10. Shell-native z/OS scripting integrations (done; never duplicating ZOAU):

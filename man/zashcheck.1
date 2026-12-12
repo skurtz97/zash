@@ -1,10 +1,10 @@
 .\" SPDX-License-Identifier: MIT
 .\" SPDX-FileCopyrightText: 2026 Sean Kurtz
 .Dd December 4, 2026
-.Dt ZSHELLCHECK 1
+.Dt ZASHCHECK 1
 .Os
 .Sh NAME
-.Nm zshellcheck
+.Nm zashcheck
 .Nd report what in a shell script POSIX sh or the z/OS /bin/sh would not run
 .Sh SYNOPSIS
 .Nm
@@ -205,7 +205,7 @@ A syntax error is reported as
 reports it, after what was found before it.
 .Sh EXAMPLES
 .Bd -literal -offset indent
-$ zshellcheck -t ibm deploy.sh
+$ zashcheck -t ibm deploy.sh
 deploy.sh:12: (( )) arithmetic command (not in z/OS sh)
 deploy.sh:30: set -o pipefail (not in z/OS sh)
 .Ed

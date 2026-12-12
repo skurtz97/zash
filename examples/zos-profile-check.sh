@@ -1,6 +1,6 @@
 #!/usr/bin/env zash
 # zos-profile-check.sh: Validate /etc/profile or ~/.zashrc syntax and lint rules
-# with zash -n and zshellcheck before activating changes (prevents SSH lockouts).
+# with zash -n and zashcheck before activating changes (prevents SSH lockouts).
 #
 # Usage: zos-profile-check.sh [FILE ...]
 set -eu
@@ -9,7 +9,7 @@ if [ $# -eq 0 ]; then
     set -- /etc/profile "$HOME/.zashrc"
 fi
 
-chk=${ZSHELLCHECK:-zshellcheck}
+chk=${ZASHCHECK:-zashcheck}
 failed=0
 
 for f in "$@"; do

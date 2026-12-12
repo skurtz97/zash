@@ -1,6 +1,6 @@
 #!/usr/bin/env zash
 # unix-ci-script-lint.sh: Check formatting and lint all shell scripts in a
-# directory using zashfmt and zshellcheck (suitable for pre-commit or CI).
+# directory using zashfmt and zashcheck (suitable for pre-commit or CI).
 #
 # Usage: unix-ci-script-lint.sh [DIR]
 set -eu
@@ -12,7 +12,7 @@ if [ ! -d "$dir" ]; then
 fi
 
 fmt_bin=${ZASHFMT:-zashfmt}
-chk_bin=${ZSHELLCHECK:-zshellcheck}
+chk_bin=${ZASHCHECK:-zashcheck}
 failed=0
 
 for script in "$dir"/*.sh; do
@@ -29,4 +29,4 @@ if [ "$failed" -ne 0 ]; then
     printf 'Script checks failed\n' >&2
     exit 1
 fi
-printf 'All scripts in %s passed zashfmt and zshellcheck\n' "$dir"
+printf 'All scripts in %s passed zashfmt and zashcheck\n' "$dir"

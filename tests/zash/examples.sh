@@ -2,7 +2,7 @@
 Z=${ZASH:-$TESTS/../zash}
 EX=$TESTS/../examples
 F=${ZASHFMT:-$TESTS/../zashfmt}
-C=${ZSHELLCHECK:-$TESTS/../zshellcheck}
+C=${ZASHCHECK:-$TESTS/../zashcheck}
 
 [ -x "$Z" ] || exit 77
 
@@ -49,7 +49,7 @@ fi
 EOF
 chmod +x "$mock/submit" "$mock/tsocmd" "$mock/iconv" "$mock/chtag" "$mock/ls"
 
-# 1. All non-ZOAU examples pass zashfmt -d and zshellcheck -t lint
+# 1. All non-ZOAU examples pass zashfmt -d and zashcheck -t lint
 if [ -x "$F" ] && [ -x "$C" ]; then
     lint_rc=0
     for s in "$EX"/*.sh; do

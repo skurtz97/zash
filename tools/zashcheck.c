@@ -1,6 +1,6 @@
 /**
- * @file zshellcheck.c
- * @brief zshellcheck: report what in a script POSIX sh or the z/OS /bin/sh
+ * @file zashcheck.c
+ * @brief zashcheck: report what in a script POSIX sh or the z/OS /bin/sh
  *        would not run.
  *
  * zash runs POSIX scripts and the Korn shell constructs z/OS scripts use,
@@ -122,7 +122,7 @@ static void report(int line, unsigned lacks, const char *msg) {
         size_t bytes = 0;
         if ((capfound && zash_ckd_mul(&next_cap, capfound, (size_t)2)) ||
             zash_ckd_mul(&bytes, next_cap, sizeof *found)) {
-            out_printf(&out2, "zshellcheck: out of memory\n");
+            out_printf(&out2, "zashcheck: out of memory\n");
             exit_shell(2);
         }
         capfound = next_cap;
@@ -1685,7 +1685,7 @@ static void walk(const node *n) {
     bool is_stdin = !strcmp(path, "-");
     int fd = is_stdin ? 0 : open(path, O_RDONLY);
     if (fd < 0) {
-        out_printf(&out2, "zshellcheck: %s: %s\n", path, strerror(errno));
+        out_printf(&out2, "zashcheck: %s: %s\n", path, strerror(errno));
         out_flush(&out2);
         return 2;
     }
@@ -1740,7 +1740,7 @@ static void walk(const node *n) {
 
 /** @brief Print the usage message. */
 static void usage(output *o) {
-    out_puts(o, "usage: zshellcheck [-W] [-t posix|ibm|all|lint] [file...]\n");
+    out_puts(o, "usage: zashcheck [-W] [-t posix|ibm|all|lint] [file...]\n");
 }
 
 /**

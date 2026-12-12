@@ -1,14 +1,14 @@
-# zshellcheck reports what in a script POSIX sh or the z/OS /bin/sh lacks,
-# from zash's own parser.  zshellcheck-input.txt has each construct it
+# zashcheck reports what in a script POSIX sh or the z/OS /bin/sh lacks,
+# from zash's own parser.  zashcheck-input.txt has each construct it
 # knows, then portable ones that must not be reported.
-C=${ZSHELLCHECK:-$TESTS/../zshellcheck}
+C=${ZASHCHECK:-$TESTS/../zashcheck}
 [ -x "$C" ] || exit 77
 cd "$TESTS/zash" || exit 1
 
-"$C" zshellcheck-input.txt
+"$C" zashcheck-input.txt
 echo "status $?"
-echo "posix only: $("$C" -t posix zshellcheck-input.txt | wc -l | tr -d ' ')"
-echo "ibm only: $("$C" -tibm zshellcheck-input.txt | wc -l | tr -d ' ')"
+echo "posix only: $("$C" -t posix zashcheck-input.txt | wc -l | tr -d ' ')"
+echo "ibm only: $("$C" -tibm zashcheck-input.txt | wc -l | tr -d ' ')"
 
 printf 'echo ok\nx=$((1 + 2))\n' | "$C"
 echo "portable: $?"

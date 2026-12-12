@@ -26,7 +26,7 @@ export ZOPEN_DONT_ADD_ZOSLIB_DEP="1"
 # Works with both POSIX /bin/make and GNU make; no autotools.
 export ZOPEN_CONFIGURE="skip"
 # Do not pass zopen's CC/CFLAGS/LDFLAGS/LDLIBS to make.  On z/OS `make`
-# builds the release 64-bit ASCII zash, zshellcheck, and zashfmt using its own
+# builds the release 64-bit ASCII zash, zashcheck, and zashfmt using its own
 # ZCC/ZCFLAGS and ignores all of them but LDLIBS; with zoslib ever added as a
 # dependency, LDLIBS alone would link zoslib's startup code without its headers.
 export ZOPEN_MAKE_MINIMAL="1"

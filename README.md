@@ -55,7 +55,7 @@ line, and the ksh88 constructs z/OS scripts use (`print`, `whence`,
 `typeset`, `function f { }`, `[[ ]]`, `let`, `select`, aliases, `trap
 ... ERR`, `read -u`) are all here, so a script written for the IBM shell
 runs under zash unchanged.  (`(( ))` and `read -t` are here too, but the
-IBM shell has neither: `zshellcheck` below says what it lacks.) Where the two do differ, it is because the IBM
+IBM shell has neither: `zashcheck` below says what it lacks.) Where the two do differ, it is because the IBM
 shell departs from POSIX, or because the feature is one zash declines;
 [Deliberate differences](DESIGN.md#deliberate-differences-from-other-shells)
 says which, and `bench/README.md` records every difference the two shells
@@ -137,7 +137,7 @@ make docs            # that, plus HTML and PDF of this file and DESIGN.md
 make spec            # docs/zash-spec.pdf, typeset with typst
 make other-docs      # spec and doc: the documentation tools z/OS lacks
 
-make                 # default release build: ./zash, ./zshellcheck, ./zashfmt
+make                 # default release build: ./zash, ./zashcheck, ./zashfmt
 make zos             # z/OS release build: 64-bit ASCII ./zash
 make zos-check       # z/OS: functional tests only, no sanitizers
 make zos-heapcheck   # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
@@ -178,13 +178,13 @@ checks to run before a pull request.
 
 ## Checking a script's portability
 
-`zshellcheck` reports what in a script POSIX sh or the z/OS `/bin/sh`
+`zashcheck` reports what in a script POSIX sh or the z/OS `/bin/sh`
 would not run, so that a script written under zash can be kept to what
 the old shell runs as well:
 
 ```sh
-$ make zshellcheck
-$ ./zshellcheck -t ibm deploy.sh
+$ make zashcheck
+$ ./zashcheck -t ibm deploy.sh
 deploy.sh:12: (( )) arithmetic command (not in z/OS sh)
 deploy.sh:30: set -o pipefail (not in z/OS sh)
 ```
@@ -193,9 +193,9 @@ It is a separate program built from zash's own parser; zash carries none
 of it. `-t posix` reports what POSIX.1-2024 sh lacks, `-t ibm` what the
 z/OS `/bin/sh` lacks, and the default both. What the IBM shell lacks was
 measured on z/OS, not taken from the ksh88 documentation
-([DESIGN.md](DESIGN.md#zshellcheck) has the list). Exit status 0 means
+([DESIGN.md](DESIGN.md#zashcheck) has the list). Exit status 0 means
 nothing was found, 1 that something was, 2 an error. See
-`man/zshellcheck.1`.
+`man/zashcheck.1`.
 
 ## Testing
 

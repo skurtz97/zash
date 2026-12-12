@@ -2,7 +2,7 @@
 
 Practical shell scripts written for **z/OS first** (z/OS UNIX, native MVS
 integration, and optional IBM ZOAU workflows), formatted with `zashfmt` and
-verified with `zshellcheck -t lint`.
+verified with `zashcheck -t lint`.
 
 ## z/OS-Specific Examples -- No ZOAU Required (19)
 
@@ -18,7 +18,7 @@ verified with `zshellcheck -t lint`.
 | [zos-ascii-ebcdic-convert.sh](zos-ascii-ebcdic-convert.sh) | Convert files between IBM-1047 and ISO8859-1/UTF-8 with `iconv` + `chtag` atomically |
 | [zos-ebcdic-shebang-scan.sh](zos-ebcdic-shebang-scan.sh) | Scan `*.sh` scripts for missing shebangs before running under `zash` |
 | [zos-parmlib-search.sh](zos-parmlib-search.sh) | Search across PARMLIB/PROCLIB members using `zash` MVS dataset paths |
-| [zos-profile-check.sh](zos-profile-check.sh) | Validate `/etc/profile` and `~/.zashrc` with `zash -n` and `zshellcheck` before activating |
+| [zos-profile-check.sh](zos-profile-check.sh) | Validate `/etc/profile` and `~/.zashrc` with `zash -n` and `zashcheck` before activating |
 | [zos-tmpdir-safe-scratch.sh](zos-tmpdir-safe-scratch.sh) | Run a command with `TMPDIR` under `${TMPDIR:-$HOME/tmp}` instead of filling `/tmp` TFS |
 | [zos-rexx-bridge.sh](zos-rexx-bridge.sh) | Invoke TSO commands via `tsocmd` cleanly from `zash` |
 | [zos-batch-bpxbatch-wrapper.sh](zos-batch-bpxbatch-wrapper.sh) | Standard `BPXBATCH` / `AOPBATCH` wrapper with timestamps and RC propagation |
@@ -52,7 +52,7 @@ normal `zash` test suite.
 | [unix-parallel-jobs.sh](unix-parallel-jobs.sh) | Bounded-concurrency job runner using background jobs and `wait` |
 | [unix-retry-backoff.sh](unix-retry-backoff.sh) | Exponential-backoff retry wrapper in pure POSIX shell |
 | [unix-dir-checksum-verify.sh](unix-dir-checksum-verify.sh) | Create and verify portable `cksum` manifests for release trees |
-| [unix-ci-script-lint.sh](unix-ci-script-lint.sh) | Pre-commit / CI gate running `zashfmt -d` and `zshellcheck -t lint` |
+| [unix-ci-script-lint.sh](unix-ci-script-lint.sh) | Pre-commit / CI gate running `zashfmt -d` and `zashcheck -t lint` |
 
 ## Verifying All Examples
 
