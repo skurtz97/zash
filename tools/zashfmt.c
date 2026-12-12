@@ -927,6 +927,10 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     bool ok = write_all(fd, data, len) && fchmod(fd, st.st_mode & 07777) == 0;
     if (close(fd) < 0)
         ok = false;
+#ifdef __MVS__
+    if (ok && sys_tag_set(tmp, "ISO8859-1", 1) < 0)
+        ok = false;
+#endif
     if (ok && rename(tmp, path) < 0)
         ok = false;
 
