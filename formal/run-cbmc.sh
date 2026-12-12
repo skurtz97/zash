@@ -9,7 +9,9 @@
 set -eu
 
 CBMC=${CBMC:-cbmc}
-CC=${CC:-cc}
+# Use gcc -E rather than clang -E: CBMC's C front-end expects GCC's glibc
+# floatn/builtin macros when parsing preprocessed .i files.
+CPP=${CBMC_CPP:-gcc}
 CBMCFLAGS="--bounds-check --pointer-check --div-by-zero-check \
     --signed-overflow-check --pointer-overflow-check --undefined-shift-check"
 
@@ -22,7 +24,7 @@ prep() {
     src=$1
     out=$2
     shift 2
-    "$CC" -E -D__CPROVER__ -D'nullptr=((void *)0)' \
+    "$CPP" -E -D__CPROVER__ -D'nullptr=((void *)0)' \
         -Isrc "$@" "$src" \
         | sed -E \
             -e 's/\[\[nodiscard\]\]//g' \
