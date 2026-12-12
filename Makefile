@@ -10,8 +10,8 @@
 # One flat makefile; the only make it runs again is `all`'s one-line
 # choice of build for the host.
 #
-#   make                  build ./zash (Linux: clang, posix_spawn;
-#                         z/OS: the ASCII z/OS build)
+#   make                  release build of ./zash, ./zshellcheck and ./zashfmt
+#                         (z/OS: 64-bit ASCII IBM Open XL; Linux: clang)
 #   make check            run the test suite against ./zash
 #   make asan             build ./zash-asan, run the suite under ASan + UBSan
 #   make valgrind         run the test suite under Valgrind
@@ -33,7 +33,7 @@
 #   make other-docs       spec and doc: the documentation tools z/OS lacks
 #   make docs             HTML and PDF of README.md and DESIGN.md, in build/docs/
 #
-#   make zos-ascii        z/OS default: 64-bit ASCII build of ./zash (IBM Open XL)
+#   make zos              z/OS release build of ./zash (64-bit ASCII, IBM Open XL)
 #   make zos-check        z/OS: the functional test suite (64-bit ASCII)
 #   make zos-heapcheck    z/OS: the same tests twice, under LE HEAPCHK
 #                         and then under LE HEAPZONES
@@ -61,7 +61,7 @@ WARN     = -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
 # low on purpose: inlined frames make their reports harder to read than the
 # few percent they would gain.
 OPT      = -O3
-CFLAGS   = $(CSTD) $(WARN) $(OPT) -g
+CFLAGS   = $(CSTD) $(WARN) $(OPT)
 CPPFLAGS = -D_XOPEN_SOURCE=700
 LDFLAGS  =
 SYS      = posix
@@ -81,7 +81,7 @@ ZICONV    = /bin/iconv
 # the linklist instead of the LPA.  With the run-time LPA-resident the two
 # widths cost the same, so the shell is built at the width IBM builds for.
 # bench/README.md and docs/investigation.md have the measurements.
-ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64
+ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64 -fzos-le-char-mode=ascii
 
 # _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
 # (_XOPEN_SOURCE 700 is not accepted).  _EXT: IBM extensions (fetch()).
@@ -143,13 +143,14 @@ OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
        src/util.o src/var.o src/edit_builtin.o src/sys_$(SYS).o
 
 # z/OS builds zash with IBM Open XL (ibm-clang, not clang) and without
-# posix_spawn, so plain `make` builds the ASCII z/OS build there.  z/OS make
-# is POSIX make, with no $(shell) and no conditionals, so the shell picks.
+# posix_spawn, so plain `make` builds the z/OS release build + tools there.
+# z/OS /bin/make is POSIX make (no $(shell), no conditionals), so the shell
+# picks.
 all:
-	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos-ascii zos-zshellcheck zos-zashfmt; $(MAKE) zash zshellcheck zashfmt
+	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos zos-zshellcheck zos-zashfmt; $(MAKE) zash zshellcheck zashfmt
 
-# The z/OS default build: 64-bit XPLINK, ASCII characters.  `make` and
-# `make zash` both land here on z/OS, so their recipe is zos-ascii's.
+# The z/OS default release build: 64-bit XPLINK, ASCII.  `make` and `make zash`
+# both land here on z/OS.
 #
 # POSIX make has no conditionals, so the shell picks the build instead.
 # The prerequisites are the sources rather than $(OBJS): objxlate does not
@@ -159,7 +160,7 @@ all:
 # no-op when everything is up to date.
 zash: $(COMMON) src/sys_$(SYS).c src/sys_zos.c $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
-	    $(MAKE) zos-ascii; \
+	    $(MAKE) zos; \
 	else \
 	    $(MAKE) zash-posix; \
 	fi
@@ -168,10 +169,9 @@ zash-posix: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o zash $(OBJS) $(LDLIBS)
 
 # zshellcheck: reports what in a script POSIX sh or the z/OS /bin/sh would
-# not run.  A separate program, built from zash's parser with ZASH_CHECK
-# defined and its own main; zash is not linked with any of it, and in zash
-# the parser's ZASH_CHECK hook compiles to nothing.
-CHECK_SRC = src/zshellcheck.c src/parser.c src/util.c src/alias.c src/input.c \
+# not run, plus ShellCheck-style bug and z/OS pitfall checks.  Built from
+# tools/zshellcheck.c and zash's parser with ZASH_CHECK defined.
+CHECK_SRC = tools/zshellcheck.c src/parser.c src/util.c src/alias.c src/input.c \
             src/mvsfmt.c
 
 zshellcheck: $(CHECK_SRC) $(HDRS)
@@ -182,16 +182,16 @@ zshellcheck: $(CHECK_SRC) $(HDRS)
 	fi
 
 zshellcheck-posix: $(CHECK_SRC) $(HDRS)
-	$(CC) $(CPPFLAGS) -DZASH_CHECK $(CFLAGS) $(LDFLAGS) -o zshellcheck \
+	$(CC) $(CPPFLAGS) -Isrc -DZASH_CHECK $(CFLAGS) $(LDFLAGS) -o zshellcheck \
 	    $(CHECK_SRC) $(LDLIBS)
 
 zshellcheck-asan: $(CHECK_SRC) $(HDRS)
-	$(CC) $(CPPFLAGS) -DZASH_CHECK $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
+	$(CC) $(CPPFLAGS) -Isrc -DZASH_CHECK $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
 	    $(CHECK_SRC) $(LDLIBS)
 
 # zashfmt: deterministic, lossless ASCII formatter for zash, POSIX, Korn and
 # similar shell scripts.  Pre-validates syntax with zash's parser.
-FMT_SRC = src/zashfmt.c src/parser.c src/util.c src/alias.c src/input.c \
+FMT_SRC = tools/zashfmt.c src/parser.c src/util.c src/alias.c src/input.c \
           src/mvsfmt.c
 
 zashfmt: $(FMT_SRC) $(HDRS)
@@ -202,10 +202,10 @@ zashfmt: $(FMT_SRC) $(HDRS)
 	fi
 
 zashfmt-posix: $(FMT_SRC) $(HDRS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o zashfmt $(FMT_SRC) $(LDLIBS)
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) $(LDFLAGS) -o zashfmt $(FMT_SRC) $(LDLIBS)
 
 zashfmt-asan: $(FMT_SRC) $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(FMT_SRC) $(LDLIBS)
+	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(FMT_SRC) $(LDLIBS)
 
 
 # Debug build: unoptimised, full debug info, separate binary.
@@ -267,7 +267,7 @@ listings: zos-debug zash-rdbg
 #   Debug-Debug      -O0 -g3   zash-dbg   dbx steps source
 #   Release-Debug    -O3 -g1   zash-rdbg  optimised, still debuggable
 #   Release-Release  -O3 -g0   zash       what ships: no debug data
-world: zos-ascii listings
+world: zos zos-zshellcheck zos-zashfmt listings
 	@ls -l zash zash-rdbg zash-dbg zash-dbg.lst zash-rdbg.lst
 
 # make zos-dbx ARGS='-c "echo hi"'
@@ -295,7 +295,7 @@ zos-dump: $(BIN)
 # Map the CSECTs, AMODE/RMODE and entry points of the built program object.
 # amblist reads the control statement on stdin and needs a leading blank;
 # the output is long, so it goes to a file.
-zos-amblist: zos-ascii src/zos_os31.o
+zos-amblist: zos src/zos_os31.o
 	mkdir -p build
 	echo ' $(AMBLIST_STMT)' | amblist ./zash > build/zash.amblist
 	echo ' LISTOBJ' | amblist src/zos_os31.o > build/zos_os31.amblist
@@ -428,20 +428,20 @@ zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
 	    $(LDLIBS)
 
-# z/OS: 64-bit ASCII is the supported build (zopen and interactive UNIX).
-zos-ascii: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
-	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii -o zash \
+# z/OS release build: 64-bit ASCII (zopen and interactive UNIX).
+zos: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
+	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -o zash \
 	    $(COMMON) src/sys_zos.c src/zos_os31.o $(LDLIBS)
 
 # On z/OS the input layer reads a script in the character set it is tagged
 # with (sys_input_cvt()), so the platform layer is linked as well.
 zos-zshellcheck: $(CHECK_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
-	$(ZCC) $(ZCPPFLAGS) -DZASH_CHECK $(ZCFLAGS) -fzos-le-char-mode=ascii \
+	$(ZCC) $(ZCPPFLAGS) -Isrc -DZASH_CHECK $(ZCFLAGS) \
 	    -o zshellcheck $(CHECK_SRC) src/sys_zos.c src/zos_os31.o \
 	    $(LDLIBS)
 
 zos-zashfmt: $(FMT_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
-	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii \
+	$(ZCC) $(ZCPPFLAGS) -Isrc $(ZCFLAGS) \
 	    -o zashfmt $(FMT_SRC) src/sys_zos.c src/zos_os31.o $(LDLIBS)
 
 # /bin/sleep on z/OS takes whole seconds -- "0.3" is an error -- and the
@@ -565,7 +565,7 @@ check:
 #   make zos-heapcheck
 ZHEAPCHK   = HEAPCHK(ON) HEAPPOOLS(OFF) HEAPPOOLS64(OFF) STORAGE(FE,DE,NONE)
 ZHEAPZONES = HEAPZONES(32,ABEND,32,ABEND)
-zos-heapcheck: zos-ascii zos-zshellcheck $(ZTOOLS)/sleep $(ZTOOLS)/csi \
+zos-heapcheck: zos zos-zshellcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
                $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	@echo '== pass 1: $(ZHEAPCHK)'
 	_CEE_RUNOPTS='$(ZHEAPCHK)' \
@@ -583,7 +583,7 @@ zos-heapcheck: zos-ascii zos-zshellcheck $(ZTOOLS)/sleep $(ZTOOLS)/csi \
 # for every allocation still live, and that test recurses very deep.
 #
 #   make zos-leakcheck
-zos-leakcheck: zos-ascii zos-zshellcheck $(ZTOOLS)/sleep $(ZTOOLS)/csi \
+zos-leakcheck: zos zos-zshellcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
                $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	@rm -rf build/leaks && mkdir -p build/leaks
 	_CEE_RUNOPTS='HEAPCHK(ON,0,0,16,0)' \
@@ -662,8 +662,8 @@ valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit perf/startup" \
 	    ./$(ZTOOLS)/runtest ./zash
 
-# z/OS: 64-bit ASCII build.
-zos-check: zos-ascii zos-zshellcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
+# z/OS: 64-bit ASCII release build + companion tools.
+zos-check: zos zos-zshellcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
            $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
@@ -673,17 +673,19 @@ bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn $(ZTOOLS)/cpu
 
 compdb:
 	@{ printf '[\n'; first=1; \
-	for f in $(COMMON) src/sys_$(SYS).c src/zashfmt.c; do \
+	for f in $(COMMON) src/sys_$(SYS).c; do \
 	    [ "$$first" = 1 ] || printf ',\n'; first=0; \
 	    printf '{"directory":"%s","file":"%s","command":"%s %s %s -c %s"}' \
 	        "$$(pwd)" "$$f" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)" "$$f"; \
 	done; \
-	printf ',\n{"directory":"%s","file":"src/zshellcheck.c","command":"%s %s -DZASH_CHECK %s -c src/zshellcheck.c"}' \
+	printf ',\n{"directory":"%s","file":"tools/zashfmt.c","command":"%s %s -Isrc %s -c tools/zashfmt.c"}' \
+	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
+	printf ',\n{"directory":"%s","file":"tools/zshellcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zshellcheck.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf '\n]\n'; } > compile_commands.json
 
 format:
-	$(CLANG_FORMAT) -i src/*.c src/*.h
+	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c
 
 # Line coverage of the test suite, with GCC and gcov.  One compile command;
 # the counters land in cov/.  Prints a per-file summary; `gcov` leaves the
@@ -782,7 +784,7 @@ man:
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c src/zashfmt.c src/zshellcheck.c
+	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/zashfmt.c tools/zshellcheck.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
@@ -806,7 +808,7 @@ clean:
 
 .PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \
-        zos-ascii zos-check zos-heapcheck zos-leakcheck zos-debug \
+        zos zos-zshellcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
         zos-dump-live

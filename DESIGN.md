@@ -513,9 +513,10 @@ them can be tested (see [Checking z/OS code off z/OS](#checking-zos-code-off-zos
 Code outside `sys_*.c` tests `SYS_MVS`, a compile-time 0 or 1, so the
 Linux build compiles the z/OS-only branches away entirely.
 
-It compiles and runs on z/OS. `make zos-ascii` (the default `make` /
-`make zash` on z/OS) builds 64-bit XPLINK ASCII `./zash` with ibm-clang,
-the build zopen uses (EBCDIC builds have been deprecated and removed).
+It compiles and runs on z/OS. `make` (the default release build on z/OS) builds
+64-bit XPLINK ASCII `./zash`, `./zshellcheck` (`tools/zshellcheck.c`), and
+`./zashfmt` (`tools/zashfmt.c`) with `ibm-clang` — the exact build `zopen` uses
+(EBCDIC builds have been deprecated and removed).
 `tests/zos/*` drive spawn, pipes, the environment handed to `spawn()`,
 tagging, TSO and the MVS decoders there. `make zos-heapcheck`, the
 nearest thing z/OS has to ASan, runs the whole suite twice, because IBM
@@ -961,7 +962,7 @@ nothing measurable. Concretely:
 
 ## zshellcheck
 
-`zshellcheck` (`src/zshellcheck.c`) reports what in a script POSIX.1-2024
+`zshellcheck` (`tools/zshellcheck.c`) reports what in a script POSIX.1-2024
 sh or the z/OS `/bin/sh` lacks. It is zash's parser (`parser.c`,
 `input.c`, `alias.c`, `util.c`) with its own `main()`, built as a separate
 program so that zash carries none of it. It runs nothing: it parses the
