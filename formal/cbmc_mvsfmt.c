@@ -20,6 +20,16 @@
 unsigned char nondet_uchar(void);
 char nondet_char(void);
 size_t nondet_size_t(void);
+
+/* CBMC 5.95's built-in library leaves memchr() unmodeled. */
+void *memchr(const void *s, int c, size_t n) {
+    const unsigned char *p = s;
+    for (size_t i = 0; i < n; i++) {
+        if (p[i] == (unsigned char)c)
+            return (void *)(p + i);
+    }
+    return nullptr;
+}
 #endif
 
 static void sink_cb(const char *name, char type, void *arg) {
