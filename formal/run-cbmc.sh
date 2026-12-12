@@ -13,7 +13,8 @@ CBMC=${CBMC:-cbmc}
 # floatn/builtin macros when parsing preprocessed .i files.
 CPP=${CBMC_CPP:-gcc}
 CBMCFLAGS="--bounds-check --pointer-check --div-by-zero-check \
-    --signed-overflow-check --pointer-overflow-check --undefined-shift-check"
+    --signed-overflow-check --pointer-overflow-check --undefined-shift-check \
+    --slice-formula --stop-on-fail"
 
 base=${TMPDIR:-${RUNNER_TEMP:-$HOME/tmp}}
 mkdir -p "$base"
