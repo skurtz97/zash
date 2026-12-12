@@ -10,7 +10,7 @@
 # One flat makefile; the only make it runs again is `all`'s one-line
 # choice of build for the host.
 #
-#   make                  release build of ./zash, ./zshellcheck and ./zashfmt
+#   make                  release build of ./zash, ./zashcheck and ./zashfmt
 #                         (z/OS: 64-bit ASCII IBM Open XL; Linux: clang)
 #   make check            run the test suite against ./zash
 #   make asan             build ./zash-asan, run the suite under ASan + UBSan
@@ -81,12 +81,17 @@ ZICONV    = /bin/iconv
 # the linklist instead of the LPA.  With the run-time LPA-resident the two
 # widths cost the same, so the shell is built at the width IBM builds for.
 # bench/README.md and docs/investigation.md have the measurements.
-ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64 -fzos-le-char-mode=ascii
+# Target IBM z/Architecture generation (z13, z14, z15, z16).  Override with
+# `make ZARCH=z13` or `ZARCH=z14` when building for older mainframes.
+ZARCH     = z15
+ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64 -march=$(ZARCH) -mzvector \
+            -fzos-le-char-mode=ascii
 
 # _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
 # (_XOPEN_SOURCE 700 is not accepted).  _EXT: IBM extensions (fetch()).
+# _OPEN_SYS_EXT=1: __get_system_settings() (BPXPRMxx OMVS settings).
 ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_POSIX_C_SOURCE=200809L -D_ALL_SOURCE \
-            -D_EXT -D_OPEN_SYS_FILE_EXT=1
+            -D_EXT -D_OPEN_SYS_FILE_EXT=1 -D_OPEN_SYS_EXT=1
 
 PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin
@@ -130,24 +135,24 @@ AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
-       src/parser.h src/shell.h src/sys.h src/var.h src/zbc.h
+       src/parser.h src/shell.h src/sys.h src/var.h src/bytecode.h
 COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
          src/interact.c src/jobs.c src/main.c src/mvsfmt.c src/parser.c src/pattern.c \
          src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
-         src/util.c src/var.c src/edit_builtin.c src/zbc.c
+         src/util.c src/var.c src/edit_builtin.c src/bytecode.c
 OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
        src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
        src/interact.o src/jobs.o src/main.o src/mvsfmt.o src/parser.o src/pattern.o \
        src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
-       src/util.o src/var.o src/edit_builtin.o src/zbc.o src/sys_$(SYS).o
+       src/util.o src/var.o src/edit_builtin.o src/bytecode.o src/sys_$(SYS).o
 
 # z/OS builds zash with IBM Open XL (ibm-clang, not clang) and without
 # posix_spawn, so plain `make` builds the z/OS release build + tools there.
 # z/OS /bin/make is POSIX make (no $(shell), no conditionals), so the shell
 # picks.
 all:
-	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos zos-zshellcheck zos-zashfmt zos-zashc; $(MAKE) zash zshellcheck zashfmt zashc
+	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos zos-zashcheck zos-zashfmt zos-zashc; $(MAKE) zash zashcheck zashfmt zashc
 
 # The z/OS default release build: 64-bit XPLINK, ASCII.  `make` and `make zash`
 # both land here on z/OS.
@@ -168,24 +173,24 @@ zash: $(COMMON) src/sys_$(SYS).c src/sys_zos.c $(HDRS)
 zash-posix: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o zash $(OBJS) $(LDLIBS)
 
-# zshellcheck: reports what in a script POSIX sh or the z/OS /bin/sh would
+# zashcheck: reports what in a script POSIX sh or the z/OS /bin/sh would
 # not run, plus ShellCheck-style bug and z/OS pitfall checks.  Built from
-# tools/zshellcheck.c and zash's parser with ZASH_CHECK defined.
-CHECK_SRC = tools/zshellcheck.c src/parser.c src/util.c src/alias.c src/input.c \
+# tools/zashcheck.c and zash's parser with ZASH_CHECK defined.
+CHECK_SRC = tools/zashcheck.c src/parser.c src/util.c src/alias.c src/input.c \
             src/mvsfmt.c
 
-zshellcheck: $(CHECK_SRC) $(HDRS)
+zashcheck: $(CHECK_SRC) $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
-	    $(MAKE) zos-zshellcheck; \
+	    $(MAKE) zos-zashcheck; \
 	else \
-	    $(MAKE) zshellcheck-posix; \
+	    $(MAKE) zashcheck-posix; \
 	fi
 
-zshellcheck-posix: $(CHECK_SRC) $(HDRS)
-	$(CC) $(CPPFLAGS) -Isrc -DZASH_CHECK $(CFLAGS) $(LDFLAGS) -o zshellcheck \
+zashcheck-posix: $(CHECK_SRC) $(HDRS)
+	$(CC) $(CPPFLAGS) -Isrc -DZASH_CHECK $(CFLAGS) $(LDFLAGS) -o zashcheck \
 	    $(CHECK_SRC) $(LDLIBS)
 
-zshellcheck-asan: $(CHECK_SRC) $(HDRS)
+zashcheck-asan: $(CHECK_SRC) $(HDRS)
 	$(CC) $(CPPFLAGS) -Isrc -DZASH_CHECK $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
 	    $(CHECK_SRC) $(LDLIBS)
 
@@ -208,7 +213,7 @@ zashfmt-asan: $(FMT_SRC) $(HDRS)
 	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(FMT_SRC) $(LDLIBS)
 
 # zashc: Lua-style (luac) binary compiler emitting portable .zashc IR.
-ZASHC_SRC = tools/zashc.c src/zbc.c src/parser.c src/util.c src/alias.c \
+ZASHC_SRC = tools/zashc.c src/bytecode.c src/parser.c src/util.c src/alias.c \
             src/input.c src/mvsfmt.c
 
 zashc: $(ZASHC_SRC) $(HDRS)
@@ -284,7 +289,7 @@ listings: zos-debug zash-rdbg
 #   Debug-Debug      -O0 -g3   zash-dbg   dbx steps source
 #   Release-Debug    -O3 -g1   zash-rdbg  optimised, still debuggable
 #   Release-Release  -O3 -g0   zash       what ships: no debug data
-world: zos zos-zshellcheck zos-zashfmt listings
+world: zos zos-zashcheck zos-zashfmt listings
 	@ls -l zash zash-rdbg zash-dbg zash-dbg.lst zash-rdbg.lst
 
 # make zos-dbx ARGS='-c "echo hi"'
@@ -452,9 +457,9 @@ zos: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
 
 # On z/OS the input layer reads a script in the character set it is tagged
 # with (sys_input_cvt()), so the platform layer is linked as well.
-zos-zshellcheck: $(CHECK_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
+zos-zashcheck: $(CHECK_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) -Isrc -DZASH_CHECK $(ZCFLAGS) \
-	    -o zshellcheck $(CHECK_SRC) src/sys_zos.c src/zos_os31.o \
+	    -o zashcheck $(CHECK_SRC) src/sys_zos.c src/zos_os31.o \
 	    $(LDLIBS)
 
 zos-zashfmt: $(FMT_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
@@ -560,7 +565,7 @@ check:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos-check; \
 	else \
-	    $(MAKE) zash zshellcheck zashfmt $(ZTOOLS)/now $(ZTOOLS)/runtest \
+	    $(MAKE) zash zashcheck zashfmt $(ZTOOLS)/now $(ZTOOLS)/runtest \
 	        $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat && \
 	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
@@ -586,7 +591,7 @@ check:
 #   make zos-heapcheck
 ZHEAPCHK   = HEAPCHK(ON) HEAPPOOLS(OFF) HEAPPOOLS64(OFF) STORAGE(FE,DE,NONE)
 ZHEAPZONES = HEAPZONES(32,ABEND,32,ABEND)
-zos-heapcheck: zos zos-zshellcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
+zos-heapcheck: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
                $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	@echo '== pass 1: $(ZHEAPCHK)'
 	_CEE_RUNOPTS='$(ZHEAPCHK)' \
@@ -604,7 +609,7 @@ zos-heapcheck: zos zos-zshellcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
 # for every allocation still live, and that test recurses very deep.
 #
 #   make zos-leakcheck
-zos-leakcheck: zos zos-zshellcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
+zos-leakcheck: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
                $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	@rm -rf build/leaks && mkdir -p build/leaks
 	_CEE_RUNOPTS='HEAPCHK(ON,0,0,16,0)' \
@@ -613,9 +618,9 @@ zos-leakcheck: zos zos-zshellcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 	@echo "reports in build/leaks: $$(ls build/leaks | wc -l)"
 
-asan: zash-asan zshellcheck-asan zashfmt-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+asan: zash-asan zashcheck-asan zashfmt-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP='perf/startup' \
-	    ZSHELLCHECK=$$(pwd)/zshellcheck-asan ZASHFMT=$$(pwd)/zashfmt-asan \
+	    ZASHCHECK=$$(pwd)/zashcheck-asan ZASHFMT=$$(pwd)/zashfmt-asan \
 	    ./$(ZTOOLS)/runtest ./zash-asan
 
 # Valgrind emulates posix_spawn() with fork+exec and so cannot hand an exec
@@ -684,7 +689,7 @@ valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	    ./$(ZTOOLS)/runtest ./zash
 
 # z/OS: 64-bit ASCII release build + companion tools.
-zos-check: zos zos-zshellcheck zos-zashfmt zos-zashc $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
+zos-check: zos zos-zashcheck zos-zashfmt zos-zashc $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
            $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
@@ -701,7 +706,7 @@ compdb:
 	done; \
 	printf ',\n{"directory":"%s","file":"tools/zashfmt.c","command":"%s %s -Isrc %s -c tools/zashfmt.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
-	printf ',\n{"directory":"%s","file":"tools/zshellcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zshellcheck.c"}' \
+	printf ',\n{"directory":"%s","file":"tools/zashcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zashcheck.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashc.c","command":"%s %s -Isrc %s -c tools/zashc.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
@@ -800,33 +805,33 @@ spec:
 # The pages are mdoc.  groff is on z/OS as well as Linux, so this is the same
 # check on both; -z reads the markup without writing the page.
 man:
-	groff -mdoc -Tutf8 -ww -z man/zash.1 man/zashbuiltins.1 man/zshellcheck.1 man/zashfmt.1 man/zashc.1
+	groff -mdoc -Tutf8 -ww -z man/zash.1 man/zashbuiltins.1 man/zashcheck.1 man/zashfmt.1 man/zashc.1
 
 # The documentation that needs a tool z/OS does not have: typst for the
 # specification, Doxygen for the source reference.
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/zashfmt.c tools/zshellcheck.c tools/zashc.c
+	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/zashfmt.c tools/zashcheck.c tools/zashc.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
-install: zshellcheck zashfmt zashc
+install: zashcheck zashfmt zashc
 	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1
 	cp zash $(DESTDIR)$(BINDIR)/zash
-	cp zshellcheck $(DESTDIR)$(BINDIR)/zshellcheck
+	cp zashcheck $(DESTDIR)$(BINDIR)/zashcheck
 	cp zashfmt $(DESTDIR)$(BINDIR)/zashfmt
 	cp zashc $(DESTDIR)$(BINDIR)/zashc
-	cp man/zash.1 man/zashbuiltins.1 man/zshellcheck.1 man/zashfmt.1 man/zashc.1 $(DESTDIR)$(MANDIR)/man1/
+	cp man/zash.1 man/zashbuiltins.1 man/zashcheck.1 man/zashfmt.1 man/zashc.1 $(DESTDIR)$(MANDIR)/man1/
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    chtag -tc ISO8859-1 $(DESTDIR)$(MANDIR)/man1/zash.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zashbuiltins.1 \
-	        $(DESTDIR)$(MANDIR)/man1/zshellcheck.1 \
+	        $(DESTDIR)$(MANDIR)/man1/zashcheck.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zashfmt.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zashc.1; \
 	    if command -v groff >/dev/null 2>&1; then \
 	        mkdir -p $(DESTDIR)$(MANDIR)/cat1; \
-	        for p in zash zashbuiltins zshellcheck zashfmt zashc; do \
+	        for p in zash zashbuiltins zashcheck zashfmt zashc; do \
 	            groff -mdoc -Tascii -P-cbo "man/$$p.1" 2>/dev/null | \
 	                $(ZICONV) -f ISO8859-1 -t IBM-1047 \
 	                > "$(DESTDIR)$(MANDIR)/cat1/$$p.1" && \
@@ -844,11 +849,11 @@ install: zshellcheck zashfmt zashc
 clean:
 	rm -rf build cov tests/out fuzz/corpus
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
-	rm -f zash* zshellcheck* fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand compile_commands.json
+	rm -f zash* zashcheck* fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand compile_commands.json
 
 .PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \
-        zos zos-zshellcheck zos-zashfmt zos-zashc zos-check zos-heapcheck zos-leakcheck zos-debug \
+        zos zos-zashcheck zos-zashfmt zos-zashc zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
         zos-dump-live

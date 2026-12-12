@@ -95,10 +95,10 @@ void parser_save(void *state);
 void parser_restore(const void *state);
 
 /**
- * @brief What the parser tells zshellcheck about that leaves no trace in the
+ * @brief What the parser tells zashcheck about that leaves no trace in the
  *        tree.
  *
- * zshellcheck builds parser.c with ZASH_CHECK defined and implements
+ * zashcheck builds parser.c with ZASH_CHECK defined and implements
  * parser_note(); in zash PARSER_NOTE() is empty and costs nothing.
  */
 typedef enum parse_note : uint8_t {

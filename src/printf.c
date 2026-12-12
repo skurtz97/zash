@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "exec.h"
+#include "zvec.h"
 
 /**
  * @brief Write a string, interpreting backslash escapes.
@@ -28,8 +29,13 @@
 bool out_escaped(output *o, const char *s, bool echo_style) {
     for (; *s; s++) {
         if (*s != '\\') {
-            out_putc(o, *s);
-            continue;
+            const char *bs = strchr(s, '\\');
+            if (!bs) {
+                out_puts(o, s);
+                return true;
+            }
+            out_write(o, s, (size_t)(bs - s));
+            s = bs;
         }
         s++;
         switch (*s) {
@@ -322,12 +328,14 @@ int builtin_printf(int argc, char **argv) {
         return 2;
     }
     const char *fmt = argv[i];
+    size_t fmt_len = strlen(fmt);
+    const char *fmt_end = fmt + fmt_len;
     printf_state pf = {.args = argv + i + 1};
 
     /* The format is reused until the arguments run out. */
     for (;;) {
         char **before = pf.args;
-        for (const char *f = fmt; *f; f++) {
+        for (const char *f = fmt; f < fmt_end; f++) {
             if (*f == '\\') {
                 char esc[6] = {'\\'};
                 size_t len = 1;
@@ -344,7 +352,11 @@ int builtin_printf(int argc, char **argv) {
                 out_escaped(&out1, esc, false);
                 f += len - 1;
             } else if (*f != '%') {
-                out_putc(&out1, *f);
+                size_t span =
+                    zvec_find_any4(f, (size_t)(fmt_end - f), '%', '\\', '%',
+                                   '\\');
+                out_write(&out1, f, span);
+                f += span - 1;
             } else if (f[1] == '%') {
                 out_putc(&out1, '%');
                 f++;

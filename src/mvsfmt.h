@@ -75,9 +75,11 @@ bool mvs_is_path(const char *path);
 typedef enum mvs_kind : uint8_t {
     MVSK_NONE,   /**< not there, or not something zash can tell exists */
     MVSK_EXISTS, /**< there, kind not asked for or not known */
-    MVSK_SEQ,    /**< a sequential data set */
+    MVSK_SEQ,    /**< a sequential data set (or concatenated sequential DD) */
     MVSK_PDS,    /**< a PDS or PDSE named without a member */
     MVSK_MEMBER, /**< a member (or a GDG generation) */
+    MVSK_VSAM,   /**< a VSAM cluster, AIX, or path (KSDS, ESDS, RRDS, LDS) */
+    MVSK_GDG,    /**< a generation data group base */
 } mvs_kind;
 
 /** @brief An MVS path taken apart by mvs_split(). */

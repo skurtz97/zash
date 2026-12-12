@@ -593,11 +593,29 @@ only when expanded (zero startup or environment cost):
 .Ev ZOS_ASID ,
 and
 .Ev ZOS_JOBNAME .
+System-wide
+.Li BPXPRMxx
+OMVS settings are also exposed lazily via
+.Fn __get_system_settings
+and cached with a 10-minute monotonic TTL so dynamic
+.Li SETOMVS
+changes are picked up without repeated kernel queries:
+.Ev ZOS_MAXPROCSYS ,
+.Ev ZOS_MAXPROCUSER ,
+.Ev ZOS_MAXFILEPROC ,
+.Ev ZOS_MAXTHREADS ,
+.Ev ZOS_MAXASSIZE ,
+.Ev ZOS_AUTOCVT
+.Pq Li ON No or Li OFF ,
+.Ev ZOS_OMVS_SYSPLEX
+.Pq Li YES No or Li NO ,
+and
+.Ev ZOS_BPXPRM .
 .Sh SEE ALSO
 .Xr sh 1 ,
 .Xr zashbuiltins 1 ,
 .Xr zashfmt 1 ,
-.Xr zshellcheck 1
+.Xr zashcheck 1
 .Pp
 .Pa DESIGN.md
 for the implementation and the deliberate differences,

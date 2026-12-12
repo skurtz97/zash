@@ -1,5 +1,5 @@
-# zshellcheck -t lint / -W: ShellCheck-style bug and z/OS pitfall checks (ZSC101..ZSC150).
-C=${ZSHELLCHECK:-$TESTS/../zshellcheck}
+# zashcheck -t lint / -W: ShellCheck-style bug and z/OS pitfall checks (ZSC101..ZSC150).
+C=${ZASHCHECK:-$TESTS/../zashcheck}
 [ -x "$C" ] || exit 77
 
 # 1. Positive triggers for ZSC101..ZSC150

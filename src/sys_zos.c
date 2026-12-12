@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ps.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
@@ -32,6 +33,7 @@
 
 #include "charset.h"
 #include "sys.h"
+#include "zvec.h"
 
 /* IGGCSI00 and BPXWDY2 are AMODE 31 OS-linkage modules.  Under -m64 they are
  * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.S)
@@ -390,12 +392,11 @@ void sys_tmp_tag(int fd) {
 static int sniff_ccsid(int fd) {
     unsigned char buf[512];
     ssize_t n = pread(fd, buf, sizeof buf, 0);
-    int nl_e = 0;
-    int nl_a = 0;
-    for (ssize_t i = 0; i < n; i++) {
-        nl_e += buf[i] == 0x15;
-        nl_a += buf[i] == 0x0a;
-    }
+    if (n <= 0)
+        return 0;
+    bool nl_e = false;
+    bool nl_a = false;
+    zvec_has_pair(buf, (size_t)n, 0x15, 0x0a, &nl_e, &nl_a);
     if (nl_e && !nl_a)
         return 1047;
     if (nl_a && !nl_e)
@@ -520,8 +521,58 @@ int sys_tag_set(const char *path, const char *codeset, int text) {
 
 /* ---- system facts ------------------------------------------------------ */
 
+/* ---- cached BPXPRMxx OMVS system settings ------------------------------ */
+
+/** @brief Refresh interval for __get_system_settings() (10 minutes). */
+static constexpr time_t OPTN_TTL_SEC = 600;
+
+typedef struct optn_cache {
+    bool valid;
+    struct timespec fetched_at;
+    unsigned int maxprocsys;
+    unsigned int maxprocuser;
+    unsigned int maxfileproc;
+    int maxthreads;
+    unsigned int maxassize;
+    bool autocvt;
+    bool sysplex;
+    char bpxprm[9];
+} optn_cache;
+
+static optn_cache optn_state;
+
 /**
- * @brief Facts about the system, read from MVS control blocks.
+ * @brief Return cached BPXPRMxx system settings, refreshing every 10 minutes
+ *        so dynamic `SETOMVS` operator updates are picked up automatically
+ *        without querying OMVS on every variable expansion.
+ */
+static const optn_cache *optn_get(void) {
+    struct timespec now = {0};
+    bool has_clock = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
+    if (optn_state.valid && has_clock &&
+        now.tv_sec >= optn_state.fetched_at.tv_sec &&
+        (now.tv_sec - optn_state.fetched_at.tv_sec) < OPTN_TTL_SEC)
+        return &optn_state;
+    struct _Optn *o = __get_system_settings();
+    if (!o)
+        return optn_state.valid ? &optn_state : nullptr;
+    optn_state.maxprocsys = o->_OptnMaxProcSys;
+    optn_state.maxprocuser = o->_OptnChildMax;
+    optn_state.maxfileproc = o->_OptnMaxFileProc;
+    optn_state.maxthreads = o->_OptnMAXThreads;
+    optn_state.maxassize = o->_OptnMaxASSize;
+    optn_state.autocvt = o->OptnI._OptnAutoCvt != 0;
+    optn_state.sysplex = o->OptnI._OptnSysPlex != 0;
+    mvs_name((const unsigned char *)&o->OptnPM, 8, optn_state.bpxprm);
+    free(o);
+    optn_state.fetched_at = now;
+    optn_state.valid = true;
+    return &optn_state;
+}
+
+/**
+ * @brief Facts about the system, read from MVS control blocks and cached
+ *        BPXPRMxx OMVS settings.
  *
  * | Kind       | Source                                              |
  * |------------|-----------------------------------------------------|
@@ -581,6 +632,44 @@ const char *sys_info(sys_info_kind kind) {
         if (!name)
             return "";
         mvs_name(name, 8, buf);
+        break;
+    }
+    case SI_MAXPROCSYS:
+    case SI_MAXPROCUSER:
+    case SI_MAXFILEPROC:
+    case SI_MAXTHREADS:
+    case SI_MAXASSIZE:
+    case SI_AUTOCVT:
+    case SI_OMVS_SYSPLEX:
+    case SI_BPXPRM: {
+        const optn_cache *oc = optn_get();
+        if (!oc)
+            return "";
+        switch (kind) {
+        case SI_MAXPROCSYS:
+            snprintf(buf, sizeof buf, "%u", oc->maxprocsys);
+            break;
+        case SI_MAXPROCUSER:
+            snprintf(buf, sizeof buf, "%u", oc->maxprocuser);
+            break;
+        case SI_MAXFILEPROC:
+            snprintf(buf, sizeof buf, "%u", oc->maxfileproc);
+            break;
+        case SI_MAXTHREADS:
+            snprintf(buf, sizeof buf, "%d", oc->maxthreads);
+            break;
+        case SI_MAXASSIZE:
+            snprintf(buf, sizeof buf, "%u", oc->maxassize);
+            break;
+        case SI_AUTOCVT:
+            return oc->autocvt ? "ON" : "OFF";
+        case SI_OMVS_SYSPLEX:
+            return oc->sysplex ? "YES" : "NO";
+        case SI_BPXPRM:
+            return oc->bpxprm;
+        default:
+            return "";
+        }
         break;
     }
     }
@@ -789,9 +878,11 @@ static bool csi_run(const char *filter, mvs_name_fn *fn, void *arg,
     csi_req *r = __malloc31(sizeof *r);
     if (!r)
         return false; /* not sticky: storage may come back */
+    static constexpr unsigned char iggcsi00_name[8] = {
+        0xC9, 0xC7, 0xC7, 0xC3, 0xE2, 0xC9, 0xF0, 0xF0, /* "IGGCSI00" */
+    };
     memset(&r->blk, 0, sizeof r->blk);
-    memcpy(r->blk.name, "IGGCSI00", 8);
-    mvs_to_ebcdic(r->blk.name, 8);
+    memcpy(r->blk.name, iggcsi00_name, 8);
     csi_area a = {r->blk.reason, r->field, r->work, CSI_WORK};
     csi_call_ctx cx = {.req = r, .abended = false};
     csi_in_flight = true;
@@ -875,47 +966,49 @@ static bool bpx_dead;   /**< LOAD failed */
  *         called.
  */
 int sys_dynalloc(const char *request, char *msg, size_t msglen) {
+    static constexpr unsigned char bpxwdy2_name[8] = {
+        0xC2, 0xD7, 0xE7, 0xE6, 0xC4, 0xE8, 0xF2, 0x40, /* "BPXWDY2 " */
+    };
+    int rc = -1;
+    unsigned char *buf = nullptr;
+
     if (bpx_dead) {
         snprintf(msg, msglen, "cannot load BPXWDYN");
-        return -1;
+        goto quit;
     }
     size_t len = strlen(request);
     /* BPXWDY2 is AMODE 31: both the control block and text must be < 2 GB. */
-    size_t total = sizeof(os31_blk) + len + 1;
-    unsigned char *buf = __malloc31(total);
+    buf = __malloc31(sizeof(os31_blk) + len + 1);
     if (!buf) {
         snprintf(msg, msglen, "out of storage");
-        return -1;
+        goto quit;
     }
     os31_blk *b = (os31_blk *)buf;
     char *text = (char *)(buf + sizeof(os31_blk));
     memset(b, 0, sizeof *b);
-    memcpy(b->name, "BPXWDY2 ", 8);
-    mvs_to_ebcdic(b->name, 8);
+    memcpy(b->name, bpxwdy2_name, 8);
     memcpy(text, request, len + 1);
     mvs_to_ebcdic(text, len);
     b->ep = bpx_ep;
     b->parm[0] = (uint32_t)(uintptr_t)text | OS_VL_BIT;
+
     bool abended = false;
-    int rc = os31_call_guarded(b, &abended);
-    uint32_t ep = b->ep;
-    free(buf);
-    if (abended) {
+    int call_rc = os31_call_guarded(b, &abended);
+    if (abended || !b->ep) {
         bpx_ep = 0;
         bpx_dead = true;
-        snprintf(msg, msglen, "BPXWDYN abended");
-        return -1;
+        snprintf(msg, msglen,
+                 abended ? "BPXWDYN abended" : "cannot load BPXWDYN");
+        goto quit;
     }
-    if (!ep) {
-        bpx_ep = 0;
-        bpx_dead = true;
-        snprintf(msg, msglen, "cannot load BPXWDYN");
-        return -1;
-    }
-    bpx_ep = ep;
-    if (rc)
+    bpx_ep = b->ep;
+    rc = call_rc;
+    if (rc != 0)
         snprintf(msg, msglen, "BPXWDYN return code %d (X'%08X')", rc,
                  (unsigned)rc);
+
+quit:
+    free(buf);
     return rc;
 }
 
@@ -982,13 +1075,29 @@ bool sys_is_mvs_path(const char *path) {
 typedef struct mvs_find {
     const char *want;
     bool found;
+    char type; /**< CSI entry type ('A', 'B', 'C', 'G', 'H', 'R', 'X') */
 } mvs_find;
 
 static void mvs_find_name(const char *name, char type, void *arg) {
-    (void)type;
     mvs_find *f = arg;
-    if (!strcmp(name, f->want))
+    if (!strcmp(name, f->want)) {
         f->found = true;
+        f->type = type;
+    }
+}
+
+/** @brief Classify a CSI entry type when fopen() cannot open it directly. */
+static mvs_kind mvs_kind_from_csi(char type) {
+    switch (type) {
+    case 'C':
+    case 'G':
+    case 'R':
+        return MVSK_VSAM;
+    case 'B':
+        return MVSK_GDG;
+    default:
+        return MVSK_NONE;
+    }
 }
 
 /**
@@ -1001,8 +1110,14 @@ static void mvs_find_name(const char *name, char type, void *arg) {
  * it is: about 3 ms on z/OS 3.1, 1 ms for a name the catalog lacks.
  * That needs READ access and recalls a migrated data set.
  *
+ * Empty VSAM clusters, VSAM Linear Data Sets (LDS), and GDG bases cannot be
+ * opened with `fopen(..., "rb")`; when `fopen` fails on a bare DSN we fall
+ * back to CSI so `[ -f ]` recognizes VSAM clusters/LDS and `[ -d ]`
+ * recognizes GDG bases.
+ *
  * @param path      A path sys_is_mvs_path() accepts.
- * @param want_kind Tell a sequential data set, a PDS and a member apart.
+ * @param want_kind Tell a sequential data set, a PDS, VSAM, GDG, and a
+ *                  member apart.
  * @return The kind, MVSK_EXISTS when only existence was asked for (or
  *         fldata() failed), or MVSK_NONE.
  */
@@ -1017,8 +1132,15 @@ mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
         return ok && f.found ? MVSK_EXISTS : MVSK_NONE;
     }
     FILE *fp = fopen(path, "rb");
-    if (!fp)
+    if (!fp) {
+        /* Empty VSAM clusters, VSAM LDS, and GDG bases cannot be opened "rb". */
+        if (!mp.dd && !mp.member[0]) {
+            mvs_find f = {.want = mp.name};
+            if (csi_run(mp.name, mvs_find_name, &f, nullptr) && f.found)
+                return mvs_kind_from_csi(f.type);
+        }
         return MVSK_NONE;
+    }
     fldata_t fd;
     char fn[FILENAME_MAX];
     int rc = fldata(fp, fn, &fd);
@@ -1028,7 +1150,9 @@ mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
             kind = MVSK_MEMBER;
         } else if (fd.__dsorgPDSdir || fd.__dsorgPO) {
             kind = MVSK_PDS;
-        } else if (fd.__dsorgPS) {
+        } else if (fd.__dsorgVSAM) {
+            kind = MVSK_VSAM;
+        } else if (fd.__dsorgPS || fd.__dsorgConcat) {
             kind = MVSK_SEQ;
         } else if (fd.__dsorgHFS) {
             /* //DD:NAME allocated to a z/OS UNIX PATH(...) file or dir. */
@@ -1086,6 +1210,8 @@ bool sys_mvs_access(const char *path, char op) {
         return false;
     const char *mode = op == 'w' ? "rb+" : "rb";
     FILE *fp = fopen(path, mode);
+    if (!fp && op == 'w')
+        fp = fopen(path, "rb+,type=record"); /* VSAM KSDS/AIX/PATH update */
     if (!fp)
         return false;
     bool ok = true;
@@ -1108,27 +1234,124 @@ bool sys_mvs_access(const char *path, char op) {
     return ok;
 }
 
+/** @brief Maximum record buffer for VSAM record-mode I/O (64 KB). */
+static constexpr size_t VSAM_REC_MAX = 65536;
+
+/**
+ * @brief Stream a record-mode VSAM file into a seekable staging descriptor,
+ *        translating each record from IBM-1047 and appending '\n'.
+ */
+static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir) {
+    int fd = -1;
+    int errnum = 0;
+    size_t cap = maxrec && maxrec <= VSAM_REC_MAX ? maxrec : VSAM_REC_MAX;
+    char *rec = malloc(cap + 1);
+    if (!rec) {
+        errnum = ENOMEM;
+        goto quit;
+    }
+    fd = mvs_tmp_fd(tmpdir);
+    if (fd < 0) {
+        errnum = errno;
+        goto quit;
+    }
+    for (;;) {
+        size_t n = fread(rec, 1, cap, f);
+        if (n > 0) {
+            mvs_from_ebcdic(rec, n);
+            if (rec[n - 1] != '\n')
+                rec[n++] = '\n';
+            if (!write_all_fd(fd, rec, n)) {
+                errnum = errno;
+                goto fail_fd;
+            }
+        }
+        if (ferror(f)) {
+            int e = errno;
+            errnum = e ? e : EIO;
+            goto fail_fd;
+        }
+        if (feof(f) || n == 0)
+            break;
+    }
+    if (lseek(fd, 0, SEEK_SET) < 0) {
+        errnum = errno;
+        goto fail_fd;
+    }
+    goto quit;
+
+fail_fd:
+    close(fd);
+    fd = -1;
+quit:
+    free(rec);
+    fclose(f);
+    if (fd < 0)
+        errno = errnum ? errnum : EIO;
+    return fd;
+}
+
+/**
+ * @brief Return true when `f` delivers/expects raw IBM-1047 bytes (all MVS
+ *        data sets, including VSAM where fileno(f) can be 0 rather than -1),
+ *        and false for a //DD:NAME allocated to a z/OS UNIX PATH(...) where
+ *        LE already performs ASCII conversion.
+ */
+static bool mvs_stream_info(FILE *f, bool *is_vsam, size_t *maxrec) {
+    fldata_t fd;
+    char fn[FILENAME_MAX];
+    if (fldata(f, fn, &fd) == 0) {
+        if (is_vsam)
+            *is_vsam = fd.__dsorgVSAM != 0;
+        if (maxrec)
+            *maxrec = (size_t)fd.__maxreclen;
+        return !fd.__dsorgHFS;
+    }
+    if (is_vsam)
+        *is_vsam = false;
+    if (maxrec)
+        *maxrec = 0;
+    bool raw = fileno(f) < 0;
+    if (raw)
+        errno = 0;
+    return raw;
+}
+
 /**
  * @brief Materialize an MVS data set or DD into a readable POSIX descriptor.
  *
  * Small inputs (<= 512 bytes) go through a pipe with no temp file; larger
- * ones spill to an unlinked, IBM-1047-tagged staging file.  The data set
- * is closed before returning so its SHR ENQ is never held across a command.
+ * ones spill to an unlinked, IBM-1047-tagged staging file.  VSAM clusters
+ * are read in record mode (`rb,type=record`) so each record becomes one
+ * newline-terminated line.  The data set is closed before returning so its
+ * SHR ENQ is never held across a command.
  */
 int sys_mvs_open_in(const char *path, const char *tmpdir) {
     FILE *f = fopen(path, "r");
-    if (!f)
-        return -1;
-    /* MVS data sets have fileno(f) < 0 (errno = EBADF) and deliver raw
-     * IBM-1047 even under -fzos-le-char-mode=ascii; //DD:NAME allocated to
-     * a z/OS UNIX PATH(...) has fileno(f) >= 0 and LE already converts it. */
-    bool raw_ebcdic = fileno(f) < 0;
-    if (raw_ebcdic)
-        errno = 0;
+    if (!f) {
+        /* Fallback for VSAM clusters that only open in record mode. */
+        f = fopen(path, "rb,type=record");
+        if (!f)
+            return -1;
+        size_t maxrec = 0;
+        (void)mvs_stream_info(f, nullptr, &maxrec);
+        return mvs_read_records(f, maxrec, tmpdir);
+    }
+    bool is_vsam = false;
+    size_t maxrec = 0;
+    bool raw_ebcdic = mvs_stream_info(f, &is_vsam, &maxrec);
+    if (raw_ebcdic && is_vsam) {
+        fclose(f);
+        f = fopen(path, "rb,type=record");
+        if (!f)
+            return -1;
+        return mvs_read_records(f, maxrec, tmpdir);
+    }
     char buf[8192];
     size_t n = fread(buf, 1, sizeof buf, f);
     if (ferror(f)) {
-        int errnum = errno ? errno : EIO;
+        int e = errno;
+        int errnum = e ? e : EIO;
         fclose(f);
         errno = errnum;
         return -1;
@@ -1175,8 +1398,10 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
     int errnum = errno;
     fclose(f);
     if (!ok || lseek(fd, 0, SEEK_SET) < 0) {
-        if (!errnum)
-            errnum = errno ? errno : EIO;
+        if (!errnum) {
+            int e = errno;
+            errnum = e ? e : EIO;
+        }
         close(fd);
         errno = errnum;
         return -1;
@@ -1238,6 +1463,84 @@ int sys_mvs_out_fd(const void *out) {
 }
 
 /**
+ * @brief Write newline-delimited lines from `src_fd` as individual VSAM
+ *        records (IBM-1047, without trailing '\n').
+ */
+static bool mvs_write_records(int src_fd, FILE *f, const char *path) {
+    bool ok = true;
+    size_t cap = 4096;
+    size_t len = 0;
+    char *line = malloc(cap);
+    if (!line) {
+        sh_warn("cannot write %s: out of memory", path);
+        return false;
+    }
+    char buf[8192];
+    for (;;) {
+        ssize_t r = read(src_fd, buf, sizeof buf);
+        if (r < 0) {
+            if (errno == EINTR)
+                continue;
+            sh_warn("cannot write %s: %s", path, strerror(errno));
+            ok = false;
+            break;
+        }
+        if (r == 0)
+            break;
+        size_t pos = 0;
+        size_t avail = (size_t)r;
+        while (pos < avail) {
+            char *nl = memchr(buf + pos, '\n', avail - pos);
+            size_t chunk = nl ? (size_t)(nl - (buf + pos)) : (avail - pos);
+            if (len + chunk > cap) {
+                size_t ncap = len + chunk;
+                if (ncap > VSAM_REC_MAX) {
+                    sh_warn("cannot write %s: record exceeds %zu bytes", path,
+                            VSAM_REC_MAX);
+                    ok = false;
+                    goto quit;
+                }
+                char *tmp = realloc(line, ncap);
+                if (!tmp) {
+                    sh_warn("cannot write %s: out of memory", path);
+                    ok = false;
+                    goto quit;
+                }
+                line = tmp;
+                cap = ncap;
+            }
+            if (chunk > 0) {
+                memcpy(line + len, buf + pos, chunk);
+                len += chunk;
+            }
+            pos += chunk + (nl ? 1 : 0);
+            if (nl && len > 0) {
+                mvs_to_ebcdic(line, len);
+                if (fwrite(line, 1, len, f) != len) {
+                    int e = errno;
+                    sh_warn("cannot write %s: %s", path,
+                            strerror(e ? e : EIO));
+                    ok = false;
+                    goto quit;
+                }
+                len = 0;
+            }
+        }
+    }
+    if (ok && len > 0) {
+        mvs_to_ebcdic(line, len);
+        if (fwrite(line, 1, len, f) != len) {
+            int e = errno;
+            sh_warn("cannot write %s: %s", path, strerror(e ? e : EIO));
+            ok = false;
+        }
+    }
+quit:
+    free(line);
+    return ok;
+}
+
+/**
  * @brief Commit (or discard) a staged MVS output redirection.
  */
 bool sys_mvs_close_out(void *out, bool commit) {
@@ -1245,52 +1548,60 @@ bool sys_mvs_close_out(void *out, bool commit) {
         return true;
     mvs_out_handle *h = out;
     bool ok = true;
-    if (commit) {
-        if (lseek(h->fd, 0, SEEK_SET) < 0) {
-            sh_warn("cannot write %s: %s", h->path, strerror(errno));
-            ok = false;
-        } else {
-            FILE *f =
-                h->append ? fopen(h->path, "a") : fopen(h->path, "w,recfm=*");
-            if (!f && !h->append)
-                f = fopen(h->path, "w");
-            if (!f) {
-                sh_warn("cannot create %s: %s", h->path, strerror(errno));
+    FILE *f = nullptr;
+    if (!commit)
+        goto quit;
+    if (lseek(h->fd, 0, SEEK_SET) < 0) {
+        sh_warn("cannot write %s: %s", h->path, strerror(errno));
+        ok = false;
+        goto quit;
+    }
+    bool record_mode = false;
+    f = h->append ? fopen(h->path, "a") : fopen(h->path, "w,recfm=*");
+    if (!f && !h->append)
+        f = fopen(h->path, "w");
+    if (!f) {
+        /* VSAM KSDS/AIX disallow stream write; fall back to record mode. */
+        f = fopen(h->path, h->append ? "ab+,type=record" : "wb,type=record");
+        record_mode = f != nullptr;
+    }
+    if (!f) {
+        sh_warn("cannot create %s: %s", h->path, strerror(errno));
+        ok = false;
+        goto quit;
+    }
+    if (record_mode) {
+        ok = mvs_write_records(h->fd, f, h->path);
+    } else {
+        bool raw_ebcdic = mvs_stream_info(f, nullptr, nullptr);
+        char buf[8192];
+        for (;;) {
+            ssize_t r = read(h->fd, buf, sizeof buf);
+            if (r < 0) {
+                if (errno == EINTR)
+                    continue;
+                sh_warn("cannot write %s: %s", h->path, strerror(errno));
                 ok = false;
-            } else {
-                bool raw_ebcdic = fileno(f) < 0;
-                if (raw_ebcdic)
-                    errno = 0;
-                char buf[8192];
-                for (;;) {
-                    ssize_t r = read(h->fd, buf, sizeof buf);
-                    if (r < 0) {
-                        if (errno == EINTR)
-                            continue;
-                        sh_warn("cannot write %s: %s", h->path,
-                                strerror(errno));
-                        ok = false;
-                        break;
-                    }
-                    if (r == 0)
-                        break;
-                    if (raw_ebcdic)
-                        mvs_to_ebcdic(buf, (size_t)r);
-                    if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) {
-                        sh_warn("cannot write %s: %s", h->path,
-                                strerror(errno ? errno : EIO));
-                        ok = false;
-                        break;
-                    }
-                }
-                if (fclose(f) != 0 && ok) {
-                    sh_warn("cannot write %s: %s", h->path,
-                            strerror(errno ? errno : EIO));
-                    ok = false;
-                }
+                break;
+            }
+            if (r == 0)
+                break;
+            if (raw_ebcdic)
+                mvs_to_ebcdic(buf, (size_t)r);
+            if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) {
+                int e = errno;
+                sh_warn("cannot write %s: %s", h->path, strerror(e ? e : EIO));
+                ok = false;
+                break;
             }
         }
     }
+    if (fclose(f) != 0 && ok) {
+        int e = errno;
+        sh_warn("cannot write %s: %s", h->path, strerror(e ? e : EIO));
+        ok = false;
+    }
+quit:
     close(h->fd);
     free(h);
     return ok;

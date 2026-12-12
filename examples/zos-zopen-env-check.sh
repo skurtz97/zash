@@ -17,7 +17,7 @@ if [ "${_BPXK_AUTOCVT:-}" != "ON" ]; then
 fi
 
 printf '\n=== Tool Availability ===\n'
-for tool in zash zshellcheck zashfmt ibm-clang gmake git; do
+for tool in zash zashcheck zashfmt ibm-clang gmake git; do
     if loc=$(command -v "$tool" 2>/dev/null); then
         printf 'OK      %-12s %s\n' "$tool" "$loc"
     else

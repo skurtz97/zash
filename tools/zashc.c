@@ -11,7 +11,7 @@
  *   zashc [-l] [-p] [-s] [-o out.zashc] [file | -]
  */
 #include "parser.h"
-#include "zbc.h"
+#include "bytecode.h"
 
 #include "exec.h"
 #include "expand.h"

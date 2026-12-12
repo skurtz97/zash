@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 
 #include "expand.h"
+#include "zvec.h"
 
 /** @brief Is `c` within the range `lo`-`hi` of a bracket expression? */
 static bool in_range(unsigned char lo, unsigned char hi, unsigned char c) {
@@ -555,14 +556,20 @@ typedef struct globber {
  * @brief Does a path component contain an unquoted pattern character?
  */
 static bool has_meta(const char *s, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-        if (s[i] == '\\' && i + 1 < n)
+    for (size_t i = 0; i < n;) {
+        i += zvec_find_any8(s + i, n - i, '\\', '*', '?', '[', '+', '@', '!',
+                            '!');
+        if (i >= n)
+            return false;
+        if (s[i] == '\\') {
+            i += (i + 1 < n) ? 2 : 1;
+        } else if (s[i] == '*' || s[i] == '?' || s[i] == '[') {
+            return true;
+        } else if (i + 1 < n && s[i + 1] == '(') {
+            return true;
+        } else {
             i++;
-        else if (s[i] == '*' || s[i] == '?' || s[i] == '[')
-            return true;
-        else if ((s[i] == '+' || s[i] == '@' || s[i] == '!') && i + 1 < n &&
-                 s[i + 1] == '(')
-            return true;
+        }
     }
     return false;
 }

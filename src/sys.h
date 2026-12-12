@@ -145,13 +145,21 @@ typedef struct sys_tag {
  * @brief Facts about the system, for the ZOS_* variables and the prompt.
  */
 typedef enum sys_info_kind : uint8_t {
-    SI_SYSNAME,  /**< system name (&SYSNAME, CVTSNAME) */
-    SI_SYSPLEX,  /**< sysplex name (&SYSPLEX, ECVTSPLX) */
-    SI_SYSCLONE, /**< system clone ID (&SYSCLONE, ECVTCLON) */
-    SI_LPARNAME, /**< LPAR name (&LPARNAME, ECVTLPNM) */
-    SI_RELEASE,  /**< z/OS version and release, "03.02" */
-    SI_ASID,     /**< address space ID of the shell, 4 hex digits */
-    SI_JOBNAME,  /**< job name of the shell's address space */
+    SI_SYSNAME,      /**< system name (&SYSNAME, CVTSNAME) */
+    SI_SYSPLEX,      /**< sysplex name (&SYSPLEX, ECVTSPLX) */
+    SI_SYSCLONE,     /**< system clone ID (&SYSCLONE, ECVTCLON) */
+    SI_LPARNAME,     /**< LPAR name (&LPARNAME, ECVTLPNM) */
+    SI_RELEASE,      /**< z/OS version and release, "03.02" */
+    SI_ASID,         /**< address space ID of the shell, 4 hex digits */
+    SI_JOBNAME,      /**< job name of the shell's address space */
+    SI_MAXPROCSYS,   /**< BPXPRMxx MAXPROCSYS (cached, 10m TTL) */
+    SI_MAXPROCUSER,  /**< BPXPRMxx MAXPROCUSER (cached, 10m TTL) */
+    SI_MAXFILEPROC,  /**< BPXPRMxx MAXFILEPROC (cached, 10m TTL) */
+    SI_MAXTHREADS,   /**< BPXPRMxx MAXTHREADS (cached, 10m TTL) */
+    SI_MAXASSIZE,    /**< BPXPRMxx MAXASSIZE (cached, 10m TTL) */
+    SI_AUTOCVT,      /**< BPXPRMxx AUTOCVT ("ON"/"OFF", cached, 10m TTL) */
+    SI_OMVS_SYSPLEX, /**< BPXPRMxx SYSPLEX ("YES"/"NO", cached, 10m TTL) */
+    SI_BPXPRM,       /**< active BPXPRMxx parmlib member (cached, 10m TTL) */
 } sys_info_kind;
 
 const char *sys_info(sys_info_kind kind);
