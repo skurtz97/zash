@@ -1,6 +1,7 @@
 #!/usr/bin/env zash
 # zos-dataset-exists-and-backup.sh: Check that an MVS dataset exists before
-# copying it to a timestamped backup dataset via cp.
+# copying it to a timestamped backup dataset. Uses ZOAU dcp when available to
+# preserve DCB attributes (RECFM/LRECL/DSORG), falling back to IBM /bin/cp.
 #
 # Usage: zos-dataset-exists-and-backup.sh USER.CONFIG.DATA USER.CONFIG.BAK
 set -eu
@@ -25,5 +26,9 @@ if [ -e "//'$dst'" ]; then
     exit 1
 fi
 
-cp "//'$src'" "//'$dst'"
+if command -v dcp >/dev/null 2>&1; then
+    dcp "$src" "$dst"
+else
+    /bin/cp "//'$src'" "//'$dst'"
+fi
 printf 'Backed up %s -> %s\n' "$src" "$dst"
