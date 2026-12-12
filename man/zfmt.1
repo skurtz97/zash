@@ -1,0 +1,79 @@
+.Dd December 12, 2026
+.Dt ZFMT 1
+.Os
+.Sh NAME
+.Nm zfmt
+.Nd deterministic formatter for POSIX, Korn and zash shell scripts
+.Sh SYNOPSIS
+.Nm
+.Op Fl i Ar spaces
+.Op Fl ci
+.Op Fl w | Fl l | Fl d
+.Op Fl s
+.Op Ar file ...
+.Sh DESCRIPTION
+.Nm
+formats shell scripts deterministically while preserving shebangs, comments,
+quoting styles, MVS data set literals and here-documents verbatim.
+Before formatting,
+.Nm
+validates each script with
+.Xr zash 1 Ns 's
+parser and refuses to rewrite files that contain syntax errors.
+.Pp
+If no
+.Ar file
+is given, or if
+.Ar file
+is
+.Ql - ,
+.Nm
+reads from standard input and writes the formatted script to standard output.
+.Pp
+The options are as follows:
+.Bl -tag -width Ds
+.It Fl i Ar spaces
+Indent each nesting level by
+.Ar spaces
+spaces (default 4).
+Specify
+.Cm 0
+to indent with tab characters.
+.It Fl ci
+Indent
+.Ic case
+pattern clauses one level inside
+.Ic case ... esac .
+.It Fl w
+Write the formatted result back to each
+.Ar file
+in place using an atomic temporary file and rename.
+File permissions and, on z/OS, file tags (CCSID and text flag) are preserved.
+The formatted output is syntax-checked before replacing the original file.
+.It Fl l
+List files whose formatting differs from
+.Nm Ns 's
+output.
+.It Fl d
+Check mode: list files whose formatting differs and exit with status 1 if any
+file would change (suitable for CI gates).
+.It Fl s
+Skip syntax validation.
+.It Fl V , Fl -version
+Print the version number and exit.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Bl -tag -width Ds
+.It 0
+All inputs formatted cleanly (and matched under
+.Fl d ) .
+.It 1
+One or more files differed under
+.Fl d .
+.It 2
+Usage error, I/O error, or syntax error in an input script.
+.El
+.Sh SEE ALSO
+.Xr zash 1 ,
+.Xr zshellcheck 1
