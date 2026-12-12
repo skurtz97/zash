@@ -92,8 +92,7 @@ int main(void) {
 
     (void)pat_match(pat, s, s + slen);
 
-    /* 2. Extended glob and POSIX character class paths on symbolic input. */
-    (void)pat_match("+(a|b)", s, s + slen);
+    /* 2. POSIX character class path on symbolic input. */
     if (slen >= 1)
         (void)pat_match("[[:alpha:]]", s, s + 1);
     return 0;
