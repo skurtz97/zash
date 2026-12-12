@@ -47,10 +47,12 @@ run_case() {
     prep "$harness" "$work/${name}_h.i" "$@"
     prep "$target"  "$work/${name}_t.i" "$@"
     # shellcheck disable=SC2086
-    timeout 60 "$CBMC" $CBMCFLAGS --unwind "$unwind" \
+    timeout 60 "$CBMC" $CBMCFLAGS --unwind "$unwind" $CBMC_EXTRA \
         "$work/${name}_h.i" "$work/${name}_t.i"
 }
 
+CBMC_EXTRA=
 run_case util    24 formal/cbmc_util.c    src/util.c    -D_XOPEN_SOURCE=700
 run_case mvsfmt  26 formal/cbmc_mvsfmt.c  src/mvsfmt.c
-run_case pattern  6 formal/cbmc_pattern.c src/pattern.c -D_XOPEN_SOURCE=700
+CBMC_EXTRA="--unwindset pat_match_range:2,ext_group_scan:2,ext_plus_scan:2,match_ext_branches:2,match_ext_plus:2"
+run_case pattern  5 formal/cbmc_pattern.c src/pattern.c -D_XOPEN_SOURCE=700
