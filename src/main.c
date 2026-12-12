@@ -137,6 +137,9 @@ bool option_set_letter(int letter, bool on) {
         opt_login = on;
         return true;
     }
+    /* z/OS BPX1SPN invokes `$SHELL -S script` under _BPX_SPAWN_SCRIPT=YES. */
+    if (startup && letter == 'S' && on)
+        return true;
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
         if (option_table[i].letter == letter &&
             (startup || !option_table[i].startup_only)) {
