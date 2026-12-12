@@ -55,7 +55,7 @@ size_t term_rows(void) {
 }
 
 /** @brief Size of the block read from a terminal without the editor. */
-#define TTY_BUFSZ ((size_t)4096)
+static constexpr size_t TTY_BUFSZ = 4096;
 
 /**
  * @brief Append text that will be parsed as a here-document, protecting

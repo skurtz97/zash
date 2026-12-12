@@ -6,6 +6,7 @@ _BPX_SHAREAS=NO /bin/sh -c 'echo "shareas=$_BPX_SHAREAS"'
 /bin/sh -c 'echo "shareas=$_BPX_SHAREAS"'
 unset _BPX_SHAREAS
 /bin/sh -c 'echo "shareas=[${_BPX_SHAREAS-unset}]"'
+SHELL=/bin/sh; export SHELL
 _BPX_SPAWN_SCRIPT=YES; export _BPX_SPAWN_SCRIPT
 printf '#!/bin/sh\necho "spawned script $1"\n' >s1; chmod +x s1; ./s1 arg
 printf 'echo "no magic $1"\n' >s2; chmod +x s2; ./s2 arg

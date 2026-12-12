@@ -137,7 +137,8 @@ make docs            # that, plus HTML and PDF of this file and DESIGN.md
 make spec            # docs/zash-spec.pdf, typeset with typst
 make other-docs      # spec and doc: the documentation tools z/OS lacks
 
-make zos-ascii       # z/OS default (make, make zash): 64-bit ASCII ./zash
+make                 # default release build: ./zash, ./zshellcheck, ./zashfmt
+make zos             # z/OS release build: 64-bit ASCII ./zash
 make zos-check       # z/OS: functional tests only, no sanitizers
 make zos-heapcheck   # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 make zos-lint        # z/OS code paths compiled on Linux, against shims

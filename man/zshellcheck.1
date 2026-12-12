@@ -8,7 +8,8 @@
 .Nd report what in a shell script POSIX sh or the z/OS /bin/sh would not run
 .Sh SYNOPSIS
 .Nm
-.Op Fl t Cm posix | ibm | all
+.Op Fl W
+.Op Fl t Cm posix | ibm | all | lint
 .Op Ar file ...
 .Sh DESCRIPTION
 .Nm
@@ -50,13 +51,146 @@ Nothing is run.
 A script that defines a function named like a builtin is not reported
 for calling it after the definition.
 .Pp
-The option is:
+The options are:
 .Bl -tag -width Ds
-.It Fl t Cm posix | ibm | all
-Report only what that target lacks.
+.It Fl W , Fl -lint
+Enable 53 ShellCheck-style bug and z/OS pitfall checks
+.Pq Cm ZSC101 Ns \[en] Ns Cm ZSC153
+in addition to the selected portability target, covering:
+.Bl -bullet -compact
+.It
+Quoting and expansions: unquoted variables or command substitutions
+.Pq Cm ZSC101 , ZSC107 , ZSC109 , ZSC115 ,
+double-quoted
+.Ic trap
+actions
+.Pq Cm ZSC116 ,
+quoted tildes
+.Pq Cm ZSC117 ,
+assigning or mixing
+.Ql $@ Ns / Ns Ql $*
+.Pq Cm ZSC118 , ZSC119 ,
+variables in
+.Ic printf
+format strings
+.Pq Cm ZSC120 ,
+and unquoted
+.Ic find Fl name
+globs
+.Pq Cm ZSC147 .
+.It
+Tests and conditionals: constant literals or identical operands in
+.Ql [ ... ]
+and
+.Ql [[ ... ]]
+.Pq Cm ZSC106 , ZSC113 , ZSC121 , ZSC126 , ZSC127 ,
+deprecated
+.Fl a Ns / Ns Fl o
+.Pq Cm ZSC122 ,
+non-integer numeric comparisons
+.Pq Cm ZSC123 ,
+quoted
+.Ql =~
+RHS
+.Pq Cm ZSC124 ,
+unquoted
+.Ql == Ns / Ns Ql !=
+RHS in
+.Ql [[ ]]
+.Pq Cm ZSC125 ,
+and testing
+.Ql $?
+directly
+.Pq Cm ZSC114 .
+.It
+Control flow, scope and pipelines: unchecked
+.Ic cd
+.Pq Cm ZSC102 ,
+declaration masking
+.Ql $(...)
+status
+.Pq Cm ZSC103 ,
+unreachable code after
+.Ic exit Ns / Ns Ic return
+or catch-all
+.Ql *
+in
+.Ic case
+.Pq Cm ZSC108 , ZSC146 ,
+.Ql A && B || C
+pitfall
+.Pq Cm ZSC128 ,
+pipeline subshell variable loss and useless
+.Ic cat Ns / Ns Ic ls Ns / Ns Ic grep
+pipelines
+.Pq Cm ZSC111 , ZSC130 , ZSC131 , ZSC132 , ZSC148 ,
+.Ic ssh Ns / Ns Ic ffmpeg
+consuming stdin in
+.Ic while read
+.Pq Cm ZSC134 ,
+iterating over
+.Ic ls Ns / Ns Ic find Ns / Ns Ic cat
+or a single quoted expansion
+.Pq Cm ZSC110 , ZSC138 , ZSC139 , ZSC145 ,
+nested
+.Ic for
+variable reuse
+.Pq Cm ZSC144 ,
+and out-of-scope
+.Ic local Ns / Ns Ic break Ns / Ns Ic continue
+or invalid
+.Ic exit Ns / Ns Ic return
+codes
+.Pq Cm ZSC141 , ZSC142 , ZSC143 .
+.It
+Redirections, destructive commands and z/OS pitfalls: self-truncation
+.Pq Cm ZSC105 ,
+.Ql 2>&1 >file
+order
+.Pq Cm ZSC129 ,
+.Ic sudo
+output redirection
+.Pq Cm ZSC133 ,
+.Ic rm Fl rf
+on
+.Ql /
+or unguarded
+.Ql "$var/"
+.Pq Cm ZSC135 , ZSC136 ,
+unanchored globs
+.Pq Cm ZSC137 ,
+.Ic read
+without
+.Fl r
+.Pq Cm ZSC112 ,
+.Ic echo Fl e Ns / Ns Fl n
+.Pq Cm ZSC140 ,
+.Ic alloc Ns / Ns Ic free
+in a subshell
+.Pq Cm ZSC104 ,
+unquoted z/OS
+.Ql //'DSN'
+losing its single quotes
+.Pq Cm ZSC149 ,
+and non-POSIX
+.Ic sed Fl i
+.Pq Cm ZSC150 ,
+plus ZOAU and
+.Ev STEPLIB
+pitfalls
+.Pq Cm ZSC151 Ns \[en] Ns Cm ZSC153 .
+.El
+.It Fl t Cm posix | ibm | all | lint
+Report only what that target lacks, or
+.Cm lint
+for bug and z/OS pitfall checks alone.
 The default,
 .Cm all ,
-reports what either lacks.
+reports what either
+.Cm posix
+or
+.Cm ibm
+lacks.
 .El
 .Pp
 Each finding is one line:
@@ -76,7 +210,8 @@ deploy.sh:12: (( )) arithmetic command (not in z/OS sh)
 deploy.sh:30: set -o pipefail (not in z/OS sh)
 .Ed
 .Sh SEE ALSO
-.Xr zash 1
+.Xr zash 1 ,
+.Xr zashfmt 1
 .Sh BUGS
 Only what can be seen without running the script is reported: a command
 name or an option that comes from an expansion is not checked, and

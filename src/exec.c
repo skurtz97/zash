@@ -87,7 +87,7 @@ static forkless *fl_top;
 /**
  * @brief Number of buckets in the command table.
  */
-#define CTAB_SIZE ((size_t)256)
+static constexpr size_t CTAB_SIZE = 256;
 /**
  * @brief PATH used by `command -p` and when PATH is unset.
  */
@@ -983,9 +983,9 @@ static void assign_words(const word *assigns) {
  * @brief Perform a prepared command's assignments permanently (special
  * builtins).
  */
-static void assign_all(const simple_cmd *sc) {
+static void assign_all(const simple_cmd *sc, int flags) {
     for (int i = 0; i < sc->nassign; i++)
-        assign_text(sc->atext[i], 0);
+        assign_text(sc->atext[i], flags);
 }
 
 /**
@@ -1357,7 +1357,8 @@ static int run_builtin(simple_cmd *sc) {
         scope_push(&vs, false, false);
         assign_temp(sc);
     } else {
-        assign_all(sc);
+        /* `VAR=val exec cmd` exports VAR to the executed utility. */
+        assign_all(sc, bi->fn == builtin_exec && sc->argc > 1 ? V_EXPORT : 0);
     }
     if (n->redirs && writer_redirs(sc)) {
         status = run_writer(sc, special);
@@ -2736,7 +2737,7 @@ int eval_node(node *n, unsigned flags) {
 /* ---- the read-eval loop ---------------------------------------------- */
 
 /** @brief Most end-of-files in a row an interactive shell ignores. */
-#define EOF_IGNORE_MAX 50
+static constexpr int EOF_IGNORE_MAX = 50;
 
 /**
  * @brief Read commands from the current input and run them until it ends.

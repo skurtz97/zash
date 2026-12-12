@@ -933,3 +933,210 @@ int builtin_alloc(int argc, char **argv) {
 int builtin_free(int argc, char **argv) {
     return dynalloc("free", nullptr, argc - 1, argv + 1);
 }
+
+/** @brief Shell-quote argv[0..argc-1] into @p sb for eval_string(). */
+static void quote_argv(strbuf *sb, int argc, char **argv) {
+    for (int i = 0; i < argc; i++) {
+        if (i > 0)
+            sb_putc(sb, ' ');
+        sb_putc(sb, '\'');
+        for (const char *p = argv[i]; *p; p++) {
+            if (*p == '\'')
+                sb_puts(sb, "'\\''");
+            else
+                sb_putc(sb, *p);
+        }
+        sb_putc(sb, '\'');
+    }
+}
+
+/** @brief Free an array of allocated DD names in reverse order. */
+static void free_dd_list(char (*dds)[9], int count) {
+    for (int i = count - 1; i >= 0; i--) {
+        char req[32];
+        char msg[128];
+        snprintf(req, sizeof req, "free dd(%s)", dds[i]);
+        (void)sys_dynalloc(req, msg, sizeof msg);
+    }
+}
+
+/**
+ * @brief The `withdd` builtin: scoped DD allocation block.
+ *
+ * Allocates one or more DDs in the current TIOT, runs the command after `--`
+ * (which may be a shell function, builtin, or external program such as ZOAU
+ * `mvscmd`), and guarantees every DD is freed on return, error, or interrupt.
+ *
+ * Usage:
+ *   withdd DD=DSN[:shr|old|mod|new] [DD=dummy | DD=path:/p ...] -- cmd [args]
+ */
+int builtin_withdd(int argc, char **argv) {
+    static constexpr int WITHDD_MAX = 16;
+    int sep = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--")) {
+            sep = i;
+            break;
+        }
+    }
+    if (sep <= 1 || sep + 1 >= argc) {
+        sh_warn("usage: withdd DD=DSN[:disp] ... -- command [args...]");
+        return 2;
+    }
+    if (sep - 1 > WITHDD_MAX) {
+        sh_warn("withdd: at most %d DDs per block", WITHDD_MAX);
+        return 2;
+    }
+
+    forkless_need_fork();
+    char dds[WITHDD_MAX][9];
+    volatile int nalloc = 0;
+
+    for (int i = 1; i < sep; i++) {
+        const char *spec = argv[i];
+        const char *eq = strchr(spec, '=');
+        if (!eq || eq == spec || (size_t)(eq - spec) > 8) {
+            sh_warn("withdd: invalid DD spec '%s'", spec);
+            free_dd_list(dds, nalloc);
+            return 2;
+        }
+        size_t ddlen = (size_t)(eq - spec);
+        memcpy(dds[nalloc], spec, ddlen);
+        dds[nalloc][ddlen] = '\0';
+        const char *val = eq + 1;
+        if (!*val) {
+            sh_warn("withdd: empty target for DD '%s'", dds[nalloc]);
+            free_dd_list(dds, nalloc);
+            return 2;
+        }
+
+        char req[256];
+        if (!strcmp(val, "dummy") || !strcmp(val, "DUMMY")) {
+            snprintf(req, sizeof req, "alloc dd(%s) dummy", dds[nalloc]);
+        } else if (!strncmp(val, "path:", 5)) {
+            snprintf(req, sizeof req, "alloc dd(%s) path('%s')", dds[nalloc],
+                     val + 5);
+        } else {
+            const char *colon = strrchr(val, ':');
+            const char *disp = "shr";
+            size_t dsnlen = strlen(val);
+            if (colon && colon[1]) {
+                disp = colon + 1;
+                dsnlen = (size_t)(colon - val);
+            }
+            if (dsnlen == 0 || dsnlen > 54) {
+                sh_warn("withdd: invalid dataset in '%s'", spec);
+                free_dd_list(dds, nalloc);
+                return 2;
+            }
+            snprintf(req, sizeof req, "alloc dd(%s) da('%.*s') %s", dds[nalloc],
+                     (int)dsnlen, val, disp);
+        }
+
+        char msg[128];
+        if (sys_dynalloc(req, msg, sizeof msg) != 0) {
+            sh_warn("withdd: %s: %s", dds[nalloc], msg);
+            free_dd_list(dds, nalloc);
+            return 1;
+        }
+        nalloc++;
+    }
+
+    strbuf cmd;
+    arena_marker mark = arena_mark(&scratch);
+    sb_init(&cmd, &scratch);
+    quote_argv(&cmd, argc - (sep + 1), argv + sep + 1);
+    const char *cmd_str = sb_cstr(&cmd);
+
+    jmploc jl;
+    jmploc *volatile prev = exc_handler;
+    volatile int rc = 0;
+    volatile int caught = 0;
+    exc_catch(&jl);
+    if ((caught = setjmp(jl.buf)) == 0)
+        rc = eval_string(cmd_str, 0);
+    exc_handler = prev;
+    arena_release(&scratch, mark);
+    free_dd_list(dds, nalloc);
+    if (caught)
+        exc_raise(caught);
+    return rc;
+}
+
+/** @brief Check every colon-separated dataset in a STEPLIB string. */
+static int check_steplib_str(const char *val) {
+    if (!val || !*val || !strcmp(val, "NONE") || !strcmp(val, "none"))
+        return 0;
+    if (!sys_has_catalog())
+        return 0;
+    int bad = 0;
+    for (const char *p = val; *p;) {
+        size_t len = strcspn(p, ":");
+        if (len > 0) {
+            char path[80];
+            if (len > 44) {
+                sh_warn("steplib: invalid dataset name '%.*s'", (int)len, p);
+                bad = 1;
+            } else {
+                snprintf(path, sizeof path, "//'%.*s'", (int)len, p);
+                if (sys_mvs_stat(path, false) == MVSK_NONE) {
+                    sh_warn("steplib: dataset not cataloged: %.*s", (int)len,
+                            p);
+                    bad = 1;
+                }
+            }
+        }
+        p += len;
+        if (*p == ':')
+            p++;
+    }
+    return bad;
+}
+
+/**
+ * @brief The `steplib` builtin: inspect, validate, or scope `STEPLIB`.
+ *
+ * Usage:
+ *   steplib                      print current STEPLIB
+ *   steplib -c                   verify datasets in $STEPLIB are cataloged
+ *   steplib VALUE -- cmd [args]  run cmd with scoped STEPLIB=VALUE
+ */
+int builtin_steplib(int argc, char **argv) {
+    if (argc == 1) {
+        const char *cur = var_get("STEPLIB");
+        out_printf(&out1, "%s\n", cur ? cur : "(unset)");
+        return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "-c"))
+        return check_steplib_str(var_get("STEPLIB"));
+    if (argc >= 4 && !strcmp(argv[2], "--")) {
+        const char *val = argv[1];
+        (void)check_steplib_str(val);
+        varscope vs;
+        scope_push(&vs, false, false);
+        var_save(var_find("STEPLIB", 7, true), var_scope);
+        var_set_n("STEPLIB", 7, val, V_EXPORT);
+
+        strbuf cmd;
+        arena_marker mark = arena_mark(&scratch);
+        sb_init(&cmd, &scratch);
+        quote_argv(&cmd, argc - 3, argv + 3);
+        const char *cmd_str = sb_cstr(&cmd);
+
+        jmploc jl;
+        jmploc *volatile prev = exc_handler;
+        volatile int rc = 0;
+        volatile int caught = 0;
+        exc_catch(&jl);
+        if ((caught = setjmp(jl.buf)) == 0)
+            rc = eval_string(cmd_str, 0);
+        exc_handler = prev;
+        arena_release(&scratch, mark);
+        scope_pop();
+        if (caught)
+            exc_raise(caught);
+        return rc;
+    }
+    sh_warn("usage: steplib [-c | VALUE -- command [args...]]");
+    return 2;
+}

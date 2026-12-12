@@ -1,0 +1,54 @@
+#!/bin/sh
+# header comment
+
+if [ -n "$x" ]; then
+    echo "a"
+elif [ -n "$y" ]; then
+    for i in 1 2 3; do
+        echo "$i"
+    done
+else
+    # else comment
+    case "$z" in
+    foo|bar)
+        echo matched
+        ;;
+    *)
+        echo other
+        ;;
+    esac
+fi
+
+foo() {
+    echo hi
+}
+=== rc1=0 ===
+case "$x" in
+  a)
+    echo 1
+    ;;
+  *)
+    echo 2
+    ;;
+esac
+=== rc2=0 ===
+if true; then
+    cat <<'EOF'
+   untouched leading spaces
+      and more   
+EOF
+    msg="line1
+   untouched line2"
+fi
+=== rc3=0 ===
+=== rc4=2 ===
+<stdin>:2: formatting differs
+diff-stdin=1
+before-w=1
+write=0
+after-w=0
+if true; then
+    echo hi
+fi
+idempotent=1
+[status 0]

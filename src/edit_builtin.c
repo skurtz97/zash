@@ -434,9 +434,9 @@ static bool show_history(int index) {
 /* ---- bindings -------------------------------------------------------- */
 
 /** @brief The longest key sequence `bind` accepts. */
-#define BIND_SEQ_MAX 8
+static constexpr size_t BIND_SEQ_MAX = 8;
 /** @brief How many bindings there is room for. */
-#define BIND_MAX 24
+static constexpr size_t BIND_MAX = 24;
 
 /** @brief One key sequence and the code of the action it runs. */
 typedef struct binding {

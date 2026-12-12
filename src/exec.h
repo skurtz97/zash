@@ -289,6 +289,8 @@ int builtin_ulimit(int argc, char **argv);
 int builtin_tag(int argc, char **argv);
 int builtin_alloc(int argc, char **argv);
 int builtin_free(int argc, char **argv);
+int builtin_withdd(int argc, char **argv);
+int builtin_steplib(int argc, char **argv);
 int builtin_fc(int argc, char **argv);
 int builtin_alias(int argc, char **argv);
 int builtin_unalias(int argc, char **argv);

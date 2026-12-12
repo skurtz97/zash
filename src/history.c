@@ -21,7 +21,7 @@
 #include "interact.h"
 
 /** @brief Entries kept when HISTSIZE is unset or not a number. */
-#define HIST_DEFAULT 500
+static constexpr int HIST_DEFAULT = 500;
 
 /**
  * @brief Most of HISTFILE that is read.
@@ -31,7 +31,7 @@
  * of memory.  The newest entries are the ones a history is for, so a longer
  * file is read from its tail.
  */
-#define HIST_MAX_BYTES ((size_t)4 << 20)
+static constexpr size_t HIST_MAX_BYTES = (size_t)4 << 20;
 
 static char **hist;       /**< Entries, oldest first. */
 static int hist_n;        /**< Number of entries. */

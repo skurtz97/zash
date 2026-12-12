@@ -73,6 +73,7 @@ size_t esc_seq_len(const char *s);
 void complete_line(const char *line, size_t cursor, completion *c);
 void complete_free(completion *c);
 void complete_cache_clear(void);
+int builtin_complete(int argc, char **argv);
 /**
  * @brief A completion candidate, escaped for insertion into the line.
  *

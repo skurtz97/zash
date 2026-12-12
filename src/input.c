@@ -19,7 +19,7 @@
 /**
  * @brief Size of the read buffer of a file or terminal input.
  */
-#define INPUT_BUFSZ ((size_t)4096)
+static constexpr size_t INPUT_BUFSZ = 4096;
 
 input_src *input;
 int prompt_state;

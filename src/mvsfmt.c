@@ -82,7 +82,7 @@ void mvs_to_ebcdic(char *s, size_t n) {
 }
 
 /** @brief EBCDIC blank, as MVS pads names. */
-#define EB_BLANK 0x40
+static constexpr unsigned char EB_BLANK = 0x40;
 
 /**
  * @brief Copy a blank-padded EBCDIC name field to a C string.
@@ -157,9 +157,10 @@ static constexpr unsigned CSIE_FIXED = 46; /**< bytes before the lengths */
 static constexpr unsigned CSIE_RETINFO =
     50; /**< bytes of an entry with return info */
 static constexpr unsigned char CSIENTER =
-    0x40;            /**< CSIEFLAG: error, return info follows */
-#define EB_ZERO 0xf0 /* CSIETYPE of a catalog entry, EBCDIC '0' */
-#define EB_Y 0xe8    /* EBCDIC 'Y' */
+    0x40; /**< CSIEFLAG: error, return info follows */
+static constexpr unsigned char EB_ZERO =
+    0xf0; /* CSIETYPE of a catalog entry, EBCDIC '0' */
+static constexpr unsigned char EB_Y = 0xe8; /* EBCDIC 'Y' */
 
 /**
  * @brief Is this a filter key the CSI accepts?

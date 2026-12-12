@@ -1,0 +1,99 @@
+# zashfmt: deterministic shell script formatter tests.
+F=${ZASHFMT:-$TESTS/../zashfmt}
+
+# 1. Shebang, comments, nested if/elif/else/for/case/function, blank-line collapse
+"$F" <<'IN'
+#!/bin/sh   
+# header comment   
+
+
+if [ -n "$x" ]; then
+echo "a"   
+elif [ -n "$y" ]; then
+    for i in 1 2 3; do
+echo "$i"
+    done
+else
+  # else comment
+  case "$z" in
+  foo|bar)
+echo matched
+    ;;
+  *)
+  echo other
+  ;;
+  esac
+fi
+
+foo() {
+echo hi
+}
+IN
+echo "=== rc1=$? ==="
+
+# 2. -i 2 and -ci (indent case clauses)
+"$F" -i 2 -ci <<'IN'
+case "$x" in
+a)
+echo 1
+;;
+*)
+echo 2
+;;
+esac
+IN
+echo "=== rc2=$? ==="
+
+# 3. Here-document and multi-line string preserved verbatim
+"$F" <<'IN'
+if true; then
+cat <<'EOF'
+   untouched leading spaces
+      and more   
+EOF
+msg="line1
+   untouched line2"
+fi
+IN
+echo "=== rc3=$? ==="
+
+# 4. Syntax error rejected with exit code 2
+"$F" <<'IN' 2>/dev/null
+if true; then
+echo missing fi
+IN
+echo "=== rc4=$? ==="
+
+# 5. -d (check mode with exact line) and -w (in-place write) + idempotency
+"$F" -d <<'IN'
+if true; then
+echo hi
+fi
+IN
+echo "diff-stdin=$?"
+tmp=$(mktemp "${TMPDIR:-/tmp}/zfmt-test.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+cat >"$tmp" <<'IN'
+if true; then
+echo hi
+fi
+IN
+"$F" -d "$tmp" >/dev/null
+echo "before-w=$?"
+"$F" -w "$tmp"
+echo "write=$?"
+"$F" -d "$tmp" >/dev/null
+echo "after-w=$?"
+cat "$tmp"
+
+# 6. Idempotency across real bench scripts
+ok=1
+for s in "$TESTS"/../bench/report.sh "$TESTS"/../bench/deploy.sh "$TESTS"/../bench/realistic/spool.sh; do
+    p1=$("$F" "$s") || { ok=0; break; }
+    p2=$(printf '%s\n' "$p1" | "$F") || { ok=0; break; }
+    if [ "$p1" != "$p2" ]; then
+        echo "not idempotent: $s"
+        ok=0
+    fi
+done
+echo "idempotent=$ok"

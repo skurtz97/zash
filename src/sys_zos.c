@@ -190,9 +190,9 @@ bool sys_spawn_gives_tty(void) {
 /* ---- helpers ---------------------------------------------------------- */
 
 /** @brief CCSID of this program's own text: 819 if built ASCII, else 1047. */
-#define PROGRAM_CCSID 819
+static constexpr int PROGRAM_CCSID = 819;
 /** @brief CCSID that marks a file as binary. */
-#define CCSID_BINARY 65535
+static constexpr int CCSID_BINARY = 65535;
 
 /**
  * @brief Follow a 31-bit pointer stored in 31-bit storage.
@@ -549,11 +549,18 @@ const char *sys_info(sys_info_kind kind) {
     case SI_SYSNAME:
         mvs_name(cvt + 0x154, 8, buf);
         break;
-    case SI_SYSPLEX: {
+    case SI_SYSPLEX:
+    case SI_SYSCLONE:
+    case SI_LPARNAME: {
         const unsigned char *ecvt = ptr31((uintptr_t)(cvt + 0x8c));
         if (!ecvt)
             return "";
-        mvs_name(ecvt + 8, 8, buf);
+        if (kind == SI_SYSPLEX)
+            mvs_name(ecvt + 8, 8, buf);
+        else if (kind == SI_SYSCLONE)
+            mvs_name(ecvt + 0x108, 2, buf); /* ECVTCLON (MVS Data Areas v1) */
+        else
+            mvs_name(ecvt + 0x158, 8, buf); /* ECVTLPNM (MVS Data Areas v1) */
         break;
     }
     case SI_RELEASE: {
@@ -654,7 +661,7 @@ static struct timespec csi_last_ts; /**< monotonic timestamp of last CAS call */
 static bool csi_has_called;         /**< csi_last_ts is valid */
 
 /** @brief Returned by csi_call() after an abend: > 4, so the search stops. */
-#define CSI_ABENDED 20
+static constexpr int CSI_ABENDED = 20;
 
 static sigjmp_buf os31_jb;
 
@@ -831,7 +838,7 @@ bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
 }
 
 /** @brief Most bytes of TIOT entries read (the TIOT is at most 64 KB). */
-#define TIOT_MAX 65536
+static constexpr size_t TIOT_MAX = 65536;
 
 /**
  * @brief List the DD names allocated to this address space.

@@ -1780,6 +1780,7 @@ const builtin builtins[] = {
     {"cd", b_cd, BI_CD},
     {"chdir", b_cd, BI_CD},
     {"command", builtin_command, 0},
+    {"complete", builtin_complete, BI_FORK},
     {"continue", b_continue, BI_SPECIAL},
     {"dirs", b_dirs, 0},
     {"echo", b_echo, BI_PURE | BI_WRITER},
@@ -1809,6 +1810,7 @@ const builtin builtins[] = {
     {"set", b_set, BI_SPECIAL},
     {"setvar", builtin_setvar, 0},
     {"shift", b_shift, BI_SPECIAL},
+    {"steplib", builtin_steplib, BI_FORK},
     {"test", builtin_test, BI_PURE},
     {"times", b_times, BI_SPECIAL},
     {"trap", builtin_trap, BI_SPECIAL | BI_FORK},
@@ -1821,6 +1823,7 @@ const builtin builtins[] = {
     {"unset", b_unset, BI_SPECIAL},
     {"wait", builtin_wait, BI_FORK},
     {"whence", builtin_whence, BI_PURE | BI_WRITER},
+    {"withdd", builtin_withdd, BI_FORK},
 };
 
 /**
