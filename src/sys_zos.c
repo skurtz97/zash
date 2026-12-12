@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ps.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
@@ -520,8 +521,58 @@ int sys_tag_set(const char *path, const char *codeset, int text) {
 
 /* ---- system facts ------------------------------------------------------ */
 
+/* ---- cached BPXPRMxx OMVS system settings ------------------------------ */
+
+/** @brief Refresh interval for __get_system_settings() (10 minutes). */
+static constexpr time_t OPTN_TTL_SEC = 600;
+
+typedef struct optn_cache {
+    bool valid;
+    struct timespec fetched_at;
+    unsigned int maxprocsys;
+    unsigned int maxprocuser;
+    unsigned int maxfileproc;
+    int maxthreads;
+    unsigned int maxassize;
+    bool autocvt;
+    bool sysplex;
+    char bpxprm[9];
+} optn_cache;
+
+static optn_cache optn_state;
+
 /**
- * @brief Facts about the system, read from MVS control blocks.
+ * @brief Return cached BPXPRMxx system settings, refreshing every 10 minutes
+ *        so dynamic `SETOMVS` operator updates are picked up automatically
+ *        without querying OMVS on every variable expansion.
+ */
+static const optn_cache *optn_get(void) {
+    struct timespec now = {0};
+    bool has_clock = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
+    if (optn_state.valid && has_clock &&
+        now.tv_sec >= optn_state.fetched_at.tv_sec &&
+        (now.tv_sec - optn_state.fetched_at.tv_sec) < OPTN_TTL_SEC)
+        return &optn_state;
+    struct _Optn *o = __get_system_settings();
+    if (!o)
+        return optn_state.valid ? &optn_state : nullptr;
+    optn_state.maxprocsys = o->_OptnMaxProcSys;
+    optn_state.maxprocuser = o->_OptnChildMax;
+    optn_state.maxfileproc = o->_OptnMaxFileProc;
+    optn_state.maxthreads = o->_OptnMAXThreads;
+    optn_state.maxassize = o->_OptnMaxASSize;
+    optn_state.autocvt = o->OptnI._OptnAutoCvt != 0;
+    optn_state.sysplex = o->OptnI._OptnSysPlex != 0;
+    mvs_name((const unsigned char *)&o->OptnPM, 8, optn_state.bpxprm);
+    free(o);
+    optn_state.fetched_at = now;
+    optn_state.valid = true;
+    return &optn_state;
+}
+
+/**
+ * @brief Facts about the system, read from MVS control blocks and cached
+ *        BPXPRMxx OMVS settings.
  *
  * | Kind       | Source                                              |
  * |------------|-----------------------------------------------------|
@@ -581,6 +632,44 @@ const char *sys_info(sys_info_kind kind) {
         if (!name)
             return "";
         mvs_name(name, 8, buf);
+        break;
+    }
+    case SI_MAXPROCSYS:
+    case SI_MAXPROCUSER:
+    case SI_MAXFILEPROC:
+    case SI_MAXTHREADS:
+    case SI_MAXASSIZE:
+    case SI_AUTOCVT:
+    case SI_OMVS_SYSPLEX:
+    case SI_BPXPRM: {
+        const optn_cache *oc = optn_get();
+        if (!oc)
+            return "";
+        switch (kind) {
+        case SI_MAXPROCSYS:
+            snprintf(buf, sizeof buf, "%u", oc->maxprocsys);
+            break;
+        case SI_MAXPROCUSER:
+            snprintf(buf, sizeof buf, "%u", oc->maxprocuser);
+            break;
+        case SI_MAXFILEPROC:
+            snprintf(buf, sizeof buf, "%u", oc->maxfileproc);
+            break;
+        case SI_MAXTHREADS:
+            snprintf(buf, sizeof buf, "%d", oc->maxthreads);
+            break;
+        case SI_MAXASSIZE:
+            snprintf(buf, sizeof buf, "%u", oc->maxassize);
+            break;
+        case SI_AUTOCVT:
+            return oc->autocvt ? "ON" : "OFF";
+        case SI_OMVS_SYSPLEX:
+            return oc->sysplex ? "YES" : "NO";
+        case SI_BPXPRM:
+            return oc->bpxprm;
+        default:
+            return "";
+        }
         break;
     }
     }

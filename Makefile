@@ -81,12 +81,17 @@ ZICONV    = /bin/iconv
 # the linklist instead of the LPA.  With the run-time LPA-resident the two
 # widths cost the same, so the shell is built at the width IBM builds for.
 # bench/README.md and docs/investigation.md have the measurements.
-ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64 -fzos-le-char-mode=ascii
+# Target IBM z/Architecture generation (z13, z14, z15, z16).  Override with
+# `make ZARCH=z13` or `ZARCH=z14` when building for older mainframes.
+ZARCH     = z15
+ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64 -march=$(ZARCH) -mzvector \
+            -fzos-le-char-mode=ascii
 
 # _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
 # (_XOPEN_SOURCE 700 is not accepted).  _EXT: IBM extensions (fetch()).
+# _OPEN_SYS_EXT=1: __get_system_settings() (BPXPRMxx OMVS settings).
 ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_POSIX_C_SOURCE=200809L -D_ALL_SOURCE \
-            -D_EXT -D_OPEN_SYS_FILE_EXT=1
+            -D_EXT -D_OPEN_SYS_FILE_EXT=1 -D_OPEN_SYS_EXT=1
 
 PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin

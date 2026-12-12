@@ -817,6 +817,38 @@ static const char *get_zos_jobname(void) {
     return zos_info(SI_JOBNAME);
 }
 
+static const char *get_zos_maxprocsys(void) {
+    return zos_info(SI_MAXPROCSYS);
+}
+
+static const char *get_zos_maxprocuser(void) {
+    return zos_info(SI_MAXPROCUSER);
+}
+
+static const char *get_zos_maxfileproc(void) {
+    return zos_info(SI_MAXFILEPROC);
+}
+
+static const char *get_zos_maxthreads(void) {
+    return zos_info(SI_MAXTHREADS);
+}
+
+static const char *get_zos_maxassize(void) {
+    return zos_info(SI_MAXASSIZE);
+}
+
+static const char *get_zos_autocvt(void) {
+    return zos_info(SI_AUTOCVT);
+}
+
+static const char *get_zos_omvs_sysplex(void) {
+    return zos_info(SI_OMVS_SYSPLEX);
+}
+
+static const char *get_zos_bpxprm(void) {
+    return zos_info(SI_BPXPRM);
+}
+
 static void set_default(char *text) {
     size_t nlen = (size_t)(strchr(text, '=') - text);
     if (!var_find(text, nlen, false))
@@ -921,7 +953,15 @@ void var_init(char **envp) {
         static char release[] = "ZOS_RELEASE=";
         static char asid[] = "ZOS_ASID=";
         static char jobname[] = "ZOS_JOBNAME=";
-        /* Read from control blocks only when a script asks. */
+        static char maxprocsys[] = "ZOS_MAXPROCSYS=";
+        static char maxprocuser[] = "ZOS_MAXPROCUSER=";
+        static char maxfileproc[] = "ZOS_MAXFILEPROC=";
+        static char maxthreads[] = "ZOS_MAXTHREADS=";
+        static char maxassize[] = "ZOS_MAXASSIZE=";
+        static char autocvt[] = "ZOS_AUTOCVT=";
+        static char omvs_sysplex[] = "ZOS_OMVS_SYSPLEX=";
+        static char bpxprm[] = "ZOS_BPXPRM=";
+        /* Read from control blocks / BPXPRMxx only when a script asks. */
         set_dynamic(sysname, get_zos_sysname);
         set_dynamic(sysplex, get_zos_sysplex);
         set_dynamic(sysclone, get_zos_sysclone);
@@ -929,6 +969,14 @@ void var_init(char **envp) {
         set_dynamic(release, get_zos_release);
         set_dynamic(asid, get_zos_asid);
         set_dynamic(jobname, get_zos_jobname);
+        set_dynamic(maxprocsys, get_zos_maxprocsys);
+        set_dynamic(maxprocuser, get_zos_maxprocuser);
+        set_dynamic(maxfileproc, get_zos_maxfileproc);
+        set_dynamic(maxthreads, get_zos_maxthreads);
+        set_dynamic(maxassize, get_zos_maxassize);
+        set_dynamic(autocvt, get_zos_autocvt);
+        set_dynamic(omvs_sysplex, get_zos_omvs_sysplex);
+        set_dynamic(bpxprm, get_zos_bpxprm);
         watch("_TAG_REDIR_IN", tag_in_changed);
         watch("_TAG_REDIR_OUT", tag_out_changed);
         watch("_TAG_REDIR_ERR", tag_err_changed);
