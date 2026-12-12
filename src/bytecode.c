@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static constexpr int ZBC_MAX_DEPTH = 256;
@@ -373,7 +374,15 @@ static void enc_node(zenc *e, const node *n, int depth) {
 }
 
 [[nodiscard]] unsigned char *zbc_read_fd(int fd, size_t *out_len) {
+    struct stat st;
     size_t cap = 4096;
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0) {
+        if ((size_t)st.st_size > ZBC_FILE_MAX) {
+            errno = EFBIG;
+            return nullptr;
+        }
+        cap = (size_t)st.st_size + 1;
+    }
     size_t len = 0;
     unsigned char *buf = xmalloc(cap);
     for (;;) {
@@ -410,6 +419,7 @@ typedef struct zdec {
     const unsigned char *buf;
     size_t len;
     size_t pos;
+    arena *root_arena;
     const char *strtab;
     size_t strtab_len;
     bool err;
@@ -465,6 +475,10 @@ static const char *dec_str_n(zdec *d, arena *a, size_t *len_out) {
     }
     if (len_out)
         *len_out = slen;
+    /* Zero-copy into the bulk-loaded string pool for root-arena strings;
+     * N_FUNC bodies own a separate arena that outlives the top-level script. */
+    if (a == d->root_arena)
+        return d->strtab + off;
     return arena_strndup(a, d->strtab + off, slen);
 }
 
@@ -754,7 +768,12 @@ static node *dec_node(zdec *d, arena *a, int depth) {
         (size_t)slen > len - d.pos)
         return false;
 
-    d.strtab = (const char *)(buf + d.pos);
+    d.root_arena = a;
+    if (slen > 0) {
+        char *pool = arena_alloc(a, slen);
+        memcpy(pool, buf + d.pos, slen);
+        d.strtab = pool;
+    }
     d.strtab_len = slen;
     d.pos += slen;
 
