@@ -16,4 +16,4 @@ warns=$(grep -c 'WARN' "$@" 2>/dev/null || true)
 printf '=== Error Counts ===\n%s\n' "$errors"
 printf '=== Warning Counts ===\n%s\n' "$warns"
 printf '=== Top 10 Error Messages ===\n'
-grep -h 'ERROR' "$@" 2>/dev/null | sort | uniq -c | sort -rn | head -n 10 || true
+awk '/ERROR/' "$@" 2>/dev/null | sort | uniq -c | sort -rn | head -n 10 || true

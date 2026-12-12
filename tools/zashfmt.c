@@ -966,6 +966,9 @@ static size_t first_diff_line(const char *a, size_t alen, const char *b,
             return 2;
         }
     }
+#ifdef __MVS__
+    sys_input_cvt(fd, is_stdin);
+#endif
 
     size_t srclen = 0;
     char *src = read_all(fd, &srclen);
@@ -1030,6 +1033,10 @@ static void usage(void) {
 }
 
 int main(int argc, char **argv) {
+    stack_init();
+#ifdef __MVS__
+    (void)sys_init();
+#endif
     fmt_opts opts = {.indent = 4};
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1] != '\0'; i++) {
