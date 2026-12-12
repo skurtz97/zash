@@ -939,6 +939,20 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     return ok;
 }
 
+/** @brief Return the 1-based line number of the first difference. */
+static size_t first_diff_line(const char *a, size_t alen, const char *b,
+                              size_t blen) {
+    size_t n = alen < blen ? alen : blen;
+    size_t line = 1;
+    for (size_t i = 0; i < n; i++) {
+        if (a[i] != b[i])
+            return line;
+        if (a[i] == '\n')
+            line++;
+    }
+    return line;
+}
+
 /** @brief Format one file (or stdin when @p path is nullptr or "-"). */
 [[nodiscard]] static int process_file(const char *path, const fmt_opts *opts,
                                       bool *any_diff) {
@@ -990,9 +1004,13 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
                 rc = 2;
             }
         }
-    } else if (opts->list_diff || opts->check_diff) {
+    } else if (opts->list_diff) {
         if (differs)
             printf("%s\n", label);
+    } else if (opts->check_diff) {
+        if (differs)
+            printf("%s:%zu: formatting differs\n", label,
+                   first_diff_line(src, srclen, formatted, fmtlen));
     } else {
         if (!write_all(STDOUT_FILENO, formatted, fmtlen)) {
             fprintf(stderr, "zashfmt: write: %s\n", strerror(errno));

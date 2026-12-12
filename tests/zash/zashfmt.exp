@@ -42,6 +42,8 @@ EOF
 fi
 === rc3=0 ===
 === rc4=2 ===
+<stdin>:2: formatting differs
+diff-stdin=1
 before-w=1
 write=0
 after-w=0

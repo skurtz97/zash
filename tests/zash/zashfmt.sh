@@ -64,7 +64,13 @@ echo missing fi
 IN
 echo "=== rc4=$? ==="
 
-# 5. -d (check mode) and -w (in-place write) + idempotency
+# 5. -d (check mode with exact line) and -w (in-place write) + idempotency
+"$F" -d <<'IN'
+if true; then
+echo hi
+fi
+IN
+echo "diff-stdin=$?"
 tmp=$(mktemp "${TMPDIR:-/tmp}/zfmt-test.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 cat >"$tmp" <<'IN'
