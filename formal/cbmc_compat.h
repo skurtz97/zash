@@ -13,7 +13,6 @@
 #ifndef nullptr
 #define nullptr ((void *)0)
 #endif
-#define constexpr const
 #else
 #include <assert.h>
 #include <stddef.h>
