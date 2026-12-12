@@ -47,7 +47,7 @@ jobs:
           ver="${CC#clang-}"
           tidy="clang-tidy-$ver"
           if ! command -v "$tidy" >/dev/null 2>&1; then
-            sudo apt-get update
+            sudo apt-get update || true
             sudo apt-get install -y --no-install-recommends "$tidy"
           fi
           make tidy CC="$CC" CLANG_TIDY="$tidy"
@@ -55,7 +55,7 @@ jobs:
       - name: Run CBMC bounded model checking
         run: |
           if ! command -v cbmc >/dev/null 2>&1; then
-            sudo apt-get update
+            sudo apt-get update || true
             sudo apt-get install -y --no-install-recommends cbmc
           fi
           make cbmc CC="$CC"

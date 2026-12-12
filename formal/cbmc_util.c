@@ -61,12 +61,13 @@ static void check_checked_math(void) {
         __CPROVER_assert(res >= a && res >= b, "ckd_add did not wrap");
     if (!zash_ckd_sub(&res, a, b))
         __CPROVER_assert(a >= b && res <= a, "ckd_sub did not underflow");
-    /* Use 16-bit operands for symbolic mul+div so SAT stays sub-second. */
+    /* Compare against widened product (avoids SAT-hard symbolic division). */
     uint16_t x = (uint16_t)a;
     uint16_t y = (uint16_t)b;
     uint16_t prod = 0;
-    if (!zash_ckd_mul(&prod, x, y) && x != 0 && y != 0)
-        __CPROVER_assert(prod / x == y, "ckd_mul did not wrap");
+    if (!zash_ckd_mul(&prod, x, y))
+        __CPROVER_assert((uint32_t)prod == (uint32_t)x * (uint32_t)y,
+                         "ckd_mul exact without wrap");
 }
 
 static void check_fmt_int_one(intmax_t v) {
