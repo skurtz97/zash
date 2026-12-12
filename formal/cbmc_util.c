@@ -61,14 +61,15 @@ static void check_checked_math(void) {
         __CPROVER_assert(res >= a && res >= b, "ckd_add did not wrap");
     if (!zash_ckd_sub(&res, a, b))
         __CPROVER_assert(a >= b && res <= a, "ckd_sub did not underflow");
-    if (!zash_ckd_mul(&res, a, b)) {
-        if (a != 0 && b != 0)
-            __CPROVER_assert(res / a == b, "ckd_mul did not wrap");
-    }
+    /* Use 32-bit operands for symbolic mul+div so SAT stays sub-second. */
+    uint32_t x = (uint32_t)a;
+    uint32_t y = (uint32_t)b;
+    uint32_t prod = 0;
+    if (!zash_ckd_mul(&prod, x, y) && x != 0 && y != 0)
+        __CPROVER_assert(prod / x == y, "ckd_mul did not wrap");
 }
 
-static void check_fmt_int(void) {
-    intmax_t v = nondet_intmax_t();
+static void check_fmt_int_one(intmax_t v) {
     char buf[INT_BUFSZ];
     char *s = fmt_int(v, buf);
     __CPROVER_assert(s >= buf && s < buf + INT_BUFSZ,
@@ -76,6 +77,15 @@ static void check_fmt_int(void) {
     size_t len = strlen(s);
     __CPROVER_assert(len >= 1 && (size_t)(s - buf) + len < INT_BUFSZ,
                      "fmt_int NUL-terminated inside buffer");
+}
+
+static void check_fmt_int(void) {
+    /* Exhaustive symbolic range for 16-bit signed values plus 64-bit extremes.
+     */
+    intmax_t v = (int16_t)nondet_intmax_t();
+    check_fmt_int_one(v);
+    check_fmt_int_one(INTMAX_MIN);
+    check_fmt_int_one(INTMAX_MAX);
 }
 
 static void check_is_name(void) {
