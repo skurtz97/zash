@@ -24,6 +24,7 @@
 options opt;
 const char *arg0 = "fuzz-expand";
 int cur_lineno = 1;
+int lineno_base;
 redirsave *redir_top;
 pid_t last_bg_pid;
 
