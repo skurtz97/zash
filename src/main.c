@@ -43,33 +43,10 @@ static const struct {
     bool *value;
     bool startup_only;
 } option_table[] = {
-    {'a', "allexport", &opt.allexport, false},
-    {'C', "noclobber", &opt.noclobber, false},
-    {'e', "errexit", &opt.errexit, false},
-    {'f', "noglob", &opt.noglob, false},
-    {'i', "interactive", &opt.interactive, true},
-    {'m', "monitor", &opt.monitor, false},
-    {'n', "noexec", &opt.noexec, false},
-    {'s', "stdin", &opt.stdin_cmds, true},
-    {'u', "nounset", &opt.nounset, false},
-    {'v', "verbose", &opt.verbose, false},
-    {'x', "xtrace", &opt.xtrace, false},
-    {'\0', "pipefail", &opt.pipefail, false},
-    {'\0', "jobnames", &opt.jobnames, false},
-    {'\0', "shareas", &opt.shareas, false},
-    {'\0', "msgid", &opt.msgid, false},
-    {'\0', "pipetag", &opt.pipetag, false},
-    {'b', "notify", &opt.notify, false},
-    {'h', "trackall", &opt.trackall, false},
-    {'\0', "ignoreeof", &opt.ignoreeof, false},
-    {'\0', "nolog", &opt.nolog, false},
-    {'E', "emacs", &opt.emacs, false},
-    {'V', "vi", &opt.vi, false},
-    {'\0', "gmacs", &opt.gmacs, false},
-    {'\0', "viraw", &opt.viraw, false},
-    {'\0', "markdirs", &opt.markdirs, false},
-    {'\0', "bgnice", &opt.bgnice, false},
-    {'p', "privileged", &opt.privileged, false},
+#define OPTION_ROW(field, letter, name, startup_only)                          \
+    {letter, name, &opt.field, startup_only},
+    SHELL_OPTIONS(OPTION_ROW)
+#undef OPTION_ROW
 };
 
 static bool monitor_given; /**< -m or +m appeared on the command line */

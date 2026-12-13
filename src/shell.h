@@ -348,35 +348,47 @@ static inline bool stack_low(void) {
 /**
  * @brief The shell options (`set -o`, `$-`).
  */
+/**
+ * @brief The shell's options: X(field, letter, name, startup_only).
+ *
+ * The only list of them.  struct options and the table `set` and the
+ * command line read (option_table in main.c) are both made from it.  The
+ * letter is 0 for an option that only has a name; a startup_only one can
+ * be given only when the shell starts.  The order is `set -o`'s.
+ */
+#define SHELL_OPTIONS(X)                                                       \
+    X(allexport, 'a', "allexport", false)                                      \
+    X(noclobber, 'C', "noclobber", false)                                      \
+    X(errexit, 'e', "errexit", false)                                          \
+    X(noglob, 'f', "noglob", false)                                            \
+    X(interactive, 'i', "interactive", true)                                   \
+    X(monitor, 'm', "monitor", false) /* job control */                        \
+    X(noexec, 'n', "noexec", false)                                            \
+    X(stdin_cmds, 's', "stdin", true)                                          \
+    X(nounset, 'u', "nounset", false)                                          \
+    X(verbose, 'v', "verbose", false)                                          \
+    X(xtrace, 'x', "xtrace", false)                                            \
+    X(pipefail, 0, "pipefail", false)                                          \
+    X(jobnames, 0, "jobnames", false)   /* _BPX_JOBNAME per command (z/OS) */  \
+    X(shareas, 0, "shareas", false)     /* commands share the address space */ \
+    X(msgid, 0, "msgid", false)         /* message IDs on diagnostics */       \
+    X(pipetag, 0, "pipetag", false)     /* tag pipes IBM-1047 (z/OS) */        \
+    X(notify, 'b', "notify", false)     /* accepted; reported at the prompt */ \
+    X(trackall, 'h', "trackall", false) /* accepted; paths always hashed */    \
+    X(ignoreeof, 0, "ignoreeof", false) /* ^D does not leave the shell */      \
+    X(nolog, 0, "nolog", false)         /* accepted */                         \
+    X(emacs, 'E', "emacs", false)                                              \
+    X(vi, 'V', "vi", false)                                                    \
+    X(gmacs, 0, "gmacs", false)                                                \
+    X(viraw, 0, "viraw", false)       /* vi raw input mode (always active) */  \
+    X(markdirs, 0, "markdirs", false) /* append `/` to globbed directories */  \
+    X(bgnice, 0, "bgnice", false)     /* background jobs at lower priority */  \
+    X(privileged, 'p', "privileged", false) /* set-ID shell keeps its IDs */
+
 typedef struct options {
-    bool allexport;
-    bool noclobber;
-    bool errexit;
-    bool noglob;
-    bool interactive;
-    bool monitor; /* -m: job control */
-    bool noexec;
-    bool stdin_cmds;
-    bool nounset;
-    bool verbose;
-    bool xtrace;
-    bool pipefail;
-    bool jobnames; /* _BPX_JOBNAME per command (z/OS) */
-    bool shareas;  /* foreground commands share the shell's address space (z/OS)
-                    */
-    bool msgid;    /* message IDs on diagnostics */
-    bool pipetag;  /* tag pipes IBM-1047 (z/OS, ASCII) */
-    bool notify;   /* accepted; jobs are reported at the prompt */
-    bool trackall; /* accepted; command paths are always hashed */
-    bool ignoreeof; /* ^D does not leave the shell */
-    bool nolog;     /* accepted */
-    bool emacs;
-    bool vi;
-    bool gmacs;
-    bool viraw;      /* vi raw input mode (always active) */
-    bool markdirs;   /* append `/` to globbed directories */
-    bool bgnice;     /* run background jobs at lower priority */
-    bool privileged; /* -p: a set-ID shell keeps its effective IDs */
+#define OPTION_FIELD(field, letter, name, startup_only) bool field;
+    SHELL_OPTIONS(OPTION_FIELD)
+#undef OPTION_FIELD
 } options;
 
 extern options opt;
