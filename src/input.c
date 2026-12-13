@@ -75,6 +75,36 @@ void input_push_string(const char *s, size_t len) {
 }
 
 /**
+ * @brief Aliases whose text ran out in the middle of a word.
+ *
+ * `alias echo=echo` must not recurse, but the lexer pops the alias's input
+ * as soon as it reads past the end of `echo`, before the parser asks
+ * whether that word is an alias in its turn.  So an alias whose text ends
+ * in a non-blank stays in use until the next token begins, as dash's
+ * end-of-alias marker keeps it.  An alias pushed meanwhile keeps the
+ * entries beneath it (spent_mark) for as long as its own text is read:
+ * with `alias a=b b=a`, the `a` that ends the text of `b` is still inside
+ * the expansion of `a`.  Entries are compared, never dereferenced, so an
+ * alias removed in the meantime does no harm.
+ */
+static const alias **spent;
+static size_t nspent, spent_cap;
+
+/**
+ * @brief Forget the aliases that ended before the token about to be read,
+ * except those still underneath an alias input.
+ */
+void input_alias_new_token(void) {
+    for (const input_src *in = input; in; in = in->prev) {
+        if (in->alias) {
+            nspent = in->spent_mark;
+            return;
+        }
+    }
+    nspent = 0;
+}
+
+/**
  * @brief Is this alias's text still being read?
  * @param a The alias.
  * @return true while some input source is reading it.
@@ -82,6 +112,10 @@ void input_push_string(const char *s, size_t len) {
 bool input_alias_active(const alias *a) {
     for (const input_src *in = input; in; in = in->prev) {
         if (in->alias == a)
+            return true;
+    }
+    for (size_t i = 0; i < nspent; i++) {
+        if (spent[i] == a)
             return true;
     }
     return false;
@@ -109,6 +143,7 @@ void input_push_alias(alias *a) {
     in->end = in->buf + n;
     in->autopop = true;
     in->alias = a;
+    in->spent_mark = nspent;
 }
 
 /**
@@ -140,6 +175,25 @@ void input_pop(void) {
 }
 
 /**
+ * @brief In a forked subshell: close the script and dot files being read.
+ *
+ * The child runs a command already parsed and never reads them again; the
+ * parent's offset is not moved by the close.  Holding them would keep a
+ * descriptor at SYS_NFD or above open in every subshell, and z/OS refuses
+ * `ulimit -n` below an open descriptor.  Their unread buffer stays, so a
+ * pop still works; the end of it is the end of the input.
+ */
+void input_close_fds(void) {
+    for (input_src *in = input; in; in = in->prev) {
+        if (in->fd > 2) {
+            close(in->fd);
+            in->fd = -1;
+            in->eof = true;
+        }
+    }
+}
+
+/**
  * @brief Pop inputs until `to` is current again (after an error).
  */
 void input_unwind(input_src *to) {
@@ -161,6 +215,13 @@ int input_fill(void) {
              * from, which may have been replaced by now. */
             char last = in->end > in->buf ? in->end[-1] : '\0';
             alias_ended_blank = last == ' ' || last == '\t';
+            if (!alias_ended_blank) {
+                if (nspent == spent_cap) {
+                    spent_cap = spent_cap ? 2 * spent_cap : 8;
+                    spent = xrealloc(spent, spent_cap * sizeof *spent);
+                }
+                spent[nspent++] = in->alias;
+            }
         }
         input_pop();
         return pgetc();
@@ -180,21 +241,38 @@ int input_fill(void) {
         return (unsigned char)*in->p++;
     }
     ssize_t n;
-    while ((n = read(in->fd, in->buf, in->bytewise ? 1 : INPUT_BUFSZ)) < 0) {
-        if (errno != EINTR)
+    for (;;) {
+        while ((n = read(in->fd, in->buf, in->bytewise ? 1 : INPUT_BUFSZ)) <
+               0) {
+            if (errno != EINTR)
+                break;
+            trap_poll();
+        }
+        if (n < 0) {
+            /* A read error is not the end of the input.  At the outermost
+             * level nothing can recover from it, so the shell fails. */
+            if (!in->prev)
+                sh_error("cannot read input: %s", strerror(errno));
+            sh_warn("cannot read input: %s", strerror(errno));
+        }
+        if (n <= 0) {
+            in->eof = true;
+            return PEOF;
+        }
+        /* NUL bytes in a script are dropped, as dash and FreeBSD sh drop
+         * them: no word can hold one.  Not from a seekable stdin, whose
+         * read-ahead input_sync() measures in bytes read. */
+        char *nul = in->seekable ? nullptr : memchr(in->buf, '\0', (size_t)n);
+        if (!nul)
             break;
-        trap_poll();
-    }
-    if (n < 0) {
-        /* A read error is not the end of the input.  At the outermost level
-         * nothing can recover from it, so the shell fails. */
-        if (!in->prev)
-            sh_error("cannot read input: %s", strerror(errno));
-        sh_warn("cannot read input: %s", strerror(errno));
-    }
-    if (n <= 0) {
-        in->eof = true;
-        return PEOF;
+        char *w = nul;
+        for (const char *r = nul; r < in->buf + n; r++) {
+            if (*r)
+                *w++ = *r;
+        }
+        n = w - in->buf;
+        if (n > 0)
+            break;
     }
     if (opt.verbose) {
         out_write(&out2, in->buf, (size_t)n);

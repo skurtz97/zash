@@ -263,6 +263,12 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
  * @param p       The plan it is for, or nullptr (redir_warn()).
  * @return The kind of result.
  */
+/**
+ * @brief Set by eval_background() while it opens a background command's
+ * redirections: a FIFO target is not opened, and sets the flag.
+ */
+bool *redir_fifo_hit;
+
 static resolved resolve(const redir *r, int *fdp, void **mvs_out,
                         const fdplan *p) {
     *mvs_out = nullptr;
@@ -289,7 +295,21 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
     /* Two-byte guard keeps normal UNIX paths off the MVS branch. */
     if (target[0] == '/' && target[1] == '/' && sys_is_mvs_path(target))
         return resolve_mvs(r, target, fdp, mvs_out, p);
-    *fdp = open_file(r, target);
+    if (redir_fifo_hit) {
+        /* A background spawn: a FIFO is the child's to wait on, not ours
+         * (eval_background()), so give up quietly and let it fork. */
+        struct stat st;
+        if (stat(target, &st) == 0 && S_ISFIFO(st.st_mode)) {
+            *redir_fifo_hit = true;
+            return RK_ERROR;
+        }
+    }
+    /* Opening a FIFO waits for its other end, and a trapped signal then
+     * interrupts it; the open goes on and the trap runs after the command,
+     * as for any other.  Only ^C at the prompt gives up. */
+    while ((*fdp = open_file(r, target)) < 0 && errno == EINTR &&
+           !(opt.interactive && trap_pending == SIGINT))
+        ;
     if (*fdp < 0) {
         redir_warn(p, "cannot %s %s: %s", r->op == R_IN ? "open" : "create",
                    target, strerror(errno));
@@ -374,10 +394,15 @@ static bool redir_pop_ex(bool keep, bool commit);
  */
 bool redir_push(const redir *list, redirsave *sv) {
     /* A command substitution without a fork collects in memory, not on
-     * descriptor 1, so moving 1 needs the real subshell. */
-    for (const redir *r = list; r && forkless_active(); r = r->next)
-        if (r->fd == 1)
+     * descriptor 1, so moving 1 needs the real subshell, and so does
+     * copying it: `f 2>&1` must send f's errors where its output goes.  A
+     * duplication from a word that is not a plain number may be from 1. */
+    for (const redir *r = list; r && forkless_active(); r = r->next) {
+        bool dup = r->op == R_DUPOUT || r->op == R_DUPIN;
+        const char *src = dup && r->target ? r->target->plain : nullptr;
+        if (r->fd == 1 || (dup && (!src || !strcmp(src, "1"))))
             forkless_need_fork();
+    }
     int max = count_redirs(list);
     begin_save(sv, max);
     for (const redir *r = list; r; r = r->next) {

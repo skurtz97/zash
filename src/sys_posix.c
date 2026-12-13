@@ -156,13 +156,17 @@ pid_t sys_spawn(const spawn_req *rq) {
             return -1;
         }
     }
-    bool need_attr = rq->sigdfl || rq->pgroup >= 0;
+    bool need_attr = rq->sigdfl || rq->sigmask || rq->pgroup >= 0;
     if (need_attr) {
         short flags = 0;
         posix_spawnattr_init(&attr);
         if (rq->sigdfl) {
             posix_spawnattr_setsigdefault(&attr, rq->sigdfl);
             flags |= POSIX_SPAWN_SETSIGDEF;
+        }
+        if (rq->sigmask) {
+            posix_spawnattr_setsigmask(&attr, rq->sigmask);
+            flags |= POSIX_SPAWN_SETSIGMASK;
         }
         if (rq->pgroup >= 0) {
             posix_spawnattr_setpgroup(&attr, rq->pgroup);

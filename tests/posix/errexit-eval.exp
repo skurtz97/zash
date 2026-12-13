@@ -1,0 +1,9 @@
+eval false || ...: survived
+if eval: survived
+eval return: 3
+! return 0: 0
+! return 1: 1
+while return 4: 4
+exit in EXIT trap: 0
+exit 5 then trap: 5
+[status 0]

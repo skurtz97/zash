@@ -33,6 +33,8 @@ typedef struct spawn_req {
     unsigned open_mask;
     /** Signals to reset to default in the child, or nullptr. */
     const sigset_t *sigdfl;
+    /** The child's signal mask, or nullptr to inherit the shell's. */
+    const sigset_t *sigmask;
     /** Process group for the child: -1 to inherit the shell's, 0 to start
      * a new group, otherwise the group to join.  (Job control.) */
     pid_t pgroup;

@@ -1,0 +1,7 @@
+plain
+backquoted
+a: not found
+command true: 0
+word
+echo
+[status 0]

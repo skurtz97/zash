@@ -1,0 +1,8 @@
+trapped
+ status 0
+return in trap: 42
+trap -- '0 ' USR1
+trapped INT in background: 7
+reset INT in background: INT
+wait interrupted by QUIT: ok
+[status 0]

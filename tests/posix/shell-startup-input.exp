@@ -1,0 +1,10 @@
+OPTIND=1
+ab
+this is a test
+payload two
+fake ELF: 126
+[prompt]$ hi
+[prompt]$ 
+through-fifo
+!(false): ok
+[status 0]

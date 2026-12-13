@@ -33,6 +33,7 @@ typedef struct input_src {
     bool tty;      /**< print prompts */
     bool autopop;  /**< string input that vanishes when it runs out */
     alias *alias;  /**< the alias whose text this is, if any */
+    size_t spent_mark; /**< alias input: input_alias_spent count when pushed */
 } input_src;
 
 /* ---- aliases (alias.c) ----------------------------------------------- */
@@ -55,6 +56,7 @@ void alias_set(const char *name, const char *value);
 void alias_each(void (*fn)(const char *name, void *arg), void *arg);
 void input_push_alias(alias *a);
 bool input_alias_active(const alias *a);
+void input_alias_new_token(void);
 void input_push_back(const char *s, size_t len);
 
 extern input_src *input;
@@ -63,6 +65,7 @@ extern int prompt_state; /**< 0: none, 1: PS1 next, 2: PS2 next */
 void input_push_fd(int fd, bool is_stdin);
 void input_push_string(const char *s, size_t len);
 void input_pop(void);
+void input_close_fds(void);
 void input_unwind(input_src *to);
 int input_fill(void);
 void input_sync(void);
