@@ -238,23 +238,27 @@ run_case() (
 )
 
 # A watchdog, so that a case that hangs fails instead of hanging the run.
+# Each case runs in a process group of its own (set -m, below), and the
+# whole group is killed: killing only run_case's subshell would leave the
+# shell under test and whatever it started running, with init as parent.
 run_with_timeout() {
     : > "$work/result"
-    run_case "$@" &
+    run_case "$@" < /dev/null &
     _pid=$!
     (
         trap 'kill "$_s" 2>/dev/null; exit 0' TERM
         sleep "$timeout" &
         _s=$!
         wait "$_s"
-        kill -9 "$_pid" 2>/dev/null
+        kill -9 -"$_pid" 2>/dev/null || kill -9 "$_pid" 2>/dev/null
         echo "failed: timed out after ${timeout}s" > "$work/result"
     ) &
     _dog=$!
-    wait "$_pid"
+    wait "$_pid" 2>/dev/null
     kill "$_dog" 2>/dev/null
     wait "$_dog" 2>/dev/null
     # Anything the case started and left running goes too.
+    kill -9 -"$_pid" 2>/dev/null
     [ -s "$work/result" ] || echo "failed: no result" > "$work/result"
 }
 
@@ -288,6 +292,10 @@ gen_dotcmd() {
     done
 }
 gen_dotcmd || echo "$0: could not generate the dotcmd scripts" >&2
+
+# Background jobs get process groups of their own, for the watchdog.  It
+# also keeps a case's `kill 0` from reaching the harness.
+set -m 2>/dev/null
 
 pass=0 skip=0 xfail=0 fail=0 xpass=0
 for prog in $(cd "$dir" && find . -name 't_*.sh' | sed 's,^\./,,' | sort); do
