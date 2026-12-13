@@ -20,7 +20,7 @@ t_dotcmd:while_continue_func          lexical: as for_break_func
 t_redir:fd_redirections               fd10: descriptors 10 and up are the shell's own (DESIGN.md); dash fails too
 t_redir:local_redirections            fd10: as fd_redirections
 t_redir:ulimit_redirection_interaction fd10: as fd_redirections
-t_syntax:d_cstrings                   utf8: $'ģ' needs a UTF-8 locale; zash is byte-oriented
+t_syntax:d_cstrings                   utf8: $'\u0123' needs a UTF-8 locale; zash is byte-oriented
 t_wait:kill                           wait: a second `wait $pid` repeats the status (dash and bash too); NetBSD forgets the pid
 t_expand:dollar_at_in_field_split_context posix: "$X$@" with X empty and no parameters is one empty field (POSIX 2024 2.5.2); dash agrees
 
