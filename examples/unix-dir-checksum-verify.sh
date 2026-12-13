@@ -32,8 +32,9 @@ verify)
     fi
     bad=0
     while IFS= read -r expected; do
-        file=${expected#* }
-        file=${file#* }
+        # POSIX cksum prints "sum size name" with spaces; IBM's uses tabs.
+        file=${expected#*[[:blank:]]}
+        file=${file#*[[:blank:]]}
         if [ ! -f "$file" ]; then
             printf 'MISSING: %s\n' "$file" >&2
             bad=$((bad + 1))
