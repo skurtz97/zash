@@ -3,9 +3,9 @@
 ## Reporting a Vulnerability
 
 Please report security issues privately rather than opening a public issue
-(see also [CONTRIBUTING.md](CONTRIBUTING.md)). Use GitHub's private
-vulnerability reporting on the repository ("Security" -> "Report a
-vulnerability"), or contact the maintainer privately with:
+(see also [CONTRIBUTING.md](CONTRIBUTING.md)). Send the report through
+<https://abendless.com/contact>, choosing the "Security report" topic,
+with:
 
 - A minimal reproducer (script, input, or environment setup).
 - The platform and build (`z/OS` version / `ibm-clang` or Linux / `clang`),
@@ -111,8 +111,8 @@ defenses are implemented and verified in the codebase:
 - **z/OS:** Native `ibm-clang -m64` build, `make check` (including
   `tests/zos/`), and Language Environment heap checking (`RPTOPTS(ON)
   HEAPCHK(ON)` via `make zos-heapcheck`).
-- **Fuzzing:** `libFuzzer` targets for `parser.c`, `expand.c`, `arith.c`,
-  `pattern.c`, `printf.c`, `mvsfmt.c` and the `.zashc` decoder
-  (`bytecode.c`) run under ASan and UBSan in CI (`make fuzz`, five seconds
-  each). Long-running fuzzing is planned (see
-  [DESIGN.md](DESIGN.md#roadmap)).
+- **Fuzzing:** `libFuzzer` targets under ASan + UBSan for the parser,
+  expansion, arithmetic, patterns, `printf` formats and the MVS name
+  decoders (`fuzz/`, `make fuzz`), smoke-run in CI. Before a release,
+  every parser of untrusted input that changed has been fuzzed or
+  reviewed ([STANDARDS.md](STANDARDS.md) 4.3).
