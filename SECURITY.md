@@ -96,12 +96,6 @@ defenses are implemented and verified in the codebase:
 - **Shell scripts and `ENV`:** As with any POSIX shell, executing untrusted
   scripts or sourcing untrusted `ENV`/profile files executes arbitrary
   commands with the caller's privileges.
-- **Compiled `.zashc` files:** zash runs any script file that starts with
-  the `.zashc` magic, so a `.zashc` file is a script and needs the same
-  trust. The decoder does not rely on that: it checks every length,
-  offset and nesting depth, and rejects any tree the parser could not
-  have produced, so a corrupt file fails with "invalid .zashc file"
-  instead of reaching the executor.
 
 ## Verification
 
