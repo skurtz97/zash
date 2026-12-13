@@ -103,6 +103,9 @@ atf-sh is not needed.  `netbsd.sh` defines the `atf_*` functions the
 tests use and runs each case in an empty directory of its own, under the
 shell that runs `netbsd.sh` (not the one under test, so a bug in that
 cannot upset the harness), with `TEST_SH` set to the shell under test.
+`make conform-netbsd` runs it under dash or bash where there is one:
+under IBM's `/bin/sh` on z/OS every `t_dotcmd` case hangs in the
+harness's watchdog, while bash (from zopen) runs each in a second.
 `dotcmd/t_dotcmd.sh` runs scripts that NetBSD's Makefile generates; the
 runner generates them per run in the same way.  NetBSD's own
 `atf_expect_fail` marks NetBSD bugs and is ignored: what the case checks
@@ -125,5 +128,5 @@ At the pinned commit, cases passed of 416:
 | bash 5.3 | 313 | |
 | zash | 378 | |
 
-Cases that skip themselves are not counted as passed: zash skips 13,
+Cases that skip themselves are not counted as passed: zash skips 12,
 dash 20 (tests that look for a builtin dash lacks) and bash 14.

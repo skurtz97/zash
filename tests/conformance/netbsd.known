@@ -35,6 +35,7 @@ t_cmdsub:x_heredoc_outside_backticks  as w_heredoc_outside_cmdsub, in backquotes
 t_here:incomplete                     a here-document cut off by end of input is an error
 t_here:lineends                       a delimiter line found after backslash-newline joining
 t_here:quoting                        \" and "" inside ${p+...} in a here-document stay
+t_redircloexec:exec_redir_closed      descriptors exec opens are close-on-exec (the case says it tests non-POSIX behaviour)
 
 # ---- harness: the atf-sh stand-in in netbsd.sh differs from atf-sh
 t_redir:basic_test_method_test        its last check expects a failed atf_check not to fail the case

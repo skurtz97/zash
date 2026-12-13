@@ -579,7 +579,10 @@ conform-netbsd: conform-build
 	    echo 'no git: copy the tests across (tests/conformance/README.md)'; \
 	    exit 1; \
 	fi
-	sh tests/conformance/netbsd.sh ./zash
+	@# The harness runs under dash or bash where there is one: IBM's /bin/sh
+	@# hangs in its watchdog (tests/conformance/README.md).
+	hsh=$$(command -v dash || command -v bash || echo sh); \
+	    NETBSD_HARNESS_SH="$$hsh" "$$hsh" tests/conformance/netbsd.sh ./zash
 
 # z/OS has no ASan, but Language Environment has two heap checkers, and
 # IBM advises against running them together (LE Programming Reference,

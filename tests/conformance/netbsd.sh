@@ -25,8 +25,13 @@
 # again with the default, where env(1) can, so every case inherits it.
 if [ -z "${NETBSD_SH_DEFSIG:-}" ] &&
    env --default-signal=PIPE true 2>/dev/null; then
-    NETBSD_SH_DEFSIG=1 exec env --default-signal=PIPE sh "$0" "$@"
+    NETBSD_SH_DEFSIG=1 exec env --default-signal=PIPE \
+        "${NETBSD_HARNESS_SH:-sh}" "$0" "$@"
 fi
+
+# bash run as sh sets POSIXLY_CORRECT, and some cases skip themselves
+# when it is set: the result must not depend on the harness shell.
+unset POSIXLY_CORRECT
 
 verbose=false
 if [ "$1" = -v ]; then
