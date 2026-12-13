@@ -1,0 +1,40 @@
+# NetBSD sh test cases zash is known to fail, at the commit
+# fetch-netbsd.sh pins, on every platform.  netbsd.known.linux and
+# netbsd.known.zos add the failures of one platform; netbsd.sh reads the
+# one for the system it runs on.
+#
+# One case per line, as program:case, then why.  netbsd.sh reports a
+# listed case that passes as XPASS, and an unlisted one that fails as
+# FAIL; either fails the run, so this file has to move with the shell.
+#
+# Every entry was looked at; next to each, what dash 0.5.13 and bash 5.3
+# do with the same case.
+
+# ---- decided: zash differs on purpose
+t_dotcmd:for_break_func               lexical: break in a function does not leave the caller's loop (NetBSD's test notes POSIX allows both); dash and bash fail too
+t_dotcmd:for_continue_func            lexical: as for_break_func
+t_dotcmd:until_break_func             lexical: as for_break_func
+t_dotcmd:until_continue_func          lexical: as for_break_func
+t_dotcmd:while_break_func             lexical: as for_break_func
+t_dotcmd:while_continue_func          lexical: as for_break_func
+t_redir:fd_redirections               fd10: descriptors 10 and up are the shell's own (DESIGN.md); dash fails too
+t_redir:local_redirections            fd10: as fd_redirections
+t_redir:ulimit_redirection_interaction fd10: as fd_redirections
+t_syntax:d_cstrings                   utf8: $'ģ' needs a UTF-8 locale; zash is byte-oriented
+t_wait:kill                           wait: a second `wait $pid` repeats the status (dash and bash too); NetBSD forgets the pid
+t_expand:dollar_at_in_field_split_context posix: "$X$@" with X empty and no parameters is one empty field (POSIX 2024 2.5.2); dash agrees
+
+# ---- netbsd: NetBSD sh behaviour or extensions that dash and bash lack too
+t_builtins:trap                       trap -P
+t_shift:basic_rotate                  shift -1 rotates
+t_expand:shell_params                 ${00} is empty, not $0
+t_expand:tilde                        ~ after : in ${x:=~:~} (bash expands the first only)
+t_expand:dollar_at_empty_and_conditional "${X+$@}" with no parameters is no field
+t_cmdsub:w_heredoc_outside_cmdsub     a here-document body after the line of the $( ) that holds its operator
+t_cmdsub:x_heredoc_outside_backticks  as w_heredoc_outside_cmdsub, in backquotes
+t_here:incomplete                     a here-document cut off by end of input is an error
+t_here:lineends                       a delimiter line found after backslash-newline joining
+t_here:quoting                        \" and "" inside ${p+...} in a here-document stay
+
+# ---- harness: the atf-sh stand-in in netbsd.sh differs from atf-sh
+t_redir:basic_test_method_test        its last check expects a failed atf_check not to fail the case
