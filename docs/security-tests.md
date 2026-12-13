@@ -64,11 +64,8 @@ neither claims these checks nor announces that they are missing.
 
 ## Loose ends
 
-- GitHub private vulnerability reporting is off on `skurtz97/zash`,
-  and `SECURITY.md` tells reporters to use it. Turn it on, or change the
-  instructions. The website sends reports through
-  abendless.com/contact with the "Security report" topic.
-- `SECURITY.md` still lists fuzz targets for `parser.c` and
-  `expand.c` as planned; all six exist.
+- GitHub private vulnerability reporting is off on `skurtz97/zash`.
+  `SECURITY.md` now sends reports through abendless.com/contact with the
+  "Security report" topic, as the website does.
 - CodeQL is configured but only runs in the zopencommunity
   organisation, so it does not run on this repository.

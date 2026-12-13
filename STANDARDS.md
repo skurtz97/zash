@@ -145,6 +145,14 @@ Formatting is strictly enforced via `.clang-format` based on LLVM style:
   * Disallow scattered individual `malloc`/`free` calls across data structures.
 * Recursive Functions: Must be bounded by an explicit stack-depth guard or runtime stack-limit check, never unconstrained.
 
+### 4.3 Parsers of Untrusted Input
+Code that decodes bytes the shell did not write itself is where memory-safety bugs come from: script text (lexer, parser, here-documents), expansion and arithmetic, patterns, `printf` formats, history and completion input, MVS names, and anything read back from z/OS (catalog and CSI records, PDS directories, the TIOT, `__amrc`). Every such parser has to have been fuzzed or reviewed before a release that changes it.
+
+* Fuzzed: a `libFuzzer` target under `fuzz/` reaches the changed code, and before the release it has run under ASan + UBSan for at least 10 minutes, or until its coverage stops growing, with no finding open. CI's `make fuzz` smoke run does not count; it only shows that the targets still build.
+* Reviewed, where a target cannot reach the code (a z/OS control block, a decoder behind a system call): a written review in the pull request, done as its own pass and not by the change that wrote the code, naming what it reads, the bounds it trusts, and the test that holds each bound.
+* A new parser of untrusted input does not merge without its fuzz target, or that review.
+* The release notes say, for each such parser that changed, which of the two it had.
+
 ## 5. z/OS Platform and Character Set Rules
 
 ### 5.1 Dual-Encoding Awareness (ASCII and EBCDIC)
