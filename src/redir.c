@@ -305,6 +305,25 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
     if (target[0] == '/' && target[1] == '/' && sys_is_mvs_path(target))
         return resolve_mvs(r, target, fdp, mvs_out, p);
     /*
+     * In a plan nothing has moved yet: in `cat 9<&0 </dev/fd/9` the
+     * child's 9 is still the shell's 0.  Open what N will be, as the
+     * redirections are made left to right.
+     */
+    char devfd[sizeof "/dev/fd/" + 12];
+    if (p && !strncmp(target, "/dev/fd/", 8) && is_digit(target[8]) &&
+        !target[9]) {
+        int n = target[8] - '0';
+        if (p->map[n] == FD_CLOSED) {
+            errno = EBADF;
+            redir_warn(p, "cannot open %s: %s", target, strerror(errno));
+            return RK_ERROR;
+        }
+        if (p->map[n] != n) {
+            snprintf(devfd, sizeof devfd, "/dev/fd/%d", p->map[n]);
+            target = devfd;
+        }
+    }
+    /*
      * Opening a FIFO waits for its other end.  A signal that interrupts it
      * and whose trap can run ends the redirection quietly with 128 plus the
      * signal, as it would end `wait`, and the trap runs after the command:

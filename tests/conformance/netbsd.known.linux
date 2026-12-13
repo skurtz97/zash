@@ -1,6 +1,2 @@
 # NetBSD sh test cases that fail on Linux only, on top of netbsd.known.
 # netbsd.sh reads this file as well when uname does not say OS/390.
-
-# ---- linux-env: the test uses BSD tools
-t_builtins:umask                      linux-env: stat -nf %#Lp is BSD stat
-t_input:nul_elimination               linux-env: stat -f %z is BSD stat

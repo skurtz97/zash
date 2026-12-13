@@ -37,5 +37,9 @@ t_here:lineends                       a delimiter line found after backslash-new
 t_here:quoting                        \" and "" inside ${p+...} in a here-document stay
 t_redircloexec:exec_redir_closed      descriptors exec opens are close-on-exec (the case says it tests non-POSIX behaviour)
 
+# ---- env: the case uses a BSD tool (on Linux and z/OS alike)
+t_builtins:umask                      env: stat -nf %#Lp is BSD stat
+t_input:nul_elimination               env: stat -f %z is BSD stat
+
 # ---- harness: the atf-sh stand-in in netbsd.sh differs from atf-sh
 t_redir:basic_test_method_test        its last check expects a failed atf_check not to fail the case
