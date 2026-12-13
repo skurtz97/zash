@@ -59,7 +59,7 @@ At the pinned commit, tests passed of 518:
 | dash 0.5.13 | 412 | |
 | bash 5.3 | 412 | |
 | IBM `/bin/sh` | | 297 |
-| zash | 438 | 432 |
+| zash | 450 | 432 |
 
 ### z/OS
 
