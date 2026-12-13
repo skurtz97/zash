@@ -310,6 +310,18 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
      * redirections are made left to right.
      */
     char devfd[sizeof "/dev/fd/" + 12];
+    /* /dev/stdin, /dev/stdout and /dev/stderr are /dev/fd/0-2, so that a
+     * plan maps them too: in `echo x | cat </dev/stdin` the shell's own
+     * stdin is not cat's.  On z/OS they also link to /proc/self/fd/N,
+     * which cannot be opened on a pipe (EDC5122I), while /dev/fd/N can. */
+    static const char *const stdnames[] = {"/dev/stdin", "/dev/stdout",
+                                           "/dev/stderr"};
+    for (int k = 0; k < 3; k++) {
+        if (!strcmp(target, stdnames[k])) {
+            snprintf(devfd, sizeof devfd, "/dev/fd/%d", k);
+            target = devfd;
+        }
+    }
     if (p && !strncmp(target, "/dev/fd/", 8) && is_digit(target[8]) &&
         !target[9]) {
         int n = target[8] - '0';
