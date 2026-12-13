@@ -571,7 +571,8 @@ check:
 	fi
 
 # FreeBSD's sh regression suite (tests/conformance/README.md).  The tests
-# are fetched once, at a pinned commit, into build/conformance/freebsd; the
+# are fetched at a pinned commit into build/conformance/freebsd, again
+# when the pin moves (fetch-freebsd.sh does nothing otherwise); the
 # run fails on any change from tests/conformance/freebsd.known.
 conform:
 	@if uname -s | grep OS/390 >/dev/null; then \
@@ -579,8 +580,12 @@ conform:
 	else \
 	    $(MAKE) zash; \
 	fi
-	@[ -d build/conformance/freebsd/bin/sh/tests ] || \
-	    sh tests/conformance/fetch-freebsd.sh
+	@if command -v git >/dev/null 2>&1; then \
+	    sh tests/conformance/fetch-freebsd.sh; \
+	elif [ ! -d build/conformance/freebsd/bin/sh/tests ]; then \
+	    echo 'no git: copy the tests across (tests/conformance/README.md)'; \
+	    exit 1; \
+	fi
 	sh tests/conformance/freebsd.sh ./zash
 
 # z/OS has no ASan, but Language Environment has two heap checkers, and

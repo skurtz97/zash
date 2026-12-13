@@ -322,15 +322,6 @@ static void job_print(output *o, const job *j, unsigned flags) {
 }
 
 /**
- * @brief Collect state changes of background jobs without blocking.
- *
- * In an interactive shell a job that finishes or stops is flagged so
- * that jobs_notify() reports it.  In a script, a finished job stays in the
- * table, so that `jobs` and `%N` still know it, until `wait` or `jobs`
- * collects it; past JOBS_DONE_KEEP of them the oldest go, their statuses
- * kept for `wait` by pid.
- */
-/**
  * @brief Remember the status of a reaped background process.
  */
 static void reaped_add(pid_t pid, int status) {
@@ -371,7 +362,7 @@ static bool reaped_find(long pid, int *status) {
 }
 
 /** Finished jobs a script keeps in the table (see jobs_reap()). */
-enum { JOBS_DONE_KEEP = 64 };
+static constexpr int JOBS_DONE_KEEP = 64;
 
 /**
  * @brief Forget a finished job, keeping its statuses for `wait` by pid.
@@ -383,6 +374,15 @@ static void job_collect(job *j) {
     job_free(j);
 }
 
+/**
+ * @brief Collect state changes of background jobs without blocking.
+ *
+ * In an interactive shell a job that finishes or stops is flagged so
+ * that jobs_notify() reports it.  In a script, a finished job stays in the
+ * table, so that `jobs` and `%N` still know it, until `wait` or `jobs`
+ * collects it; past JOBS_DONE_KEEP of them the oldest go, their statuses
+ * kept for `wait` by pid.
+ */
 void jobs_reap(void) {
     int flags = poll_flags();
     int done = 0;
@@ -812,14 +812,17 @@ static int job_wait(job *j) {
         int wstatus;
         while (!p->done && !p->stopped) {
             /* A trapped signal that came just before the wait (while its
-             * redirection opened a FIFO, say) interrupts it as well. */
-            if (trap_pending)
+             * redirection opened a FIFO, say) interrupts it as well, but
+             * only one whose trap can run now: inside a trap action the
+             * signal waits, and so does the wait. */
+            bool interrupt = trap_pending && trap_can_run();
+            if (interrupt)
                 return 128 + (int)trap_pending;
             if (waitpid(p->pid, &wstatus, jc_on ? WUNTRACED : 0) < 0) {
                 if (errno != EINTR) {
                     p->done = true;
                     p->status = 127;
-                } else if (trap_pending) {
+                } else if (trap_pending && trap_can_run()) {
                     return 128 + (int)trap_pending;
                 }
                 continue;

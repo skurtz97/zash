@@ -977,17 +977,6 @@ static void expand_word(expansion *x, const wpart *p) {
 /* ---- entry points ---------------------------------------------------- */
 
 /**
- * @brief Expand command words into an argument vector.
- *
- * This is the full treatment: parameter, command and arithmetic
- * expansion, field splitting, pathname expansion and quote removal.  A
- * word marked `plain` by the parser needs none of it and is used as is.
- *
- * @param list The words.
- * @param argc Receives the number of fields.
- * @return A nullptr-terminated vector in scratch memory.
- */
-/**
  * @brief Is this word, as written, the name of a declaration utility?
  *
  * POSIX expands an argument of `export`, `readonly` (and here `local` and
@@ -1012,12 +1001,25 @@ static bool is_decl_name(const word *w) {
     return false;
 }
 
-char **expand_words(const word *list, int *argc) {
+/**
+ * @brief Expand command words into an argument vector.
+ *
+ * This is the full treatment: parameter, command and arithmetic
+ * expansion, field splitting, pathname expansion and quote removal.  A
+ * word marked `plain` by the parser needs none of it and is used as is.
+ *
+ * @param list    The words.
+ * @param argc    Receives the number of fields.
+ * @param command The words of a simple command, whose name may be a
+ *                declaration utility (is_decl_name()); not a `for` list.
+ * @return A nullptr-terminated vector in scratch memory.
+ */
+char **expand_words(const word *list, int *argc, bool command) {
     expansion x = {.mode = X_FIELDS};
     sb_init(&x.text, &scratch);
     sb_init(&x.mask, &scratch);
     /* `command export v=$w` is a declaration too. */
-    const word *name = list;
+    const word *name = command ? list : nullptr;
     while (name && name->plain && !strcmp(name->plain, "command"))
         name = name->next;
     bool decl = name && is_decl_name(name);

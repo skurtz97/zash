@@ -2023,9 +2023,6 @@ static node *parse_command_node(void) {
 }
 
 /**
- * @brief Parse `[!] command [| command]...`.
- */
-/**
  * @brief Accept a `!` that starts a pipeline, including the `!` of
  * `!(false)`.
  *
@@ -2045,6 +2042,9 @@ static bool accept_bang(void) {
     return accept_kw(KW_BANG);
 }
 
+/**
+ * @brief Parse `[!] command [| command]...`.
+ */
 static node *parse_pipeline(void) {
     bool negate = false;
     while (accept_bang())

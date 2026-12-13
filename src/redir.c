@@ -255,6 +255,21 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
     return RK_FD;
 }
 
+/** The signal that interrupted the last failed redirection, or 0. */
+int redir_interrupted;
+
+/**
+ * @brief The status of a command whose redirections failed: 128 plus the
+ *        signal if a trapped signal interrupted an open, else 2.
+ *
+ * Reading it clears the record.
+ */
+int redir_fail_status(void) {
+    int sig = redir_interrupted;
+    redir_interrupted = 0;
+    return sig ? 128 + sig : 2;
+}
+
 /**
  * @brief Work out what a redirection refers to, reporting any error.
  * @param r       The redirection.
@@ -263,12 +278,6 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
  * @param p       The plan it is for, or nullptr (redir_warn()).
  * @return The kind of result.
  */
-/**
- * @brief Set by eval_background() while it opens a background command's
- * redirections: a FIFO target is not opened, and sets the flag.
- */
-bool *redir_fifo_hit;
-
 static resolved resolve(const redir *r, int *fdp, void **mvs_out,
                         const fdplan *p) {
     *mvs_out = nullptr;
@@ -295,21 +304,21 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
     /* Two-byte guard keeps normal UNIX paths off the MVS branch. */
     if (target[0] == '/' && target[1] == '/' && sys_is_mvs_path(target))
         return resolve_mvs(r, target, fdp, mvs_out, p);
-    if (redir_fifo_hit) {
-        /* A background spawn: a FIFO is the child's to wait on, not ours
-         * (eval_background()), so give up quietly and let it fork. */
-        struct stat st;
-        if (stat(target, &st) == 0 && S_ISFIFO(st.st_mode)) {
-            *redir_fifo_hit = true;
+    /*
+     * Opening a FIFO waits for its other end.  A signal that interrupts it
+     * and whose trap can run ends the redirection quietly with 128 plus the
+     * signal, as it would end `wait`, and the trap runs after the command:
+     * `trap 'exit 1' INT; read x <fifo` must stop on ^C.  Any other
+     * interruption (SIGCHLD, a trap that cannot run yet) retries.
+     */
+    while ((*fdp = open_file(r, target)) < 0 && errno == EINTR) {
+        if (trap_pending && trap_can_run()) {
+            redir_interrupted = (int)trap_pending;
             return RK_ERROR;
         }
+        if (opt.interactive && trap_pending == SIGINT)
+            break;
     }
-    /* Opening a FIFO waits for its other end, and a trapped signal then
-     * interrupts it; the open goes on and the trap runs after the command,
-     * as for any other.  Only ^C at the prompt gives up. */
-    while ((*fdp = open_file(r, target)) < 0 && errno == EINTR &&
-           !(opt.interactive && trap_pending == SIGINT))
-        ;
     if (*fdp < 0) {
         redir_warn(p, "cannot %s %s: %s", r->op == R_IN ? "open" : "create",
                    target, strerror(errno));

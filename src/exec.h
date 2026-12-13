@@ -276,6 +276,7 @@ void trap_pop_func(char *saved_exit, char *saved_err, bool run_exit);
 
 void trap_init(void);
 void trap_poll(void);
+bool trap_can_run(void);
 void trap_reset_child(void);
 void trap_reset_exec(void);
 bool trap_has_exit(void);
@@ -283,7 +284,8 @@ void trap_sig_default(int sig);
 bool trap_after_last(void);
 void trap_run_exit(void);
 void trap_async_ignore(void);
-extern bool *redir_fifo_hit; /**< see eval_background() */
+extern int redir_interrupted;
+int redir_fail_status(void); /**< see eval_background() */
 const sigset_t *trap_spawn_defaults(void);
 int builtin_trap(int argc, char **argv);
 int builtin_kill(int argc, char **argv);

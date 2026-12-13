@@ -15,7 +15,7 @@ enum : unsigned {
 };
 
 /* All results are allocated in `scratch`. */
-char **expand_words(const word *list, int *argc);
+char **expand_words(const word *list, int *argc, bool command);
 char *expand_string(const wpart *parts, unsigned flags);
 char *expand_pattern(const wpart *parts);
 char *expand_assign(const word *w); /* "name=value" */

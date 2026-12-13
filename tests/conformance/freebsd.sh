@@ -80,14 +80,24 @@ if command -v timeout >/dev/null 2>&1; then
         timeout -s KILL "$timeout" "$shell" "$1" > "$work/out" 2> "$work/err" < /dev/null
     }
 else
-    # A watchdog for a system without timeout(1): the test runs in the
-    # background so its process can be killed by number.
+    # A watchdog for a system without timeout(1).  The test runs in the
+    # foreground: run in the background it would start with SIGINT and
+    # SIGQUIT ignored, and could not trap them.  A small sh writes its
+    # process number down and then becomes the test, so the watchdog can
+    # kill it by number; stopped early, the watchdog takes its sleep along.
     run_test() {
-        "$shell" "$1" > "$work/out" 2> "$work/err" < /dev/null &
-        pid=$!
-        (sleep "$timeout"; kill -9 "$pid" 2>/dev/null) &
+        rm -f "$work/pid"
+        (
+            trap 'kill "$s" 2>/dev/null; exit 0' TERM
+            sleep "$timeout" &
+            s=$!
+            wait "$s"
+            [ -s "$work/pid" ] && kill -9 "$(cat "$work/pid")" 2>/dev/null
+        ) &
         dog=$!
-        wait "$pid"
+        # shellcheck disable=SC2016 # expanded by the inner sh
+        sh -c 'echo $$ > "$0"; exec "$1" "$2"' "$work/pid" "$shell" "$1" \
+            > "$work/out" 2> "$work/err" < /dev/null
         st=$?
         kill "$dog" 2>/dev/null
         wait "$dog" 2>/dev/null

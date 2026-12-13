@@ -307,6 +307,17 @@ static bool trap_eval(char *action) {
     return false;
 }
 
+/** trap_poll() is running an action: another must wait for it. */
+static bool trap_running;
+
+/**
+ * @brief Could a pending trap run now?  Not while an action runs, nor in
+ *        a command substitution run without a fork (see trap_poll()).
+ */
+bool trap_can_run(void) {
+    return !trap_running && !forkless_active();
+}
+
 /**
  * @brief Run the actions of any signals that have arrived.
  *
@@ -314,13 +325,12 @@ static bool trap_eval(char *action) {
  * here by raising EXC_ERROR.
  */
 void trap_poll(void) {
-    static bool running;
     /* Not inside a command substitution run without a fork: the action
      * would run as part of the subshell, its output captured and its
      * assignments undone.  The signal stays pending until it is over. */
-    if (running || forkless_active())
+    if (trap_running || forkless_active())
         return;
-    running = true;
+    trap_running = true;
     while (trap_pending) {
         trap_pending = 0;
         for (int sig = 1; sig <= MAXSIG; sig++) {
@@ -343,7 +353,7 @@ void trap_poll(void) {
                         arena_strndup(&scratch, action, strlen(action)));
                 } else {
                     exc_handler = prev;
-                    running = false;
+                    trap_running = false;
                     for (int s = 1; s <= MAXSIG; s++)
                         if (got_signal[s]) {
                             trap_pending = (sig_atomic_t)s;
@@ -356,7 +366,7 @@ void trap_poll(void) {
                 if (!skipped)
                     exitstatus = saved;
             } else if (sig == SIGINT && opt.interactive) {
-                running = false;
+                trap_running = false;
                 out_putc(&out2, '\n');
                 out_flush(&out2);
                 exitstatus = 128 + SIGINT;
@@ -364,7 +374,7 @@ void trap_poll(void) {
             }
         }
     }
-    running = false;
+    trap_running = false;
 }
 
 /**
