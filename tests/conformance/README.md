@@ -46,7 +46,7 @@ test of our own under `tests/posix` or `tests/zash`: the FreeBSD suite is
 not fetched on z/OS, and our own suite is what keeps the fix there.
 
 CI (`.github/workflows/ci.yml`) runs `make conform` on Linux and puts the
-summary line in the run's summary.  z/OS is run by hand on cbt, as below.
+summary line in the run's summary.  z/OS is run by hand, as below.
 
 ### Results
 
@@ -62,8 +62,10 @@ At the pinned commit, tests passed of 518:
 
 ### z/OS
 
-`git` is not needed there.  Fetch on Linux, then copy the tests to the
-same place in the z/OS tree and tag them as our own tests are:
+With zopen's `git`, `TMPDIR=$HOME/tmp gmake conform` fetches the tests
+there as on Linux; `fetch-freebsd.sh` tags them ISO8859-1, since zopen's
+git tags a checkout UTF-8.  Without git, fetch on Linux and copy the
+tests to the same place in the z/OS tree:
 
 ```sh
 (cd build/conformance/freebsd/bin/sh && tar cf - tests) > fbsd-tests.tar
