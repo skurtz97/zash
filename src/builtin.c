@@ -89,9 +89,11 @@ static long count_arg(int argc, char **argv, long dflt) {
         i++;
     if (i >= argc)
         return dflt;
+    /* POSIX: an unsigned decimal integer, so not "+1" or " 1" either. */
     long n;
-    if (!parse_long(argv[i], &n) || n < 0)
-        sh_error("%s: %s: bad number", argv[0], argv[i]);
+    const char *a = argv[i];
+    if (!is_digit(*a) || a[strspn(a, "0123456789")] || !parse_long(a, &n))
+        sh_error("%s: %s: bad number", argv[0], a);
     return n;
 }
 
@@ -394,6 +396,9 @@ static int b_set(int argc, char **argv) {
  * @brief The `shift` builtin.
  */
 static int b_shift(int argc, char **argv) {
+    int ops = argc - 1 - (argc > 1 && !strcmp(argv[1], "--"));
+    if (ops > 1)
+        sh_error("shift: too many arguments");
     long n = count_arg(argc, argv, 1);
     if (n > shellparam.n)
         sh_error("shift: cannot shift %ld", n);

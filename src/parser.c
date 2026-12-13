@@ -375,8 +375,12 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
             pb_add(b, P_PARAM, q)->u.param = new_param("#", 1);
             return;
         }
-        if (c2 == '#') {
-            /* ${##} is the length of $#; ${##x} and ${###x} trim $#. */
+        if (c2 == '#' || c2 == '-' || c2 == '?') {
+            /*
+             * ${##}, ${#-} and ${#?} are lengths of $#, $- and $?.  With
+             * more before the brace it is $# and an operator: ${##x} and
+             * ${###x} trim it, ${#-x} and ${#?msg} test it, as in ash.
+             */
             int c3 = pgetc_bnl();
             unget(c3);
             if (c3 == '}') {
@@ -386,7 +390,10 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
                 pm = new_param("#", 1);
                 c = c2; /* the operator, already read */
             }
-        } else if (is_name_char(c2) || (is_special_param(c2) && c2 != '-')) {
+        } else if (c2 == '=' || c2 == '+' || c2 == ':' || c2 == '%') {
+            pm = new_param("#", 1); /* ${#+x}, ${#:-x}, ${#%x}: $# */
+            c = c2;
+        } else if (is_name_char(c2) || is_special_param(c2)) {
             length = true;
             c = c2;
         } else {
@@ -1976,7 +1983,7 @@ static node *parse_command_node(void) {
             unget(c);
         n = new_node(N_SUBSHELL);
         n->u.body = parse_clist();
-        if (peek() != T_RP)
+        if (!n->u.body || peek() != T_RP) /* `()` is not a command */
             unexpected();
         consume();
     } else if (tok.t == T_WORD && tok.kw != KW_NONE && tok.kw != KW_IN) {
@@ -2008,6 +2015,8 @@ static node *parse_command_node(void) {
             break;
         case KW_LBRACE:
             n = new_node(N_GROUP);
+            /* An empty `{ }` is allowed: scripts rely on it (FreeBSD's
+             * parser/empty-braces1), though `()` is an error. */
             n->u.body = parse_clist();
             expect_kw(KW_RBRACE);
             break;

@@ -1,0 +1,8 @@
+<a><b><c><><d><e> 6
+<a><><d> 3
+<a><><b> 3
+<a><b><c> 3
+shift +1: error
+shift 1 1: error
+2 c d
+[status 0]

@@ -1558,6 +1558,9 @@ static int run_function(simple_cmd *sc, unsigned flags) {
     scope_push(&vs, false, true);
     assign_temp(sc);
     if (!n->redirs || redir_push(n->redirs, &rs)) {
+        if (n->redirs && (flags & EV_EXIT) && !trap_after_last() &&
+            !forkless_active())
+            redir_forget_saved(); /* nothing runs after: no putting back */
         status = call_function(sc->cmd.fn, sc->argc, sc->argv, flags);
         if (n->redirs && !redir_pop(false) && status == 0)
             status = 1;
@@ -2685,6 +2688,9 @@ static int eval_case(node *n, unsigned flags) {
     return status;
 }
 
+/** An in-process stand-in for a subshell is running: it has no jobs. */
+bool subshell_jobless;
+
 /**
  * @brief Run `( list )` in a forked copy of the shell, or in this process if
  * the shell was about to exit anyway.
@@ -2694,14 +2700,20 @@ static int eval_subshell(node *n, unsigned flags) {
         if (!job_launching && !opt.errexit && subshell_in_process(n)) {
             simple_cmd sc;
             varscope vs;
-            /* Expansion may assign (${x=1}), so undo it on the way out. */
+            /* Expansion may assign (${x=1}), so undo it on the way out.
+             * A subshell has no jobs, even run here: `( jobs )` and
+             * `( echo "$(jobs)" )` list none. */
+            bool outer_jobless = subshell_jobless;
+            subshell_jobless = true;
             scope_push(&vs, true, false);
             bool ok = guarded_prep(n->u.body, &sc);
             if (ok && is_pure(&sc)) {
                 int status = run_pure(&sc, &out1);
+                subshell_jobless = outer_jobless;
                 scope_pop();
                 return status;
             }
+            subshell_jobless = outer_jobless;
             if (ok && (sc.cmd.bi->flags & BI_CD)) {
                 int status;
                 builtin_cd_isolated(sc.argc, sc.argv, &status);
@@ -2764,6 +2776,8 @@ int eval_node(node *n, unsigned flags) {
             arena_release(&scratch, mark);
             return exitstatus = redir_fail_status();
         }
+        if ((flags & EV_EXIT) && !trap_after_last() && !forkless_active())
+            redir_forget_saved(); /* nothing runs after: no putting back */
         redirected = true;
         flags &= ~EV_EXIT;
     }

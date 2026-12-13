@@ -504,6 +504,8 @@ static bool redir_pop_ex(bool keep, bool commit) {
     for (int i = sv->n; i-- > 0;) {
         int fd = sv->e[i].fd;
         int copy = sv->e[i].copy;
+        if (copy == SAVE_FORGOTTEN)
+            continue;
         if (keep) {
             if (copy >= 0)
                 close(copy);
@@ -546,6 +548,24 @@ static bool redir_pop_ex(bool keep, bool commit) {
  */
 bool redir_pop(bool keep) {
     return redir_pop_ex(keep, true);
+}
+
+/**
+ * @brief Give up putting back what the innermost redir_push() replaced.
+ *
+ * For a command after which this process runs nothing (EV_EXIT): the
+ * saved copies are only kept to be put back, and holding them can keep a
+ * pipe open.  `$( f >&- & )` would wait for f, because f's copy of the
+ * substitution's pipe outlived the `>&-`.  The redirections stay as they
+ * are when the set is popped.
+ */
+void redir_forget_saved(void) {
+    redirsave *sv = redir_top;
+    for (int i = 0; i < sv->n; i++) {
+        if (sv->e[i].copy >= 0)
+            close(sv->e[i].copy);
+        sv->e[i].copy = SAVE_FORGOTTEN;
+    }
 }
 
 /**
