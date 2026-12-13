@@ -135,24 +135,24 @@ AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
-       src/parser.h src/shell.h src/sys.h src/var.h src/bytecode.h
+       src/parser.h src/shell.h src/sys.h src/var.h
 COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
          src/interact.c src/jobs.c src/main.c src/mvsfmt.c src/parser.c src/pattern.c \
          src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
-         src/util.c src/var.c src/edit_builtin.c src/bytecode.c
+         src/util.c src/var.c src/edit_builtin.c
 OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
        src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
        src/interact.o src/jobs.o src/main.o src/mvsfmt.o src/parser.o src/pattern.o \
        src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
-       src/util.o src/var.o src/edit_builtin.o src/bytecode.o src/sys_$(SYS).o
+       src/util.o src/var.o src/edit_builtin.o src/sys_$(SYS).o
 
 # z/OS builds zash with IBM Open XL (ibm-clang, not clang) and without
 # posix_spawn, so plain `make` builds the z/OS release build + tools there.
 # z/OS /bin/make is POSIX make (no $(shell), no conditionals), so the shell
 # picks.
 all:
-	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos zos-zashcheck zos-zashfmt zos-zashc; $(MAKE) zash zashcheck zashfmt zashc
+	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos zos-zashcheck zos-zashfmt; $(MAKE) zash zashcheck zashfmt
 
 # The z/OS default release build: 64-bit XPLINK, ASCII.  `make` and `make zash`
 # both land here on z/OS.
@@ -211,23 +211,6 @@ zashfmt-posix: $(FMT_SRC) $(HDRS)
 
 zashfmt-asan: $(FMT_SRC) $(HDRS)
 	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(FMT_SRC) $(LDLIBS)
-
-# zashc: Lua-style (luac) binary compiler emitting portable .zashc IR.
-ZASHC_SRC = tools/zashc.c src/bytecode.c src/parser.c src/util.c src/alias.c \
-            src/input.c src/mvsfmt.c
-
-zashc: $(ZASHC_SRC) $(HDRS)
-	@if uname -s | grep OS/390 >/dev/null; then \
-	    $(MAKE) zos-zashc; \
-	else \
-	    $(MAKE) zashc-posix; \
-	fi
-
-zashc-posix: $(ZASHC_SRC) $(HDRS)
-	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) $(LDFLAGS) -o zashc $(ZASHC_SRC) $(LDLIBS)
-
-zashc-asan: $(ZASHC_SRC) $(HDRS)
-	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(ZASHC_SRC) $(LDLIBS)
 
 
 # Debug build: unoptimised, full debug info, separate binary.
@@ -466,10 +449,6 @@ zos-zashfmt: $(FMT_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) -Isrc $(ZCFLAGS) \
 	    -o zashfmt $(FMT_SRC) src/sys_zos.c src/zos_os31.o $(LDLIBS)
 
-zos-zashc: $(ZASHC_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
-	$(ZCC) $(ZCPPFLAGS) -Isrc $(ZCFLAGS) \
-	    -o zashc $(ZASHC_SRC) src/sys_zos.c src/zos_os31.o $(LDLIBS)
-
 # /bin/sleep on z/OS takes whole seconds -- "0.3" is an error -- and the
 # tests order background jobs with sub-second sleeps.  The z/OS test runs
 # put a sleep that takes fractions in front of PATH.
@@ -687,28 +666,15 @@ fuzz-expand: fuzz/expand.c src/expand.c src/parser.c src/pattern.c src/arith.c \
 	    -fno-sanitize-recover=all -o $@ fuzz/expand.c src/expand.c src/parser.c \
 	    src/pattern.c src/arith.c src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c
 
-fuzz-bytecode: fuzz/bytecode.c src/bytecode.c src/parser.c src/unparse.c src/alias.c \
-               src/input.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/bytecode.c src/bytecode.c src/parser.c \
-	    src/unparse.c src/alias.c src/input.c src/util.c
-
-# fuzz-bytecode starts from the POSIX tests compiled by zashc: a fresh
-# corpus would spend a short CI run finding the header.
-fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand \
-      fuzz-bytecode zashc
+fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand
 	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern fuzz/corpus/parser \
-	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand fuzz/corpus/bytecode
-	for f in tests/posix/*.sh; do \
-	    ./zashc -o "fuzz/corpus/bytecode/$${f##*/}c" "$$f" 2>/dev/null || :; \
-	done
+	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand
 	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/mvsfmt
 	./fuzz-pattern -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/pattern
 	./fuzz-parser -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/parser
 	./fuzz-arith -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/arith
 	./fuzz-printf -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/printf
 	./fuzz-expand -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/expand
-	./fuzz-bytecode -max_total_time=$(FUZZTIME) -max_len=65536 fuzz/corpus/bytecode
 
 # Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
 cbmc:
@@ -720,7 +686,7 @@ valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	    ./$(ZTOOLS)/runtest ./zash
 
 # z/OS: 64-bit ASCII release build + companion tools.
-zos-check: zos zos-zashcheck zos-zashfmt zos-zashc $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
+zos-check: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
            $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
@@ -738,8 +704,6 @@ compdb:
 	printf ',\n{"directory":"%s","file":"tools/zashfmt.c","command":"%s %s -Isrc %s -c tools/zashfmt.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zashcheck.c"}' \
-	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
-	printf ',\n{"directory":"%s","file":"tools/zashc.c","command":"%s %s -Isrc %s -c tools/zashc.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf '\n]\n'; } > compile_commands.json
 
@@ -836,33 +800,31 @@ spec:
 # The pages are mdoc.  groff is on z/OS as well as Linux, so this is the same
 # check on both; -z reads the markup without writing the page.
 man:
-	groff -mdoc -Tutf8 -ww -z man/zash.1 man/zashbuiltins.1 man/zashcheck.1 man/zashfmt.1 man/zashc.1
+	groff -mdoc -Tutf8 -ww -z man/zash.1 man/zashbuiltins.1 man/zashcheck.1 man/zashfmt.1
 
 # The documentation that needs a tool z/OS does not have: typst for the
 # specification, Doxygen for the source reference.
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/zashfmt.c tools/zashcheck.c tools/zashc.c
+	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/zashfmt.c tools/zashcheck.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
-install: zashcheck zashfmt zashc
+install: zashcheck zashfmt
 	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1
 	cp zash $(DESTDIR)$(BINDIR)/zash
 	cp zashcheck $(DESTDIR)$(BINDIR)/zashcheck
 	cp zashfmt $(DESTDIR)$(BINDIR)/zashfmt
-	cp zashc $(DESTDIR)$(BINDIR)/zashc
-	cp man/zash.1 man/zashbuiltins.1 man/zashcheck.1 man/zashfmt.1 man/zashc.1 $(DESTDIR)$(MANDIR)/man1/
+	cp man/zash.1 man/zashbuiltins.1 man/zashcheck.1 man/zashfmt.1 $(DESTDIR)$(MANDIR)/man1/
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    chtag -tc ISO8859-1 $(DESTDIR)$(MANDIR)/man1/zash.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zashbuiltins.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zashcheck.1 \
-	        $(DESTDIR)$(MANDIR)/man1/zashfmt.1 \
-	        $(DESTDIR)$(MANDIR)/man1/zashc.1; \
+	        $(DESTDIR)$(MANDIR)/man1/zashfmt.1; \
 	    if command -v groff >/dev/null 2>&1; then \
 	        mkdir -p $(DESTDIR)$(MANDIR)/cat1; \
-	        for p in zash zashbuiltins zashcheck zashfmt zashc; do \
+	        for p in zash zashbuiltins zashcheck zashfmt; do \
 	            groff -mdoc -Tascii -P-cbo "man/$$p.1" 2>/dev/null | \
 	                $(ZICONV) -f ISO8859-1 -t IBM-1047 \
 	                > "$(DESTDIR)$(MANDIR)/cat1/$$p.1" && \
@@ -884,7 +846,7 @@ clean:
 
 .PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check conform asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \
-        zos zos-zashcheck zos-zashfmt zos-zashc zos-check zos-heapcheck zos-leakcheck zos-debug \
+        zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
         zos-dump-live

@@ -14,7 +14,6 @@
 
 #include "exec.h"
 #include "var.h"
-#include "bytecode.h"
 #include "interact.h"
 #include "parser.h"
 
@@ -363,58 +362,9 @@ static int open_script(const char *path) {
  * exits. Parsing errors do not produce a prompt line, because there is
  * no interactive input here.
  */
-/**
- * @brief If @p fd starts with the `.zashc` magic, decode and execute it
- *        directly without lexing or parsing.
- * @return true if @p fd was a `.zashc` binary (and has been closed & run).
- */
-static bool run_zbc_fd(int fd, const char *name) {
-    unsigned char magic[4] = {0};
-    ssize_t n = read(fd, magic, sizeof magic);
-    if (lseek(fd, 0, SEEK_SET) < 0)
-        return false;
-    if (n != 4 || !zbc_is_magic(magic, 4))
-        return false;
-    size_t flen = 0;
-    unsigned char *raw = zbc_read_fd(fd, &flen);
-    close(fd);
-    if (!raw)
-        sh_error("cannot read %s: %s", name, strerror(errno));
-    arena *a = arena_new();
-    node **cmds = nullptr;
-    size_t ncmds = 0;
-    bool ok = zbc_decode(raw, flen, a, &cmds, &ncmds);
-    free(raw);
-    if (!ok) {
-        arena_unref(a);
-        sh_error("%s: invalid .zashc file", name);
-    }
-    jmploc jl;
-    jmploc *volatile prev = exc_handler;
-    volatile int caught = 0;
-    exc_catch(&jl);
-    if ((caught = setjmp(jl.buf)) == 0) {
-        for (size_t i = 0; i < ncmds; i++) {
-            eval_node(cmds[i], 0);
-            arena_reset(&scratch);
-            trap_poll();
-        }
-    }
-    exc_handler = prev;
-    /* Each decoded function has its own arena; func_define() took a
-     * reference to the ones that were defined, so drop the decoder's. */
-    zbc_free_funcs(cmds, ncmds);
-    arena_unref(a);
-    if (caught && caught != EXC_EXIT)
-        exc_raise(caught);
-    return true;
-}
-
 static void source_file(const char *path) {
     int fd = open_script(path);
     if (fd < 0)
-        return;
-    if (run_zbc_fd(fd, path))
         return;
     input_push_fd(fd, false);
     run_input(RI_RECOVER);
@@ -621,10 +571,8 @@ int main(int argc, char **argv) {
             sh_warn("cannot open %s: %s", script, strerror(perr));
             exit_shell(perr == ENOENT || perr == ENOTDIR ? 127 : 126);
         }
-        if (!run_zbc_fd(fd, script)) {
-            input_push_fd(fd, false);
-            run_input(RI_TOP);
-        }
+        input_push_fd(fd, false);
+        run_input(RI_TOP);
     } else {
         input_push_fd(0, true);
         /* `sh -i <file`: interactive all the same, so it prompts. */
