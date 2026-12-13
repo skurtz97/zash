@@ -126,7 +126,7 @@ At the pinned commit, cases passed of 416:
 | zash 0.8.0 | 350 | |
 | dash 0.5.13 | 358 | |
 | bash 5.3 | 313 | |
-| zash | 378 | |
+| zash | 378 | 377 |
 
 Cases that skip themselves are not counted as passed: zash skips 12,
 dash 20 (tests that look for a builtin dash lacks) and bash 14.
