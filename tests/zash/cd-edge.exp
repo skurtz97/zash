@@ -15,5 +15,6 @@ notdir=1
 nohome=1
 TOP/a
 nooldpwd=1
-empty=0
+SCRIPT: line 20: cd: empty directory name
+empty=1
 [status 0]

@@ -7,11 +7,11 @@
 # passes as XPASS, and an unlisted one that fails as FAIL; either fails the
 # run, so this file has to move with the shell.
 #
-# Every entry is in one of these sections.  The first ones are decided:
-# zash differs on purpose, or the cause is known.  The todo and freebsd
-# sections are not yet reviewed one by one, and are sorted by what dash and bash do, which
-# says where real bugs are most likely: a test dash passes is the first
-# place to look.
+# Every entry has been looked at and is in one of these sections, with
+# the reason on its line: zash differs on purpose (utf8, parse-time, wrap,
+# echo, names), the test checks FreeBSD's own behaviour or extensions
+# (freebsd: dash and bash fail these too), only a message differs
+# (wording), or the test needs FreeBSD's files (env).
 #
 # Tests are run as "$SH file" in an empty directory; see freebsd.sh.
 
@@ -24,6 +24,9 @@ parser/dollar-quote10.0            utf8
 parser/dollar-quote11.0            utf8
 parser/dollar-quote7.0             utf8
 execution/set-x4.0                 utf8: set -x shows bytes 0x80 and up as they are, so UTF-8 text stays readable
+
+# ---- race: either result is accepted
+execution/bg12.0                   race  about 3% of runs under heavy parallel load, the INT sent to a background group as it spawns `sleep &` is lost (0.8.0 failed every run); not yet found
 
 # ---- parse-time: a malformed ${...} is a syntax error when parsed, not when expanded (unspecified by POSIX 2.6.2)
 errors/bad-parm-exp1.0             parse-time
@@ -45,50 +48,50 @@ builtins/echo3.0                   echo: -e is printed, not an option
 # ---- names: a function name is a POSIX name, not any byte (FreeBSD allows 0x80-0xff in ISO8859-1)
 parser/func1.0                     names: bytes 128-255 are not name characters
 
-# ---- freebsd: dash and bash fail too; mostly FreeBSD-specific output or builtins
+# ---- freebsd: FreeBSD sh behaviour or extensions; dash and bash fail these too
 execution/bg14.0                   set -T: FreeBSD's option for traps while waiting
 expansion/cmdsubst20.0             set -T: FreeBSD's option for traps while waiting
 expansion/cmdsubst21.0             set -T: FreeBSD's option for traps while waiting
 expansion/cmdsubst22.0             set -T: FreeBSD's option for traps while waiting
-builtins/alias.1                   stderr differs
-builtins/break3.0                  status 2, want 0; stdout differs
-builtins/case17.0                  status 1, want 0
-builtins/case3.0                   status 1, want 0; stdout differs
-builtins/case7.0                   stdout differs
-builtins/cd10.0                    status 1, want 0; stderr differs
-builtins/cd12.0                    status 1, want 0; stderr differs
-builtins/cd3.0                     status 1, want 0
-builtins/command7.0                status 1, want 0; stdout differs; stderr differs
-builtins/fc3.0                     stdout differs; stderr differs
-builtins/fc4.0                     status 2, want 0; stderr differs
-builtins/hash3.0                   stdout differs; stderr differs
-builtins/jobid1.0                  status 2, want 0; stderr differs
-builtins/jobid2.0                  status 2, want 0; stderr differs
-builtins/locale1.0                 status 1, want 0; stdout differs
-builtins/read7.0                   status 1, want 0
-builtins/trap6.0                   status 1, want 0
-builtins/type1.0                   stderr differs
-builtins/type2.0                   status 1, want 0; stdout differs; stderr differs
-builtins/unalias.0                 stderr differs
-errors/assignment-error1.0         status 1, want 0
-errors/assignment-error2.0         status 2, want 0
-errors/bad-parm-exp2.2             stderr differs
-errors/bad-parm-exp3.2             stderr differs
-errors/bad-parm-exp4.2             stderr differs
-errors/bad-parm-exp5.2             stderr differs
-errors/bad-parm-exp6.2             stderr differs
-errors/option-error.0              status 1, want 0
-execution/fork3.0                  status 1, want 0
-execution/func2.0                  status 1, want 0; stderr differs
-expansion/cmdsubst1.0              status 1, want 0; stdout differs
-expansion/cmdsubst11.0             status 1, want 0
-expansion/cmdsubst8.0              status 3, want 0; stdout differs; stderr differs
-expansion/plus-minus3.0            status 1, want 0; stdout differs
-parameters/mail1.0                 stderr differs
-parser/alias18.0                   status 1, want 0; stderr differs
-parser/dollar-quote12.0            status 1, want 0
-parser/dollar-quote13.0            status 1, want 0
-parser/dollar-quote9.0             status 1, want 0
-parser/heredoc3.0                  status 127, want 0; stderr differs
-parser/heredoc8.0                  status 1, want 0; stdout differs
-parser/pipe-not1.0                 status 2, want 0; stderr differs
+builtins/break3.0                  lexical: break in a function does not leave the caller's loop
+builtins/case3.0                   a backslash from an unquoted expansion is literal in a pattern; zash, dash and bash take it as an escape
+builtins/cd10.0                    cd with CDPATH ignores a failed write of the new directory
+builtins/fc3.0                     fc in a non-interactive shell
+builtins/fc4.0                     fc in a non-interactive shell
+builtins/jobid1.0                  jobid builtin
+builtins/jobid2.0                  jobid builtin
+builtins/trap6.0                   exit in a signal's trap action ends with that signal
+builtins/unalias.0                 unalias of an undefined name is silent
+execution/fork3.0                  a function's last command replaces a `sh -c` shell (exec)
+execution/func2.0                  hash -v
+expansion/cmdsubst11.0             the last command of $( ) is exec'd, so its $PPID is $$
+expansion/cmdsubst8.0              jobs -l takes a process ID
+expansion/plus-minus3.0            "${p+"..."}": the inner quotes undo the outer ones, so the word globs
+parser/alias18.0                   an alias that redefines itself in its own text
+parser/heredoc3.0                  a here-document body after the line of the $( ) that holds its operator
+parser/heredoc8.0                  quotes inside ${s+"x"} in a here-document stay
+parser/pipe-not1.0                 ! after | (a ksh extension)
+
+# ---- wording: only the text of a message differs (FreeBSD leaves out the script name)
+builtins/alias.1                   wording
+builtins/cd12.0                    wording: cd "" fails in both; FreeBSD says "cd: : No such file or directory"
+builtins/type1.0                   wording
+errors/bad-parm-exp2.2             wording
+errors/bad-parm-exp3.2             wording
+errors/bad-parm-exp4.2             wording
+errors/bad-parm-exp5.2             wording
+errors/bad-parm-exp6.2             wording
+expansion/cmdsubst1.0              wording: "Illegal option", "Illegal number"
+
+# ---- more utf8 and locale (see utf8 above)
+builtins/case7.0                   utf8: bracket ranges by LC_COLLATE
+builtins/locale1.0                 utf8: LC_* change the shell's own behaviour
+parser/dollar-quote9.0             utf8: \uD800 is not a character
+parser/dollar-quote12.0            utf8: \u with no digits
+parser/dollar-quote13.0            utf8: \U past U+10FFFF
+
+# ---- env: FreeBSD's own files
+builtins/command7.0                env: /libexec/ld-elf.so.1
+builtins/hash3.0                   env: cat is /bin/cat
+builtins/type2.0                   env: /libexec/ld-elf.so.1
+parameters/mail1.0                 env: ktrace

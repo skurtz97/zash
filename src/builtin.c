@@ -584,7 +584,11 @@ static int b_read(int argc, char **argv) {
                     return 128 + (int)trap_pending;
                 continue;
             }
-            if (have <= 0) {
+            if (have < 0) { /* `read x <&-`: an error, not end of input */
+                sh_warn("read: %s", strerror(errno));
+                return 2;
+            }
+            if (have == 0) {
                 eof = true;
                 have = pos = 0;
                 break;
@@ -1010,6 +1014,13 @@ static int b_cd(int argc, char **argv) {
             }
         }
     }
+    /* POSIX.1-2024: with -e, 1 means "changed, but PWD is unknown", so a
+     * failure to change is more than 1. */
+    int fail = err_on_pwd ? 2 : 1;
+    if (i < argc && !argv[i][0]) {
+        sh_warn("cd: empty directory name"); /* POSIX.1-2024 */
+        return fail;
+    }
     const char *old =
         arena_strndup(&scratch, get_curdir(), strlen(get_curdir()));
     const char *dest;
@@ -1020,7 +1031,7 @@ static int b_cd(int argc, char **argv) {
         const char *at = strstr(old, sub_old);
         if (!at) {
             sh_warn("cd: bad substitution");
-            return 1;
+            return fail;
         }
         strbuf sb;
         sb_init(&sb, &scratch);
@@ -1033,13 +1044,13 @@ static int b_cd(int argc, char **argv) {
         dest = i < argc ? argv[i] : var_get("HOME");
         if (!dest) {
             sh_warn("cd: HOME not set");
-            return 1;
+            return fail;
         }
         if (!strcmp(dest, "-")) {
             dest = var_get("OLDPWD");
             if (!dest) {
                 sh_warn("cd: OLDPWD not set");
-                return 1;
+                return fail;
             }
             print = true;
         } else {
@@ -1052,7 +1063,7 @@ static int b_cd(int argc, char **argv) {
         target = normalize_path(target);
         if (!target) {
             sh_warn("cd: %s: %s", dest, strerror(ENOENT));
-            return 1;
+            return fail;
         }
     }
     char buf[PATH_MAX];
@@ -1060,7 +1071,7 @@ static int b_cd(int argc, char **argv) {
     if (chdir(target) < 0) {
         if (chdir(dest) < 0) {
             sh_warn("cd: %s: %s", dest, strerror(errno));
-            return 1;
+            return fail;
         }
         /* The logical path did not exist: record where we really are. */
         if (getcwd(buf, sizeof buf))
@@ -1487,6 +1498,10 @@ static int b_pwd(int argc, char **argv) {
                 return 2;
             }
         }
+    }
+    if (i < argc) { /* pwd takes no operands */
+        sh_warn("pwd: too many arguments");
+        return 2;
     }
     char buf[PATH_MAX];
     if (physical) {

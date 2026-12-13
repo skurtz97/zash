@@ -1603,11 +1603,35 @@ static int run_assignments(simple_cmd *sc) {
 }
 
 /**
+ * @brief Does one of a command's prefix assignments name a read-only
+ *        variable?  Says so, as setting it would.
+ */
+static bool prefix_readonly(const simple_cmd *sc) {
+    for (int i = 0; i < sc->nassign; i++) {
+        const char *text = sc->atext[i];
+        size_t nlen = (size_t)(strchr(text, '=') - text);
+        const var *v = var_find(text, nlen, false);
+        if (v && (v->flags & V_READONLY)) {
+            sh_warn("%.*s: is read only", (int)nlen, text);
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
  * @brief Run a prepared simple command, whatever it turned out to be.
  */
 static int simple_run(simple_cmd *sc, unsigned flags) {
     if (!sc->argc)
         return run_assignments(sc);
+    /* POSIX 2.8.1: an assignment error before a special builtin ends a
+     * script (var_set() raises it); before anything else the command is
+     * not run, the shell goes on, and its status is 1. */
+    bool special = sc->cmd.kind == C_BUILTIN &&
+                   (sc->cmd.bi->flags & BI_SPECIAL) && !sc->via_command;
+    if (sc->nassign && !special && prefix_readonly(sc))
+        return 1;
     var_set_last_arg(sc->argv[sc->argc - 1]);
     switch (sc->cmd.kind) {
     case C_BUILTIN:
@@ -2709,7 +2733,11 @@ static int eval_case(node *n, unsigned flags) {
             }
         }
         if (matched) {
-            status = it->body ? eval_node(it->body, flags) : 0;
+            /* An empty item reached through ;& keeps the status of the
+             * last command run, as POSIX 2024 words it: `case x in x)
+             * false ;& y) esac` is 1. */
+            if (it->body)
+                status = eval_node(it->body, flags);
             if (!it->fallthrough || skip_kind != SKIP_NONE)
                 break;
         }

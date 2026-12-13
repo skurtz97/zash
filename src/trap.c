@@ -658,8 +658,13 @@ int builtin_trap(int argc, char **argv) {
         print = true; /* "trap -p" prints, like "trap" alone */
         i++;
     }
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && !strcmp(argv[i], "--")) {
         i++;
+    } else if (i < argc && argv[i][0] == '-' && argv[i][1]) {
+        /* `trap -y`: an option error, which ends a script (special
+         * builtin).  An action that starts with - follows --. */
+        sh_error("trap: %s: bad option", argv[i]);
+    }
     if (i >= argc) {
         for (int sig = 0; sig <= TRAP_MAX; sig++)
             print_trap(sig);
