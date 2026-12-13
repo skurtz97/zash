@@ -75,9 +75,20 @@ sed -e 's/#.*//' -e '/^[[:space:]]*$/d' -e 's/[[:space:]].*//' "$work/list" \
     > "$work/known" || exit 2
 awk '$2 == "race" { print $1 }' "$work/list" > "$work/flaky" || exit 2
 
+# A shell cannot trap a signal that was ignored when it started (POSIX
+# 2.11), and GitHub Actions starts its steps with SIGPIPE ignored, which
+# fails the tests that trap PIPE.  Give the tests the default back where
+# env(1) can (coreutils 8.31 and later).
+defsig=
+if env --default-signal=PIPE true 2>/dev/null; then
+    defsig='env --default-signal=PIPE'
+fi
+
 if command -v timeout >/dev/null 2>&1; then
     run_test() {
-        timeout -s KILL "$timeout" "$shell" "$1" > "$work/out" 2> "$work/err" < /dev/null
+        # shellcheck disable=SC2086 # $defsig is a command or nothing
+        timeout -s KILL "$timeout" $defsig "$shell" "$1" \
+            > "$work/out" 2> "$work/err" < /dev/null
     }
 else
     # A watchdog for a system without timeout(1).  The test runs in the
@@ -96,8 +107,9 @@ else
         ) &
         dog=$!
         # shellcheck disable=SC2016 # expanded by the inner sh
-        sh -c 'echo $$ > "$0"; exec "$1" "$2"' "$work/pid" "$shell" "$1" \
-            > "$work/out" 2> "$work/err" < /dev/null
+        # shellcheck disable=SC2086 # $defsig is a command or nothing
+        sh -c 'echo $$ > "$0"; shift; exec "$@"' "$work/pid" \
+            $defsig "$shell" "$1" > "$work/out" 2> "$work/err" < /dev/null
         st=$?
         kill "$dog" 2>/dev/null
         wait "$dog" 2>/dev/null
