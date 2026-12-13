@@ -42,11 +42,12 @@ typedef enum skip_type : uint8_t {
     SKIP_RETURN,
 } skip_type;
 
-extern skip_type skip_kind; /**< a break/continue/return is in progress */
-extern int skip_count;      /**< loop levels left for break/continue */
-extern bool cmd_tested;     /**< the builtin running has its status tested */
-extern bool pure_subshell;
-extern bool subshell_jobless; /**< a pure builtin runs in place of a subshell */
+extern skip_type skip_kind;   /**< a break/continue/return is in progress */
+extern int skip_count;        /**< loop levels left for break/continue */
+extern bool cmd_tested;       /**< the builtin running has its status tested */
+extern bool pure_subshell;    /**< a pure builtin runs in place of a subshell */
+extern bool subshell_jobless; /**< running `( )` in the shell: no jobs */
+extern unsigned long commands_run; /**< commands run_input() has run */
 
 /**
  * @brief `local -` in the function running: the options to put back when
@@ -188,6 +189,7 @@ typedef struct redirsave {
     } *e;
     void **mvs_outs; /**< staged MVS output handles, nullptr for Unix paths */
     int nmvs_outs;
+    bool stdin_set; /**< the list redirects descriptor 0, even onto itself */
 } redirsave;
 
 extern redirsave *redir_top;

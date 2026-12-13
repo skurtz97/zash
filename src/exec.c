@@ -1381,6 +1381,14 @@ static int run_writer(simple_cmd *sc, bool special) {
 }
 
 /**
+ * @brief Is this `exec` one with no command, whose redirections stay?
+ *        `exec >file` and `exec -- >file` both are.
+ */
+static bool exec_keeps_redirs(const simple_cmd *sc) {
+    return sc->argc <= 1 || (sc->argc == 2 && !strcmp(sc->argv[1], "--"));
+}
+
+/**
  * @brief Run a builtin with its assignments and redirections.
  *
  * Assignments before a special builtin persist. Before a regular builtin
@@ -1403,7 +1411,9 @@ static int run_builtin(simple_cmd *sc) {
         assign_temp(sc);
     } else {
         /* `VAR=val exec cmd` exports VAR to the executed utility. */
-        assign_all(sc, bi->fn == builtin_exec && sc->argc > 1 ? V_EXPORT : 0);
+        assign_all(sc, bi->fn == builtin_exec && !exec_keeps_redirs(sc)
+                           ? V_EXPORT
+                           : 0);
     }
     if (n->redirs && writer_redirs(sc)) {
         status = run_writer(sc, special);
@@ -1419,7 +1429,8 @@ static int run_builtin(simple_cmd *sc) {
                                     : bi->fn(sc->argc, sc->argv));
         /* `exec >file` keeps the redirections; a failed `exec cmd` must put
          * the shell's own descriptors back. */
-        if (n->redirs && !redir_pop(bi->fn == builtin_exec && sc->argc <= 1) &&
+        if (n->redirs &&
+            !redir_pop(bi->fn == builtin_exec && exec_keeps_redirs(sc)) &&
             status == 0)
             status = 1;
     }
@@ -2099,6 +2110,23 @@ static bool bg_redirs_need_fork(const redir *r) {
 }
 
 /**
+ * @brief Did an enclosing command redirect standard input explicitly?
+ *
+ * Then a background command inside it keeps that input instead of
+ * /dev/null: `{ cat & wait; } <file` reads the file, as in bash and
+ * FreeBSD sh.  POSIX puts /dev/null only "before any explicit
+ * redirections".  The redirections in force are the save sets on the
+ * stack, so an error that unwinds them forgets this too.
+ */
+static bool stdin_redirected(void) {
+    for (const redirsave *sv = redir_top; sv; sv = sv->prev) {
+        if (sv->stdin_set)
+            return true;
+    }
+    return false;
+}
+
+/**
  * @brief Run a command in the background (`command &`).
  *
  * An external command is spawned. Anything else is forked.  Without job
@@ -2152,7 +2180,8 @@ static int eval_background(node *body) {
             sigemptyset(&block);
             sigaddset(&block, SIGINT);
             sigaddset(&block, SIGQUIT);
-            null = sys_open("/dev/null", O_RDONLY, 0);
+            if (!stdin_redirected())
+                null = sys_open("/dev/null", O_RDONLY, 0);
             sigprocmask(SIG_BLOCK, &block, &old_mask);
             sigaction(SIGINT, &ignore, &old_int);
             sigaction(SIGQUIT, &ignore, &old_quit);
@@ -2185,7 +2214,7 @@ static int eval_background(node *body) {
     if (pid == 0) {
         if (!jb) {
             trap_async_ignore();
-            int null = open("/dev/null", O_RDONLY);
+            int null = stdin_redirected() ? -1 : open("/dev/null", O_RDONLY);
             if (null >= 0) {
                 dup2(null, 0);
                 close(null);
@@ -2907,6 +2936,9 @@ int eval_node(node *n, unsigned flags) {
 /** @brief Most end-of-files in a row an interactive shell ignores. */
 static constexpr int EOF_IGNORE_MAX = 50;
 
+/** Commands run_input() has run, so `eval ''` can tell it ran none. */
+unsigned long commands_run;
+
 /**
  * @brief Read commands from the current input and run them until it ends.
  * @param flags RI_TOP for the main loop (recover from errors at a
@@ -2982,6 +3014,7 @@ int run_input(unsigned flags) {
         if (n && (!opt.noexec || opt.interactive)) {
             input_sync();
             bool last = (flags & RI_EXEC_LAST) && (eof || input_at_end());
+            commands_run++;
             eval_node(n, (last ? EV_EXIT : 0) |
                              (flags & RI_TESTED ? EV_TESTED : 0));
             if (job_list && !opt.interactive)

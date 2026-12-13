@@ -23,6 +23,7 @@ expansion/trim8.0                  utf8
 parser/dollar-quote10.0            utf8
 parser/dollar-quote11.0            utf8
 parser/dollar-quote7.0             utf8
+execution/set-x4.0                 utf8: set -x shows bytes 0x80 and up as they are, so UTF-8 text stays readable
 
 # ---- parse-time: a malformed ${...} is a syntax error when parsed, not when expanded (unspecified by POSIX 2.6.2)
 errors/bad-parm-exp1.0             parse-time
@@ -37,26 +38,18 @@ expansion/arith17.0                wrap: a decimal constant past INTMAX_MAX wrap
 # ---- wording: only the text of a message differs
 builtins/getopts1.0                wording: "option requires an argument -- b", ash says "No arg for -b option"
 
-# ---- todo: bash passes (dash fails)
-builtins/builtin1.0                status 1, want 0; stdout differs; stderr differs
-builtins/command14.0               status 1, want 0; stdout differs
-builtins/echo2.0                   status 1, want 0
-builtins/echo3.0                   status 1, want 0
-builtins/eval4.0                   status 1, want 0
-builtins/exec2.0                   stdout differs
-builtins/local4.0                  status 3, want 0; stderr differs
-builtins/read12.0                  status 1, want 0
-execution/bg10.0                   stdout differs
-execution/bg14.0                   status 2, want 0; stderr differs
-execution/bg6.0                    stdout differs
-execution/set-x4.0                 status 3, want 0; stdout differs
-expansion/cmdsubst20.0             status 2, want 0; stderr differs
-expansion/cmdsubst21.0             status 2, want 0; stderr differs
-expansion/cmdsubst22.0             status 2, want 0; stderr differs
-expansion/set-u3.0                 status 1, want 0
-parser/func1.0                     status 2, want 0; stderr differs
+# ---- echo: echo is XSI's, as dash's: escapes always, no -e (POSIX XCU echo)
+builtins/echo2.0                   echo: -e is printed, not an option
+builtins/echo3.0                   echo: -e is printed, not an option
+
+# ---- names: a function name is a POSIX name, not any byte (FreeBSD allows 0x80-0xff in ISO8859-1)
+parser/func1.0                     names: bytes 128-255 are not name characters
 
 # ---- freebsd: dash and bash fail too; mostly FreeBSD-specific output or builtins
+execution/bg14.0                   set -T: FreeBSD's option for traps while waiting
+expansion/cmdsubst20.0             set -T: FreeBSD's option for traps while waiting
+expansion/cmdsubst21.0             set -T: FreeBSD's option for traps while waiting
+expansion/cmdsubst22.0             set -T: FreeBSD's option for traps while waiting
 builtins/alias.1                   stderr differs
 builtins/break3.0                  status 2, want 0; stdout differs
 builtins/case17.0                  status 1, want 0
@@ -65,7 +58,6 @@ builtins/case7.0                   stdout differs
 builtins/cd10.0                    status 1, want 0; stderr differs
 builtins/cd12.0                    status 1, want 0; stderr differs
 builtins/cd3.0                     status 1, want 0
-builtins/command13.0               stdout differs
 builtins/command7.0                status 1, want 0; stdout differs; stderr differs
 builtins/fc3.0                     stdout differs; stderr differs
 builtins/fc4.0                     status 2, want 0; stderr differs
@@ -73,12 +65,10 @@ builtins/hash3.0                   stdout differs; stderr differs
 builtins/jobid1.0                  status 2, want 0; stderr differs
 builtins/jobid2.0                  status 2, want 0; stderr differs
 builtins/locale1.0                 status 1, want 0; stdout differs
-builtins/read11.0                  status 1, want 0
 builtins/read7.0                   status 1, want 0
 builtins/trap6.0                   status 1, want 0
 builtins/type1.0                   stderr differs
 builtins/type2.0                   status 1, want 0; stdout differs; stderr differs
-builtins/type4.0                   status 1, want 0; stdout differs
 builtins/unalias.0                 stderr differs
 errors/assignment-error1.0         status 1, want 0
 errors/assignment-error2.0         status 2, want 0

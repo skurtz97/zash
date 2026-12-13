@@ -173,8 +173,14 @@ static int b_eval(int argc, char **argv) {
             sb_putc(&sb, ' ');
         sb_puts(&sb, argv[i]);
     }
-    exitstatus = 0;
-    return eval_string(sb_cstr(&sb), cmd_tested ? RI_TESTED : 0);
+    /*
+     * $? in the string is the status before eval, or that of a command
+     * substitution in its arguments (`eval 'echo $?' $(false)` prints 1),
+     * as in bash.  A string with no command in it returns 0.
+     */
+    unsigned long before = commands_run;
+    int status = eval_string(sb_cstr(&sb), cmd_tested ? RI_TESTED : 0);
+    return commands_run == before ? 0 : status;
 }
 
 /**
@@ -248,7 +254,8 @@ int builtin_exec(int argc, char **argv) {
     if (i < argc && !strcmp(argv[i], "--"))
         i++;
     if (i >= argc)
-        return 0; /* redirections only: the caller makes them permanent */
+        return 0; /* redirections only: the caller makes them permanent
+                     (exec_keeps_redirs()) */
     if (opt.interactive && !in_subshell)
         return shell_exec_try(argv + i, var_environ());
     shell_exec(argv + i, var_environ());
@@ -347,7 +354,8 @@ static int b_local(int argc, char **argv) {
         sh_warn("local: not in a function");
         return 1;
     }
-    for (int i = 1; i < argc; i++) {
+    int first = argc > 1 && !strcmp(argv[1], "--") ? 2 : 1;
+    for (int i = first; i < argc; i++) {
         const char *arg = argv[i];
         if (!strcmp(arg, "-")) {
             /* `local -`: the options are put back when the function
@@ -544,6 +552,7 @@ static int b_read(int argc, char **argv) {
     char buf[512];
     ssize_t have = 0;
     ssize_t pos = 0;
+    bool timed_out = false;
     for (;;) {
         if (pos == have) {
             if (timeout >= 0) {
@@ -558,8 +567,10 @@ static int b_read(int argc, char **argv) {
                     ready =
                         poll(&pfd, 1,
                              ms > 0 ? (ms < INT_MAX ? (int)ms : INT_MAX) : 0);
-                if (ready == 0)
-                    return 128 + SIGALRM;
+                if (ready == 0) { /* what came so far is assigned */
+                    timed_out = true;
+                    break;
+                }
                 if (ready < 0 && errno == EINTR) {
                     if (trap_pending)
                         return 128 + (int)trap_pending;
@@ -676,6 +687,8 @@ static int b_read(int argc, char **argv) {
         var_set(*v, arena_strndup(&scratch, s + start, end - start), 0);
     }
 #undef IFS_AT
+    if (timed_out)
+        return 128 + SIGALRM;
     return eof ? 1 : 0;
 }
 
@@ -1544,10 +1557,25 @@ int describe_command(const char *name, bool verbose, unsigned flags) {
             break;
         case C_EXTERNAL:
             if (access(ci.path, X_OK) == 0) {
+                /* POSIX: as an absolute pathname, even when a PATH entry
+                 * or the name itself was relative (`PATH=. command -v ls`). */
+                const char *path = ci.path;
+                const char *pwd = var_get("PWD");
+                if (path[0] != '/' && pwd && pwd[0] == '/') {
+                    while (path[0] == '.' && path[1] == '/')
+                        path += 2;
+                    strbuf sb;
+                    sb_init(&sb, &scratch);
+                    sb_puts(&sb, pwd);
+                    if (pwd[1])
+                        sb_putc(&sb, '/');
+                    sb_puts(&sb, path);
+                    path = sb_cstr(&sb);
+                }
                 if (verbose)
-                    out_printf(&out1, "%s is %s\n", name, ci.path);
+                    out_printf(&out1, "%s is %s\n", name, path);
                 else
-                    out_printf(&out1, "%s\n", ci.path);
+                    out_printf(&out1, "%s\n", path);
                 return 0;
             }
             [[fallthrough]];
@@ -1799,6 +1827,27 @@ static int b_times(int argc, char **argv) {
 
 /* ---- the table ------------------------------------------------------- */
 
+/**
+ * @brief The `builtin` builtin: `builtin name [arg...]` runs the builtin
+ *        `name`, even where a function of that name would be found first.
+ *
+ * As in bash, ksh93 and FreeBSD sh.  A name that is not a builtin is an
+ * error, not a search of PATH: `builtin ls` fails.
+ */
+static int b_builtin(int argc, char **argv) {
+    int i = 1;
+    if (i < argc && !strcmp(argv[i], "--"))
+        i++;
+    if (i >= argc)
+        return 0;
+    for (size_t k = 0; k < nbuiltins; k++) {
+        if (!strcmp(builtins[k].name, argv[i]))
+            return builtins[k].fn(argc - i, argv + i);
+    }
+    sh_warn("builtin: %s: not a shell builtin", argv[i]);
+    return 1;
+}
+
 const builtin builtins[] = {
 #if SYS_MVS
     /* z/OS only: `free` in particular must not hide procps on Linux. */
@@ -1814,6 +1863,7 @@ const builtin builtins[] = {
     {"bg", builtin_bg, BI_FORK},
     {"bind", b_bind, BI_FORK},
     {"break", b_break, BI_SPECIAL},
+    {"builtin", b_builtin, BI_FORK},
     {"cd", b_cd, BI_CD},
     {"chdir", b_cd, BI_CD},
     {"command", builtin_command, 0},

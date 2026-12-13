@@ -1,0 +1,14 @@
+eval after false: 1
+eval with $(false): 1
+empty eval: 0
+eval false: 1
+command -v: absolute
+command -V: absolute
+builtin pwd: the builtin
+builtin nosuchtool: fails
+exec --: done
+local --: x=2
+after f: x=1
+read -t: status over 128, v=[]
+from-file
+[status 0]

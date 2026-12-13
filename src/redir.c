@@ -404,6 +404,7 @@ static void begin_save(redirsave *sv, int max) {
     sv->n = 0;
     sv->mvs_outs = nullptr;
     sv->nmvs_outs = 0;
+    sv->stdin_set = false;
     sv->prev = redir_top;
     redir_top = sv;
 }
@@ -433,6 +434,10 @@ bool redir_push(const redir *list, redirsave *sv) {
     }
     int max = count_redirs(list);
     begin_save(sv, max);
+    for (const redir *r = list; r; r = r->next) {
+        if (r->fd == 0)
+            sv->stdin_set = true; /* stdin_redirected() in exec.c */
+    }
     for (const redir *r = list; r; r = r->next) {
         int src = -1;
         void *mvs_out = nullptr;
