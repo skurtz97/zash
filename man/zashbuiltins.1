@@ -509,6 +509,16 @@ or scope
 .Ev STEPLIB
 for a single command invocation without modifying the parent shell's
 environment.
+.It Ic vsam Cm get Ar dsn key | Cm scan Ar dsn Op Ar prefix | Cm count Ar dsn
+Lightweight keyed lookup
+.Pq Cm get ,
+key-prefix or full scan
+.Pq Cm scan ,
+and record count
+.Pq Cm count
+on VSAM clusters (KSDS, ESDS, RRDS) using native C RTL record I/O and
+.Fn flocate .
+Returns 0 on match/success, 1 when no record matches, or 2 on usage or I/O error.
 .It Ic complete Oo Fl p | Fl r | Fl W Ar words | Fl A Ar action Oc Op Ar cmd ...
 Register, list
 .Pq Fl p ,

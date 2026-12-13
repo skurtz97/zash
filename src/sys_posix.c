@@ -975,6 +975,19 @@ bool sys_mvs_close_out(void *out, bool commit) {
     return ok;
 }
 
+int sys_vsam(vsam_op op, const char *path, const char *key, vsam_emit_fn *emit,
+             void *ctx, size_t *count_out, char *err, size_t errsz) {
+    (void)op;
+    (void)path;
+    (void)key;
+    (void)emit;
+    (void)ctx;
+    if (count_out)
+        *count_out = 0;
+    snprintf(err, errsz, "vsam is only supported on z/OS");
+    return -1;
+}
+
 /**
  * @brief How much stack the shell may count on: RLIMIT_STACK.
  * @return The size in bytes, or 0 if it is unlimited or unknown.

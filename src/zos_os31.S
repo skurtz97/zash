@@ -107,6 +107,53 @@ ZOSBAD   DS    0H
          LTORG
 
 ***********************************************************************
+* ZASHOBT - issue OBTAIN (SVC 27, CAMLST SEARCH) from AMODE 64 XPLINK
+*
+* int ZASHOBT(obt_blk *blk);        #pragma linkage(ZASHOBT, OS)
+*
+* Caller supplies obt_blk below 2 GB (__malloc31):
+*   +0    4 fullwords: CAMLST SEARCH (0xC1000800, dsn44, vol6, work140)
+*   +16   72-byte standard OS save area
+*   +88   16 doublewords: caller's R14..R13
+*   +216  4-byte return code (R15 from SVC 27)
+***********************************************************************
+OBTSAVE  EQU   16
+OBTREGS  EQU   88
+OBTRC    EQU   216
+ZASHOBT  CSECT
+ZASHOBT  AMODE 64
+ZASHOBT  RMODE 31
+         SYSSTATE AMODE64=YES
+         LG    R15,0(R1)
+         LTGR  R15,R15
+         JZ    OBTBAD
+         SRLG  R0,R15,31
+         LTGR  R0,R0
+         JNZ   OBTBAD
+         STMG  R14,R13,OBTREGS(R15)
+         LGR   R8,R15
+         LA    R13,OBTSAVE(R8)
+         SLR   R0,R0
+         ST    R0,4(R13)
+         ST    R0,8(R13)
+         LA    R1,0(R8)
+         SAM31
+         SVC   27
+         SAM64
+         LLGTR R13,R13
+         ST    R15,OBTRC-OBTSAVE(R13)
+         LLGTR R15,R13
+         AGHI  R15,-OBTSAVE
+         LG    R14,OBTREGS(R15)
+         LMG   R0,R13,OBTREGS+16(R15)
+         LGF   R15,OBTRC(R15)
+         BR    R14
+OBTBAD   DS    0H
+         LGHI  R15,-1
+         BR    R14
+         LTORG
+
+***********************************************************************
 * Register equates
 ***********************************************************************
 R0       EQU   0

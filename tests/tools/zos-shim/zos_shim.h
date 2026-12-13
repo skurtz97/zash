@@ -161,4 +161,9 @@ extern __amrc_type *__amrc;
 #define __SVC99_UNALLOC 52
 #define __VSAM_OPEN_FAIL 100
 
+int flocate(FILE *stream, const void *key, size_t key_len, int options);
+#define __KEY_EQ 0
+#define __KEY_GE 1
+#define __KEY_FIRST 2
+
 #endif

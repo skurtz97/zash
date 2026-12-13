@@ -185,4 +185,10 @@ bool sys_mvs_access(const char *path, char op);
 int sys_mvs_out_fd(const void *out);
 [[nodiscard]] bool sys_mvs_close_out(void *out, bool commit);
 
+typedef enum vsam_op : uint8_t { VSAM_GET, VSAM_SCAN, VSAM_COUNT } vsam_op;
+typedef void vsam_emit_fn(const char *rec, size_t len, void *ctx);
+[[nodiscard]] int sys_vsam(vsam_op op, const char *path, const char *key,
+                           vsam_emit_fn *emit, void *ctx, size_t *count_out,
+                           char *err, size_t errsz);
+
 #endif

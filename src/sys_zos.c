@@ -731,6 +731,34 @@ extern int ZASHOS31(os31_blk *blk);
 #pragma linkage(ZASHOS31, OS)
 #endif
 
+/**
+ * @brief Parameter and work block passed to ZASHOBT (below 2 GB) for
+ *        OBTAIN (SVC 27, CAMLST SEARCH, EADSCB=OK).
+ */
+typedef struct obt_blk {
+    uint32_t camlst[4];                /**< +0   CAMLST SEARCH */
+    alignas(4) unsigned char save[72]; /**< +16  72-byte OS save area */
+    uint64_t regs[16];                 /**< +88  caller's R14..R13 */
+    int32_t rc;                        /**< +216 R15 from SVC 27 */
+    char dsn[44];                      /**< +220 blank-padded IBM-1047 DSN */
+    char vol[6];                       /**< +264 blank-padded IBM-1047 VOL */
+    unsigned char pad[2];              /**< +270 alignment padding */
+    alignas(8) unsigned char work[140]; /**< +272 140-byte OBTAIN work area */
+} obt_blk;
+
+static_assert(offsetof(obt_blk, save) == 16, "obt_blk save offset");
+static_assert(offsetof(obt_blk, regs) == 88, "obt_blk regs offset");
+static_assert(offsetof(obt_blk, rc) == 216, "obt_blk rc offset");
+static_assert(offsetof(obt_blk, work) == 272, "obt_blk work offset");
+
+extern int ZASHOBT(obt_blk *blk);
+#ifdef __MVS__
+#pragma linkage(ZASHOBT, OS)
+#endif
+
+/** @brief CAMLST SEARCH with EADSCB=OK (verified via HLASM CAMLST macro). */
+static constexpr uint32_t CAMLST_SEARCH_EA = 0xC1000800u;
+
 /** @brief VL bit on the last 31-bit address in an OS parameter list. */
 static constexpr uint32_t OS_VL_BIT = 0x80000000u;
 
@@ -1124,25 +1152,102 @@ static mvs_kind mvs_kind_from_csi(char type) {
 }
 
 /**
+ * @brief Look up a single cataloged DSN's CSI entry type and first VOLSER
+ *        without opening or recalling the data set.
+ */
+static bool csi_lookup_volser(const char *dsn, char *type_out,
+                              char vol_out[7]) {
+    *type_out = 0;
+    vol_out[0] = '\0';
+    if (csi_dead || csi_in_flight || !csi_filter_ok(dsn))
+        return false;
+    static constexpr unsigned char iggcsi00_name[8] = {
+        0xC9, 0xC7, 0xC7, 0xC3, 0xE2, 0xC9, 0xF0, 0xF0, /* "IGGCSI00" */
+    };
+    csi_req *r = __malloc31(sizeof *r);
+    if (!r)
+        return false;
+    memset(&r->blk, 0, sizeof r->blk);
+    memcpy(r->blk.name, iggcsi00_name, 8);
+    csi_build_volser(r->field, dsn);
+    memset(r->blk.reason, 0, 4);
+    /* Store CSIUSRLN (big-endian) and zero CSIUSDLN. */
+    r->work[0] = (unsigned char)(CSI_WORK >> 24);
+    r->work[1] = (unsigned char)(CSI_WORK >> 16);
+    r->work[2] = (unsigned char)(CSI_WORK >> 8);
+    r->work[3] = (unsigned char)CSI_WORK;
+    memset(r->work + 8, 0, 4);
+    csi_area a = {r->blk.reason, r->field, r->work, CSI_WORK};
+    csi_call_ctx cx = {.req = r, .abended = false};
+    csi_in_flight = true;
+    int rc = csi_call(&a, &cx);
+    csi_in_flight = false;
+    bool found = false;
+    if (!cx.abended && r->blk.ep != 0 && rc <= 4)
+        found = csi_parse_volser(r->work, CSI_WORK, dsn, type_out, vol_out);
+    bool no_ep = r->blk.ep == 0;
+    free(r);
+    if (cx.abended || no_ep) {
+        csi_ep = 0;
+        csi_dead = true;
+        return false;
+    }
+    return found;
+}
+
+/**
+ * @brief Classify a non-VSAM DASD data set by reading its Format-1/8 DSCB
+ *        with OBTAIN (SVC 27): zero allocation, zero ENQ, zero RACF READ.
+ */
+static mvs_kind obtain_dsorg(const char *dsn, const char *vol) {
+    size_t dlen = strlen(dsn);
+    size_t vlen = strlen(vol);
+    if (dlen == 0 || dlen > 44 || vlen == 0 || vlen > 6)
+        return MVSK_NONE;
+    obt_blk *b = __malloc31(sizeof *b);
+    if (!b)
+        return MVSK_NONE;
+    memset(b, 0, sizeof *b);
+    memset(b->dsn, 0x40, sizeof b->dsn);
+    memcpy(b->dsn, dsn, dlen);
+    mvs_to_ebcdic(b->dsn, dlen);
+    memset(b->vol, 0x40, sizeof b->vol);
+    memcpy(b->vol, vol, vlen);
+    mvs_to_ebcdic(b->vol, vlen);
+    b->camlst[0] = CAMLST_SEARCH_EA;
+    b->camlst[1] = (uint32_t)(uintptr_t)b->dsn;
+    b->camlst[2] = (uint32_t)(uintptr_t)b->vol;
+    b->camlst[3] = (uint32_t)(uintptr_t)b->work;
+    int rc = ZASHOBT(b);
+    mvs_kind kind = MVSK_NONE;
+    if (rc == 0) {
+        /* OBTAIN CAMLST SEARCH returns the 96-byte data portion of Format-1/8
+         * DSCB (bytes 44..139).  DS1DSORG (offset 82) is at work[38..39]. */
+        unsigned char dsorg0 = b->work[38];
+        unsigned char dsorg1 = b->work[39];
+        if (dsorg0 & 0x02u) /* DS1DSGPO */
+            kind = MVSK_PDS;
+        else if (dsorg1 & 0x08u) /* DS1ORGAM / DS1ACBM */
+            kind = MVSK_VSAM;
+        else if ((dsorg0 & 0x40u) || (dsorg0 & 0xFEu) == 0) /* DS1DSGPS */
+            kind = MVSK_SEQ;
+        else
+            kind = MVSK_EXISTS;
+    }
+    free(b);
+    return kind;
+}
+
+/**
  * @brief What an MVS name is, for `test` and `[[ ]]`.
  *
  * Without want_kind, `-e` on a data set or DD named without a member asks
  * the catalog (one exact IGGCSI00 search) or the TIOT: no allocation, no
- * ENQ, no RACF READ, and no HSM recall, as `stat()` needs no read access
- * to a UNIX file.  Anything else is opened ("rb") and fldata() says what
- * it is: about 3 ms on z/OS 3.1, 1 ms for a name the catalog lacks.
- * That needs READ access and recalls a migrated data set.
- *
- * Empty VSAM clusters, VSAM Linear Data Sets (LDS), and GDG bases cannot be
- * opened with `fopen(..., "rb")`; when `fopen` fails on a bare DSN we fall
- * back to CSI so `[ -f ]` recognizes VSAM clusters/LDS and `[ -d ]`
- * recognizes GDG bases.
- *
- * @param path      A path sys_is_mvs_path() accepts.
- * @param want_kind Tell a sequential data set, a PDS, VSAM, GDG, and a
- *                  member apart.
- * @return The kind, MVSK_EXISTS when only existence was asked for (or
- *         fldata() failed), or MVSK_NONE.
+ * ENQ, no RACF READ, and no HSM recall.  With want_kind on a bare DSN, we
+ * query CSI for entry type + VOLSER and use OBTAIN (SVC 27) on the VTOC
+ * DSCB so `-f` and `-d` also avoid allocation, ENQ, RACF READ, and HSM
+ * recall (migrated `MIGRAT`/`ARCIVE` volumes return MVSK_EXISTS without
+ * recalling).  Members, DDs, and non-DASD fall back to `fopen()` + `fldata()`.
  */
 mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
     mvs_parts mp;
@@ -1153,6 +1258,23 @@ mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
         bool ok = mp.dd ? sys_dd_names(mvs_find_name, &f)
                         : csi_run(mp.name, mvs_find_name, &f, nullptr);
         return ok && f.found ? MVSK_EXISTS : MVSK_NONE;
+    }
+    if (!mp.dd && !mp.member[0]) {
+        char type = 0;
+        char vol[7];
+        if (csi_lookup_volser(mp.name, &type, vol)) {
+            mvs_kind ck = mvs_kind_from_csi(type);
+            if (ck != MVSK_NONE)
+                return ck;
+            /* HSM-migrated: never recall just for [ -f ] / [ -d ]. */
+            if (!strncmp(vol, "MIGRAT", 6) || !strncmp(vol, "ARCIVE", 6))
+                return MVSK_EXISTS;
+            if (vol[0]) {
+                mvs_kind ok = obtain_dsorg(mp.name, vol);
+                if (ok != MVSK_NONE)
+                    return ok;
+            }
+        }
     }
     FILE *fp = fopen(path, "rb");
     if (!fp) {
@@ -1662,6 +1784,109 @@ quit:
     close(h->fd);
     free(h);
     return ok;
+}
+
+/**
+ * @brief Keyed lookup, prefix scan, or record count on a VSAM cluster using
+ *        native C RTL record I/O (`rb,type=record`) and `flocate()`.
+ * @return 0 on match/success, 1 if no matching record was found, -1 on error.
+ */
+int sys_vsam(vsam_op op, const char *path, const char *key, vsam_emit_fn *emit,
+             void *ctx, size_t *count_out, char *err, size_t errsz) {
+    int rc = -1;
+    FILE *f = nullptr;
+    char *rec = nullptr;
+    char *kbuf = nullptr;
+    if (count_out)
+        *count_out = 0;
+
+    f = fopen(path, "rb,type=record");
+    if (!f) {
+        int e = errno;
+        char detail[64];
+        mvs_amrc_detail(detail, sizeof detail);
+        snprintf(err, errsz, "cannot open %s: %s%s", path,
+                 strerror(e ? e : EIO), detail);
+        goto quit;
+    }
+    fldata_t fd;
+    char fn[FILENAME_MAX];
+    size_t cap = VSAM_REC_MAX;
+    if (fldata(f, fn, &fd) == 0) {
+        if (!fd.__dsorgVSAM) {
+            snprintf(err, errsz, "%s: not a VSAM data set", path);
+            goto quit;
+        }
+        if (fd.__maxreclen > 0 && fd.__maxreclen <= VSAM_REC_MAX)
+            cap = (size_t)fd.__maxreclen;
+    }
+    rec = malloc(cap);
+    if (!rec) {
+        snprintf(err, errsz, "out of memory");
+        goto quit;
+    }
+
+    size_t klen = key ? strlen(key) : 0;
+    if (klen > 0) {
+        kbuf = malloc(klen);
+        if (!kbuf) {
+            snprintf(err, errsz, "out of memory");
+            goto quit;
+        }
+        memcpy(kbuf, key, klen);
+        mvs_to_ebcdic(kbuf, klen);
+    }
+
+    if (op == VSAM_GET) {
+        if (flocate(f, kbuf, klen, __KEY_EQ) != 0) {
+            rc = 1;
+            goto quit;
+        }
+        size_t n = fread(rec, 1, cap, f);
+        if (n == 0) {
+            rc = 1;
+            goto quit;
+        }
+        mvs_from_ebcdic(rec, n);
+        if (emit)
+            emit(rec, n, ctx);
+        if (count_out)
+            *count_out = 1;
+        rc = 0;
+        goto quit;
+    }
+
+    if (op == VSAM_SCAN && klen > 0) {
+        if (flocate(f, kbuf, klen, __KEY_GE) != 0) {
+            rc = 1;
+            goto quit;
+        }
+    }
+
+    size_t count = 0;
+    for (;;) {
+        size_t n = fread(rec, 1, cap, f);
+        if (n == 0)
+            break;
+        if (op == VSAM_SCAN) {
+            if (klen > 0 && (n < klen || memcmp(rec, kbuf, klen) != 0))
+                break;
+            mvs_from_ebcdic(rec, n);
+            if (emit)
+                emit(rec, n, ctx);
+        }
+        count++;
+    }
+    if (count_out)
+        *count_out = count;
+    rc = (op == VSAM_COUNT || count > 0) ? 0 : 1;
+
+quit:
+    free(kbuf);
+    free(rec);
+    if (f)
+        fclose(f);
+    return rc;
 }
 
 /* z/OS 3.1 does not expose O_CLOEXEC or F_DUPFD_CLOEXEC under our feature

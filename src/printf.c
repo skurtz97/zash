@@ -212,6 +212,41 @@ static const char *copy_number(printf_state *pf, const char *f, char *spec,
 }
 
 /**
+ * @brief Fast direct integer formatting for `%d`/`%i`/`%u`/`%x`/`%X` with
+ *        optional `-`/`0` flags and width (no libc vsnprintf/locale overhead).
+ */
+static void fmt_int_fast(uintmax_t u, bool neg, int base, bool upper,
+                         size_t width, bool left, bool zero) {
+    static const char hex_lo[16] = "0123456789abcdef";
+    static const char hex_hi[16] = "0123456789ABCDEF";
+    const char *digs = upper ? hex_hi : hex_lo;
+    char tmp[32];
+    size_t len = 0;
+    do {
+        tmp[len++] = digs[u % (unsigned)base];
+        u /= (unsigned)base;
+    } while (u);
+    size_t total = len + (neg ? 1 : 0);
+    size_t pad = width > total ? width - total : 0;
+    if (!left && !zero) {
+        while (pad--)
+            out_putc(&out1, ' ');
+    }
+    if (neg)
+        out_putc(&out1, '-');
+    if (!left && zero) {
+        while (pad--)
+            out_putc(&out1, '0');
+    }
+    while (len--)
+        out_putc(&out1, tmp[len]);
+    if (left) {
+        while (pad--)
+            out_putc(&out1, ' ');
+    }
+}
+
+/**
  * @brief Handle one conversion.
  * @param pf printf state.
  * @param f  Points just after the `%`.
@@ -219,6 +254,42 @@ static const char *copy_number(printf_state *pf, const char *f, char *spec,
  *         error, or `\c` in a `%b` argument).
  */
 static const char *convert(printf_state *pf, const char *f) {
+    /* Fast path for common integer specs: %d, %i, %u, %x, %X with optional
+     * '-' or '0' flags and literal width (e.g. %05d, %-8u, %04X). */
+    const char *p = f;
+    bool left = false;
+    bool zero = false;
+    while (*p == '-' || *p == '0') {
+        if (*p == '-')
+            left = true;
+        else
+            zero = true;
+        p++;
+    }
+    size_t w = 0;
+    bool w_ok = true;
+    while (isdigit((unsigned char)*p)) {
+        if (w > (size_t)width_max)
+            w_ok = false;
+        else
+            w = w * 10 + (size_t)(*p - '0');
+        p++;
+    }
+    if (w_ok && w <= (size_t)width_max &&
+        (*p == 'd' || *p == 'i' || *p == 'u' || *p == 'x' || *p == 'X')) {
+        if (*p == 'd' || *p == 'i') {
+            intmax_t v = arg_int(pf, false);
+            bool neg = v < 0;
+            uintmax_t u = neg ? (uintmax_t)0 - (uintmax_t)v : (uintmax_t)v;
+            fmt_int_fast(u, neg, 10, false, w, left, zero && !left);
+        } else {
+            uintmax_t u = (uintmax_t)arg_int(pf, true);
+            fmt_int_fast(u, false, *p == 'u' ? 10 : 16, *p == 'X', w, left,
+                         zero && !left);
+        }
+        return p;
+    }
+
     char spec[64];
     size_t n = 0;
     int nflags = 0;

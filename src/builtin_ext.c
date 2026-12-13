@@ -1140,3 +1140,74 @@ int builtin_steplib(int argc, char **argv) {
     sh_warn("usage: steplib [-c | VALUE -- command [args...]]");
     return 2;
 }
+
+static void vsam_print_rec(const char *rec, size_t len, void *ctx) {
+    (void)ctx;
+    out_write(&out1, rec, len);
+    if (len == 0 || rec[len - 1] != '\n')
+        out_putc(&out1, '\n');
+}
+
+/**
+ * @brief The `vsam` builtin: lightweight keyed lookup, prefix scan, and
+ *        record count on VSAM clusters (KSDS/ESDS/RRDS).
+ *
+ *   vsam get   DSN KEY        exact keyed lookup (__KEY_EQ)
+ *   vsam scan  DSN [PREFIX]   prefix or full scan (__KEY_GE)
+ *   vsam count DSN            count records in cluster
+ */
+int builtin_vsam(int argc, char **argv) {
+    if (argc < 3) {
+        sh_warn("usage: vsam get DSN KEY | scan DSN [PREFIX] | count DSN");
+        return 2;
+    }
+    vsam_op op;
+    const char *key = nullptr;
+    if (!strcmp(argv[1], "get")) {
+        if (argc != 4) {
+            sh_warn("usage: vsam get DSN KEY");
+            return 2;
+        }
+        op = VSAM_GET;
+        key = argv[3];
+    } else if (!strcmp(argv[1], "scan")) {
+        if (argc > 4) {
+            sh_warn("usage: vsam scan DSN [PREFIX]");
+            return 2;
+        }
+        op = VSAM_SCAN;
+        key = argc == 4 ? argv[3] : nullptr;
+    } else if (!strcmp(argv[1], "count")) {
+        if (argc != 3) {
+            sh_warn("usage: vsam count DSN");
+            return 2;
+        }
+        op = VSAM_COUNT;
+    } else {
+        sh_warn("vsam: %s: unknown subcommand (expected get, scan, or count)",
+                argv[1]);
+        return 2;
+    }
+    char path[64];
+    const char *raw = argv[2];
+    if (mvs_is_path(raw)) {
+        snprintf(path, sizeof path, "%s", raw);
+    } else {
+        int n = snprintf(path, sizeof path, "//'%s'", raw);
+        if (n <= 0 || (size_t)n >= sizeof path) {
+            sh_warn("vsam: %s: data set name too long", raw);
+            return 2;
+        }
+    }
+    size_t count = 0;
+    char err[160] = "";
+    int rc = sys_vsam(op, path, key, vsam_print_rec, nullptr, &count, err,
+                      sizeof err);
+    if (rc < 0) {
+        sh_warn("vsam: %s", err);
+        return 2;
+    }
+    if (op == VSAM_COUNT)
+        out_printf(&out1, "%zu\n", count);
+    return rc;
+}

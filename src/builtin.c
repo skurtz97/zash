@@ -24,6 +24,7 @@
 #include "sys.h"
 #include "parser.h"
 #include "interact.h"
+#include "zvec.h"
 
 /* ---- trivial ones ---------------------------------------------------- */
 
@@ -453,10 +454,10 @@ static int b_read(int argc, char **argv) {
         }
     }
     struct timeval deadline = {0};
-    if (timeout < 0 && isatty(fd)) {
+    if (timeout < 0) {
         const char *tm = var_get("TMOUT");
         long t;
-        if (tm && parse_long(tm, &t) && t > 0)
+        if (tm && parse_long(tm, &t) && t > 0 && isatty(fd))
             timeout = (double)t;
     }
     if (timeout >= 0) {
@@ -509,10 +510,13 @@ static int b_read(int argc, char **argv) {
      * waited out the second and returned 128+SIGALRM instead of end of
      * input. A terminal still waits, because only it can make poll() block.
      */
-    struct stat st;
-    bool always_ready =
-        fstat(fd, &st) == 0 &&
-        (S_ISREG(st.st_mode) || (S_ISCHR(st.st_mode) && !isatty(fd)));
+    bool always_ready = false;
+    if (timeout >= 0) {
+        struct stat st;
+        always_ready =
+            fstat(fd, &st) == 0 &&
+            (S_ISREG(st.st_mode) || (S_ISCHR(st.st_mode) && !isatty(fd)));
+    }
     bool eof = false;
     bool backslash = false;
     char buf[512];
@@ -558,10 +562,11 @@ static int b_read(int argc, char **argv) {
             /* Copy the run of ordinary bytes up to the next one that
              * needs a look: the delimiter, a backslash, a NUL.  (A pipe
              * is read a byte at a time, which this would only slow.) */
-            ssize_t run = pos;
-            while (run < have && buf[run] != delim && buf[run] &&
-                   (raw || buf[run] != '\\'))
-                run++;
+            unsigned char esc_c = raw ? (unsigned char)delim : '\\';
+            ssize_t run =
+                pos + (ssize_t)zvec_find_any4(buf + pos, (size_t)(have - pos),
+                                              (unsigned char)delim, 0, esc_c,
+                                              0);
             if (run > pos) {
                 sb_put(&line, buf + pos, (size_t)(run - pos));
                 if (escaped) {
@@ -1811,6 +1816,7 @@ const builtin builtins[] = {
     {"setvar", builtin_setvar, 0},
     {"shift", b_shift, BI_SPECIAL},
     {"steplib", builtin_steplib, BI_FORK},
+    {"vsam", builtin_vsam, BI_FORK},
     {"test", builtin_test, BI_PURE},
     {"times", b_times, BI_SPECIAL},
     {"trap", builtin_trap, BI_SPECIAL | BI_FORK},

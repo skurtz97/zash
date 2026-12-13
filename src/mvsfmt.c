@@ -374,6 +374,68 @@ void csi_build(unsigned char *field, const char *filter) {
 }
 
 /**
+ * @brief Fill in selection criteria for a single-name search requesting the
+ *        6-byte VOLSER field (CSINUMEN = 1, CSIFLDNM = "VOLSER  ").
+ */
+void csi_build_volser(unsigned char *field, const char *filter) {
+    static constexpr unsigned char volser_fld[8] = {
+        0xE5, 0xD6, 0xD3, 0xE2, 0xC5, 0xD9, 0x40, 0x40, /* "VOLSER  " */
+    };
+    csi_build(field, filter);
+    field[CSINUMEN] = 0;
+    field[CSINUMEN + 1] = 1;
+    memcpy(field + CSINUMEN + 2, volser_fld, 8);
+}
+
+/**
+ * @brief Locate exact entry `want` in a CSI work area built with
+ *        csi_build_volser(), extracting its CSI type and first VOLSER.
+ * @return true if `want` was found.
+ */
+bool csi_parse_volser(const unsigned char *work, size_t worklen,
+                      const char *want, char *type_out, char vol_out[7]) {
+    *type_out = 0;
+    vol_out[0] = '\0';
+    if (worklen < CSI_FIRST)
+        return false;
+    size_t used = be32(work + CSIUSDLN);
+    if (used > worklen || used < CSI_FIRST)
+        return false;
+    for (size_t off = CSI_FIRST; off < used;) {
+        if (used - off < CSIE_FIXED)
+            return false;
+        const unsigned char *e = work + off;
+        if (e[1] == EB_ZERO || (e[0] & CSIENTER)) {
+            if (used - off < CSIE_RETINFO)
+                return false;
+            off += CSIE_RETINFO;
+            continue;
+        }
+        if (used - off < CSIE_FIXED + 2)
+            return false;
+        size_t total = be16(e + CSIE_FIXED);
+        if (total < 4 || total > used - off - CSIE_FIXED)
+            return false;
+        char name[MVS_DSN_MAX + 1];
+        mvs_name(e + CSIE_NAME, MVS_DSN_MAX, name);
+        char type = (char)mvs_e2a[e[1]];
+        if (type != 'U' && !strcmp(name, want)) {
+            *type_out = type;
+            /* With CSINUMEN=1 and halfword lengths: +46 CSITOTLN(2), +48 rsv(2),
+             * +50 field_len(2), +52 field_data(field_len). */
+            if (total >= 6) {
+                size_t flen = be16(e + CSIE_FIXED + 4);
+                if (flen >= 6 && 6 + flen <= total)
+                    mvs_name(e + CSIE_FIXED + 6, 6, vol_out);
+            }
+            return true;
+        }
+        off += CSIE_FIXED + total;
+    }
+    return false;
+}
+
+/**
  * @brief Report the entries in a CSI return work area.
  *
  * Catalog entries, entries in error and user catalog connectors are

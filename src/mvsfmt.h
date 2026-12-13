@@ -91,8 +91,12 @@ typedef struct mvs_parts {
 
 [[nodiscard]] bool mvs_split(const char *path, mvs_parts *out);
 void csi_build(unsigned char *field, const char *filter);
+void csi_build_volser(unsigned char *field, const char *filter);
 [[nodiscard]] bool csi_parse(const unsigned char *work, size_t worklen,
                              mvs_name_fn *fn, void *arg);
+[[nodiscard]] bool csi_parse_volser(const unsigned char *work, size_t worklen,
+                                    const char *want, char *type_out,
+                                    char vol_out[7]);
 [[nodiscard]] bool csi_search(const char *filter, csi_area *a,
                               csi_call_fn *call, void *ctx, mvs_name_fn *fn,
                               void *arg, bool *truncated);
