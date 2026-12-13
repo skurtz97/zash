@@ -1,0 +1,17 @@
+# FreeBSD sh tests that fail on z/OS only (cbt, z/OS 3.1), on top of
+# freebsd.known.  None is a zash bug: each is the system the test runs on.
+# freebsd.sh reads this file as well when uname says OS/390.
+
+# ---- zos-env: the test assumes a FreeBSD or Linux system
+builtins/cd1.0                     zos-env: SKURTZ bypasses directory permissions; passes run as ZASHTST (2026-12-12)
+builtins/trap1.0                   zos-env: no /usr/bin/true or /usr/bin/false
+execution/fork1.0                  zos-env: ps -o comm= prints the full path of the program
+execution/fork2.0                  zos-env: sleep takes whole seconds only ("0.1")
+expansion/tilde1.0                 zos-env: no user named root, so ~root stays unexpanded
+expansion/tilde2.0                 zos-env: no user named root, so ~root stays unexpanded
+parser/nul1.0                      zos-env: dd has no status=none
+builtins/cd2.0                     zos-env: rm -r cannot clean up after a test that removed its working directory
+builtins/cd5.0                     zos-env: rm -r cannot clean up after a test that removed its working directory
+builtins/cd11.0                    zos-env: rm -r cannot clean up after a test that removed its working directory
+parameters/pwd2.0                  zos-env: rm -r cannot clean up after a test that removed its working directory
+

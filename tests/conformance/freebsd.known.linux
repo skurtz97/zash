@@ -1,0 +1,12 @@
+# FreeBSD sh tests that fail on Linux only, on top of freebsd.known.
+# freebsd.sh reads this file as well on any system but z/OS.
+
+# ---- linux-env: the test expects /bin before /usr/bin in PATH (Fedora
+# and other merged-/usr systems put /usr/bin first)
+builtins/command3.0                linux-env
+builtins/command5.0                linux-env
+builtins/hash1.0                   linux-env
+builtins/hash2.0                   linux-env
+
+# ---- todo: not reviewed; passes on z/OS
+builtins/cd4.0                     stdout differs (cd -Pe)

@@ -570,6 +570,19 @@ check:
 	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
 
+# FreeBSD's sh regression suite (tests/conformance/README.md).  The tests
+# are fetched once, at a pinned commit, into build/conformance/freebsd; the
+# run fails on any change from tests/conformance/freebsd.known.
+conform:
+	@if uname -s | grep OS/390 >/dev/null; then \
+	    $(MAKE) zos; \
+	else \
+	    $(MAKE) zash; \
+	fi
+	@[ -d build/conformance/freebsd/bin/sh/tests ] || \
+	    sh tests/conformance/fetch-freebsd.sh
+	sh tests/conformance/freebsd.sh ./zash
+
 # z/OS has no ASan, but Language Environment has two heap checkers, and
 # IBM advises against running them together (LE Programming Reference,
 # HEAPCHK), so the suite runs once under each.  Either turns damage into a
@@ -864,7 +877,7 @@ clean:
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
 	rm -f zash* fuzz-* compile_commands.json
 
-.PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check asan valgrind bench compdb format tidy \
+.PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check conform asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \
         zos zos-zashcheck zos-zashfmt zos-zashc zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
