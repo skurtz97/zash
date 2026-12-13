@@ -1,0 +1,16 @@
+2 3 3 13 1 13 13
+/home/test /home/test/x ~ /home/test/a:~/b
+case ~/*: match
+[@ @] [/home/test:/home/test/bin]
+[/home/test:@ @]
+[@ @]
+[1] [2]
+[\^^]: match
+[s\]]: match
+[0"-9"]: no range
+[0"-9"]: dash
+[a\-c]: no range
+[errout]
+[out]
+[fooxy]
+[status 0]

@@ -1,0 +1,4 @@
+builtin: ab c
+pipeline: ab c
+split: 2 x y
+[status 0]

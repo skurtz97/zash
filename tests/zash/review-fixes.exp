@@ -1,0 +1,12 @@
+dot in $(): from-lib
+end-of-lib
+wait in action: 0
+usr2
+fifo open: trapped
+fifo subshell: 3
+through-fifo
+lineno in eval: positive
+<export>
+<x=a>
+<b>
+[status 0]

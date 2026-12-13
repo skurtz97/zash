@@ -25,6 +25,7 @@ extern char **environ;
 options opt;
 const char *arg0;
 int cur_lineno;
+int lineno_base;
 
 static const char *invoked_as; /**< argv[0] */
 static char *start_dir;        /**< cwd at startup, if invoked_as is relative */
@@ -626,6 +627,9 @@ int main(int argc, char **argv) {
         }
     } else {
         input_push_fd(0, true);
+        /* `sh -i <file`: interactive all the same, so it prompts. */
+        if (opt.interactive)
+            input->tty = true;
         run_input(RI_TOP);
     }
     exit_shell(exitstatus);

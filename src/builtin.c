@@ -108,7 +108,9 @@ static int b_exit(int argc, char **argv) {
         sh_warn("there are stopped jobs");
         return 1;
     }
-    exitstatus = (int)(count_arg(argc, argv, exitstatus) & 0xff);
+    /* In a trap action, a bare `exit` uses the status from before it. */
+    int dflt = trap_status >= 0 ? trap_status : exitstatus;
+    exitstatus = (int)(count_arg(argc, argv, dflt) & 0xff);
     exc_raise(EXC_EXIT);
 }
 
@@ -170,7 +172,7 @@ static int b_eval(int argc, char **argv) {
         sb_puts(&sb, argv[i]);
     }
     exitstatus = 0;
-    return eval_string(sb_cstr(&sb), 0);
+    return eval_string(sb_cstr(&sb), cmd_tested ? RI_TESTED : 0);
 }
 
 /**
@@ -200,6 +202,8 @@ static int b_dot(int argc, char **argv) {
 
     input_push_fd(high, false);
     dot_depth++;
+    int saved_base = lineno_base;
+    lineno_base = 0; /* the file's own lines, even inside a function */
     shparam saved_param = shellparam;
     bool has_args = argc > i + 1;
     if (has_args) {
@@ -212,7 +216,7 @@ static int b_dot(int argc, char **argv) {
     exitstatus = 0;
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);
-        run_input(0);
+        run_input(cmd_tested ? RI_TESTED : 0);
     } else {
         raised = true;
     }
@@ -222,6 +226,7 @@ static int b_dot(int argc, char **argv) {
         shellparam = saved_param;
     }
     dot_depth--;
+    lineno_base = saved_base;
     input_pop();
     if (raised)
         exc_raise(exc_code);
@@ -342,6 +347,15 @@ static int b_local(int argc, char **argv) {
     }
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
+        if (!strcmp(arg, "-")) {
+            /* `local -`: the options are put back when the function
+             * returns (dash, FreeBSD sh, bash). */
+            if (func_local_opts && !func_local_opts->set) {
+                func_local_opts->saved = opt;
+                func_local_opts->set = true;
+            }
+            continue;
+        }
         size_t nlen = name_len(arg);
         if (!nlen || (arg[nlen] && arg[nlen] != '=')) {
             sh_warn("local: %s: bad variable name", arg);
@@ -354,6 +368,9 @@ static int b_local(int argc, char **argv) {
     return 0;
 }
 
+/** getopts: position inside the current argument (see b_getopts()). */
+static size_t getopts_off;
+
 /**
  * @brief The `set` builtin: options, positional parameters, or a listing of
  * every variable.
@@ -365,8 +382,10 @@ static int b_set(int argc, char **argv) {
     }
     bool set_params = false;
     int i = parse_set_options(argc, argv, &set_params);
-    if (set_params)
+    if (set_params) {
         params_set(argv + i, argc - i);
+        getopts_off = 0; /* a new argument list: no half-read option word */
+    }
     jc_sync(); /* "set -m" and "set +m" take effect at once */
     return 0;
 }
@@ -380,6 +399,8 @@ static int b_shift(int argc, char **argv) {
         sh_error("shift: cannot shift %ld", n);
     shellparam.p += n;
     shellparam.n -= (int)n;
+    if (n)
+        getopts_off = 0; /* the option word moved */
     return 0;
 }
 
@@ -622,6 +643,18 @@ static int b_read(int argc, char **argv) {
             end = n;
             while (end > start && IFS_AT(end - 1) == IFS_SPACE)
                 end--;
+            /* POSIX: what is left is one field and the delimiter after
+             * it, the delimiter goes: "b," gives "b", but "b,c," stays. */
+            if (end > start && IFS_AT(end - 1) == IFS_HARD) {
+                size_t q = end - 1;
+                while (q > start && IFS_AT(q - 1) == IFS_SPACE)
+                    q--;
+                size_t k = start;
+                while (k < q && IFS_AT(k) == IFS_NONE)
+                    k++;
+                if (k == q)
+                    end = q;
+            }
             p = n;
         } else {
             while (p < n && IFS_AT(p) == IFS_NONE)
@@ -657,7 +690,6 @@ int builtin_read_reply(void) {
 
 /* ---- getopts --------------------------------------------------------- */
 
-static size_t getopts_off; /**< position inside the current argument */
 /**
  * @brief `getopts` itself is assigning OPTIND, so the hook must not reset.
  */

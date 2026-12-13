@@ -318,13 +318,23 @@ const char *expand_quietly(const char *raw, bool escapes) {
 static size_t plain_read(input_src *in, const char *prompt) {
     out_puts(&out2, prompt);
     out_flush(&out2);
-    ssize_t n;
-    while ((n = read(in->fd, in->buf, TTY_BUFSZ)) < 0) {
-        if (errno != EINTR)
-            return 0;
-        trap_poll(); /* ^C: does not return */
+    /* Not a terminal (`sh -i <file`): read one line, a byte at a time, so
+     * that commands reading the same input start after it. */
+    bool by_byte = in->bytewise || in->seekable;
+    size_t len = 0;
+    while (len < TTY_BUFSZ) {
+        ssize_t n = read(in->fd, in->buf + len, by_byte ? 1 : TTY_BUFSZ);
+        if (n < 0) {
+            if (errno != EINTR)
+                break;
+            trap_poll(); /* ^C: does not return */
+            continue;
+        }
+        len += (size_t)n;
+        if (!by_byte || n == 0 || in->buf[len - 1] == '\n')
+            break;
     }
-    return (size_t)n;
+    return len;
 }
 
 /**

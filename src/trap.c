@@ -221,6 +221,24 @@ static bool ignored_on_entry(int sig) {
 }
 
 /**
+ * @brief In the child of `cmd &` without job control: ignore SIGINT and
+ * SIGQUIT.
+ *
+ * That is the shell's doing, not something it found on entry, so the
+ * child may still trap or reset them (`{ trap - INT; ...; } &`).  Whether
+ * they were ignored on entry is settled first, while the answer is still
+ * the one the shell started with: until the shell sets a trap for a
+ * signal its disposition is what it inherited.
+ */
+void trap_async_ignore(void) {
+    static const int sigs[] = {SIGINT, SIGQUIT};
+    for (size_t i = 0; i < ARRAY_LEN(sigs); i++) {
+        (void)ignored_on_entry(sigs[i]);
+        set_handler(sigs[i], SIG_IGN);
+    }
+}
+
+/**
  * @brief Set, clear or ignore the trap for a signal (or EXIT, or ERR).
  * @param sig    Signal number, 0 for EXIT, TRAP_ERR for ERR.
  * @param action Command text. "" to ignore. nullptr for the default.
@@ -246,19 +264,73 @@ static void set_trap(int sig, const char *action) {
 }
 
 /**
+ * @brief `$?` from before the trap action now running, or -1 outside one.
+ *
+ * POSIX: `exit` with no operand in a trap action exits with the status
+ * the shell had before the trap, not that of the action's last command.
+ */
+int trap_status = -1;
+
+/**
+ * @brief Run a trap action, with trap_status set for `exit` inside it.
+ *
+ * A trap can run while a break, continue or return is on its way out
+ * (`return $(kill -USR1 $$)`); the action runs in full and the shell then
+ * carries on leaving.  A break, continue or return in the action itself
+ * replaces that one, as in dash.
+ *
+ * @param action The text, which the caller keeps alive.
+ * @return true if the action started a break, continue or return: its
+ *         status is then the shell's, and the caller keeps it.
+ */
+static bool trap_eval(char *action) {
+    int outer = trap_status;
+    skip_type kind = skip_kind;
+    int count = skip_count;
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    trap_status = exitstatus;
+    skip_kind = SKIP_NONE;
+    if (setjmp(jl.buf)) {
+        exc_handler = prev;
+        trap_status = outer;
+        exc_raise(exc_code);
+    }
+    exc_catch(&jl);
+    eval_string(action, 0);
+    exc_handler = prev;
+    trap_status = outer;
+    if (skip_kind != SKIP_NONE)
+        return true;
+    skip_kind = kind;
+    skip_count = count;
+    return false;
+}
+
+/** trap_poll() is running an action: another must wait for it. */
+static bool trap_running;
+
+/**
+ * @brief Could a pending trap run now?  Not while an action runs, nor in
+ *        a command substitution run without a fork (see trap_poll()).
+ */
+bool trap_can_run(void) {
+    return !trap_running && !forkless_active();
+}
+
+/**
  * @brief Run the actions of any signals that have arrived.
  *
  * An interactive shell with no INT trap abandons the current command line
  * here by raising EXC_ERROR.
  */
 void trap_poll(void) {
-    static bool running;
     /* Not inside a command substitution run without a fork: the action
      * would run as part of the subshell, its output captured and its
      * assignments undone.  The signal stays pending until it is over. */
-    if (running || forkless_active())
+    if (trap_running || forkless_active())
         return;
-    running = true;
+    trap_running = true;
     while (trap_pending) {
         trap_pending = 0;
         for (int sig = 1; sig <= MAXSIG; sig++) {
@@ -271,16 +343,17 @@ void trap_poll(void) {
                  * in the action raises after the state is back, so the next
                  * poll runs the remaining signals instead of skipping them. */
                 int saved = exitstatus;
+                volatile bool skipped = false;
                 arena_marker mark = arena_mark(&scratch);
                 jmploc jl;
                 jmploc *prev = exc_handler;
                 if (setjmp(jl.buf) == 0) {
                     exc_catch(&jl);
-                    eval_string(arena_strndup(&scratch, action, strlen(action)),
-                                0);
+                    skipped = trap_eval(
+                        arena_strndup(&scratch, action, strlen(action)));
                 } else {
                     exc_handler = prev;
-                    running = false;
+                    trap_running = false;
                     for (int s = 1; s <= MAXSIG; s++)
                         if (got_signal[s]) {
                             trap_pending = (sig_atomic_t)s;
@@ -290,9 +363,10 @@ void trap_poll(void) {
                 }
                 exc_handler = prev;
                 arena_release(&scratch, mark);
-                exitstatus = saved;
+                if (!skipped)
+                    exitstatus = saved;
             } else if (sig == SIGINT && opt.interactive) {
-                running = false;
+                trap_running = false;
                 out_putc(&out2, '\n');
                 out_flush(&out2);
                 exitstatus = 128 + SIGINT;
@@ -300,7 +374,7 @@ void trap_poll(void) {
             }
         }
     }
-    running = false;
+    trap_running = false;
 }
 
 /**
@@ -381,7 +455,7 @@ void trap_run_err(void) {
     jmploc *prev = exc_handler;
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);
-        eval_string(arena_strndup(&scratch, action, strlen(action)), 0);
+        trap_eval(arena_strndup(&scratch, action, strlen(action)));
     } else {
         exc_handler = prev;
         running = false;
@@ -411,7 +485,7 @@ void trap_run_debug(void) {
     jmploc *prev = exc_handler;
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);
-        eval_string(arena_strndup(&scratch, action, strlen(action)), 0);
+        trap_eval(arena_strndup(&scratch, action, strlen(action)));
     } else {
         exc_handler = prev;
         running = false;
@@ -454,7 +528,7 @@ void trap_pop_func(char *saved_exit, char *saved_err, bool run_exit) {
             jmploc *prev = exc_handler;
             if (setjmp(jl.buf) == 0) {
                 exc_catch(&jl);
-                eval_string(fn_exit, 0);
+                trap_eval(fn_exit);
             } else {
                 exc_handler = prev;
                 free(fn_exit);
@@ -496,7 +570,7 @@ void trap_run_exit(void) {
         return;
     trap_action[0] = nullptr;
     if (*action)
-        eval_string(action, 0);
+        trap_eval(action);
     free(action);
 }
 
@@ -607,7 +681,9 @@ int builtin_trap(int argc, char **argv) {
     const char *action = nullptr;
     if (!strcmp(argv[i], "-"))
         i++;
-    else if (!isdigit((unsigned char)argv[i][0]))
+    else if (argv[i][strspn(argv[i], "0123456789")] || !argv[i][0])
+        /* Only an unsigned decimal integer means "reset": `trap '0 ' USR1`
+         * sets the action "0 ". */
         action = argv[i++];
 
     int status = 0;

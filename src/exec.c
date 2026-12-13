@@ -36,6 +36,8 @@
 
 skip_type skip_kind;
 int skip_count;
+bool cmd_tested;
+local_opts *func_local_opts;
 int loop_depth;
 int func_depth;
 int dot_depth;
@@ -469,14 +471,16 @@ static void func_unref(func *fn) {
  * @param body  Its body.
  * @param owner Arena that owns the body. A reference is taken.
  * @param ksh   True when defined with `function name { }`.
+ * @param line  Line of the definition.
  */
-void func_define(const char *name, node *body, arena *owner, bool ksh) {
+void func_define(const char *name, node *body, arena *owner, bool ksh,
+                 int line) {
     cmdent *e = cmd_lookup(name, true);
     bool trace = e->fn ? e->fn->trace : false;
     if (e->fn)
         func_unref(e->fn);
     e->fn = xmalloc(sizeof *e->fn);
-    *e->fn = (func){body, owner, 1, ksh, trace, false};
+    *e->fn = (func){body, owner, 1, ksh, trace, false, line};
     owner->refs++;
 }
 
@@ -493,7 +497,8 @@ bool func_set_attr(const char *name, bool autoload, bool trace,
         if (!autoload)
             return false;
         e->fn = xmalloc(sizeof *e->fn);
-        *e->fn = (func){nullptr, nullptr, 1, true, trace && !clear_trace, true};
+        *e->fn =
+            (func){nullptr, nullptr, 1, true, trace && !clear_trace, true, 0};
         return true;
     }
     if (autoload && !e->fn->body)
@@ -625,6 +630,13 @@ pid_t fork_shell(void) {
     pid_t pid = fork_shell_try();
     if (pid < 0)
         sh_error("cannot fork: %s", strerror(errno));
+    /*
+     * The child runs a command already parsed.  Not so the child of
+     * forkless_need_fork(), which calls fork_shell_try() itself: it
+     * carries on with the input being read, a `.` file perhaps.
+     */
+    if (pid == 0)
+        input_close_fds();
     return pid;
 }
 
@@ -643,6 +655,31 @@ pid_t fork_shell(void) {
 /* ---- running external programs --------------------------------------- */
 
 /**
+ * @brief Is the start of this file a binary rather than a script?
+ *
+ * FreeBSD sh's test.  POSIX lets a script carry a binary payload after
+ * its text, so a NUL byte alone does not make a binary; it does unless a
+ * line ends before it that has a lowercase letter, `$` or a backquote in
+ * it, which shell text has and the header of an ELF or PNG file does not.
+ *
+ * @param data The first bytes of the file.
+ * @param len  How many.
+ */
+static bool is_binary(const char *data, size_t len) {
+    const char *nul = memchr(data, '\0', len);
+    if (!nul)
+        return false;
+    bool letter = false;
+    for (const char *p = data; p < nul; p++) {
+        if (islower((unsigned char)*p) || *p == '$' || *p == '`')
+            letter = true;
+        if (letter && *p == '\n')
+            return false;
+    }
+    return true;
+}
+
+/**
  * @brief Build the argument vector for a file the system refused to execute
  * (ENOEXEC): the interpreter named on its `#!` line, or this shell.
  * @param path The file.
@@ -659,7 +696,7 @@ static char **script_argv(const char *path, char **argv) {
     close(fd);
     if (n < 0)
         return nullptr;
-    if (memchr(head, '\0', (size_t)n)) {
+    if (is_binary(head, (size_t)n)) {
         errno = ENOEXEC; /* a binary we cannot run, not a script */
         return nullptr;
     }
@@ -784,6 +821,12 @@ int shell_exec_try(char **argv, char **envp) {
 }
 
 /**
+ * @brief The signal mask for the next spawned child, when the shell's own
+ * is not the one it should have (eval_background()).
+ */
+static const sigset_t *spawn_sigmask;
+
+/**
  * @brief spawn() a program.
  *
  * On failure the message goes where the command's own stderr would have
@@ -805,6 +848,7 @@ static pid_t spawn_command(const char *path, char **argv, char **envp,
         .fdmap = plan->map,
         .open_mask = fd_open_mask,
         .sigdfl = trap_spawn_defaults(),
+        .sigmask = spawn_sigmask,
         .pgroup = job_launch_pgid(),
         .tty_fd = job_launching ? job_tty() : -1,
     };
@@ -894,7 +938,7 @@ static void simple_prep(node *n, simple_cmd *sc) {
     cur_lineno = n->lineno;
     sc->atext = nullptr;
     sc->nassign = 0;
-    sc->argv = expand_words(n->u.simple.args, &sc->argc);
+    sc->argv = expand_words(n->u.simple.args, &sc->argc, true);
     if (!sc->argc)
         return;
     path_override = nullptr;
@@ -1100,7 +1144,7 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
     if (!planned) {
         plan_close(&plan);
         (void)plan_finish(&plan, false);
-        return 2;
+        return redir_fail_status();
     }
     if ((flags & EV_EXIT) && !async && !trap_after_last() && !plan.nmvs_outs) {
         /* Nothing comes after this command: become it. */
@@ -1277,11 +1321,12 @@ static int run_writer(simple_cmd *sc, bool special) {
     if (!plan_redirs(&plan, sc->n->redirs)) {
         plan_close(&plan);
         (void)plan_finish(&plan, false);
-        if (special) { /* POSIX: a failed redirection here is fatal */
+        int status = redir_fail_status();
+        if (special && status == 2) { /* POSIX: fatal, unless interrupted */
             exitstatus = 2;
             exc_raise(EXC_ERROR);
         }
-        return 2;
+        return status;
     }
     /*
      * In a command substitution run without a fork out1 collects in
@@ -1363,11 +1408,11 @@ static int run_builtin(simple_cmd *sc) {
     if (n->redirs && writer_redirs(sc)) {
         status = run_writer(sc, special);
     } else if (n->redirs && !redir_push(n->redirs, &rs)) {
-        if (special) { /* POSIX: a failed redirection here is fatal */
-            exitstatus = 2;
+        status = redir_fail_status();
+        if (special && status == 2) { /* POSIX: fatal here, unless a */
+            exitstatus = 2;           /* trapped signal interrupted it */
             exc_raise(EXC_ERROR);
         }
-        status = 2;
     } else {
         status = finish_builtin(sc->via_command && (bi->flags & BI_SPECIAL)
                                     ? run_special_guarded(bi, sc)
@@ -1451,9 +1496,15 @@ int call_function(func *fn, int argc, char **argv, unsigned flags) {
     jmploc jl;
     jmploc *prev = exc_handler;
     bool raised = false;
+    local_opts lo = {.set = false};
+    local_opts *outer_lo = func_local_opts;
+    int saved_base = lineno_base;
 
     fn->refs++;
+    /* POSIX: $LINENO counts lines "within a script or function". */
+    lineno_base = fn->line > 0 ? fn->line - 1 : 0;
     func_depth++;
+    func_local_opts = &lo;
     loop_depth = 0;
     shellparam = (shparam){argc - 1, argv + 1, nullptr};
     if (ksh) {
@@ -1476,6 +1527,12 @@ int call_function(func *fn, int argc, char **argv, unsigned flags) {
         trap_pop_func(saved_exit_trap, saved_err_trap, !raised);
     } else if (traced) {
         opt.xtrace = saved_xtrace;
+    }
+    func_local_opts = outer_lo;
+    lineno_base = saved_base;
+    if (lo.set) { /* `local -`: the function's `set` changes end with it */
+        opt = lo.saved;
+        jc_sync();
     }
     params_free(&shellparam);
     shellparam = saved_param;
@@ -1504,6 +1561,8 @@ static int run_function(simple_cmd *sc, unsigned flags) {
         status = call_function(sc->cmd.fn, sc->argc, sc->argv, flags);
         if (n->redirs && !redir_pop(false) && status == 0)
             status = 1;
+    } else {
+        status = redir_fail_status();
     }
     scope_pop();
     return status;
@@ -1520,7 +1579,7 @@ static int run_assignments(simple_cmd *sc) {
     bool written = true;
     if (n->redirs) { /* "> file" alone still creates the file */
         if (!redir_push(n->redirs, &rs))
-            return 2;
+            return redir_fail_status();
         written = redir_pop(false);
     }
     assign_words(n->u.simple.assigns);
@@ -1550,7 +1609,7 @@ static int simple_run(simple_cmd *sc, unsigned flags) {
         bool denied = sc->cmd.err == EACCES;
         redirsave rs;
         if (sc->n->redirs && !redir_push(sc->n->redirs, &rs))
-            return 2;
+            return redir_fail_status();
         if (denied)
             sh_warn("%s: %s", sc->argv[0], strerror(EACCES));
         else
@@ -1587,6 +1646,9 @@ static bool is_pure(const simple_cmd *sc) {
            !sc->n->u.simple.assigns;
 }
 
+/** A pure builtin is running in the shell for a subshell (run_pure()). */
+bool pure_subshell;
+
 /**
  * @brief Run a pure builtin with its standard output going to `o`.
  * @return Its exit status.
@@ -1595,14 +1657,17 @@ static int run_pure(simple_cmd *sc, output *o) {
     output saved = out1;
     jmploc jl;
     jmploc *prev = exc_handler;
+    bool saved_pure = pure_subshell;
     int status;
 
     if (o != &out1)
         out1 = *o;
+    pure_subshell = true;
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);
         status = sc->cmd.bi->fn(sc->argc, sc->argv);
     } else {
+        pure_subshell = saved_pure;
         if (exc_code == EXC_SUBFORK) {
             exc_handler = prev;
             if (o != &out1)
@@ -1612,6 +1677,7 @@ static int run_pure(simple_cmd *sc, output *o) {
         status = exitstatus ? exitstatus : 2;
     }
     exc_handler = prev;
+    pure_subshell = saved_pure;
     if (o == &out1)
         return finish_builtin(status);
     out_flush(&out1);
@@ -1692,7 +1758,7 @@ static int report_notfound(simple_cmd *sc, int in, int out) {
     if (!plan_redirs(&plan, sc->n->redirs)) {
         plan_close(&plan);
         (void)plan_finish(&plan, false);
-        return 2;
+        return redir_fail_status();
     }
     int saved = err_redirect(plan_errfd(&plan));
     bool denied = sc->cmd.err == EACCES;
@@ -2001,6 +2067,35 @@ static int eval_pipe(node *n, unsigned flags, strbuf *cap) {
 /* ---- background commands --------------------------------------------- */
 
 /**
+ * @brief Must a background command fork rather than be spawned, because
+ *        of what its redirections open?
+ *
+ * The spawn path opens the redirections in the shell, and a FIFO would
+ * make the shell wait for its other end (eval_background()).  Each target
+ * is looked at before anything is opened, so the fork path never opens or
+ * expands one a second time: a FIFO, or a target whose expansion could
+ * have an effect (a command substitution, `${x=y}`, `$((i+=1))`), forks.
+ */
+static bool bg_redirs_need_fork(const redir *r) {
+    for (; r; r = r->next) {
+        if (r->op == R_DUPIN || r->op == R_DUPOUT || r->op == R_HERE)
+            continue;
+        if (!r->target)
+            return true;
+        for (const wpart *p = r->target->parts; p; p = p->next) {
+            if (p->kind == P_CMDSUB || p->kind == P_ARITH ||
+                (p->kind == P_PARAM && p->u.param->arg))
+                return true;
+        }
+        const char *path = expand_string(r->target->parts, XS_TILDE);
+        struct stat st;
+        if (stat(path, &st) == 0 && S_ISFIFO(st.st_mode))
+            return true;
+    }
+    return false;
+}
+
+/**
  * @brief Run a command in the background (`command &`).
  *
  * An external command is spawned. Anything else is forked.  Without job
@@ -2027,22 +2122,55 @@ static int eval_background(node *body) {
      * signals, that protects it from the keyboard.
      */
     job *jb = jc_active() ? job_begin(body, false) : nullptr;
-    if (prepped && sc.argc && sc.cmd.kind == C_EXTERNAL) {
-        if (jb) {
-            run_external(&sc, 0, -1, -1, &pid, nullptr);
-        } else {
-            /* The child inherits "ignored", which spawn cannot set. */
-            struct sigaction old_int;
-            struct sigaction old_quit;
-            int null = sys_open("/dev/null", O_RDONLY, 0);
+    if (prepped && sc.argc && sc.cmd.kind == C_EXTERNAL &&
+        !bg_redirs_need_fork(body->redirs)) {
+        /*
+         * Without job control the child inherits "ignored", which spawn
+         * cannot set, so the shell ignores SIGINT and SIGQUIT itself for
+         * the moment.  They are blocked meanwhile, not lost: a SIGINT sent
+         * to the shell just then (`{ trap - INT; cmd & wait; } &` and
+         * `kill -INT`) is delivered once the shell's own handling is back.
+         * The child starts with the mask from before.
+         *
+         * The redirections are opened here, in the shell.  Opening a FIFO
+         * waits for its other end, which may be the shell's own next
+         * command (`cmd <fifo & echo x >fifo`), so bg_redirs_need_fork()
+         * sent that case down the fork path below, where only the child
+         * waits.
+         */
+        sigset_t block;
+        sigset_t old_mask;
+        struct sigaction old_int;
+        struct sigaction old_quit;
+        jmploc jl;
+        jmploc *prev = exc_handler;
+        int null = -1;
+        if (!jb) {
+            sigemptyset(&block);
+            sigaddset(&block, SIGINT);
+            sigaddset(&block, SIGQUIT);
+            null = sys_open("/dev/null", O_RDONLY, 0);
+            sigprocmask(SIG_BLOCK, &block, &old_mask);
             sigaction(SIGINT, &ignore, &old_int);
             sigaction(SIGQUIT, &ignore, &old_quit);
-            run_external(&sc, 0, null, -1, &pid, nullptr);
+            spawn_sigmask = &old_mask;
+        }
+        bool raised = setjmp(jl.buf) != 0;
+        if (!raised) {
+            exc_catch(&jl);
+            run_external(&sc, 0, jb ? -1 : null, -1, &pid, nullptr);
+        }
+        exc_handler = prev;
+        if (!jb) {
+            spawn_sigmask = nullptr;
             sigaction(SIGINT, &old_int, nullptr);
             sigaction(SIGQUIT, &old_quit, nullptr);
+            sigprocmask(SIG_SETMASK, &old_mask, nullptr);
             if (null >= 0)
                 close(null);
         }
+        if (raised) /* the handler puts the variable scope back */
+            exc_raise(exc_code);
         scope_pop();
         if (jb)
             job_end_bg(jb);
@@ -2053,8 +2181,7 @@ static int eval_background(node *body) {
     pid = fork_shell();
     if (pid == 0) {
         if (!jb) {
-            sigaction(SIGINT, &ignore, nullptr);
-            sigaction(SIGQUIT, &ignore, nullptr);
+            trap_async_ignore();
             int null = open("/dev/null", O_RDONLY);
             if (null >= 0) {
                 dup2(null, 0);
@@ -2379,6 +2506,18 @@ char *cmdsub_run(node *n, size_t *lenp) {
         scope_pop();
         job_launching = launching;
     }
+    /*
+     * A NUL cannot live in a shell string.  Drop it, as ash and dash do,
+     * instead of cutting the output short at the first one.
+     */
+    char *nul = sb.len ? memchr(sb.s, '\0', sb.len) : nullptr;
+    if (nul) {
+        char *to = nul;
+        for (const char *from = nul; from < sb.s + sb.len; from++)
+            if (*from)
+                *to++ = *from;
+        sb.len = (size_t)(to - sb.s);
+    }
     while (sb.len && sb.s[sb.len - 1] == '\n')
         sb.len--;
     exitstatus = status;
@@ -2415,6 +2554,10 @@ static int eval_loop(node *n, unsigned flags) {
     loop_depth++;
     for (;;) {
         int test = eval_node(n->u.loop.cond, EV_TESTED);
+        if (skip_kind == SKIP_RETURN) { /* `while return 4` returns 4 */
+            status = test;
+            break;
+        }
         if (skip_kind != SKIP_NONE) {
             if (loop_should_stop())
                 break;
@@ -2477,7 +2620,7 @@ static int eval_for(node *n, unsigned flags) {
     char **words;
     shparam held = {0, nullptr, nullptr};
     if (n->u.for_.has_in) {
-        words = expand_words(n->u.for_.words, &count);
+        words = expand_words(n->u.for_.words, &count, false);
     } else {
         /* A `set --` in the body replaces the parameters, so the words this
          * loop iterates over need a reference of their own. */
@@ -2619,7 +2762,7 @@ int eval_node(node *n, unsigned flags) {
     if (n->redirs && n->kind != N_SIMPLE && n->kind != N_SUBSHELL) {
         if (!redir_push(n->redirs, &rs)) {
             arena_release(&scratch, mark);
-            return exitstatus = 2;
+            return exitstatus = redir_fail_status();
         }
         redirected = true;
         flags &= ~EV_EXIT;
@@ -2629,7 +2772,12 @@ int eval_node(node *n, unsigned flags) {
     case N_SIMPLE: {
         simple_cmd sc;
         simple_prep(n, &sc);
+        /* For eval and `.`, which run commands of their own: `eval false ||
+         * true` must not trip errexit inside the eval either. */
+        bool outer_tested = cmd_tested;
+        cmd_tested = (flags & EV_TESTED) != 0;
         status = simple_run(&sc, flags);
+        cmd_tested = outer_tested;
         leaf = true;
         break;
     }
@@ -2663,7 +2811,13 @@ int eval_node(node *n, unsigned flags) {
             status = eval_node(n->u.bin.right, flags);
         break;
     case N_NOT:
-        status = !eval_node(n->u.body, EV_TESTED);
+        status = eval_node(n->u.body, EV_TESTED);
+        /*
+         * `! return 1` returns 1 and `! break` leaves the loop with 0: the
+         * jump happens before `!` acts.
+         */
+        if (skip_kind == SKIP_NONE)
+            status = !status;
         break;
     case N_TIME:
         status = eval_time(n, flags);
@@ -2694,7 +2848,7 @@ int eval_node(node *n, unsigned flags) {
     case N_FUNC:
         forkless_need_fork(); /* the function table is not put back */
         func_define(n->u.func.name, n->u.func.body, n->u.func.arena,
-                    n->u.func.ksh);
+                    n->u.func.ksh, n->lineno);
         break;
     case N_COND:
         cur_lineno = n->lineno;
@@ -2814,7 +2968,8 @@ int run_input(unsigned flags) {
         if (n && (!opt.noexec || opt.interactive)) {
             input_sync();
             bool last = (flags & RI_EXEC_LAST) && (eof || input_at_end());
-            eval_node(n, last ? EV_EXIT : 0);
+            eval_node(n, (last ? EV_EXIT : 0) |
+                             (flags & RI_TESTED ? EV_TESTED : 0));
             if (job_list && !opt.interactive)
                 jobs_reap();
         }
@@ -2838,7 +2993,9 @@ int run_input(unsigned flags) {
             input->eof = false; /* ^D ignored: prompt again */
             continue;
         }
-        if (eof || skip_kind == SKIP_RETURN)
+        /* break, continue and return all leave an eval or `.` file at
+         * once: `eval "break; echo no"` does not echo. */
+        if (eof || skip_kind != SKIP_NONE)
             break;
     }
     exc_handler = prev;

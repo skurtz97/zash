@@ -29,6 +29,7 @@ enum : unsigned {
     RI_TOP = 1u << 0,       /**< the main loop: recover from errors if a tty */
     RI_EXEC_LAST = 1u << 1, /**< the last command may replace the shell */
     RI_RECOVER = 1u << 2,   /**< a startup file: recover, but no prompt */
+    RI_TESTED = 1u << 3,    /**< eval or `.` being tested: no errexit */
 };
 
 /**
@@ -43,6 +44,18 @@ typedef enum skip_type : uint8_t {
 
 extern skip_type skip_kind; /**< a break/continue/return is in progress */
 extern int skip_count;      /**< loop levels left for break/continue */
+extern bool cmd_tested;     /**< the builtin running has its status tested */
+extern bool pure_subshell;  /**< a pure builtin runs in place of a subshell */
+
+/**
+ * @brief `local -` in the function running: the options to put back when
+ * it returns.
+ */
+typedef struct local_opts {
+    bool set;      /**< `local -` was used */
+    options saved; /**< the options when it was */
+} local_opts;
+extern local_opts *func_local_opts; /**< nullptr outside a function */
 extern int loop_depth;
 extern int func_depth;
 extern int dot_depth;
@@ -96,6 +109,7 @@ typedef struct func {
     bool ksh;      /**< defined with `function name { }` */
     bool trace;    /**< `typeset -ft`: trace execution */
     bool autoload; /**< `typeset -fu`: load from FPATH on first call */
+    int line;      /**< line of the definition; $LINENO counts from it */
 } func;
 
 /**
@@ -146,7 +160,8 @@ void forkless_need_fork(void);
 bool forkless_active(void);
 void forkless_before_cd(void);
 void pwd_init(void);
-void func_define(const char *name, node *body, arena *owner, bool ksh);
+void func_define(const char *name, node *body, arena *owner, bool ksh,
+                 int line);
 bool func_unset(const char *name);
 void func_each(void (*fn)(const char *name, void *arg), void *arg);
 bool func_set_attr(const char *name, bool autoload, bool trace,
@@ -250,6 +265,7 @@ char *node_text(const node *n);
 
 extern volatile sig_atomic_t trap_pending;
 extern bool trap_err_set;
+extern int trap_status; /**< `$?` before the running trap action, or -1 */
 extern bool trap_debug_set;
 void trap_jobctl(bool on);
 void trap_note(int sig);
@@ -260,12 +276,16 @@ void trap_pop_func(char *saved_exit, char *saved_err, bool run_exit);
 
 void trap_init(void);
 void trap_poll(void);
+bool trap_can_run(void);
 void trap_reset_child(void);
 void trap_reset_exec(void);
 bool trap_has_exit(void);
 void trap_sig_default(int sig);
 bool trap_after_last(void);
 void trap_run_exit(void);
+void trap_async_ignore(void);
+extern int redir_interrupted;
+int redir_fail_status(void); /**< see eval_background() */
 const sigset_t *trap_spawn_defaults(void);
 int builtin_trap(int argc, char **argv);
 int builtin_kill(int argc, char **argv);

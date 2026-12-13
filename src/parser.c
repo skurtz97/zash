@@ -155,6 +155,50 @@ static void unget(int c) {
 }
 
 /**
+ * @brief pgetc(), with line continuations removed.
+ *
+ * POSIX removes backslash-newline before it splits the input into tokens,
+ * so `;\<newline>;` is `;;` and `${v\<newline>#x}` is `${v#x}`.  Words
+ * do this as they read (read_parts()); this is for the places in between,
+ * operators and the parts of a parameter expansion, which read character
+ * by character.
+ *
+ * A backslash that turns out not to start a continuation must be given
+ * back with the character after it, and a caller may then unget() the
+ * backslash too.  Two ungets cannot cross a buffer refill, so when the
+ * pair is not already in the buffer it is pushed back as input of its
+ * own.
+ */
+static int pgetc_bnl(void) {
+    for (;;) {
+        input_src *in = input;
+        if (in->end - in->p >= 2) {
+            if (in->p[0] == '\\' && in->p[1] == '\n') {
+                in->p += 2;
+                in->lineno++;
+                continue;
+            }
+            return (unsigned char)*in->p++;
+        }
+        int c = pgetc();
+        if (c != '\\')
+            return c;
+        int c2 = pgetc();
+        if (c2 == '\n') {
+            input->lineno++;
+            continue;
+        }
+        char *s = arena_alloc(pa, 2);
+        size_t n = 0;
+        s[n++] = '\\';
+        if (c2 != PEOF)
+            s[n++] = (char)c2;
+        input_push_back(s, n);
+        return pgetc();
+    }
+}
+
+/**
  * @brief Allocate zeroed memory in the parse arena.
  */
 static void *pnew(size_t n) {
@@ -303,11 +347,11 @@ static param *read_param_name(int c, bool braced) {
     sb_init(&sb, pa);
     sb_putc(&sb, (char)c);
     if (isalpha(c) || c == '_') {
-        while (is_name_char(c = pgetc()))
+        while (is_name_char(c = pgetc_bnl()))
             sb_putc(&sb, (char)c);
         unget(c);
     } else if (braced && isdigit(c)) {
-        while ((c = pgetc()) != PEOF && isdigit(c))
+        while ((c = pgetc_bnl()) != PEOF && isdigit(c))
             sb_putc(&sb, (char)c);
         unget(c);
     }
@@ -323,24 +367,38 @@ static param *read_param_name(int c, bool braced) {
  */
 static void parse_braced_param(pbuild *b, bool q, bool dq) {
     bool length = false;
-    int c = pgetc();
+    param *pm = nullptr;
+    int c = pgetc_bnl();
     if (c == '#') {
-        int c2 = pgetc();
+        int c2 = pgetc_bnl();
         if (c2 == '}') { /* ${#} */
             pb_add(b, P_PARAM, q)->u.param = new_param("#", 1);
             return;
         }
-        if (is_name_char(c2) || (is_special_param(c2) && c2 != '-')) {
+        if (c2 == '#') {
+            /* ${##} is the length of $#; ${##x} and ${###x} trim $#. */
+            int c3 = pgetc_bnl();
+            unget(c3);
+            if (c3 == '}') {
+                length = true;
+                c = c2;
+            } else {
+                pm = new_param("#", 1);
+                c = c2; /* the operator, already read */
+            }
+        } else if (is_name_char(c2) || (is_special_param(c2) && c2 != '-')) {
             length = true;
             c = c2;
         } else {
             unget(c2);
         }
     }
-    if (c == PEOF || !(is_name_char(c) || is_special_param(c)))
-        syntax_error("bad substitution");
-    param *pm = read_param_name(c, true);
-    c = pgetc();
+    if (!pm) {
+        if (c == PEOF || !(is_name_char(c) || is_special_param(c)))
+            syntax_error("bad substitution");
+        pm = read_param_name(c, true);
+        c = pgetc_bnl();
+    }
     if (length) {
         if (c != '}')
             syntax_error("bad substitution");
@@ -354,7 +412,7 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
     }
     if (c == ':') {
         pm->colon = true;
-        c = pgetc();
+        c = pgetc_bnl();
     }
     bool trim = false;
     switch (c) {
@@ -374,7 +432,7 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
     case '%': {
         if (pm->colon)
             syntax_error("bad substitution");
-        int c2 = pgetc();
+        int c2 = pgetc_bnl();
         bool twice = c2 == c;
         if (!twice)
             unget(c2);
@@ -452,6 +510,10 @@ static void parse_backquote(pbuild *b, bool q, bool dq) {
             int c2 = pgetc();
             if (c2 == PEOF)
                 syntax_error("unterminated backquote");
+            if (c2 == '\n') { /* a line continuation, even inside '...' */
+                input->lineno++;
+                continue;
+            }
             if (c2 != '$' && c2 != '`' && c2 != '\\' && !(dq && c2 == '"'))
                 sb_putc(&sb, '\\');
             c = c2;
@@ -568,6 +630,9 @@ static void read_ansi_quoted(pbuild *b) {
                 break;
             case 'c':
                 c = pgetc();
+                /* POSIX: control-backslash is written \c\\. */
+                if (c == '\\' && (c = pgetc()) != '\\')
+                    syntax_error("bad \\c escape");
                 if (c == PEOF)
                     syntax_error("unterminated quoted string");
                 c = c == '?' ? CH_DEL : c & 0x1f;
@@ -599,7 +664,7 @@ static void read_ansi_quoted(pbuild *b) {
  * `${...}`, `$name`, or a lone dollar sign.
  */
 static void parse_dollar(pbuild *b, bool q, bool dq) {
-    int c = pgetc();
+    int c = pgetc_bnl();
     if (c == '\'' && !dq) {
         PARSER_NOTE(NOTE_ANSI_QUOTE);
         read_ansi_quoted(b);
@@ -607,7 +672,7 @@ static void parse_dollar(pbuild *b, bool q, bool dq) {
     }
     if (c == '(') {
         pb_flush(b);
-        int c2 = pgetc();
+        int c2 = pgetc_bnl();
         if (c2 == '(') {
             pbuild ab;
             pb_init(&ab);
@@ -765,7 +830,7 @@ static void read_parts(pbuild *b, lex_mode mode, bool litq) {
         case ')':
             if (mode == M_ARITH) {
                 if (depth == 0) {
-                    if (pgetc() != ')')
+                    if (pgetc_bnl() != ')')
                         syntax_error("missing '))'");
                     return;
                 }
@@ -842,12 +907,12 @@ static keyword keyword_lookup(const char *s) {
 static void read_redir_op(int c, int fd) {
     tok.t = T_REDIR;
     tok.strip = false;
-    int c2 = pgetc();
+    int c2 = pgetc_bnl();
     if (c == '<') {
         tok.fd = fd < 0 ? 0 : fd;
         if (c2 == '<') {
             tok.op = R_HERE;
-            int c3 = pgetc();
+            int c3 = pgetc_bnl();
             if (c3 == '-')
                 tok.strip = true;
             else
@@ -896,7 +961,7 @@ static void read_word(int escaped) {
     /* A lone digit directly before < or > is a file descriptor number. */
     if (!in_cond && single_lit && !p->quoted && p->u.lit.len == 1 &&
         isdigit((unsigned char)p->u.lit.s[0])) {
-        int c = pgetc();
+        int c = pgetc_bnl();
         if (c == '<' || c == '>') {
             read_redir_op(c, p->u.lit.s[0] - '0');
             return;
@@ -979,7 +1044,7 @@ static void lex_token(void) {
             read_heredocs();
         return;
     case ';':
-        if ((c = pgetc()) == ';') {
+        if ((c = pgetc_bnl()) == ';') {
             tok.t = T_DSEMI;
         } else if (c == '&') {
             tok.t = T_SEMIAMP;
@@ -989,7 +1054,7 @@ static void lex_token(void) {
         }
         return;
     case '&':
-        if ((c = pgetc()) == '&') {
+        if ((c = pgetc_bnl()) == '&') {
             tok.t = T_AND;
         } else {
             unget(c);
@@ -997,7 +1062,7 @@ static void lex_token(void) {
         }
         return;
     case '|':
-        if ((c = pgetc()) == '|') {
+        if ((c = pgetc_bnl()) == '|') {
             tok.t = T_OR;
         } else {
             unget(c);
@@ -1049,6 +1114,8 @@ static void next_token(void) {
         return;
     }
     alias_ended_blank = false;
+    if (alias_count)
+        input_alias_new_token();
     lex_token();
     tok.alias_ok = alias_ended_blank;
 }
@@ -1289,7 +1356,16 @@ static void parse_redirs(node *n) {
     redir **tail = &n->redirs;
     while (*tail)
         tail = &(*tail)->next;
-    while (peek() == T_REDIR) {
+    for (;;) {
+        /*
+         * Only a keyword or an operator can follow, so an alias here is
+         * expanded the way ash does: `{ ...; } alias` where the alias is
+         * `| cat` makes a pipeline instead of a syntax error.
+         */
+        while (peek() == T_WORD && tok.kw == KW_NONE && alias_expand())
+            ;
+        if (tok.t != T_REDIR)
+            break;
         *tail = parse_redir();
         tail = &(*tail)->next;
     }
@@ -1346,10 +1422,12 @@ static node *parse_simple(void) {
         } else if (t == T_WORD) {
             word *w = tok.word;
             assert(w != nullptr);
-            /* After "x=1" the command name is still to come, and a word
-             * after a blank-ended alias is checked too ("sudo ll"). */
-            bool name_pos =
-                !n->u.simple.args && n->u.simple.assigns && !w->assign_len;
+            /* After "x=1" or "<file" the command name is still to come,
+             * and a word after a blank-ended alias is checked too
+             * ("sudo ll"). */
+            bool name_pos = !n->u.simple.args &&
+                            (n->u.simple.assigns || n->redirs) &&
+                            !w->assign_len;
             if ((name_pos || tok.alias_ok) && alias_expand())
                 continue;
             consume();
@@ -1945,11 +2023,31 @@ static node *parse_command_node(void) {
 }
 
 /**
+ * @brief Accept a `!` that starts a pipeline, including the `!` of
+ * `!(false)`.
+ *
+ * POSIX: `(` ends a word, so `!(false)` is `! (false)`.  The lexer reads it
+ * as a ksh extended glob, which is what it is as an argument (`ls !(*.o)`),
+ * but a pattern cannot start a command, so here it is split again: the
+ * text after the `!` is read once more as input.
+ */
+static bool accept_bang(void) {
+    if (peek() == T_WORD && tok.kw == KW_NONE && tok.bare) {
+        const char *s = tok.word->parts->u.lit.s;
+        if (s[0] == '!' && s[1] == '(') {
+            input_push_back(s + 1, strlen(s + 1));
+            tok.kw = KW_BANG;
+        }
+    }
+    return accept_kw(KW_BANG);
+}
+
+/**
  * @brief Parse `[!] command [| command]...`.
  */
 static node *parse_pipeline(void) {
     bool negate = false;
-    while (accept_kw(KW_BANG))
+    while (accept_bang())
         negate = !negate;
     if (accept_kw(KW_TIME)) {
         /*

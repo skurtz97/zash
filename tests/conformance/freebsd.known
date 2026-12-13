@@ -1,0 +1,104 @@
+# FreeBSD sh tests zash is known to fail, at the commit fetch-freebsd.sh pins,
+# on every platform.  freebsd.known.linux and freebsd.known.zos add the
+# failures of one platform; freebsd.sh reads the one for the system it
+# runs on.
+#
+# One test per line, then why.  freebsd.sh reports a listed test that
+# passes as XPASS, and an unlisted one that fails as FAIL; either fails the
+# run, so this file has to move with the shell.
+#
+# Every entry is in one of these sections.  The first ones are decided:
+# zash differs on purpose, or the cause is known.  The todo and freebsd
+# sections are not yet reviewed one by one, and are sorted by what dash and bash do, which
+# says where real bugs are most likely: a test dash passes is the first
+# place to look.
+#
+# Tests are run as "$SH file" in an empty directory; see freebsd.sh.
+
+# ---- utf8: zash is byte-oriented, with no multibyte locale (DESIGN.md)
+builtins/case5.0                   utf8
+expansion/length7.0                utf8
+expansion/pathname6.0              utf8: globs sort by byte, not LC_COLLATE
+expansion/trim8.0                  utf8
+parser/dollar-quote10.0            utf8
+parser/dollar-quote11.0            utf8
+parser/dollar-quote7.0             utf8
+
+# ---- parse-time: a malformed ${...} is a syntax error when parsed, not when expanded (unspecified by POSIX 2.6.2)
+errors/bad-parm-exp1.0             parse-time
+errors/bad-parm-exp7.0             parse-time
+errors/bad-parm-exp8.0             parse-time
+
+
+# ---- wrap: integer arithmetic wraps around, as in bash; overflow is undefined in C, so POSIX allows either
+expansion/arith11.0                wrap: INTMAX_MIN / -1 is INTMAX_MIN, not an error
+expansion/arith17.0                wrap: a decimal constant past INTMAX_MAX wraps, not clamps
+
+# ---- wording: only the text of a message differs
+builtins/getopts1.0                wording: "option requires an argument -- b", ash says "No arg for -b option"
+
+# ---- todo: bash passes (dash fails)
+builtins/builtin1.0                status 1, want 0; stdout differs; stderr differs
+builtins/command14.0               status 1, want 0; stdout differs
+builtins/echo2.0                   status 1, want 0
+builtins/echo3.0                   status 1, want 0
+builtins/eval4.0                   status 1, want 0
+builtins/exec2.0                   stdout differs
+builtins/local4.0                  status 3, want 0; stderr differs
+builtins/read12.0                  status 1, want 0
+execution/bg10.0                   stdout differs
+execution/bg14.0                   status 2, want 0; stderr differs
+execution/bg6.0                    stdout differs
+execution/set-x4.0                 status 3, want 0; stdout differs
+expansion/cmdsubst20.0             status 2, want 0; stderr differs
+expansion/cmdsubst21.0             status 2, want 0; stderr differs
+expansion/cmdsubst22.0             status 2, want 0; stderr differs
+expansion/set-u3.0                 status 1, want 0
+parser/func1.0                     status 2, want 0; stderr differs
+
+# ---- freebsd: dash and bash fail too; mostly FreeBSD-specific output or builtins
+builtins/alias.1                   stderr differs
+builtins/break3.0                  status 2, want 0; stdout differs
+builtins/case17.0                  status 1, want 0
+builtins/case3.0                   status 1, want 0; stdout differs
+builtins/case7.0                   stdout differs
+builtins/cd10.0                    status 1, want 0; stderr differs
+builtins/cd12.0                    status 1, want 0; stderr differs
+builtins/cd3.0                     status 1, want 0
+builtins/command13.0               stdout differs
+builtins/command7.0                status 1, want 0; stdout differs; stderr differs
+builtins/fc3.0                     stdout differs; stderr differs
+builtins/fc4.0                     status 2, want 0; stderr differs
+builtins/hash3.0                   stdout differs; stderr differs
+builtins/jobid1.0                  status 2, want 0; stderr differs
+builtins/jobid2.0                  status 2, want 0; stderr differs
+builtins/locale1.0                 status 1, want 0; stdout differs
+builtins/read11.0                  status 1, want 0
+builtins/read7.0                   status 1, want 0
+builtins/trap6.0                   status 1, want 0
+builtins/type1.0                   stderr differs
+builtins/type2.0                   status 1, want 0; stdout differs; stderr differs
+builtins/type4.0                   status 1, want 0; stdout differs
+builtins/unalias.0                 stderr differs
+errors/assignment-error1.0         status 1, want 0
+errors/assignment-error2.0         status 2, want 0
+errors/bad-parm-exp2.2             stderr differs
+errors/bad-parm-exp3.2             stderr differs
+errors/bad-parm-exp4.2             stderr differs
+errors/bad-parm-exp5.2             stderr differs
+errors/bad-parm-exp6.2             stderr differs
+errors/option-error.0              status 1, want 0
+execution/fork3.0                  status 1, want 0
+execution/func2.0                  status 1, want 0; stderr differs
+expansion/cmdsubst1.0              status 1, want 0; stdout differs
+expansion/cmdsubst11.0             status 1, want 0
+expansion/cmdsubst8.0              status 3, want 0; stdout differs; stderr differs
+expansion/plus-minus3.0            status 1, want 0; stdout differs
+parameters/mail1.0                 stderr differs
+parser/alias18.0                   status 1, want 0; stderr differs
+parser/dollar-quote12.0            status 1, want 0
+parser/dollar-quote13.0            status 1, want 0
+parser/dollar-quote9.0             status 1, want 0
+parser/heredoc3.0                  status 127, want 0; stderr differs
+parser/heredoc8.0                  status 1, want 0; stdout differs
+parser/pipe-not1.0                 status 2, want 0; stderr differs

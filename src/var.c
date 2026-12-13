@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "expand.h"
+#include "parser.h"
 #include "sys.h"
 
 /**
@@ -622,7 +623,11 @@ static void ifs_changed(const char *value) {
  */
 static const char *get_lineno(void) {
     static char buf[16];
-    snprintf(buf, sizeof buf, "%d", cur_lineno);
+    /* Text read from a string (eval, a trap action) numbers its lines from
+     * where it started in the script, not from the function. */
+    bool from_string = input && input->fd < 0 && !input->autopop;
+    snprintf(buf, sizeof buf, "%d",
+             cur_lineno - (from_string ? 0 : lineno_base));
     return buf;
 }
 
@@ -950,7 +955,14 @@ void var_init(char **envp) {
     set_default(ps2);
     set_default(ps3);
     set_default(ps4);
-    set_default(optind1);
+    /* POSIX: OPTIND is 1 when the shell starts, whatever came in. */
+    v = var_find("OPTIND", 6, false);
+    if (v) {
+        v->text = optind1;
+        v->flags |= V_NOFREE;
+    } else {
+        set_default(optind1);
+    }
     set_dynamic(lineno, get_lineno);
     set_dynamic(ppid, get_ppid);
     /* Computed when read, so they cost nothing until a script asks. */

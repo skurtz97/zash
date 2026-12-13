@@ -24,6 +24,7 @@
 options opt;
 const char *arg0 = "fuzz-expand";
 int cur_lineno = 1;
+int lineno_base;
 redirsave *redir_top;
 pid_t last_bg_pid;
 
@@ -145,7 +146,7 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
         input_pop();
         if (n && n->kind == N_SIMPLE && n->u.simple.args) {
             int argc = 0;
-            (void)expand_words(n->u.simple.args, &argc);
+            (void)expand_words(n->u.simple.args, &argc, true);
         }
     }
     exc_handler = prev;

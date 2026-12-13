@@ -792,6 +792,8 @@ static const char *trim(const char *val, const char *pat, param_op op,
     return val;
 }
 
+static void expand_word(expansion *x, const wpart *p);
+
 /**
  * @brief Expand the word of `${x-word}` and friends.
  *
@@ -801,7 +803,7 @@ static const char *trim(const char *val, const char *pat, param_op op,
 static void expand_arg(expansion *x, const param *pm, bool quoted) {
     if (!quoted)
         x->arg_depth++;
-    expand_parts(x, pm->arg);
+    expand_word(x, pm->arg); /* POSIX: `${v-~}` expands the tilde */
     if (!quoted)
         x->arg_depth--;
 }
@@ -849,13 +851,13 @@ static void expand_param(expansion *x, const param *pm, bool quoted) {
         if (missing) {
             if (pm->type != PT_VAR)
                 sh_error("%s: cannot assign in this way", pm->name);
-            var_set_n(pm->name, pm->nlen, expand_string(pm->arg, 0), 0);
+            var_set_n(pm->name, pm->nlen, expand_string(pm->arg, XS_TILDE), 0);
             val = var_get_n(pm->name, pm->nlen);
         }
         break;
     case PS_QUESTION:
         if (missing) {
-            const char *msg = pm->arg ? expand_string(pm->arg, 0) : "";
+            const char *msg = pm->arg ? expand_string(pm->arg, XS_TILDE) : "";
             sh_error("%s: %s", pm->name,
                      *msg        ? msg
                      : pm->colon ? "parameter null or not set"
@@ -975,21 +977,57 @@ static void expand_word(expansion *x, const wpart *p) {
 /* ---- entry points ---------------------------------------------------- */
 
 /**
+ * @brief Is this word, as written, the name of a declaration utility?
+ *
+ * POSIX expands an argument of `export`, `readonly` (and here `local` and
+ * `typeset`) that looks like an assignment as an assignment: no field
+ * splitting or pathname expansion, and a tilde after `=` or `:`.  It is
+ * decided by the word as written, as the parser saw it, not by what it
+ * expands to.
+ */
+static bool is_decl_name(const word *w) {
+    static const char *const names[] = {
+        "export",
+        "readonly",
+        "local",
+        "typeset",
+    };
+    if (!w->plain)
+        return false;
+    for (size_t i = 0; i < ARRAY_LEN(names); i++) {
+        if (!strcmp(w->plain, names[i]))
+            return true;
+    }
+    return false;
+}
+
+/**
  * @brief Expand command words into an argument vector.
  *
  * This is the full treatment: parameter, command and arithmetic
  * expansion, field splitting, pathname expansion and quote removal.  A
  * word marked `plain` by the parser needs none of it and is used as is.
  *
- * @param list The words.
- * @param argc Receives the number of fields.
+ * @param list    The words.
+ * @param argc    Receives the number of fields.
+ * @param command The words of a simple command, whose name may be a
+ *                declaration utility (is_decl_name()); not a `for` list.
  * @return A nullptr-terminated vector in scratch memory.
  */
-char **expand_words(const word *list, int *argc) {
+char **expand_words(const word *list, int *argc, bool command) {
     expansion x = {.mode = X_FIELDS};
     sb_init(&x.text, &scratch);
     sb_init(&x.mask, &scratch);
+    /* `command export v=$w` is a declaration too. */
+    const word *name = command ? list : nullptr;
+    while (name && name->plain && !strcmp(name->plain, "command"))
+        name = name->next;
+    bool decl = name && is_decl_name(name);
     for (const word *w = list; w; w = w->next) {
+        if (decl && w->assign_len) {
+            field_add(&x, expand_assign(w));
+            continue;
+        }
         if (w->plain) {
             field_add(&x, w->plain);
             continue;
@@ -1027,7 +1065,9 @@ char *expand_string(const wpart *parts, unsigned flags) {
 char *expand_pattern(const wpart *parts) {
     expansion x = {.mode = X_PATTERN};
     sb_init(&x.text, &scratch);
-    expand_parts(&x, parts);
+    /* `${v#~}` and `case $d in ~/x)`: a tilde-prefix is expanded, and
+     * matches literally. */
+    expand_word(&x, parts);
     return sb_cstr(&x.text);
 }
 

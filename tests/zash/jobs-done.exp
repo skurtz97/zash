@@ -1,0 +1,6 @@
+kill: 0
+[1] + Done(3)                ( exit 3 )
+listed twice
+wait %1: 4
+wait p1: 3
+[status 0]

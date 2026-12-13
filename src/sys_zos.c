@@ -143,6 +143,10 @@ pid_t sys_spawn(const spawn_req *rq) {
         inh.flags |= SPAWN_SETSIGDEF;
         inh.sigdefault = *rq->sigdfl;
     }
+    if (rq->sigmask) {
+        inh.flags |= SPAWN_SETSIGMASK;
+        inh.sigmask = *rq->sigmask;
+    }
     /* Job control through the inheritance structure (verified on z/OS 3.1). */
     if (rq->pgroup >= 0) {
         inh.flags |= SPAWN_SETGROUP;

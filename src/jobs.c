@@ -322,14 +322,6 @@ static void job_print(output *o, const job *j, unsigned flags) {
 }
 
 /**
- * @brief Collect state changes of background jobs without blocking.
- *
- * In an interactive shell a job that finishes or stops is flagged so
- * that jobs_notify() reports it.  In a script, finished jobs are dropped
- * at once, except the one `$!` names: its status must stay available to
- * `wait $!`.
- */
-/**
  * @brief Remember the status of a reaped background process.
  */
 static void reaped_add(pid_t pid, int status) {
@@ -369,8 +361,31 @@ static bool reaped_find(long pid, int *status) {
     return false;
 }
 
+/** Finished jobs a script keeps in the table (see jobs_reap()). */
+static constexpr int JOBS_DONE_KEEP = 64;
+
+/**
+ * @brief Forget a finished job, keeping its statuses for `wait` by pid.
+ * @param j The job.
+ */
+static void job_collect(job *j) {
+    for (int i = 0; i < j->nprocs; i++)
+        reaped_add(j->procs[i].pid, j->procs[i].status);
+    job_free(j);
+}
+
+/**
+ * @brief Collect state changes of background jobs without blocking.
+ *
+ * In an interactive shell a job that finishes or stops is flagged so
+ * that jobs_notify() reports it.  In a script, a finished job stays in the
+ * table, so that `jobs` and `%N` still know it, until `wait` or `jobs`
+ * collects it; past JOBS_DONE_KEEP of them the oldest go, their statuses
+ * kept for `wait` by pid.
+ */
 void jobs_reap(void) {
     int flags = poll_flags();
+    int done = 0;
     for (job *j = job_list, *next; j; j = next) {
         next = j->next;
         if (j == job_launching)
@@ -383,16 +398,13 @@ void jobs_reap(void) {
                 proc_update(p, wstatus);
         }
         job_state after = job_get_state(j);
-        if (after == before)
+        /* The table runs newest first: past the limit, the oldest go. */
+        if (!opt.interactive && after == JOB_DONE && ++done > JOBS_DONE_KEEP) {
+            job_collect(j);
             continue;
-        if (opt.interactive) {
-            j->announce = after != JOB_RUNNING;
-        } else if (after == JOB_DONE &&
-                   j->procs[j->nprocs - 1].pid != last_bg_pid) {
-            for (int i = 0; i < j->nprocs; i++)
-                reaped_add(j->procs[i].pid, j->procs[i].status);
-            job_free(j);
         }
+        if (after != before && opt.interactive)
+            j->announce = after != JOB_RUNNING;
     }
 }
 
@@ -799,11 +811,18 @@ static int job_wait(job *j) {
         proc *p = &j->procs[i];
         int wstatus;
         while (!p->done && !p->stopped) {
+            /* A trapped signal that came just before the wait (while its
+             * redirection opened a FIFO, say) interrupts it as well, but
+             * only one whose trap can run now: inside a trap action the
+             * signal waits, and so does the wait. */
+            bool interrupt = trap_pending && trap_can_run();
+            if (interrupt)
+                return 128 + (int)trap_pending;
             if (waitpid(p->pid, &wstatus, jc_on ? WUNTRACED : 0) < 0) {
                 if (errno != EINTR) {
                     p->done = true;
                     p->status = 127;
-                } else if (trap_pending) {
+                } else if (trap_pending && trap_can_run()) {
                     return 128 + (int)trap_pending;
                 }
                 continue;
@@ -867,7 +886,7 @@ int builtin_wait(int argc, char **argv) {
         status = job_wait(j);
         if (job_get_state(j) == JOB_RUNNING)
             return status; /* interrupted by a trapped signal */
-        if (job_get_state(j) == JOB_DONE) {
+        if (job_get_state(j) == JOB_DONE) { /* the job's status, pipefail too */
             reaped_add(j->procs[j->nprocs - 1].pid, status);
             job_free(j);
         }
@@ -923,6 +942,9 @@ int builtin_jobs(int argc, char **argv) {
     for (k = 0; k < n; k++) {
         job *j = order[k];
         job_print(&out1, j, flags);
+        /* Reported: forget it, unless this is a subshell in disguise. */
+        if (job_get_state(j) == JOB_DONE && !pure_subshell)
+            job_collect(j);
     }
     return 0;
 }
