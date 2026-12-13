@@ -14,4 +14,7 @@ stripped=ok
 arg=other
 bad-syntax=2
 corrupt-rc=2
+bad-fd-rc=2
+bad-assign-rc=2
+x=nested
 [status 0]

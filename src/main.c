@@ -400,6 +400,9 @@ static bool run_zbc_fd(int fd, const char *name) {
         }
     }
     exc_handler = prev;
+    /* Each decoded function has its own arena; func_define() took a
+     * reference to the ones that were defined, so drop the decoder's. */
+    zbc_free_funcs(cmds, ncmds);
     arena_unref(a);
     if (caught && caught != EXC_EXIT)
         exc_raise(caught);

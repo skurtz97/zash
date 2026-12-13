@@ -51,7 +51,7 @@
 #include "var.h"
 
 /** @brief Keys that are not single bytes. */
-enum {
+enum : int {
     K_EOF = -1,
     K_INTR = -2,
     K_UP = 0x100,

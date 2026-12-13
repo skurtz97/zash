@@ -39,3 +39,8 @@ echo "glob-bang:" egdir/!(*.o|*.txt)
 h='feat(parser)'
 echo "unbalanced:" "${h#*(}" "${h##*(}" "${h%%(*}" "${h#*(p}"
 case $h in *\(*) echo "unbalanced-case: yes" ;; esac
+
+# 6. A quoted "|" or ")" inside @( ) is literal, not an alternative.
+x='a|b'
+case $x in @(a"|"b)) echo "quoted-bar: literal" ;; esac
+case a in @(a"|"b)) echo "quoted-bar: alternative" ;; *) echo "quoted-bar: a no" ;; esac

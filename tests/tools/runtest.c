@@ -387,7 +387,7 @@ static void show_diff(const char *diffcmd, const char *exp, const char *got) {
 }
 
 /** @brief How many of the slowest tests -t lists. */
-enum { TIMING_TOP = 15 };
+static constexpr size_t TIMING_TOP = 15;
 
 /** @brief Monotonic clock in seconds. */
 static double now_sec(void) {

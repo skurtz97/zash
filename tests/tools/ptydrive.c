@@ -271,7 +271,7 @@ static void write_all(int fd, const char *s, size_t n) {
 }
 
 /** @brief One parsed script command. */
-typedef enum cmd_op { OP_SEND, OP_WAIT, OP_EXPECT } cmd_op;
+typedef enum cmd_op : uint8_t { OP_SEND, OP_WAIT, OP_EXPECT } cmd_op;
 
 typedef struct cmd {
     cmd_op op;

@@ -14,6 +14,7 @@
  *   [16+strtab_len .. EOF]   tagged AST stream
  */
 #include "bytecode.h"
+#include "sys.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -429,6 +430,8 @@ typedef struct zdec {
     arena *root_arena;
     const char *strtab;
     size_t strtab_len;
+    arena **funcs; /* every N_FUNC arena made, released if decoding fails */
+    size_t nfuncs;
     bool err;
 } zdec;
 
@@ -506,6 +509,22 @@ static const char *dec_cstr(zdec *d, arena *a) {
 static node *dec_node(zdec *d, arena *a, int depth);
 static wpart *dec_parts(zdec *d, arena *a, int depth);
 
+/**
+ * @brief Whether a decoded word's `assign_len` is one the parser could have
+ *        set: the length of a NAME in an unquoted literal first part that
+ *        is followed by `=`.
+ *
+ * expand_assign() and the PATH check in exec.c index the first part with
+ * it, so a value from a crafted file must not reach them unchecked.
+ */
+static bool assign_ok(const word *w) {
+    const wpart *p = w->parts;
+    return p && p->kind == P_LIT && !p->quoted &&
+           w->assign_len < p->u.lit.len &&
+           name_len(p->u.lit.s) == w->assign_len &&
+           p->u.lit.s[w->assign_len] == '=';
+}
+
 static word *dec_word(zdec *d, arena *a, int depth) {
     if (!dec_u8(d) || d->err)
         return nullptr;
@@ -514,6 +533,14 @@ static word *dec_word(zdec *d, arena *a, int depth) {
     w->plain = dec_cstr(d, a);
     w->assign_len = dec_u32(d);
     w->parts = dec_parts(d, a, depth + 1);
+    /* The parser sets `plain` from the first part, and node_text() and
+     * cond.c read that part when `plain` is set.  (An empty here-document
+     * body is a word with no parts at all.) */
+    if (!d->err &&
+        ((w->plain && !w->parts) || (w->assign_len && !assign_ok(w)))) {
+        d->err = true;
+        return nullptr;
+    }
     return w;
 }
 
@@ -581,6 +608,23 @@ static wpart *dec_parts(zdec *d, arena *a, int depth) {
             pm->special = (char)dec_u8(d);
             pm->pos = (int)dec_u32(d);
             pm->arg = dec_parts(d, a, depth + 1);
+            /* What expand.c dereferences without checking, per type. */
+            bool ok;
+            switch (pm->type) {
+            case PT_VAR:
+                ok = pm->name && pm->nlen;
+                break;
+            case PT_SPECIAL:
+                ok = pm->special && strchr("@*#?-$!", pm->special);
+                break;
+            default:
+                ok = pm->pos >= 0;
+                break;
+            }
+            if (!ok) {
+                d->err = true;
+                return nullptr;
+            }
             p->u.param = pm;
             break;
         }
@@ -616,6 +660,12 @@ static redir *dec_redirs(zdec *d, arena *a, int depth) {
         }
         r->op = (redir_op)op;
         r->target = dec_word(d, a, depth + 1);
+        /* The parser reads one digit; redir.c indexes fdplan.map[SYS_NFD]
+         * and shifts a mask by the descriptor. */
+        if (d->err || r->fd < 0 || r->fd >= SYS_NFD || !r->target) {
+            d->err = true;
+            return nullptr;
+        }
         *tail = r;
         tail = &r->next;
     }
@@ -644,6 +694,27 @@ static cond *dec_cond(zdec *d, arena *a, int depth) {
     c->right = dec_cond(d, a, depth + 1);
     c->a = dec_word(d, a, depth + 1);
     c->b = dec_word(d, a, depth + 1);
+    /* eval_cond() follows the operands its kind names without checking. */
+    bool ok;
+    switch (c->kind) {
+    case CN_AND:
+    case CN_OR:
+        ok = c->left && c->right;
+        break;
+    case CN_NOT:
+        ok = c->left != nullptr;
+        break;
+    case CN_BINARY:
+        ok = c->a && c->b;
+        break;
+    default:
+        ok = c->a != nullptr;
+        break;
+    }
+    if (d->err || !ok) {
+        d->err = true;
+        return nullptr;
+    }
     return c;
 }
 
@@ -668,6 +739,10 @@ static node *dec_node(zdec *d, arena *a, int depth) {
     case N_SIMPLE:
         n->u.simple.assigns = dec_words(d, a, depth + 1);
         n->u.simple.args = dec_words(d, a, depth + 1);
+        for (const word *w = n->u.simple.assigns; w; w = w->next) {
+            if (!w->assign_len)
+                d->err = true;
+        }
         break;
     case N_PIPE: {
         uint32_t count = dec_u32(d);
@@ -682,18 +757,28 @@ static node *dec_node(zdec *d, arena *a, int depth) {
         }
         n->u.pipe.cmds = arena_alloc(a, bytes);
         n->u.pipe.n = (int)count;
-        for (uint32_t i = 0; i < count && !d->err; i++)
+        for (uint32_t i = 0; i < count && !d->err; i++) {
             n->u.pipe.cmds[i] = dec_node(d, a, depth + 1);
+            if (!n->u.pipe.cmds[i])
+                d->err = true;
+        }
         break;
     }
     case N_AND:
     case N_OR:
     case N_SEQ:
+        /* The parser never leaves a side empty; node_text() relies on it. */
         n->u.bin.left = dec_node(d, a, depth + 1);
         n->u.bin.right = dec_node(d, a, depth + 1);
+        if (!n->u.bin.left || !n->u.bin.right)
+            d->err = true;
         break;
     case N_NOT:
     case N_BG:
+        n->u.body = dec_node(d, a, depth + 1);
+        if (!n->u.body)
+            d->err = true;
+        break;
     case N_SUBSHELL:
     case N_GROUP:
         n->u.body = dec_node(d, a, depth + 1);
@@ -703,10 +788,15 @@ static node *dec_node(zdec *d, arena *a, int depth) {
         n->u.time.body = dec_node(d, a, depth + 1);
         break;
     case N_ARITH:
+        /* eval_node() reads n->u.arith->u.arith: one P_ARITH part. */
         n->u.arith = dec_parts(d, a, depth + 1);
+        if (!n->u.arith || n->u.arith->kind != P_ARITH || n->u.arith->next)
+            d->err = true;
         break;
     case N_COND:
         n->u.cond = dec_cond(d, a, depth + 1);
+        if (!n->u.cond)
+            d->err = true;
         break;
     case N_IF:
         n->u.if_.cond = dec_node(d, a, depth + 1);
@@ -724,11 +814,13 @@ static node *dec_node(zdec *d, arena *a, int depth) {
         n->u.for_.menu = dec_u8(d) != 0;
         n->u.for_.words = dec_words(d, a, depth + 1);
         n->u.for_.body = dec_node(d, a, depth + 1);
+        if (!n->u.for_.var || !is_name(n->u.for_.var))
+            d->err = true;
         break;
     case N_CASE: {
         n->u.case_.subject = dec_word(d, a, depth + 1);
         uint32_t count = dec_u32(d);
-        if (d->err || count > ZBC_MAX_COUNT) {
+        if (d->err || !n->u.case_.subject || count > ZBC_MAX_COUNT) {
             d->err = true;
             return nullptr;
         }
@@ -747,12 +839,17 @@ static node *dec_node(zdec *d, arena *a, int depth) {
     case N_FUNC: {
         n->u.func.name = dec_cstr(d, a);
         n->u.func.ksh = dec_u8(d) != 0;
+        if (d->err || !n->u.func.name || !is_name(n->u.func.name)) {
+            d->err = true;
+            return nullptr;
+        }
         arena *fa = arena_new();
+        d->funcs = xrealloc(d->funcs, (d->nfuncs + 1) * sizeof *d->funcs);
+        d->funcs[d->nfuncs++] = fa;
         n->u.func.arena = fa;
         n->u.func.body = dec_node(d, fa, depth + 1);
-        if (d->err) {
-            arena_unref(fa);
-            n->u.func.arena = nullptr;
+        if (d->err || !n->u.func.body) {
+            d->err = true;
             return nullptr;
         }
         break;
@@ -790,13 +887,16 @@ static node *dec_node(zdec *d, arena *a, int depth) {
         if (zash_ckd_mul(&bytes, (size_t)count, sizeof *cmds))
             return false;
         cmds = arena_alloc(a, bytes);
-        for (uint32_t i = 0; i < count; i++) {
+        for (uint32_t i = 0; i < count && !d.err; i++)
             cmds[i] = dec_node(&d, a, 0);
-            if (d.err)
-                return false;
-        }
     }
-    if (d.pos != d.len)
+    bool ok = !d.err && d.pos == d.len;
+    /* On success each arena is owned by its N_FUNC node, and
+     * zbc_free_funcs() drops that reference. */
+    for (size_t i = 0; !ok && i < d.nfuncs; i++)
+        arena_unref(d.funcs[i]);
+    free(d.funcs);
+    if (!ok)
         return false;
     *out = cmds;
     *ncmds = count;
@@ -884,59 +984,125 @@ void zbc_disasm(node *const *cmds, size_t ncmds) {
     out_flush(&out1);
 }
 
-static void free_func_node(node *n, int depth) {
-    if (!n || depth > ZBC_MAX_DEPTH)
+/* A command can sit anywhere a word can (`$(f() { :; })`), so releasing
+ * the function arenas walks the whole tree, not just the command nodes.
+ * The decoder bounded the depth; the walk keeps its own guard (4.2). */
+static constexpr int FREE_MAX_DEPTH = 4 * ZBC_MAX_DEPTH;
+
+static void free_node(node *n, int depth);
+
+static void free_parts(wpart *p, int depth) {
+    if (depth > FREE_MAX_DEPTH)
         return;
+    for (; p; p = p->next) {
+        switch (p->kind) {
+        case P_LIT:
+            break;
+        case P_PARAM:
+            free_parts(p->u.param->arg, depth + 1);
+            break;
+        case P_CMDSUB:
+            free_node(p->u.cmd, depth + 1);
+            break;
+        case P_ARITH:
+            free_parts(p->u.arith, depth + 1);
+            break;
+        }
+    }
+}
+
+static void free_words(word *w, int depth) {
+    for (; w; w = w->next)
+        free_parts(w->parts, depth + 1);
+}
+
+static void free_cond(cond *c, int depth) {
+    if (!c || depth > FREE_MAX_DEPTH)
+        return;
+    free_cond(c->left, depth + 1);
+    free_cond(c->right, depth + 1);
+    if (c->a)
+        free_parts(c->a->parts, depth + 1);
+    if (c->b)
+        free_parts(c->b->parts, depth + 1);
+}
+
+/**
+ * @brief Drop the decoder's reference to every function arena under @p n.
+ *
+ * A function that was defined keeps its arena alive through the reference
+ * func_define() took.
+ */
+static void free_node(node *n, int depth) {
+    if (!n || depth > FREE_MAX_DEPTH)
+        return;
+    for (redir *r = n->redirs; r; r = r->next) {
+        if (r->target)
+            free_parts(r->target->parts, depth + 1);
+    }
     switch (n->kind) {
+    case N_SIMPLE:
+        free_words(n->u.simple.assigns, depth + 1);
+        free_words(n->u.simple.args, depth + 1);
+        break;
     case N_PIPE:
         for (int i = 0; i < n->u.pipe.n; i++)
-            free_func_node(n->u.pipe.cmds[i], depth + 1);
+            free_node(n->u.pipe.cmds[i], depth + 1);
         break;
     case N_AND:
     case N_OR:
     case N_SEQ:
-        free_func_node(n->u.bin.left, depth + 1);
-        free_func_node(n->u.bin.right, depth + 1);
+        free_node(n->u.bin.left, depth + 1);
+        free_node(n->u.bin.right, depth + 1);
         break;
     case N_NOT:
     case N_BG:
     case N_SUBSHELL:
     case N_GROUP:
-        free_func_node(n->u.body, depth + 1);
+        free_node(n->u.body, depth + 1);
         break;
     case N_TIME:
-        free_func_node(n->u.time.body, depth + 1);
+        free_node(n->u.time.body, depth + 1);
         break;
     case N_IF:
-        free_func_node(n->u.if_.cond, depth + 1);
-        free_func_node(n->u.if_.then_part, depth + 1);
-        free_func_node(n->u.if_.else_part, depth + 1);
+        free_node(n->u.if_.cond, depth + 1);
+        free_node(n->u.if_.then_part, depth + 1);
+        free_node(n->u.if_.else_part, depth + 1);
         break;
     case N_WHILE:
     case N_UNTIL:
-        free_func_node(n->u.loop.cond, depth + 1);
-        free_func_node(n->u.loop.body, depth + 1);
+        free_node(n->u.loop.cond, depth + 1);
+        free_node(n->u.loop.body, depth + 1);
         break;
     case N_FOR:
-        free_func_node(n->u.for_.body, depth + 1);
+        free_words(n->u.for_.words, depth + 1);
+        free_node(n->u.for_.body, depth + 1);
         break;
     case N_CASE:
-        for (caseitem *ci = n->u.case_.items; ci; ci = ci->next)
-            free_func_node(ci->body, depth + 1);
+        if (n->u.case_.subject)
+            free_parts(n->u.case_.subject->parts, depth + 1);
+        for (caseitem *ci = n->u.case_.items; ci; ci = ci->next) {
+            free_words(ci->patterns, depth + 1);
+            free_node(ci->body, depth + 1);
+        }
         break;
     case N_FUNC:
-        free_func_node(n->u.func.body, depth + 1);
+        free_node(n->u.func.body, depth + 1);
         if (n->u.func.arena) {
             arena_unref(n->u.func.arena);
             n->u.func.arena = nullptr;
         }
         break;
-    default:
+    case N_ARITH:
+        free_parts(n->u.arith, depth + 1);
+        break;
+    case N_COND:
+        free_cond(n->u.cond, depth + 1);
         break;
     }
 }
 
 void zbc_free_funcs(node *const *cmds, size_t ncmds) {
     for (size_t i = 0; i < ncmds; i++)
-        free_func_node(cmds[i], 0);
+        free_node(cmds[i], 0);
 }

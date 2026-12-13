@@ -22,4 +22,8 @@ negation
 dash-in-bracket
 bracket-in-bracket
 first
+quoted-dash-literal
+quoted-dash-matches-dash
+quoted-caret-literal
+quoted-close-bracket
 [status 0]

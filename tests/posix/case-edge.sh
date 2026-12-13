@@ -31,3 +31,9 @@ case a in [!b]) echo negation ;; esac
 case - in [a-]) echo dash-in-bracket ;; esac
 case ] in []]) echo bracket-in-bracket ;; esac
 case x in x) echo first ;; x) echo second ;; esac
+# Quoted characters in a pattern are literal, including those that are
+# only special inside brackets: "-" is not a range, "^" not a negation.
+case m in [a"-"z]) echo quoted-dash-range ;; *) echo quoted-dash-literal ;; esac
+case - in [a"-"z]) echo quoted-dash-matches-dash ;; esac
+case b in ["^"a]) echo quoted-caret-negates ;; *) echo quoted-caret-literal ;; esac
+case ] in [a"]"]) echo quoted-close-bracket ;; esac

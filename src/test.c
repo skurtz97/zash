@@ -32,7 +32,7 @@ static int remaining(const test_state *t) {
 }
 
 /** @brief The binary operators of `test`. */
-typedef enum binop {
+typedef enum binop : uint8_t {
     OP_NONE, /**< not a binary operator */
     OP_SEQ,  /**< `=` and `==` */
     OP_SNE,  /**< `!=` */

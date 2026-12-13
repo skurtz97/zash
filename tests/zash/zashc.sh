@@ -47,3 +47,21 @@ echo "bad-syntax=$?"
 printf '\033ZBC\001\000\000\000\000\000\000\001\000\000\000\000' > "$work/bad.zashc"
 "$Z" "$work/bad.zashc" 2>/dev/null
 echo "corrupt-rc=$?"
+
+# 7. A crafted file must not reach the executor with fields the parser
+#    could never produce: a redirection descriptor past 9 indexed
+#    fdplan.map[10], and an assignment length past its word read beyond it.
+printf '\033ZBC\001\000\000\000\001\000\000\000\016\000\000\000/dev/null\000cat\000\001\000\001\000\000\000\001\000\000\000\310\000\000\000\001\001\000\000\000\000\011\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\011\000\000\000\000\000\000\000\001\000\000\000\001\012\000\000\000\003\000\000\000\000\000\000\000\001\000\000\000\000\000\012\000\000\000\003\000\000\000' > "$work/fd.zashc"
+"$Z" "$work/fd.zashc" </dev/null 2>/dev/null
+echo "bad-fd-rc=$?"
+printf '\033ZBC\001\000\000\000\001\000\000\000\004\000\000\000A=1\000\001\000\001\000\000\000\000\000\000\000\001\000\000\000\001\000\000\000\000\003\000\000\000\000\000\377\177\001\000\000\000\000\000\000\000\000\000\003\000\000\000\000\000\000\000' > "$work/assign.zashc"
+"$Z" "$work/assign.zashc" 2>/dev/null
+echo "bad-assign-rc=$?"
+
+# 8. A function defined inside a command substitution still runs, and its
+#    arena is released with the rest of the program.
+cat > "$work/nested.sh" <<'IN'
+x=$(inner() { echo nested; }; inner)
+echo "x=$x"
+IN
+"$ZC" -o "$work/nested.zashc" "$work/nested.sh" && "$Z" "$work/nested.zashc"

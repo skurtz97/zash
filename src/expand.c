@@ -26,7 +26,7 @@
 /**
  * @brief What an expansion is producing.
  */
-typedef enum xmode {
+typedef enum xmode : uint8_t {
     X_FIELDS,  /**< command arguments: split and glob */
     X_SINGLE,  /**< one string, quotes removed */
     X_PATTERN, /**< one string, quoted characters backslash-escaped */
@@ -36,7 +36,7 @@ typedef enum xmode {
  * @brief What ended the previous field, which decides whether a following IFS
  * delimiter creates an empty field.
  */
-typedef enum sepstate { SEP_NONE, SEP_SPACE, SEP_HARD } sepstate;
+typedef enum sepstate : uint8_t { SEP_NONE, SEP_SPACE, SEP_HARD } sepstate;
 
 /**
  * @brief State of one expansion.
@@ -88,13 +88,19 @@ static int cmp_str(const void *a, const void *b) {
     return strcmp(*(char *const *)a, *(char *const *)b);
 }
 
+/* The characters special in a pattern, so that a quoted one must be
+ * escaped: thirteen, padded to the 16 bytes zvec_find_set16() compares.
+ * is_pattern_char() and emit_quoted()'s scan both read this one table. */
+static const unsigned char pattern_chars[16] = {
+    '*', '?', '[', ']', '\\', '!', '^', '-',
+    '+', '@', '(', ')', '|',  '*', '*', '*',
+};
+
 /**
  * @brief Is `c` special in a pattern, so that a quoted one must be escaped?
  */
 static bool is_pattern_char(char c) {
-    return c == '*' || c == '?' || c == '[' || c == ']' || c == '\\' ||
-           c == '!' || c == '^' || c == '-' || c == '+' || c == '@' ||
-           c == '(' || c == ')' || c == '|';
+    return c && memchr(pattern_chars, (unsigned char)c, sizeof pattern_chars);
 }
 
 /** @brief State for MVS dataset/member/DD globbing callbacks. */
@@ -346,8 +352,7 @@ static void emit_quoted(expansion *x, const char *s, size_t n) {
         break;
     case X_PATTERN:
         for (size_t i = 0; i < n;) {
-            size_t span = zvec_find_any8(s + i, n - i, '*', '?', '[', '\\', '+',
-                                         '@', '!', '(');
+            size_t span = zvec_find_set16(s + i, n - i, pattern_chars);
             if (span > 0) {
                 sb_put(&x->text, s + i, span);
                 i += span;

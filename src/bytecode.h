@@ -66,8 +66,9 @@ enum : unsigned {
 void zbc_disasm(node *const *cmds, size_t ncmds);
 
 /**
- * @brief Release per-function arenas owned by decoded N_FUNC nodes when the
- *        caller does not execute them (e.g. `zashc -l`).
+ * @brief Drop the decoder's reference to each function arena in a decoded
+ *        program, once the caller has finished with the tree. Functions the
+ *        program defined keep theirs through func_define()'s reference.
  */
 void zbc_free_funcs(node *const *cmds, size_t ncmds);
 

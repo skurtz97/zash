@@ -13,7 +13,7 @@
 #error "zash requires an ASCII build (-fzos-le-char-mode=ascii on z/OS)"
 #endif
 
-enum {
+enum : int {
     CH_ESC = 0x1b,
     CH_DEL = 0x7f, /* what most terminals send for Backspace */
     CH_CTRL_A = 0x01,
