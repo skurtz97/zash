@@ -26,7 +26,7 @@ parser/dollar-quote7.0             utf8
 execution/set-x4.0                 utf8: set -x shows bytes 0x80 and up as they are, so UTF-8 text stays readable
 
 # ---- race: either result is accepted
-execution/bg12.0                   race  about 3% of runs under heavy parallel load, the INT sent to a background group as it spawns `sleep &` is lost (0.8.0 failed every run); not yet found
+execution/bg12.0                   race  about 1% of runs: the INT arrives between eval_background()'s sigprocmask and its sigaction(SIG_IGN), and setting SIG_IGN discards a pending signal (POSIX); spawn cannot give the child "ignored" any other way, and forking instead costs 2x per background command
 
 # ---- parse-time: a malformed ${...} is a syntax error when parsed, not when expanded (unspecified by POSIX 2.6.2)
 errors/bad-parm-exp1.0             parse-time

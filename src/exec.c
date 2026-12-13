@@ -2187,6 +2187,13 @@ static int eval_background(node *body) {
          * `kill -INT`) is delivered once the shell's own handling is back.
          * The child starts with the mask from before.
          *
+         * One gap is left: a signal that arrives after sigprocmask() and
+         * before sigaction(SIG_IGN) is pending when SIG_IGN is set, and
+         * setting SIG_IGN discards it (POSIX; Linux does).  Only forking
+         * closes it, as the child can then ignore the signals by itself;
+         * on Linux that costs twice as much per background command.
+         * FreeBSD's execution/bg12 hits the gap in about 1% of runs.
+         *
          * The redirections are opened here, in the shell.  Opening a FIFO
          * waits for its other end, which may be the shell's own next
          * command (`cmd <fifo & echo x >fifo`), so bg_redirs_need_fork()
