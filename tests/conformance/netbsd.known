@@ -25,7 +25,6 @@ t_wait:kill                           wait: a second `wait $pid` repeats the sta
 t_expand:dollar_at_in_field_split_context posix: "$X$@" with X empty and no parameters is one empty field (POSIX 2024 2.5.2); dash agrees
 
 # ---- netbsd: NetBSD sh behaviour or extensions that dash and bash lack too
-t_builtins:trap                       trap -P
 t_shift:basic_rotate                  shift -1 rotates
 t_expand:shell_params                 ${00} is empty, not $0
 t_expand:tilde                        ~ after : in ${x:=~:~} (bash expands the first only)

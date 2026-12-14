@@ -15,3 +15,6 @@ builtins/cd5.0                     zos-env: rm -r cannot clean up after a test t
 builtins/cd11.0                    zos-env: rm -r cannot clean up after a test that removed its working directory
 parameters/pwd2.0                  zos-env: rm -r cannot clean up after a test that removed its working directory
 
+builtins/read11.0                  zos-env: IBM date has no %s%3N (milliseconds), so the timing check is a syntax error
+builtins/read12.0                  zos-env: IBM date has no %s%3N (milliseconds), so the timing check is a syntax error
+errors/assignment-error2.0         zos-env: no /sbin to cd to

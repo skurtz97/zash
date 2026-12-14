@@ -35,10 +35,12 @@ system it runs on.  The sections:
 | `parse-time` | zash rejects a malformed `${...}` when parsing; FreeBSD when expanding |
 | `wrap` | zash arithmetic wraps on overflow, as bash's does; FreeBSD clamps or fails |
 | `wording` | only the text of a message differs |
+| `echo`, `names` | zash's echo is XSI's (no `-e`); function names are POSIX names |
 | `race` | fails some of the time; either result is accepted (none at present) |
-| `linux-env`, `zos-env` | the system, not zash: a missing `/usr/bin/true`, PATH order, an `rm` that behaves differently |
-| `todo: bash passes` | not yet reviewed |
-| `freebsd` | dash and bash fail too: mostly FreeBSD's own output and builtins |
+| `env`, `linux-env`, `zos-env` | the system, not zash: FreeBSD's own files, a missing `/usr/bin/true`, PATH order, an `rm` that behaves differently |
+| `freebsd` | FreeBSD sh behaviour or extensions (`set -T`, `jobid`, `hash -v`, ...); dash and bash fail these too |
+
+Every entry has been reviewed, and the reason is on its line.
 
 A listed test that passes is reported as XPASS and fails the run, as does
 an unlisted test that fails, so the list cannot drift.  When a fix makes a
@@ -59,7 +61,7 @@ At the pinned commit, tests passed of 518:
 | dash 0.5.13 | 412 | |
 | bash 5.3 | 412 | |
 | IBM `/bin/sh` | | 297 |
-| zash | 438 | 432 |
+| zash | 456 | 432 |
 
 ### z/OS
 
@@ -128,5 +130,5 @@ At the pinned commit, cases passed of 416:
 | bash 5.3 | 313 | |
 | zash | 378 | 377 |
 
-Cases that skip themselves are not counted as passed: zash skips 12,
+Cases that skip themselves are not counted as passed: zash skips 13,
 dash 20 (tests that look for a builtin dash lacks) and bash 14.

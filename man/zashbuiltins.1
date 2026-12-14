@@ -59,6 +59,17 @@ is not supported.
 Leave
 .Ar n
 (default 1) enclosing loops.
+.It Ic builtin Ar name Op Ar arg ...
+Run the builtin
+.Ar name
+with the
+.Ar arg Ns s,
+even where a function of that name would be found first.
+A
+.Ar name
+that is not a builtin is an error; the
+.Ev PATH
+is not searched.
 .It Ic cd Oo Fl L | Fl P Oc Op Ar dir | Fl
 Change the working directory.
 .Fl L

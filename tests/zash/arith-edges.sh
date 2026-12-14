@@ -8,9 +8,11 @@ while [ $i -lt 3 ]; do
 	i=$((i + 1))
 done
 
-# Under set -u, ++, -- and op= on an unset variable are errors; a plain
-# reference still reads 0.
+# Under set -u, reading an unset variable is an error here too, as in
+# bash, ksh and FreeBSD sh: ++, --, op= and a plain reference.  A branch
+# that is not evaluated reads nothing, and assigning reads nothing.
 (set -u; echo $(( X++ ))) 2>/dev/null || echo "post-increment: error"
 (set -u; echo $(( --X ))) 2>/dev/null || echo "pre-decrement: error"
 (set -u; unset x; echo $(( x += 3 ))) 2>/dev/null || echo "op-assign: error"
-(set -u; echo $(( y )) $(( 0 ? z++ : 5 )))
+(set -u; echo $(( y ))) 2>/dev/null || echo "plain reference: error"
+(set -u; echo $(( 0 ? z++ : 5 )) $(( 0 && w )) $(( v = 2 )))

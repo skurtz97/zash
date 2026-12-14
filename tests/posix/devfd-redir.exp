@@ -2,4 +2,6 @@ through-9
 EIGHT
 stdin
 closed: fails
+pipe-stdin
+pipe-bg
 [status 0]

@@ -108,9 +108,9 @@ static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
 /**
  * @brief Numeric value of a variable used in an expression.
  *
- * An unset or empty variable is 0.  A short run of decimal digits, the
- * usual case, is converted here. Anything else (hex, octal, a sign) goes
- * through strtoimax().
+ * An unset or empty variable is 0, and an unset one is an error under
+ * set -u.  A short run of decimal digits, the usual case, is converted
+ * here.  Anything else (hex, octal, a sign) goes through strtoimax().
  *
  * @param a    Evaluation state, for error reports.
  * @param name Variable name (not NUL-terminated).
@@ -119,7 +119,15 @@ static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
  */
 static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
     const char *s = var_get_n(name, nlen);
-    if (!s || !*s)
+    if (!s) {
+        /* set -u: an unset variable is an error here as in "$x", as in
+         * bash, ksh and FreeBSD sh (dash reads 0); not in a branch that
+         * is not evaluated, `$((0 && x))`. */
+        if (opt.nounset && !a->noeval)
+            sh_error("%.*s: parameter not set", (int)nlen, name);
+        return 0;
+    }
+    if (!*s)
         return 0;
     /* The usual case: a short run of decimal digits. */
     if (s[0] != '0' || !s[1]) {
@@ -138,19 +146,6 @@ static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
     if (*end || errno)
         v = var_value_expr(a, s, errno != 0);
     return v;
-}
-
-/**
- * @brief Value of a variable that `++`, `--` or `op=` is about to change.
- *
- * Under `set -u` an unset one is an error, as in dash and NetBSD sh: the
- * update would read a value that is not there.  A plain reference still
- * reads 0, as theirs does.
- */
-static intmax_t var_update(const arith *a, const char *name, size_t nlen) {
-    if (opt.nounset && !a->noeval && !var_get_n(name, nlen))
-        sh_error("%.*s: parameter not set", (int)nlen, name);
-    return var_value(a, name, nlen);
 }
 
 /**
@@ -411,7 +406,7 @@ static intmax_t parse_primary(arith *a) {
     a->p += nlen;
     skip_space(a);
     if ((a->p[0] == '+' || a->p[0] == '-') && a->p[1] == a->p[0]) {
-        intmax_t v = var_update(a, p, nlen);
+        intmax_t v = var_value(a, p, nlen);
         assign(a, p, nlen, a->p[0] == '+' ? wrap_add(v, 1) : wrap_sub(v, 1));
         a->p += 2;
         return v;
@@ -439,7 +434,7 @@ static intmax_t parse_unary(arith *a) {
             arith_error(a, "++ or -- needs a variable");
         const char *name = a->p;
         a->p += nlen;
-        intmax_t v = var_update(a, name, nlen);
+        intmax_t v = var_value(a, name, nlen);
         v = p[0] == '+' ? wrap_add(v, 1) : wrap_sub(v, 1);
         assign(a, name, nlen, v);
         return v;
@@ -603,7 +598,7 @@ static intmax_t parse_assign(arith *a) {
             op != OP_LAND && op != OP_LOR) {
             a->p += len + 1;
             intmax_t rhs = parse_assign(a);
-            intmax_t v = apply(a, op, var_update(a, name, nlen), rhs);
+            intmax_t v = apply(a, op, var_value(a, name, nlen), rhs);
             assign(a, name, nlen, v);
             return v;
         }
@@ -955,7 +950,7 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
             break;
         case A_POSTINC:
         case A_POSTDEC: {
-            intmax_t v = var_update(&a, i->u.name, i->nlen);
+            intmax_t v = var_value(&a, i->u.name, i->nlen);
             assign(&a, i->u.name, i->nlen,
                    i->op == A_POSTINC ? wrap_add(v, 1) : wrap_sub(v, 1));
             st[sp++] = v;
@@ -963,7 +958,7 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
         }
         case A_PREINC:
         case A_PREDEC: {
-            intmax_t v = var_update(&a, i->u.name, i->nlen);
+            intmax_t v = var_value(&a, i->u.name, i->nlen);
             v = i->op == A_PREINC ? wrap_add(v, 1) : wrap_sub(v, 1);
             assign(&a, i->u.name, i->nlen, v);
             st[sp++] = v;
@@ -978,7 +973,7 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
             if (sp < 1)
                 UNREACHABLE();
             intmax_t v = apply(&a, (binop)i->bop,
-                               var_update(&a, i->u.name, i->nlen), st[sp - 1]);
+                               var_value(&a, i->u.name, i->nlen), st[sp - 1]);
             assign(&a, i->u.name, i->nlen, v);
             st[sp - 1] = v;
             break;

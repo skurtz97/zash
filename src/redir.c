@@ -310,6 +310,18 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
      * redirections are made left to right.
      */
     char devfd[sizeof "/dev/fd/" + 12];
+    /* /dev/stdin, /dev/stdout and /dev/stderr are /dev/fd/0-2, so that a
+     * plan maps them too: in `echo x | cat </dev/stdin` the shell's own
+     * stdin is not cat's.  On z/OS they also link to /proc/self/fd/N,
+     * which cannot be opened on a pipe (EDC5122I), while /dev/fd/N can. */
+    static const char *const stdnames[] = {"/dev/stdin", "/dev/stdout",
+                                           "/dev/stderr"};
+    for (int k = 0; k < 3; k++) {
+        if (!strcmp(target, stdnames[k])) {
+            snprintf(devfd, sizeof devfd, "/dev/fd/%d", k);
+            target = devfd;
+        }
+    }
     if (p && !strncmp(target, "/dev/fd/", 8) && is_digit(target[8]) &&
         !target[9]) {
         int n = target[8] - '0';
@@ -404,6 +416,7 @@ static void begin_save(redirsave *sv, int max) {
     sv->n = 0;
     sv->mvs_outs = nullptr;
     sv->nmvs_outs = 0;
+    sv->stdin_set = false;
     sv->prev = redir_top;
     redir_top = sv;
 }
@@ -433,6 +446,10 @@ bool redir_push(const redir *list, redirsave *sv) {
     }
     int max = count_redirs(list);
     begin_save(sv, max);
+    for (const redir *r = list; r; r = r->next) {
+        if (r->fd == 0)
+            sv->stdin_set = true; /* stdin_redirected() in exec.c */
+    }
     for (const redir *r = list; r; r = r->next) {
         int src = -1;
         void *mvs_out = nullptr;

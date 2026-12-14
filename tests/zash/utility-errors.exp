@@ -1,0 +1,14 @@
+case ;& into empty: 1
+case empty: 0
+read <&-: 2
+cd empty: 1
+cd -Pe missing: 2
+cd missing: 1
+SCRIPT: line 22: ro: is read only
+regular: 1 ro=0
+SCRIPT: line 23: ro: is read only
+command special: 1
+special: 2
+trap -y: 2
+pwd extra: 2
+[status 0]
