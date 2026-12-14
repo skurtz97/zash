@@ -1,0 +1,9 @@
+4
+2
+2
+3
+post-increment: error
+pre-decrement: error
+op-assign: error
+0 5
+[status 0]

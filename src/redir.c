@@ -305,6 +305,25 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
     if (target[0] == '/' && target[1] == '/' && sys_is_mvs_path(target))
         return resolve_mvs(r, target, fdp, mvs_out, p);
     /*
+     * In a plan nothing has moved yet: in `cat 9<&0 </dev/fd/9` the
+     * child's 9 is still the shell's 0.  Open what N will be, as the
+     * redirections are made left to right.
+     */
+    char devfd[sizeof "/dev/fd/" + 12];
+    if (p && !strncmp(target, "/dev/fd/", 8) && is_digit(target[8]) &&
+        !target[9]) {
+        int n = target[8] - '0';
+        if (p->map[n] == FD_CLOSED) {
+            errno = EBADF;
+            redir_warn(p, "cannot open %s: %s", target, strerror(errno));
+            return RK_ERROR;
+        }
+        if (p->map[n] != n) {
+            snprintf(devfd, sizeof devfd, "/dev/fd/%d", p->map[n]);
+            target = devfd;
+        }
+    }
+    /*
      * Opening a FIFO waits for its other end.  A signal that interrupts it
      * and whose trap can run ends the redirection quietly with 128 plus the
      * signal, as it would end `wait`, and the trap runs after the command:
@@ -504,6 +523,8 @@ static bool redir_pop_ex(bool keep, bool commit) {
     for (int i = sv->n; i-- > 0;) {
         int fd = sv->e[i].fd;
         int copy = sv->e[i].copy;
+        if (copy == SAVE_FORGOTTEN)
+            continue;
         if (keep) {
             if (copy >= 0)
                 close(copy);
@@ -546,6 +567,24 @@ static bool redir_pop_ex(bool keep, bool commit) {
  */
 bool redir_pop(bool keep) {
     return redir_pop_ex(keep, true);
+}
+
+/**
+ * @brief Give up putting back what the innermost redir_push() replaced.
+ *
+ * For a command after which this process runs nothing (EV_EXIT): the
+ * saved copies are only kept to be put back, and holding them can keep a
+ * pipe open.  `$( f >&- & )` would wait for f, because f's copy of the
+ * substitution's pipe outlived the `>&-`.  The redirections stay as they
+ * are when the set is popped.
+ */
+void redir_forget_saved(void) {
+    redirsave *sv = redir_top;
+    for (int i = 0; i < sv->n; i++) {
+        if (sv->e[i].copy >= 0)
+            close(sv->e[i].copy);
+        sv->e[i].copy = SAVE_FORGOTTEN;
+    }
 }
 
 /**

@@ -11,7 +11,8 @@ exit status it must have (`parser/alias8.0` must exit 0), with expected
 stdout and stderr beside it where there is any.
 
 ```sh
-make conform                                # fetch once, then run
+make conform                                # both suites (FreeBSD, NetBSD)
+make conform-freebsd                        # this one only
 sh tests/conformance/fetch-freebsd.sh       # fetch only
 sh tests/conformance/freebsd.sh -v ./zash   # run, with diffs of failures
 sh tests/conformance/freebsd.sh ./zash "" parser/alias   # a subset
@@ -83,3 +84,49 @@ them).
 `builtins/cd1` is listed for z/OS because the usual test user there
 bypasses directory permissions.  Run as the unprivileged ZASHTST
 (`su -s ZASHTST`), it passes.
+
+## NetBSD sh
+
+NetBSD's `tests/bin/sh` holds 21 ATF test programs (`t_arith.sh`,
+`t_expand.sh`, ...) of 416 cases between them.  Each case runs
+`atf_check -s exit:N -o inline:... ${TEST_SH} -c '...'` and the like.
+
+```sh
+make conform-netbsd                         # fetch once, then run
+sh tests/conformance/fetch-netbsd.sh        # fetch only
+sh tests/conformance/netbsd.sh -v ./zash    # run, with the failing check
+sh tests/conformance/netbsd.sh ./zash "" t_arith   # a subset
+KNOWN=/dev/null sh tests/conformance/netbsd.sh /usr/bin/dash  # baseline
+```
+
+atf-sh is not needed.  `netbsd.sh` defines the `atf_*` functions the
+tests use and runs each case in an empty directory of its own, under the
+shell that runs `netbsd.sh` (not the one under test, so a bug in that
+cannot upset the harness), with `TEST_SH` set to the shell under test.
+`make conform-netbsd` runs it under dash or bash where there is one:
+under IBM's `/bin/sh` on z/OS every `t_dotcmd` case hangs in the
+harness's watchdog, while bash (from zopen) runs each in a second.
+`dotcmd/t_dotcmd.sh` runs scripts that NetBSD's Makefile generates; the
+runner generates them per run in the same way.  NetBSD's own
+`atf_expect_fail` marks NetBSD bugs and is ignored: what the case checks
+is still the right answer.
+
+`netbsd.known` and `netbsd.known.linux` (and `.zos`) list the cases zash
+fails, as `program:case`, with a reason; their sections are `decided`,
+`netbsd` (behaviour or extensions dash and bash lack too), `harness` and
+the platform ones.  A case that skips itself (a missing program) counts
+as skipped, not as passed.
+
+### Results
+
+At the pinned commit, cases passed of 416:
+
+| Shell | Linux (Fedora) | z/OS 3.1 (cbt) |
+|---|---|---|
+| zash 0.8.0 | 350 | |
+| dash 0.5.13 | 358 | |
+| bash 5.3 | 313 | |
+| zash | 378 | 377 |
+
+Cases that skip themselves are not counted as passed: zash skips 12,
+dash 20 (tests that look for a builtin dash lacks) and bash 14.

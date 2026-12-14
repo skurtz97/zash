@@ -586,10 +586,14 @@ static void expand_all_params(expansion *x, char which, bool quoted,
             if (i < n - 1)
                 field_end(x);
         } else {
+            /* Each parameter is split on its own (POSIX 2.6.5), so the
+             * next one starts afresh: a leading `+` in "+d" with IFS=+
+             * still makes an empty field. */
             emit_split(x, s, len);
-            if (i < n - 1 && x->have) {
-                field_end(x);
-                x->sep = SEP_SPACE;
+            if (i < n - 1) {
+                if (x->have)
+                    field_end(x);
+                x->sep = SEP_NONE;
             }
         }
     }

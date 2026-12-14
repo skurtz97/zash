@@ -549,16 +549,21 @@ check:
 	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
 
-# FreeBSD's sh regression suite (tests/conformance/README.md).  The tests
-# are fetched at a pinned commit into build/conformance/freebsd, again
-# when the pin moves (fetch-freebsd.sh does nothing otherwise); the
-# run fails on any change from tests/conformance/freebsd.known.
-conform:
+# Other shells' regression suites (tests/conformance/README.md): FreeBSD's
+# bin/sh/tests and NetBSD's tests/bin/sh.  Each is fetched at a pinned
+# commit under build/conformance, again when the pin moves (the fetch
+# scripts do nothing otherwise), and a run fails on any change from its
+# known list.  conform runs both, and stops at the first that fails.
+conform: conform-freebsd conform-netbsd
+
+conform-build:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos; \
 	else \
 	    $(MAKE) zash; \
 	fi
+
+conform-freebsd: conform-build
 	@if command -v git >/dev/null 2>&1; then \
 	    sh tests/conformance/fetch-freebsd.sh; \
 	elif [ ! -d build/conformance/freebsd/bin/sh/tests ]; then \
@@ -566,6 +571,18 @@ conform:
 	    exit 1; \
 	fi
 	sh tests/conformance/freebsd.sh ./zash
+
+conform-netbsd: conform-build
+	@if command -v git >/dev/null 2>&1; then \
+	    sh tests/conformance/fetch-netbsd.sh; \
+	elif [ ! -d build/conformance/netbsd/tests/bin/sh ]; then \
+	    echo 'no git: copy the tests across (tests/conformance/README.md)'; \
+	    exit 1; \
+	fi
+	@# The harness runs under dash or bash where there is one: IBM's /bin/sh
+	@# hangs in its watchdog (tests/conformance/README.md).
+	hsh=$$(command -v dash || command -v bash || echo sh); \
+	    NETBSD_HARNESS_SH="$$hsh" "$$hsh" tests/conformance/netbsd.sh ./zash
 
 # z/OS has no ASan, but Language Environment has two heap checkers, and
 # IBM advises against running them together (LE Programming Reference,
@@ -844,7 +861,7 @@ clean:
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
 	rm -f zash* fuzz-* compile_commands.json
 
-.PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check conform asan valgrind bench compdb format tidy \
+.PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install clean \
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \

@@ -45,7 +45,8 @@ typedef enum skip_type : uint8_t {
 extern skip_type skip_kind; /**< a break/continue/return is in progress */
 extern int skip_count;      /**< loop levels left for break/continue */
 extern bool cmd_tested;     /**< the builtin running has its status tested */
-extern bool pure_subshell;  /**< a pure builtin runs in place of a subshell */
+extern bool pure_subshell;
+extern bool subshell_jobless; /**< a pure builtin runs in place of a subshell */
 
 /**
  * @brief `local -` in the function running: the options to put back when
@@ -190,6 +191,10 @@ typedef struct redirsave {
 } redirsave;
 
 extern redirsave *redir_top;
+
+/** redirsave copy: nothing to put back (redir_forget_saved()). */
+enum : int { SAVE_FORGOTTEN = -2 };
+void redir_forget_saved(void);
 extern unsigned fd_open_mask;
 
 [[nodiscard]] bool redir_push(const redir *list, redirsave *sv);

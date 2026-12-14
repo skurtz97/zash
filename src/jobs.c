@@ -918,6 +918,12 @@ int builtin_jobs(int argc, char **argv) {
         }
     }
     jobs_reap();
+    if (subshell_jobless) { /* ( jobs ) run without a fork: none */
+        int named = i < argc;
+        for (; i < argc; i++)
+            sh_warn("jobs: %s: no such job", argv[i]);
+        return named;
+    }
     int status = 0;
     if (i < argc) {
         for (; i < argc; i++) {
