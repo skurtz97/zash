@@ -789,87 +789,13 @@ static const char *zos_info(sys_info_kind kind) {
     return s ? s : "";
 }
 
-/** @brief Value of `$ZOS_SYSNAME`: the system (LPAR) name. */
-static const char *get_zos_sysname(void) {
-    return zos_info(SI_SYSNAME);
-}
-
-/** @brief Value of `$ZOS_SYSPLEX`: the sysplex name. */
-static const char *get_zos_sysplex(void) {
-    return zos_info(SI_SYSPLEX);
-}
-
-/** @brief Value of `$ZOS_SYSCLONE`: the 1-2 char system clone ID. */
-static const char *get_zos_sysclone(void) {
-    return zos_info(SI_SYSCLONE);
-}
-
-/** @brief Value of `$ZOS_LPARNAME`: the LPAR name from ECVTLPNM. */
-static const char *get_zos_lparname(void) {
-    return zos_info(SI_LPARNAME);
-}
-
-/** @brief Value of `$ZOS_RELEASE`: version and release, "03.02.00". */
-static const char *get_zos_release(void) {
-    return zos_info(SI_RELEASE);
-}
-
-/** @brief Value of `$ZOS_ASID`: the shell's address space ID, in hex. */
-static const char *get_zos_asid(void) {
-    return zos_info(SI_ASID);
-}
-
-/** @brief Value of `$ZOS_JOBNAME`: the shell's job name. */
-static const char *get_zos_jobname(void) {
-    return zos_info(SI_JOBNAME);
-}
-
-/** @brief Value of `$ZOS_JOBID`: the JES job ID from JSABJBID. */
-static const char *get_zos_jobid(void) {
-    return zos_info(SI_JOBID);
-}
-
-/** @brief Value of `$ZOS_SMFID`: the 4-char SMF ID from SMCASID. */
-static const char *get_zos_smfid(void) {
-    return zos_info(SI_SMFID);
-}
-
-/** @brief Value of `$ZOS_IPLVOL`: the 6-char SYSRES volume from UCBVOLI. */
-static const char *get_zos_iplvol(void) {
-    return zos_info(SI_IPLVOL);
-}
-
-static const char *get_zos_maxprocsys(void) {
-    return zos_info(SI_MAXPROCSYS);
-}
-
-static const char *get_zos_maxprocuser(void) {
-    return zos_info(SI_MAXPROCUSER);
-}
-
-static const char *get_zos_maxfileproc(void) {
-    return zos_info(SI_MAXFILEPROC);
-}
-
-static const char *get_zos_maxthreads(void) {
-    return zos_info(SI_MAXTHREADS);
-}
-
-static const char *get_zos_maxassize(void) {
-    return zos_info(SI_MAXASSIZE);
-}
-
-static const char *get_zos_autocvt(void) {
-    return zos_info(SI_AUTOCVT);
-}
-
-static const char *get_zos_omvs_sysplex(void) {
-    return zos_info(SI_OMVS_SYSPLEX);
-}
-
-static const char *get_zos_bpxprm(void) {
-    return zos_info(SI_BPXPRM);
-}
+/* One getter per fact, `get_zos_SYSNAME()` and so on (ZOS_INFO in sys.h). */
+#define ZOS_GETTER(name)                                                       \
+    static const char *get_zos_##name(void) {                                  \
+        return zos_info(SI_##name);                                            \
+    }
+ZOS_INFO(ZOS_GETTER)
+#undef ZOS_GETTER
 
 static void set_default(char *text) {
     size_t nlen = (size_t)(strchr(text, '=') - text);
@@ -975,43 +901,14 @@ void var_init(char **envp) {
     set_dynamic(underscore, get_underscore);
     var_find("_", 1, false)->set = var_set_last_arg;
     if (SYS_MVS) {
-        static char sysname[] = "ZOS_SYSNAME=";
-        static char sysplex[] = "ZOS_SYSPLEX=";
-        static char sysclone[] = "ZOS_SYSCLONE=";
-        static char lparname[] = "ZOS_LPARNAME=";
-        static char release[] = "ZOS_RELEASE=";
-        static char asid[] = "ZOS_ASID=";
-        static char jobname[] = "ZOS_JOBNAME=";
-        static char jobid[] = "ZOS_JOBID=";
-        static char smfid[] = "ZOS_SMFID=";
-        static char iplvol[] = "ZOS_IPLVOL=";
-        static char maxprocsys[] = "ZOS_MAXPROCSYS=";
-        static char maxprocuser[] = "ZOS_MAXPROCUSER=";
-        static char maxfileproc[] = "ZOS_MAXFILEPROC=";
-        static char maxthreads[] = "ZOS_MAXTHREADS=";
-        static char maxassize[] = "ZOS_MAXASSIZE=";
-        static char autocvt[] = "ZOS_AUTOCVT=";
-        static char omvs_sysplex[] = "ZOS_OMVS_SYSPLEX=";
-        static char bpxprm[] = "ZOS_BPXPRM=";
-        /* Read from control blocks / BPXPRMxx only when a script asks. */
-        set_dynamic(sysname, get_zos_sysname);
-        set_dynamic(sysplex, get_zos_sysplex);
-        set_dynamic(sysclone, get_zos_sysclone);
-        set_dynamic(lparname, get_zos_lparname);
-        set_dynamic(release, get_zos_release);
-        set_dynamic(asid, get_zos_asid);
-        set_dynamic(jobname, get_zos_jobname);
-        set_dynamic(jobid, get_zos_jobid);
-        set_dynamic(smfid, get_zos_smfid);
-        set_dynamic(iplvol, get_zos_iplvol);
-        set_dynamic(maxprocsys, get_zos_maxprocsys);
-        set_dynamic(maxprocuser, get_zos_maxprocuser);
-        set_dynamic(maxfileproc, get_zos_maxfileproc);
-        set_dynamic(maxthreads, get_zos_maxthreads);
-        set_dynamic(maxassize, get_zos_maxassize);
-        set_dynamic(autocvt, get_zos_autocvt);
-        set_dynamic(omvs_sysplex, get_zos_omvs_sysplex);
-        set_dynamic(bpxprm, get_zos_bpxprm);
+        /* Read from control blocks or BPXPRMxx only when a script asks. */
+#define ZOS_VARIABLE(name)                                                     \
+    {                                                                          \
+        static char text[] = "ZOS_" #name "=";                                 \
+        set_dynamic(text, get_zos_##name);                                     \
+    }
+        ZOS_INFO(ZOS_VARIABLE)
+#undef ZOS_VARIABLE
         watch("_TAG_REDIR_IN", tag_in_changed);
         watch("_TAG_REDIR_OUT", tag_out_changed);
         watch("_TAG_REDIR_ERR", tag_err_changed);

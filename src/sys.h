@@ -146,25 +146,39 @@ typedef struct sys_tag {
 /**
  * @brief Facts about the system, for the ZOS_* variables and the prompt.
  */
+/**
+ * @brief The z/OS facts a script can read, each as `$ZOS_<name>` and from
+ *        sys_info(SI_<name>).
+ *
+ * This list is the only place a fact is named: the enum below, the
+ * variables' getters and their registration in var_init() are all made
+ * from it, so adding a fact is one line here and its case in sys_zos.c.
+ * The BPXPRMxx values are cached for ten minutes.
+ */
+#define ZOS_INFO(X)                                                            \
+    X(SYSNAME)      /* system name (&SYSNAME, CVTSNAME) */                     \
+    X(SYSPLEX)      /* sysplex name (&SYSPLEX, ECVTSPLX) */                    \
+    X(SYSCLONE)     /* system clone ID (&SYSCLONE, ECVTCLON) */                \
+    X(LPARNAME)     /* LPAR name (&LPARNAME, ECVTLPNM) */                      \
+    X(RELEASE)      /* z/OS version and release, "03.02.00" */                 \
+    X(ASID)         /* address space ID of the shell, 4 hex digits */          \
+    X(JOBNAME)      /* job name of the shell's address space */                \
+    X(JOBID)        /* JES job ID (ASCBASSB -> ASSBJSAB -> JSABJBID) */        \
+    X(SMFID)        /* SMF system ID (CVTSMCA -> SMCASID) */                   \
+    X(IPLVOL)       /* SYSRES IPL volume serial (CVTSYSAD -> UCBVOLI) */       \
+    X(MAXPROCSYS)   /* BPXPRMxx MAXPROCSYS */                                  \
+    X(MAXPROCUSER)  /* BPXPRMxx MAXPROCUSER */                                 \
+    X(MAXFILEPROC)  /* BPXPRMxx MAXFILEPROC */                                 \
+    X(MAXTHREADS)   /* BPXPRMxx MAXTHREADS */                                  \
+    X(MAXASSIZE)    /* BPXPRMxx MAXASSIZE */                                   \
+    X(AUTOCVT)      /* BPXPRMxx AUTOCVT, "ON" or "OFF" */                      \
+    X(OMVS_SYSPLEX) /* BPXPRMxx SYSPLEX, "YES" or "NO" */                      \
+    X(BPXPRM)       /* the active BPXPRMxx parmlib member */
+
 typedef enum sys_info_kind : uint8_t {
-    SI_SYSNAME,      /**< system name (&SYSNAME, CVTSNAME) */
-    SI_SYSPLEX,      /**< sysplex name (&SYSPLEX, ECVTSPLX) */
-    SI_SYSCLONE,     /**< system clone ID (&SYSCLONE, ECVTCLON) */
-    SI_LPARNAME,     /**< LPAR name (&LPARNAME, ECVTLPNM) */
-    SI_RELEASE,      /**< z/OS version and release, "03.02" */
-    SI_ASID,         /**< address space ID of the shell, 4 hex digits */
-    SI_JOBNAME,      /**< job name of the shell's address space */
-    SI_JOBID,        /**< JES job ID (ASCBASSB -> ASSBJSAB -> JSABJBID) */
-    SI_SMFID,        /**< SMF system ID (CVTSMCA -> SMCASID) */
-    SI_IPLVOL,       /**< SYSRES IPL volume serial (CVTSYSAD -> UCBVOLI) */
-    SI_MAXPROCSYS,   /**< BPXPRMxx MAXPROCSYS (cached, 10m TTL) */
-    SI_MAXPROCUSER,  /**< BPXPRMxx MAXPROCUSER (cached, 10m TTL) */
-    SI_MAXFILEPROC,  /**< BPXPRMxx MAXFILEPROC (cached, 10m TTL) */
-    SI_MAXTHREADS,   /**< BPXPRMxx MAXTHREADS (cached, 10m TTL) */
-    SI_MAXASSIZE,    /**< BPXPRMxx MAXASSIZE (cached, 10m TTL) */
-    SI_AUTOCVT,      /**< BPXPRMxx AUTOCVT ("ON"/"OFF", cached, 10m TTL) */
-    SI_OMVS_SYSPLEX, /**< BPXPRMxx SYSPLEX ("YES"/"NO", cached, 10m TTL) */
-    SI_BPXPRM,       /**< active BPXPRMxx parmlib member (cached, 10m TTL) */
+#define SI_ENUM(name) SI_##name,
+    ZOS_INFO(SI_ENUM)
+#undef SI_ENUM
 } sys_info_kind;
 
 const char *sys_info(sys_info_kind kind);
