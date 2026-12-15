@@ -1,0 +1,18 @@
+TRACE: echo body:one
+body:one
+body:two
+ft-missing=1
+hex=16#ff
+bad-base1=2
+bad-base65=2
+bad-base99=2
+bad-opt=2
+dashvar=ok
+my_wfn
+my_wfn is a shell function
+/bin/sh is /bin/sh
+/bin/sh
+whence-missing=127
+print-s=0
+-n literal
+[status 0]
