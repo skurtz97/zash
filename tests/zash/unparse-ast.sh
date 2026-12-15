@@ -1,4 +1,8 @@
-# unparse.c AST printing via typeset -f across all node and cond kinds.
+# unparse.c: typeset -f prints [[ ! ... && ... ]] (CN_NOT, CN_STRING), time
+# and time -p (N_TIME), background & (N_BG), a nested function (N_FUNC),
+# case ;& fall-through, and a single quote inside a quoted word.  The text
+# is checked whole, then parsed again: printing that must give the same
+# text, and the re-parsed functions must still run.
 
 ast_demo() {
     if [[ ! -z foo && bar ]]; then
@@ -16,30 +20,21 @@ ast_demo() {
     inner_fn a
 }
 
-# Print definition, verify key unparsed constructs, and re-eval via eval.
 def=$(typeset -f ast_demo)
-case "$def" in
-    *"[[ ( ! -z foo && bar ) ]]"*) echo "cond-not-str=ok" ;;
-    *) echo "cond-not-str=fail" ;;
-esac
-case "$def" in
-    *"time -p :"*) echo "time-p=ok" ;;
-    *) echo "time-p=fail" ;;
-esac
-case "$def" in
-    *"time :"*) echo "time=ok" ;;
-    *) echo "time=fail" ;;
-esac
-case "$def" in
-    *"&"*) echo "bg=ok" ;;
-    *) echo "bg=fail" ;;
-esac
-case "$def" in
-    *"inner_fn()"*) echo "nested-func=ok" ;;
-    *) echo "nested-func=fail" ;;
-esac
+printf '%s\n' "$def"
+unset -f ast_demo
+eval "$def"
+if [ "$(typeset -f ast_demo)" = "$def" ]; then
+    echo round-trip=ok
+else
+    echo "round-trip=differs: $(typeset -f ast_demo)"
+fi
 
-# Single-quote escaping inside unparsed words (`'\''`).
+# Run the re-parsed function (time's report, on stderr, varies): the
+# background subshell prints, then ;& falls through from a) into b).
+ast_demo 2>/dev/null
+inner_fn b
+
 sq_fn() {
     echo 'can'\''t'
 }
