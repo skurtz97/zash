@@ -686,15 +686,31 @@ fuzz-expand: fuzz/expand.c src/expand.c src/parser.c src/pattern.c src/arith.c \
 	    -fno-sanitize-recover=all -o $@ fuzz/expand.c src/expand.c src/parser.c \
 	    src/pattern.c src/arith.c src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c
 
-fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand
+fuzz-zashfmt: fuzz/zashfmt.c tools/zashfmt.c tools/tool_stubs.c src/parser.c \
+              src/util.c src/alias.c src/input.c src/mvsfmt.c $(HDRS)
+	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/zashfmt.c tools/tool_stubs.c \
+	    src/parser.c src/util.c src/alias.c src/input.c src/mvsfmt.c
+
+fuzz-zashcheck: fuzz/zashcheck.c tools/zashcheck.c tools/tool_stubs.c src/parser.c \
+                src/util.c src/alias.c src/input.c src/mvsfmt.c $(HDRS)
+	$(CC) $(CPPFLAGS) -Isrc -DZASH_CHECK $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/zashcheck.c tools/tool_stubs.c \
+	    src/parser.c src/util.c src/alias.c src/input.c src/mvsfmt.c
+
+fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand \
+      fuzz-zashfmt fuzz-zashcheck
 	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern fuzz/corpus/parser \
-	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand
+	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand \
+	    fuzz/corpus/zashfmt fuzz/corpus/zashcheck
 	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/mvsfmt
 	./fuzz-pattern -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/pattern
 	./fuzz-parser -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/parser
 	./fuzz-arith -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/arith
 	./fuzz-printf -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/printf
 	./fuzz-expand -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/expand
+	./fuzz-zashfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/zashfmt
+	./fuzz-zashcheck -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/zashcheck
 
 # Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
 cbmc:

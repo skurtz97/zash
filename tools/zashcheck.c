@@ -1627,6 +1627,7 @@ static void walk(const node *n) {
     }
 }
 
+#ifndef ZASH_FUZZ
 /* ---- files ----------------------------------------------------------- */
 
 /**
@@ -1768,3 +1769,4 @@ int main(int argc, char **argv) {
     free(funcs);
     return status;
 }
+#endif
