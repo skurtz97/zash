@@ -61,4 +61,7 @@ portable: 0
 syntax error: 2
 missing: 2
 usage: 2
+(standard input):1: printf -v (not in POSIX sh, z/OS sh)
+(standard input):2: printf -v (not in POSIX sh, z/OS sh)
+printf -v: 1
 [status 0]

@@ -938,6 +938,7 @@ nothing measurable. Concretely:
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
 | `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
 | `base#number` | bash, ksh93 | 2 to 64, digits `0-9` `a-z` `A-Z` `@` `_` |
+| `printf -v var` | bash | the output is assigned, not written; in a subshell or pipeline stage the assignment is lost, as there |
 | `pushd`, `popd`, `dirs` | bash | the zopen `.depsenv` of every package uses them when `type echo` reads as bash's and `[[ ]]` works; without them zash re-sourced the same `.env` forever |
 
 ### Deferred or declined

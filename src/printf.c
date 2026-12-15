@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "exec.h"
+#include "var.h"
 #include "zvec.h"
 
 /**
@@ -311,6 +312,8 @@ static const char *convert(printf_state *pf, const char *f) {
     return f;
 }
 
+static int printf_run(const char *fmt, char **args);
+
 /**
  * @brief The `printf` builtin.
  *
@@ -321,16 +324,59 @@ static const char *convert(printf_state *pf, const char *f) {
  */
 int builtin_printf(int argc, char **argv) {
     int i = 1;
+    const char *var = nullptr;
+    if (i < argc && argv[i][0] == '-' && argv[i][1] == 'v') {
+        /* -v name, or -vname: assign the output instead of writing it. */
+        var = argv[i][2] ? argv[i] + 2 : argv[++i];
+        i++;
+        if (!var) {
+            sh_warn("printf: -v: requires an argument");
+            return 2;
+        }
+        if (!is_name(var)) {
+            sh_warn("printf: %s: bad variable name", var);
+            return 2;
+        }
+    }
     if (i < argc && !strcmp(argv[i], "--"))
         i++;
     if (i >= argc) {
-        sh_warn("printf: usage: printf format [argument ...]");
+        sh_warn("printf: usage: printf [-v var] format [argument ...]");
         return 2;
     }
-    const char *fmt = argv[i];
+    if (var) {
+        /* The output goes to memory, then into the variable. Nothing in
+         * printf_run() leaves early by longjmp, so out1 is always put back
+         * before var_set(), which can (a readonly variable). */
+        output saved = out1;
+        out1 = (output){.fd = OUT_MEM};
+        int status = printf_run(argv[i], argv + i + 1);
+        output mem = out1;
+        out1 = saved;
+        /* Standing in for a subshell or a pipeline stage (run_pure()), the
+         * assignment is lost, as it would be in the child. */
+        if (pure_subshell) {
+            free(mem.buf);
+            return status;
+        }
+        var_set_n(var, strlen(var),
+                  arena_strndup(&scratch, mem.buf ? mem.buf : "", mem.len), 0);
+        free(mem.buf);
+        return status;
+    }
+    return printf_run(argv[i], argv + i + 1);
+}
+
+/**
+ * @brief Format and write: the body of `printf` after its options.
+ * @param fmt  The format.
+ * @param args The arguments, nullptr-terminated.
+ * @return 0, or 1 if an argument could not be converted.
+ */
+static int printf_run(const char *fmt, char **args) {
     size_t fmt_len = strlen(fmt);
     const char *fmt_end = fmt + fmt_len;
-    printf_state pf = {.args = argv + i + 1};
+    printf_state pf = {.args = args};
 
     /* The format is reused until the arguments run out. */
     for (;;) {

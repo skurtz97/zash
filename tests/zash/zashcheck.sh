@@ -21,3 +21,7 @@ echo "syntax error: $?"
 echo "missing: $?"
 "$C" -t bogus 2>/dev/null
 echo "usage: $?"
+
+# printf -v, in both spellings; -v as an argument is not the option.
+printf 'printf -v x %%s y\nprintf -vx y\nprintf %%s -v\n' | "$C"
+echo "printf -v: $?"

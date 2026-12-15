@@ -1,0 +1,19 @@
+x=ab-007
+y=a|b|c|
+z=[line1
+line2
+]
+e=[]
+w=dash
+subshell x=keep
+pipeline x=keep
+cmdsub x=keep y=out
+SCRIPT: line 10: printf: bad name: bad variable name
+bad=2
+noarg=2
+readonly=2
+l=42
+after=[unset]
+conv=1 n=[0]
+c=[a\cb]
+[status 0]

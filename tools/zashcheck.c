@@ -469,6 +469,10 @@ static void check_args(const char *name, const word *args, int line) {
             if (strchr(a, 'e'))
                 report(line, LACKS_IBM, "cd -e");
         }
+    } else if (!strcmp(name, "printf")) {
+        const char *a = word_text(args, buf, sizeof buf);
+        if (a && a[0] == '-' && a[1] == 'v')
+            report(line, LACKS_BOTH, "printf -v");
     } else if (!strcmp(name, "trap")) {
         const char *a = word_text(args, buf, sizeof buf);
         if (a && !strcmp(a, "-p"))
