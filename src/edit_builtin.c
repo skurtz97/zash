@@ -175,6 +175,10 @@ static void ob_csi(size_t n, char final) {
 
 /** @brief Send everything queued to the terminal in one write. */
 static void ob_flush(void) {
+#ifdef ZASH_FUZZ
+    obuf_len = 0;
+    return;
+#endif
     size_t done = 0;
     while (done < obuf_len) {
         ssize_t n = write(2, obuf + done, obuf_len - done);
@@ -568,11 +572,15 @@ void edit_bind_list(void) {
  * @return The byte, K_EOF, or K_INTR if a signal interrupted the read.
  */
 static int read_byte(void) {
+#ifdef ZASH_FUZZ
+    return fuzz_edit_read_byte();
+#else
     unsigned char c;
     ssize_t n = read(0, &c, 1);
     if (n == 1)
         return c;
     return n < 0 && errno == EINTR ? K_INTR : K_EOF;
+#endif
 }
 
 /**
@@ -598,9 +606,14 @@ static int read_key(void) {
     seq[n++] = (char)c;
     if (c != CH_ESC)
         return bind_key(c, seq, n);
+#ifdef ZASH_FUZZ
+    if (!fuzz_edit_has_byte())
+        return bind_key(CH_ESC, seq, n);
+#else
     struct pollfd pfd = {.fd = 0, .events = POLLIN};
     if (poll(&pfd, 1, 50) <= 0)
         return bind_key(CH_ESC, seq, n);
+#endif
     c = read_byte();
     if (c < 0)
         return c;
