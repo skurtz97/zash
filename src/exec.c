@@ -346,6 +346,15 @@ static void path_changed(const char *value) {
 }
 
 /**
+ * @brief Is `path` a regular file the shell may execute?
+ */
+bool is_exec_file(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
+           access(path, X_OK) == 0;
+}
+
+/**
  * @brief Search a path list for a file.
  * @param name       File name without a slash.
  * @param path       Colon-separated directories.
