@@ -2240,10 +2240,12 @@ static int eval_background(node *body) {
             sigaction(SIGQUIT, &ignore, &old_quit);
             spawn_sigmask = &old_mask;
         }
-        bool raised = setjmp(jl.buf) != 0;
-        if (!raised) {
+        bool raised = false;
+        if (setjmp(jl.buf) == 0) {
             exc_catch(&jl);
             run_external(&sc, 0, jb ? -1 : null, -1, &pid, nullptr);
+        } else {
+            raised = true;
         }
         exc_handler = prev;
         if (!jb) {
