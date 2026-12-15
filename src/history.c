@@ -70,11 +70,26 @@ static void hist_drop_last(void) {
         free(hist[--hist_n]);
 }
 
+/** @brief The command being entered was left out (HISTCONTROL). */
+static bool hist_skipping;
+
+/**
+ * @brief Does HISTCONTROL ask for lines that start with a blank to be
+ *        left out (`ignorespace` or `ignoreboth`, as in bash)?
+ */
+static bool hist_ignorespace(void) {
+    const char *v = var_get("HISTCONTROL");
+    return v && (strstr(v, "ignorespace") || strstr(v, "ignoreboth"));
+}
+
 /**
  * @brief Add a line to the history.
  *
  * Blank lines are not recorded, and neither is an exact repeat of the
- * newest entry.
+ * newest entry. With HISTCONTROL=ignorespace (or ignoreboth) a command
+ * whose first line starts with a blank is left out, continuation lines
+ * and all, which keeps a password typed on a command line out of the
+ * history file.
  *
  * @param line   The text, without a trailing newline.
  * @param len    Its length.
@@ -84,6 +99,10 @@ static void hist_drop_last(void) {
 void hist_add(const char *line, size_t len, bool append) {
     while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
         len--;
+    if (append && hist_skipping)
+        return;
+    if (!append)
+        hist_skipping = false;
     if (append && hist_n) {
         size_t old = strlen(hist[hist_n - 1]);
         char *e = xrealloc(hist[hist_n - 1], old + len + 2);
@@ -98,6 +117,10 @@ void hist_add(const char *line, size_t len, bool append) {
         blank++;
     if (blank == len)
         return;
+    if (blank && hist_ignorespace()) {
+        hist_skipping = true;
+        return;
+    }
     if (hist_n && strlen(hist[hist_n - 1]) == len &&
         !memcmp(hist[hist_n - 1], line, len))
         return;

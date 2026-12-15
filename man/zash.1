@@ -245,6 +245,13 @@ The file history is read from and written to.
 It is read after the profiles and the
 .Ev ENV
 file, so it may be set in them.
+.It Ev HISTCONTROL
+With
+.Ql ignorespace
+or
+.Ql ignoreboth ,
+a command typed with a leading blank is not recorded in the history.
+A repeat of the previous command is never recorded.
 .It Ev HISTSIZE
 How many history entries are kept.
 .It Ev HOME , Ev PATH , Ev PWD , Ev OLDPWD , Ev PPID
