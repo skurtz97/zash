@@ -124,8 +124,15 @@ void hist_add(const char *line, size_t len, bool append) {
  * The name comes from the environment and the shell rewrites the file, so a
  * symlink planted in a directory the user does not own alone would make the
  * shell truncate whatever it points at.  A FIFO or a device would be read as
- * a bottomless file.  Both are refused, and so is a symlink itself where the
- * system has O_NOFOLLOW; the stat covers the systems that do not.
+ * a bottomless file.  Both are refused, and so is a symlink.
+ *
+ * O_NOFOLLOW alone is not enough: z/OS's <fcntl.h> defines it only for
+ * __XPLAT builds, and an fstat() of what was opened describes a link's
+ * target, which may well be the user's own regular file. So the name is
+ * lstat()ed first and a link is refused; a file that exists must then be
+ * the one opened (same device and inode), and one that does not is
+ * created with O_EXCL, which never follows a link, so a link put there
+ * in between is refused as well.
  *
  * The checks can only run on an open descriptor, so the open must not do
  * anything first: O_NONBLOCK keeps a FIFO from blocking until a peer opens
@@ -143,6 +150,17 @@ static int hist_open(const char *path, int flags, mode_t mode) {
 #ifdef O_NOFOLLOW
     flags |= O_NOFOLLOW;
 #endif
+    struct stat lst;
+    bool exists = lstat(path, &lst) == 0;
+    if (exists && S_ISLNK(lst.st_mode)) {
+        errno = ELOOP;
+        return -1;
+    }
+    if (!exists) {
+        if (errno != ENOENT || !(flags & O_CREAT))
+            return -1;
+        flags |= O_EXCL;
+    }
     int fd = sys_open(path, flags, mode);
     if (fd < 0)
         return -1;
@@ -153,7 +171,8 @@ static int hist_open(const char *path, int flags, mode_t mode) {
         errno = errnum;
         return -1;
     }
-    if (!S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
+    if (!S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
+        (exists && (st.st_dev != lst.st_dev || st.st_ino != lst.st_ino))) {
         close(fd);
         errno = EACCES;
         return -1;
