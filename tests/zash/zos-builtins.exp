@@ -1,7 +1,12 @@
 no file: 2
 bad option: 2
 -t without -c: 2
+SCRIPT: line 8: tag: -c: requires an argument
 -c without code set: 2
+SCRIPT: line 9: tag: -u: requires an argument
+-u without fd: 2
+SCRIPT: line 10: tag: -u: bad file descriptor
+-u bad fd: 2
 alloc alone: 2
 free alone: 2
 [status 0]
