@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  linux:
-    name: Linux build, z/OS lint, check, ASan
+  build-and-test:
+    name: Build, z/OS lint, check, conform
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -42,24 +42,6 @@ jobs:
       - name: Lint z/OS code paths and POSIX Makefile
         run: make zos-lint CC="$CC"
 
-      - name: Run clang-tidy static analysis
-        run: |
-          ver="${CC#clang-}"
-          tidy="clang-tidy-$ver"
-          if ! command -v "$tidy" >/dev/null 2>&1; then
-            sudo apt-get update || true
-            sudo apt-get install -y --no-install-recommends "$tidy"
-          fi
-          make tidy CC="$CC" CLANG_TIDY="$tidy"
-
-      - name: Run CBMC bounded model checking
-        run: |
-          if ! command -v cbmc >/dev/null 2>&1; then
-            sudo apt-get update || true
-            sudo apt-get install -y --no-install-recommends cbmc
-          fi
-          make cbmc CC="$CC"
-
       - name: Run functional and interactive test suite
         env:
           ZASH_TEST_SKIP: perf/startup
@@ -76,20 +58,83 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
-      - name: Run test suite under ASan + UBSan + LSan
-        run: make asan CC="$CC"
-
-      - name: Smoke-fuzz MVS decoders and pattern matcher
-        run: make fuzz FUZZTIME=5 CC="$CC"
-
       - name: Verify staged install
         run: |
           make install DESTDIR="$RUNNER_TEMP/stage" PREFIX=/usr/local
           "$RUNNER_TEMP/stage/usr/local/bin/zash" -c 'echo "install:$((16#FF))"'
 
+  static-and-formal:
+    name: clang-tidy and CBMC
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Clang 19+ and install clang-tidy and CBMC
+        run: |
+          cc=""
+          for c in clang-21 clang-20 clang-19; do
+            if command -v "$c" >/dev/null 2>&1; then
+              cc="$c"
+              break
+            fi
+          done
+          pkgs=""
+          if [ -z "$cc" ]; then
+            pkgs="$pkgs clang-19 libclang-rt-19-dev"
+            cc="clang-19"
+          fi
+          ver="${cc#clang-}"
+          tidy="clang-tidy-$ver"
+          if ! command -v "$tidy" >/dev/null 2>&1; then
+            pkgs="$pkgs $tidy"
+          fi
+          if ! command -v cbmc >/dev/null 2>&1; then
+            pkgs="$pkgs cbmc"
+          fi
+          if [ -n "$pkgs" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends $pkgs
+          fi
+          echo "CC=$cc" >> "$GITHUB_ENV"
+          echo "CLANG_TIDY=$tidy" >> "$GITHUB_ENV"
+
+      - name: Run clang-tidy static analysis
+        run: make tidy CC="$CC" CLANG_TIDY="$CLANG_TIDY"
+
+      - name: Run CBMC bounded model checking
+        run: make cbmc CC="$CC"
+
+  sanitizers-and-fuzz:
+    name: ASan/UBSan/LSan and libFuzzer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Clang 19+ (C23 constexpr)
+        run: |
+          cc=""
+          for c in clang-21 clang-20 clang-19; do
+            if command -v "$c" >/dev/null 2>&1; then
+              cc="$c"
+              break
+            fi
+          done
+          if [ -z "$cc" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev
+            cc="clang-19"
+          fi
+          echo "CC=$cc" >> "$GITHUB_ENV"
+
+      - name: Run test suite under ASan + UBSan + LSan
+        run: make asan CC="$CC"
+
+      - name: Smoke-fuzz all 12 libFuzzer targets
+        run: make fuzz FUZZTIME=5 CC="$CC"
+
   mirror:
     name: Mirror to git.abendless.com
-    needs: linux
+    needs: [build-and-test, static-and-formal, sanitizers-and-fuzz]
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) &&
