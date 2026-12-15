@@ -346,6 +346,22 @@ int main(int argc, char **argv) {
         close(master);
         return 1;
     }
+#ifdef __MVS__
+    /*
+     * A z/OS pty slave is tagged IBM-1047 text, so the ASCII program
+     * under test has its terminal I/O converted to EBCDIC on the way out
+     * and back on the way in, as it does under sshd. Convert this end of
+     * the pty the same way, as sshd does, so that the script and the
+     * transcript are ASCII and the program sees what a user's session
+     * gives it. Without this, every byte read here is EBCDIC.
+     */
+    struct f_cnvrt cvt = {.cvtcmd = SETCVTON, .pccsid = 819, .fccsid = 1047};
+    if (fcntl(master, F_CONTROL_CVT, &cvt) < 0) {
+        perror("ptydrive: F_CONTROL_CVT");
+        close(master);
+        return 1;
+    }
+#endif
     char slave_path[256];
     snprintf(slave_path, sizeof slave_path, "%s", sname);
 
@@ -368,6 +384,25 @@ int main(int argc, char **argv) {
         (void)ioctl(slave, TIOCSCTTY, 0);
 #endif
         (void)ioctl(slave, TIOCSWINSZ, &ws);
+        /*
+         * Give the terminal the special characters an ssh client sends
+         * from an ordinary terminal, which are also a Linux pty's
+         * defaults. A bare z/OS pty has quit on ^V, so a ^V the test
+         * types would raise SIGQUIT and flush the input after it, which
+         * no user logged in with ssh ever sees.
+         */
+        struct termios tio;
+        if (tcgetattr(slave, &tio) == 0) {
+            tio.c_cc[VINTR] = 0x03;  /* ^C */
+            tio.c_cc[VQUIT] = 0x1c;  /* ^\ */
+            tio.c_cc[VERASE] = 0x7f; /* ^? */
+            tio.c_cc[VKILL] = 0x15;  /* ^U */
+            tio.c_cc[VEOF] = 0x04;   /* ^D */
+            tio.c_cc[VSUSP] = 0x1a;  /* ^Z */
+            tio.c_cc[VSTART] = 0x11; /* ^Q */
+            tio.c_cc[VSTOP] = 0x13;  /* ^S */
+            (void)tcsetattr(slave, TCSANOW, &tio);
+        }
         dup2(slave, 0);
         dup2(slave, 1);
         dup2(slave, 2);
