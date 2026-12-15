@@ -2138,7 +2138,8 @@ static int eval_pipe(node *n, unsigned flags, strbuf *cap) {
  */
 static bool bg_redirs_need_fork(const redir *r) {
     for (; r; r = r->next) {
-        if (r->op == R_DUPIN || r->op == R_DUPOUT || r->op == R_HERE)
+        if (r->op == R_DUPIN || r->op == R_DUPOUT || r->op == R_HERE ||
+            r->op == R_HERESTR)
             continue;
         if (!r->target)
             return true;

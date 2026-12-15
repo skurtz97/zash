@@ -1,0 +1,16 @@
+one|two
+<l1>
+<l2>
+~/x
+1
+HI L1
+L *
+three
+in fn
+f() { cat <<<'in '"$1"; }
+3001
+q=brace
+done
+70001
+round-trip=ok
+[status 0]

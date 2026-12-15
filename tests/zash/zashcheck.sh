@@ -21,3 +21,7 @@ echo "syntax error: $?"
 echo "missing: $?"
 "$C" -t bogus 2>/dev/null
 echo "usage: $?"
+
+# Here-strings, on a simple command and on a compound one.
+printf 'cat <<< x\nwhile read l; do :; done <<< "$v"\n' | "$C"
+echo "here-string: $?"

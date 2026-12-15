@@ -76,8 +76,21 @@ static void note_fd(int fd, bool open) {
  * @return A readable descriptor, or -1.
  */
 static int heredoc_open(const redir *r) {
-    const char *text = expand_string(r->target->parts, 0);
-    size_t len = strlen(text);
+    const char *text;
+    size_t len;
+    if (r->op == R_HERESTR) {
+        /* <<< word: the word expanded as a double-quoted string would be,
+         * tilde first, and a newline. */
+        strbuf sb;
+        sb_init(&sb, &scratch);
+        sb_puts(&sb, expand_string(r->target->parts, XS_TILDE));
+        sb_putc(&sb, '\n');
+        len = sb.len;
+        text = sb_cstr(&sb);
+    } else {
+        text = expand_string(r->target->parts, 0);
+        len = strlen(text);
+    }
     if (len <= HEREDOC_PIPE_MAX) {
         int p[2];
         if (sys_pipe(p) < 0)
@@ -258,7 +271,7 @@ int redir_fail_status(void) {
 static resolved resolve(const redir *r, int *fdp, void **mvs_out,
                         const fdplan *p) {
     *mvs_out = nullptr;
-    if (r->op == R_HERE) {
+    if (r->op == R_HERE || r->op == R_HERESTR) {
         *fdp = heredoc_open(r);
         if (*fdp < 0) {
             redir_warn(p, "cannot create here-document: %s", strerror(errno));
