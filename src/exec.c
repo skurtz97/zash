@@ -3122,3 +3122,28 @@ int eval_string(const char *s, unsigned flags) {
     input_pop();
     return exitstatus;
 }
+
+/**
+ * @brief eval_string() for a caller that has to clean up before an error or
+ *        `exit` in the string unwinds past it.
+ * @param s      The commands.
+ * @param caught Receives the exception raised, or 0 if none was.
+ * @return The commands' exit status (meaningless when `*caught` is set).
+ *
+ * The caller frees what it holds and then, if `*caught`, re-raises it with
+ * exc_raise(*caught).
+ */
+int eval_string_caught(const char *s, int *caught) {
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    volatile int status = 0;
+    *caught = 0;
+    if (setjmp(jl.buf) == 0) {
+        exc_catch(&jl);
+        status = eval_string(s, 0);
+    } else {
+        *caught = exc_code;
+    }
+    exc_handler = prev;
+    return status;
+}

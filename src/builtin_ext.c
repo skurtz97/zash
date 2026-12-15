@@ -946,7 +946,9 @@ int builtin_free(int argc, char **argv) {
     return dynalloc("free", nullptr, argc - 1, argv + 1);
 }
 
-/** @brief Run shell-quoted argv[0..argc-1] via eval_string(), catching throws.
+/**
+ * @brief Run argv[0..argc-1] as a command, quoted word by word, catching
+ *        what it raises. See eval_string_caught().
  */
 static int eval_argv_caught(int argc, char **argv, int *caught) {
     output cmd = {.fd = OUT_MEM};
@@ -956,18 +958,9 @@ static int eval_argv_caught(int argc, char **argv, int *caught) {
         out_quote(&cmd, argv[i]);
     }
     out_write(&cmd, "", 1);
-
-    jmploc jl;
-    jmploc *volatile prev = exc_handler;
-    volatile int rc = 0;
-    volatile int exc = 0;
-    exc_catch(&jl);
-    if ((exc = setjmp(jl.buf)) == 0)
-        rc = eval_string(cmd.buf, 0);
-    exc_handler = prev;
+    int status = eval_string_caught(cmd.buf, caught);
     free(cmd.buf);
-    *caught = exc;
-    return rc;
+    return status;
 }
 
 /** @brief Free an array of allocated DD names in reverse order. */

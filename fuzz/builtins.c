@@ -78,9 +78,9 @@ int func_print(const char *name, bool names_only) {
     (void)names_only;
     return 0;
 }
-int eval_string(const char *s, unsigned flags) {
+int eval_string_caught(const char *s, int *caught) {
     (void)s;
-    (void)flags;
+    *caught = 0;
     return 0;
 }
 size_t sys_stack_size(void) {

@@ -38,7 +38,6 @@ void hist_save(void);
  */
 bool edit_usable(void);
 [[nodiscard]] char *edit_readline(const char *prompt, size_t *len);
-int interact_run_editor(const char *editor, const char *file, int *caught);
 
 /*
  * `bind`, in the notation of the BSD shells: edit_bind() records one

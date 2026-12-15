@@ -282,19 +282,11 @@ static int hist_run(const char *text) {
     out_printf(&out2, "%s\n", copy);
     out_flush(&out2);
     hist_add(copy, strlen(copy), false);
-    jmploc jl;
-    jmploc *prev = exc_handler;
-    int status;
-    if (setjmp(jl.buf) == 0) {
-        exc_catch(&jl);
-        status = eval_string(copy, 0);
-    } else {
-        exc_handler = prev;
-        free(copy);
-        exc_raise(exc_code);
-    }
-    exc_handler = prev;
+    int caught;
+    int status = eval_string_caught(copy, &caught);
     free(copy);
+    if (caught)
+        exc_raise(caught);
     return status;
 }
 
@@ -362,8 +354,14 @@ static int fc_edit(const char *editor, int lo, int hi) {
     }
     close(fd);
 
-    int caught = 0;
-    int status = interact_run_editor(editor, file, &caught);
+    output cmd = {.fd = OUT_MEM};
+    out_puts(&cmd, editor);
+    out_putc(&cmd, ' ');
+    out_quote(&cmd, file); /* TMPDIR may hold a space or a `$` */
+    out_write(&cmd, "", 1);
+    int caught;
+    int status = eval_string_caught(cmd.buf, &caught);
+    free(cmd.buf);
     if (caught) {
         unlink(file);
         exc_raise(caught);

@@ -65,6 +65,7 @@ extern pid_t last_bg_pid; /**< $! */
 
 int eval_node(node *n, unsigned flags);
 int eval_string(const char *s, unsigned flags);
+int eval_string_caught(const char *s, int *caught);
 int run_input(unsigned flags);
 char *cmdsub_run(node *n, size_t *len);
 void exec_init(void);
