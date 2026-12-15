@@ -2,9 +2,8 @@
  * @file edit_builtin.c
  * @brief The built-in line editor.
  *
- * A small editor with the emacs and vi modes of bash and the BSD shells,
- * and with bash's default key bindings in emacs mode.  It needs nothing but a
- * terminal that understands a handful of ANSI control sequences (carriage
+ * A small emacs-style editor with bash's default key bindings.  It needs
+ * nothing but a terminal that understands a handful of ANSI control sequences (carriage
  * return, "erase to end of line", "cursor right N", "clear screen"), so it has
  * no terminfo or curses dependency, which matters on z/OS.
  *
@@ -86,23 +85,6 @@ typedef struct editor {
     struct termios saved; /**< Terminal modes to restore. */
     bool raw;             /**< The terminal is in editing mode. */
     int unread;           /**< A key pushed back by a sub-mode, or 0. */
-
-    bool vi_cmd; /**< vi mode: in command (not insert) mode. */
-    char *undo;  /**< vi mode: the line before the last change. */
-    size_t undo_len;
-    size_t undo_pos;  /**< Cursor position to restore with it. */
-    char search[128]; /**< vi mode: last `/` or `?` pattern. */
-
-    int rec[512]; /**< vi mode: the keys of the change being made. */
-    size_t rec_len;
-    int last[512]; /**< vi mode: the last change, for `.` and count. */
-    size_t last_len;
-    bool changed;    /**< vi mode: the command under way moved the line. */
-    bool recording;  /**< vi mode: keys are being recorded into `rec`. */
-    int replay[512]; /**< vi mode: keys `.` is replaying, one pass. */
-    size_t replay_len;
-    size_t replay_pos;  /**< Next key to hand out. */
-    size_t replay_left; /**< Keys still to hand out, passes included. */
 } editor;
 
 static editor ed;
@@ -602,7 +584,7 @@ static int read_byte(void) {
  *
  * @return A byte value, one of the K_ codes, or K_META plus a byte.
  */
-static int read_key_raw(void) {
+static int read_key(void) {
     if (ed.unread) {
         int k = ed.unread;
         ed.unread = 0;
@@ -623,13 +605,8 @@ static int read_key_raw(void) {
     if (c < 0)
         return c;
     seq[n++] = (char)c;
-    if (c != '[' && c != 'O') {
-        if (opt.vi) { /* vi has no meta keys: ESC, then a command */
-            ed.unread = c;
-            return CH_ESC;
-        }
+    if (c != '[' && c != 'O')
         return bind_key(K_META + c, seq, n);
-    }
 
     int args[2] = {0, 0};
     int np = 0;
@@ -693,47 +670,6 @@ static int read_key_raw(void) {
         break;
     }
     return bind_key(k, seq, n);
-}
-
-/**
- * @brief Record a key for vi mode's `.`, or give up on this change.
- *
- * A change longer than the record cannot be repeated, and a partial one
- * would repeat the wrong thing, so recording stops instead.
- *
- * @param k The key, or a negative value at end of input.
- * @return true while recording continues.
- */
-static bool rec_add(int k) {
-    if (ed.rec_len == sizeof ed.rec / sizeof ed.rec[0]) {
-        ed.recording = false;
-        ed.rec_len = 0;
-        return false;
-    }
-    if (k >= 0)
-        ed.rec[ed.rec_len++] = k;
-    return true;
-}
-
-/**
- * @brief Read one key: from `.`'s replay, or from the terminal.
- *
- * Replaying through here means a repeated change is dispatched exactly
- * like a typed one, insert mode and all.  Every key read while a change
- * is being made is recorded for the next `.`.
- */
-static int read_key(void) {
-    if (ed.replay_left) {
-        int k = ed.replay[ed.replay_pos];
-        if (++ed.replay_pos >= ed.replay_len)
-            ed.replay_pos = 0;
-        ed.replay_left--;
-        return k;
-    }
-    int k = read_key_raw();
-    if (ed.recording)
-        rec_add(k);
-    return k;
 }
 
 /* ---- completion ------------------------------------------------------ */
@@ -942,501 +878,6 @@ static bool search_history(void) {
     return accepted;
 }
 
-/* ---- vi mode --------------------------------------------------------- */
-
-/** @brief vi: remember the line so that `u` can bring it back. */
-static void vi_save_undo(void) {
-    free(ed.undo);
-    ed.undo = xmalloc(ed.len + 1);
-    memcpy(ed.undo, ed.buf, ed.len);
-    ed.undo_len = ed.len;
-    ed.undo_pos = ed.pos;
-    ed.changed = true;
-}
-
-/**
- * @brief vi: start recording the keys of a change.
- *
- * A change runs from its command key through the text typed in insert
- * mode, which the main loop records while `vi_cmd` is false.  Keys that
- * `.` hands back are not recorded: `.` keeps the change it repeated.
- */
-static void vi_record_start(void) {
-    if (ed.replay_left) {
-        ed.recording = false;
-        return;
-    }
-    ed.rec_len = 0;
-    ed.changed = false;
-    ed.recording = true;
-}
-
-/**
- * @brief vi: keep the keys of the change just made, for `.`.
- */
-static void vi_record_done(void) {
-    if (!ed.recording)
-        return;
-    ed.recording = false;
-    if (!ed.changed || !ed.rec_len)
-        return;
-    memcpy(ed.last, ed.rec, ed.rec_len * sizeof ed.last[0]);
-    ed.last_len = ed.rec_len;
-}
-
-/** @brief vi: stop recording and forget the change (the line was taken). */
-static void vi_record_stop(void) {
-    ed.recording = false;
-    ed.changed = false;
-}
-
-/**
- * @brief vi: hand the last change's keys back, `times` times (`3.`).
- * @param times Repeat count; 0 and 1 both mean once.
- */
-static void vi_replay(int times) {
-    if (!ed.last_len)
-        return;
-    memcpy(ed.replay, ed.last, ed.last_len * sizeof ed.replay[0]);
-    ed.replay_len = ed.last_len;
-    ed.replay_pos = 0;
-    ed.replay_left = ed.last_len * (size_t)(times > 0 ? times : 1);
-}
-
-/**
- * @brief Read back the temporary file edited by `v`, refusing non-regular,
- *        unowned, or oversized files.
- * @return 0 on success (`*out` receives a NUL-terminated heap string), -1 on
- *         failure.
- */
-static int edit_read_tmp(const char *file, char **out) {
-    constexpr size_t edit_tmp_max = (size_t)1 << 20;
-    int flags = O_RDONLY | O_NONBLOCK;
-#ifdef O_NOFOLLOW
-    flags |= O_NOFOLLOW;
-#endif
-    int fd = sys_open(file, flags, 0);
-    if (fd < 0)
-        return -1;
-    char *text = nullptr;
-    struct stat st;
-    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == geteuid())
-        text = read_fd_all(fd, edit_tmp_max, false, nullptr);
-    close(fd);
-    if (!text)
-        return -1;
-    *out = text;
-    return 0;
-}
-
-/**
- * @brief vi: edit the line in `$VISUAL` or `$EDITOR` (the `v` key).
- *
- * The line goes to a temporary file and the editor is run through the
- * shell, so an editor given with arguments (`emacs -nw`) works.  The
- * terminal is handed back while it runs.  A successful exit puts the
- * file's first line in the buffer with the cursor at its start, ready
- * for the next command-mode key.
- */
-static void edit_external(void) {
-    char file[4096];
-    int fd = sh_tmpfile(var_get("TMPDIR"), "zash-vi.", file, sizeof file);
-    if (fd < 0) {
-        ob_puts(errno == ENAMETOOLONG
-                    ? "zash: TMPDIR is too long for `v`\n"
-                    : "zash: `v`: cannot create a temporary file\n");
-        ob_flush();
-        return;
-    }
-    if (SYS_MVS)
-        sys_tmp_tag(fd);
-    bool wrote = write_all(fd, ed.buf, ed.len) && write_all(fd, "\n", 1);
-    close(fd);
-    if (!wrote) {
-        unlink(file);
-        ob_puts("zash: `v`: write error\n");
-        ob_flush();
-        return;
-    }
-    const char *editor = var_get("VISUAL");
-    if (!editor || !*editor)
-        editor = var_get("EDITOR");
-    if (!editor || !*editor)
-        editor = "vi";
-    raw_off();
-    ob_flush();
-    int caught = 0;
-    int status = interact_run_editor(editor, file, &caught);
-    raw_on();
-    if (caught) {
-        unlink(file);
-        exc_raise(caught);
-    }
-    char *text = nullptr;
-    if (status == 0 && edit_read_tmp(file, &text) == 0) {
-        text[strcspn(text, "\n")] = '\0';
-        vi_save_undo();
-        set_line(text);
-        ed.pos = 0;
-    }
-    free(text);
-    unlink(file);
-}
-
-/** @brief vi: is this byte blank? */
-static bool vi_blank(size_t i) {
-    return ed.buf[i] == ' ' || ed.buf[i] == '\t';
-}
-
-/**
- * @brief vi: character class for the `w`, `b` and `e` motions.
- * @return 0 for blank, 1 for a word character, 2 for punctuation.
- */
-static int vi_class(size_t i, bool big) {
-    if (vi_blank(i))
-        return 0;
-    return big || is_word(ed.buf[i]) ? 1 : 2;
-}
-
-/**
- * @brief vi: compute where a motion command takes the cursor.
- *
- * @param key       The motion: one of `h l 0 ^ $ w W b B e E` or a
- *                  cursor key.
- * @param count     Repeat count (at least 1).
- * @param inclusive Receives whether an operator using this motion also
- *                  takes the character at the destination (`e`, `$`).
- * @return The destination offset, or SIZE_MAX if `key` is not a motion.
- */
-static size_t vi_motion(int key, int count, bool *inclusive) {
-    size_t p = ed.pos;
-    *inclusive = false;
-    bool big = key == 'W' || key == 'B' || key == 'E';
-    switch (key) {
-    case 'h':
-    case K_LEFT:
-    case CH_DEL:
-    case CH_CTRL_H:
-        while (count-- && p)
-            p = prev_char(p);
-        return p;
-    case 'l':
-    case ' ':
-    case K_RIGHT:
-        while (count-- && p < ed.len)
-            p = next_char(p);
-        return p;
-    case '0':
-    case K_HOME:
-        return 0;
-    case '^':
-        p = 0;
-        while (p < ed.len && vi_blank(p))
-            p++;
-        return p;
-    case '$':
-    case K_END:
-        *inclusive = true;
-        return ed.len;
-    case 'w':
-    case 'W':
-        while (count-- && p < ed.len) {
-            int cls = vi_class(p, big);
-            while (p < ed.len && vi_class(p, big) == cls && cls)
-                p++;
-            while (p < ed.len && vi_blank(p))
-                p++;
-        }
-        return p;
-    case 'b':
-    case 'B':
-        while (count-- && p) {
-            p--;
-            while (p && vi_blank(p))
-                p--;
-            int cls = vi_class(p, big);
-            while (p && vi_class(p - 1, big) == cls)
-                p--;
-        }
-        return p;
-    case 'e':
-    case 'E':
-        *inclusive = true;
-        while (count-- && p < ed.len) {
-            p++;
-            while (p < ed.len && vi_blank(p))
-                p++;
-            if (p >= ed.len)
-                break;
-            int cls = vi_class(p, big);
-            while (p + 1 < ed.len && vi_class(p + 1, big) == cls)
-                p++;
-        }
-        return p < ed.len ? p : ed.len;
-    default:
-        return SIZE_MAX;
-    }
-}
-
-/**
- * @brief vi: search the history for the remembered pattern.
- * @param backwards true to look at older entries (`/`, `n`).
- * @return true if a matching entry was found and is now shown.
- */
-static bool vi_search(bool backwards) {
-    int step = backwards ? -1 : 1;
-    for (int i = ed.hidx + step; i >= 0 && i < hist_count(); i += step) {
-        if (strstr(hist_entry(i), ed.search)) {
-            show_history(i);
-            ed.pos = 0;
-            return true;
-        }
-    }
-    return false;
-}
-
-/**
- * @brief vi: read a search pattern after `/` or `?`.
- * @return false if the user gave up with ESC or an interrupt.
- */
-static bool vi_read_pattern(char lead) {
-    /* Read into a buffer of its own: typing over the old pattern and then
-     * backspacing past it would otherwise leave a mix of two patterns. */
-    char pat[sizeof ed.search];
-    size_t n = 0;
-    for (;;) {
-        ob_putc('\r');
-        ob_putc(lead);
-        ob_put(pat, n);
-        ob_csi(0, 'K');
-        ob_flush();
-        int k = read_key();
-        if (k == '\r' || k == '\n')
-            break;
-        if (k == CH_ESC || k < 0) {
-            if (k < 0)
-                ed.unread = k;
-            return false;
-        }
-        if (k == CH_DEL || k == CH_CTRL_H) {
-            if (n)
-                n--;
-        } else if (k < 0x100 && !iscntrl(k) && n + 1 < sizeof pat) {
-            pat[n++] = (char)k;
-        }
-    }
-    if (n) { /* an empty pattern repeats the previous search */
-        memcpy(ed.search, pat, n);
-        ed.search[n] = '\0';
-    }
-    return ed.search[0] != '\0';
-}
-
-/**
- * @brief vi: carry out one command-mode key.
- *
- * Supported: counts. The motions of vi_motion(). `i a I A` (insert);
- * `x X r ~` (single characters). `d c y` with a motion or doubled;
- * `D C` (to end of line). `p P` (put). `u` (undo). `k j - +` and the
- * arrow keys (history). `G` (oldest entry, or entry N). `/ ? n N`
- * (history search). `#` (turn the line into a comment and accept it).
- *
- * @param key The key.
- * @return true if the line is to be accepted as it stands.
- */
-static bool vi_command(int key) {
-    int count = 0;
-    while ((key >= '1' && key <= '9') || (count && key == '0')) {
-        if (count < 100000)
-            count = count * 10 + (key - '0');
-        key = read_key();
-    }
-    bool counted = count > 0;
-    if (!count)
-        count = 1;
-    bool inclusive;
-    size_t dest = vi_motion(key, count, &inclusive);
-    if (dest != SIZE_MAX) {
-        ed.pos = dest;
-        return false;
-    }
-    switch (key) {
-    case 'i':
-        ed.vi_cmd = false;
-        break;
-    case 'a':
-        ed.pos = next_char(ed.pos);
-        ed.vi_cmd = false;
-        break;
-    case 'I':
-        ed.pos = 0;
-        ed.vi_cmd = false;
-        break;
-    case 'A':
-        ed.pos = ed.len;
-        ed.vi_cmd = false;
-        break;
-    case 'x':
-    case K_DELETE: {
-        size_t to = ed.pos;
-        while (count-- && to < ed.len)
-            to = next_char(to);
-        vi_save_undo();
-        remove_range(ed.pos, to, true);
-        break;
-    }
-    case 'X': {
-        size_t from = ed.pos;
-        while (count-- && from)
-            from = prev_char(from);
-        vi_save_undo();
-        remove_range(from, ed.pos, true);
-        break;
-    }
-    case 'r': {
-        int c = read_key();
-        if (c > 0 && c < 0x100 && !iscntrl(c) && ed.pos < ed.len) {
-            vi_save_undo();
-            size_t p = ed.pos;
-            remove_range(p, next_char(p), false);
-            char ch = (char)c;
-            insert(&ch, 1);
-            ed.pos = p;
-        }
-        break;
-    }
-    case '~':
-        vi_save_undo();
-        while (count-- && ed.pos < ed.len) {
-            unsigned char c = (unsigned char)ed.buf[ed.pos];
-            ed.buf[ed.pos] = (char)(islower(c) ? toupper(c) : tolower(c));
-            ed.pos++;
-        }
-        break;
-    case 'D':
-        vi_save_undo();
-        remove_range(ed.pos, ed.len, true);
-        break;
-    case 'C':
-        vi_save_undo();
-        remove_range(ed.pos, ed.len, true);
-        ed.vi_cmd = false;
-        break;
-    case 'S':
-        vi_save_undo();
-        remove_range(0, ed.len, true);
-        ed.vi_cmd = false;
-        break;
-    case 'd':
-    case 'c':
-    case 'y': {
-        int m = read_key();
-        size_t from = ed.pos;
-        size_t to;
-        if (m == key) { /* dd, cc, yy: the whole line */
-            from = 0;
-            to = ed.len;
-        } else {
-            /* "cw" changes to the end of the word, as in vi. */
-            if (key == 'c' && (m == 'w' || m == 'W'))
-                m = m == 'w' ? 'e' : 'E';
-            to = vi_motion(m, count, &inclusive);
-            if (to == SIZE_MAX)
-                break;
-            if (inclusive && to < ed.len)
-                to = next_char(to);
-            if (to < from) {
-                size_t t = from;
-                from = to;
-                to = t;
-            }
-        }
-        if (key == 'y') {
-            /* Yank: the text becomes the kill buffer and stays put.  Going
-             * through remove_range() and inserting it back pasted an older
-             * kill buffer when the range was empty (`y0` at column 0). */
-            kill_set(from, to);
-            ed.pos = from;
-            break;
-        }
-        vi_save_undo();
-        remove_range(from, to, true);
-        if (key == 'c')
-            ed.vi_cmd = false;
-        break;
-    }
-    case 'p':
-    case 'P':
-        if (ed.kill_len) {
-            vi_save_undo();
-            if (key == 'p')
-                ed.pos = next_char(ed.pos);
-            insert(ed.kill, ed.kill_len);
-            ed.pos = prev_char(ed.pos);
-        }
-        break;
-    case '.':
-        vi_replay(count);
-        break;
-    case 'v':
-        edit_external();
-        break;
-    case 'u':
-        if (ed.undo) {
-            char *now = xmalloc(ed.len + 1);
-            size_t now_len = ed.len;
-            size_t now_pos = ed.pos;
-            memcpy(now, ed.buf, ed.len);
-            ed.len = 0;
-            reserve(ed.undo_len);
-            memcpy(ed.buf, ed.undo, ed.undo_len);
-            ed.len = ed.undo_len;
-            ed.pos = ed.undo_pos;
-            free(ed.undo);
-            ed.undo = now;
-            ed.undo_len = now_len;
-            ed.undo_pos = now_pos;
-        }
-        break;
-    case 'k':
-    case '-':
-    case K_UP:
-        while (count-- && show_history(ed.hidx - 1))
-            ed.pos = 0;
-        break;
-    case 'j':
-    case '+':
-    case K_DOWN:
-        while (count-- && show_history(ed.hidx + 1))
-            ed.pos = 0;
-        break;
-    case 'G':
-        if (show_history(counted ? count - 1 : 0))
-            ed.pos = 0;
-        break;
-    case '/':
-    case '?':
-        if (vi_read_pattern((char)key) && !vi_search(key == '/'))
-            ob_putc('\a');
-        break;
-    case 'n':
-    case 'N':
-        if (!ed.search[0] || !vi_search(key == 'n'))
-            ob_putc('\a');
-        break;
-    case '#':
-        ed.pos = 0;
-        insert("#", 1);
-        return true;
-    default:
-        break;
-    }
-    /* In command mode the cursor sits on a character, not after the end. */
-    if (ed.vi_cmd && ed.pos >= ed.len && ed.len)
-        ed.pos = prev_char(ed.len);
-    return false;
-}
-
 /* ---- the main loop --------------------------------------------------- */
 
 /**
@@ -1454,7 +895,7 @@ static void interrupted(void) {
 }
 
 /**
- * @brief Carry out one emacs-mode (or vi insert-mode) key.
+ * @brief Carry out one editing key.
  * @param k The key.
  * @return true if the line is to be accepted.
  */
@@ -1671,18 +1112,12 @@ char *edit_readline(const char *prompt, size_t *len) {
     ed.len = ed.pos = ed.off = 0;
     ed.hidx = hist_count();
     ed.unread = 0;
-    ed.vi_cmd = false;
-    ed.recording = false;
-    ed.replay_left = 0;
     reserve(64);
     raw_on();
 
     bool eof = false;
     for (;;) {
         refresh();
-        /* A change is recorded from its command key: `.` repeats it. */
-        if (opt.vi && ed.vi_cmd)
-            vi_record_start();
         int k = read_key();
         if (k == K_INTR) {
             pager_clear();
@@ -1694,30 +1129,8 @@ char *edit_readline(const char *prompt, size_t *len) {
             eof = true;
             break;
         }
-        if (opt.vi) {
-            if (ed.vi_cmd) {
-                pager_clear();
-                if (k == '\r' || k == '\n' || vi_command(k)) {
-                    vi_record_stop();
-                    break;
-                }
-                if (ed.vi_cmd)
-                    vi_record_done();
-                continue;
-            }
-            if (k == CH_ESC) {
-                pager_clear();
-                ed.vi_cmd = true;
-                ed.pos = prev_char(ed.pos);
-                vi_record_done();
-                continue;
-            }
-            /* In insert mode the basic editing keys still work. */
-        }
-        if (edit_key(k)) {
-            vi_record_stop();
+        if (edit_key(k))
             break;
-        }
     }
     pager_clear();
     ed.pos = ed.len;
