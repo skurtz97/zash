@@ -1156,10 +1156,12 @@ terminal that is the default (`jobs.c`).
      pipe descriptor cleanup on `fork()` failure in `forkless_need_fork()`,
      1 MiB width/precision cap in `src/printf.c`, and clean signal/fd
      isolation in `tests/tools/runtest.c`.
-   - Six `libFuzzer` targets (`fuzz/mvsfmt.c`, `fuzz/pattern.c`,
-     `fuzz/parser.c`, `fuzz/arith.c`, `fuzz/printf.c`, `fuzz/expand.c`)
-     run under ASan+UBSan in CI via `make fuzz`, plus adversarial
-     regression tests in `tests/zash/security.sh`.
+   - Twenty-one `libFuzzer` targets under `fuzz/` covering the core shell
+     (parser, AST evaluator, expansion, arithmetic, pattern, printf, test,
+     `[[ ]]`, redirections, builtins, traps, jobs, options, interactive
+     prompts, completion, line editor, history, MVS decoders) plus
+     `zashfmt`/`zashcheck`, run under ASan+UBSan+LSan in CI via `make fuzz`,
+     alongside adversarial regression tests in `tests/zash/security.sh`.
 9. zopencommunity GA and ongoing z/OS polish (in progress):
    - Done: cleared all `VERIFY` notes in `src/sys_zos.c`, added CSI
      prefix caching and inline truncation notices for MVS tab completion,
@@ -1197,8 +1199,8 @@ terminal that is the default (`jobs.c`).
       and `make tidy` as a hard CI gate.
     - Bounded model checking (**CBMC**, `make cbmc`) harnesses under
       `formal/` for the pure, `setjmp`-free decoders and core helpers
-      (`mvsfmt.c`, `util.c`) run in CI alongside the 6 `libFuzzer`
-      targets (`mvsfmt`, `pattern`, `parser`, `arith`, `printf`, `expand`).
+      (`mvsfmt.c`, `util.c`) run in CI alongside the 21 `libFuzzer`
+      targets under `fuzz/`.
 12. The `.zashc` bytecode compiler (`zashc`, #135) was removed after 0.8.0:
     it made zash neither small nor readable (goal 6), and its decoder was a
     second parser of untrusted input to keep safe (#140).  A script is
