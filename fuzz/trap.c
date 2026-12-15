@@ -117,6 +117,9 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
             /* 3. `trap` set + reset on safe pseudo-signals EXIT/ERR/DEBUG. */
             static const char *const safe_sigs[] = {"EXIT", "ERR", "DEBUG"};
             const char *sig = safe_sigs[(data[0] / 3u) % 3u];
+            /* Avoid numeric-only first arg, which resets that real signal. */
+            if (buf[0] >= '0' && buf[0] <= '9')
+                buf[0] = ':';
             char *set_argv[] = {"trap", buf, (char *)sig, nullptr};
             (void)builtin_trap(3, set_argv);
             char *show_argv[] = {"trap", "-p", (char *)sig, nullptr};
