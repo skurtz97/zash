@@ -128,6 +128,11 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     jmploc *prev = exc_handler;
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);
+        /* History expansion reads the input as a typed line, against the
+         * seeded history; buf is not cut at the first NUL. */
+        strbuf sb;
+        sb_init(&sb, &scratch);
+        (void)hist_expand(buf, len, &sb);
         (void)builtin_fc(argc, argv);
     }
     exc_handler = prev;

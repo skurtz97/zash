@@ -48,6 +48,12 @@ char *hist_edit_line(const char *line, size_t len) {
     (void)len;
     return nullptr;
 }
+int hist_expand(const char *line, size_t len, strbuf *out) {
+    (void)line;
+    (void)len;
+    (void)out;
+    return 0;
+}
 void jobs_notify(void) {
 }
 int jobs_stopped(void) {

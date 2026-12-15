@@ -1,0 +1,45 @@
+$ echo alpha beta gamma
+alpha beta gamma
+$ !!
+echo alpha beta gamma
+alpha beta gamma
+$ echo !$ !^
+echo gamma alpha
+gamma alpha
+$ echo !-2:2-3
+echo beta gamma
+beta gamma
+$ ^gamma^delta
+echo beta delta
+beta delta
+$ echo !ech:*
+echo beta delta
+beta delta
+$ !?alpha?
+echo gamma alpha
+gamma alpha
+$ echo 'a!b' "c!" x!=y ! [!a]
+a!b c! x!=y ! [!a]
+$ echo \!\!
+!!
+$ echo !nosuch
+SHELL: !nosuch: event not found
+$ ^zzz^y
+SHELL: ^zzz: substitution failed
+$  echo hidden
+hidden
+$ set +H
+$ echo !!
+!!
+$ fc -l
+1	echo alpha beta gamma
+2	echo gamma alpha
+3	echo beta gamma
+4	echo beta delta
+5	echo gamma alpha
+6	echo 'a!b' "c!" x!=y ! [!a]
+7	echo \!\!
+8	set +H
+9	echo !!
+$ exit
+[status 0]

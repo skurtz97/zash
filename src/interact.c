@@ -364,6 +364,31 @@ static void run_prompt_command(void) {
 }
 
 /**
+ * @brief Expand history references in the line just read (`set -H`).
+ *
+ * The expanded line is shown, as bash and csh show it, and replaces the
+ * one typed. A reference that finds nothing leaves an empty line that is
+ * not recorded.
+ *
+ * @return The new length, or 0 if the line is to be dropped.
+ */
+static size_t expand_history(input_src *in, size_t len) {
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    int r = hist_expand(in->buf, len, &sb);
+    if (r == 0)
+        return len;
+    if (r < 0)
+        return 0;
+    out_write(&out2, sb_cstr(&sb), sb.len);
+    out_flush(&out2);
+    in->buf =
+        xrealloc(in->buf, sb.len + 2 > TTY_BUFSZ ? sb.len + 2 : TTY_BUFSZ);
+    memcpy(in->buf, sb_cstr(&sb), sb.len);
+    return sb.len;
+}
+
+/**
  * @brief Get the next line of commands from the terminal.
  *
  * @param in The terminal input. In->p and in->end are set to the line.
@@ -398,11 +423,20 @@ bool interact_read(input_src *in) {
     } else {
         len = plain_read(in, prompt);
     }
-    arena_release(&scratch, mark);
-    if (!len)
+    if (!len) {
+        arena_release(&scratch, mark);
         return false;
+    }
+    bool record = true;
+    if (opt.histexpand && (len = expand_history(in, len)) == 0) {
+        in->buf[0] = '\n';
+        len = 1;
+        record = false;
+    }
+    arena_release(&scratch, mark);
     prompt_state = 2;
-    hist_add(in->buf, len, which == 2);
+    if (record)
+        hist_add(in->buf, len, which == 2);
     in->p = in->buf;
     in->end = in->buf + len;
     return true;
@@ -438,6 +472,7 @@ bool interact_refuse_eof(void) {
 void interact_init(void) {
     if (!opt.vi)
         opt.emacs = true;
+    opt.histexpand = true; /* as in bash; set +H turns it off */
 }
 
 /** @brief Leave the interactive layer: save the history. */

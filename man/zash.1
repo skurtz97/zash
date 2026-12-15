@@ -102,6 +102,43 @@ Pasted text is inserted as it is, newlines included, on terminals that
 mark a paste (bracketed paste), so nothing pasted runs until Enter.
 .It Fl f , Fl o Ar noglob
 Do not perform pathname expansion.
+.It Fl H , Fl o Ar histexpand
+History expansion at the prompt, as in bash and csh:
+.Ql !!
+is the previous command,
+.Ql !n
+and
+.Ql !-n
+command
+.Ar n
+and the
+.Ar n Ns th
+last,
+.Ql !str
+and
+.Ql !?str?
+the last that starts with or contains
+.Ar str ;
+a word designator follows a colon
+.Pq Ql !!:2 , Ql !-2:1-3 ,
+or stands alone in
+.Ql !$ ,
+.Ql !^
+and
+.Ql !* .
+.Ql ^old^new^
+repeats the previous command with
+.Ar old
+replaced.
+A
+.Ql !
+is literal inside single quotes, after a backslash, and before a
+blank,
+.Ql = ,
+.Ql \&( ,
+a closing double quote or the end of the line.
+The expanded line is shown before it runs.
+On by default in an interactive shell.
 .It Fl h , Fl o Ar trackall
 Remember the location of commands as they are first run.
 .It Fl i , Fl o Ar interactive

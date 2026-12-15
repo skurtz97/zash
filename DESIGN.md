@@ -1006,8 +1006,10 @@ interactive shell?"
   understands four ANSI sequences. There is no terminfo or curses
   dependency. The line is drawn on one row that scrolls sideways, and is
   redrawn in a single `write()` per key. It provides emacs-style motion,
-  kill and yank keys, `^R` incremental search, `^X^E` external `$EDITOR`
-  editing, and Tab completion.
+  kill and yank keys, `^R` incremental search, `^X^E` (`edit-command-line`)
+  editing in `$VISUAL` or `$EDITOR`, bracketed paste (pasted newlines
+  stay in the line until Enter), and Tab completion. History expansion
+  (`set -H`), `PROMPT_COMMAND` and `HISTCONTROL=ignorespace` follow bash.
   UTF-8 is handled as far as single-width characters.
 - Prompt width (`esc_seq_len()` in `interact.c`). A prompt is measured by
   skipping the sequences a terminal understands, so that colour and
