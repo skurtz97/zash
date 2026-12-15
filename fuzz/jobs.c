@@ -71,6 +71,23 @@ size_t sys_stack_size(void) {
     abort();
 }
 
+/** @brief Allocate one heap job for fuzzing (builtin_jobs may free done jobs).
+ */
+static job *make_job(int id, pid_t pgid, proc p, const char *text, job *next) {
+    job *j = xmalloc(sizeof *j);
+    proc *pp = xmalloc(sizeof *pp);
+    *pp = p;
+    *j = (job){
+        .next = next,
+        .id = id,
+        .pgid = pgid,
+        .procs = pp,
+        .nprocs = 1,
+        .text = xstrdup(text),
+    };
+    return j;
+}
+
 /** @brief Fuzzer entry point. */
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size);
 
@@ -87,28 +104,13 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     buf[len] = '\0';
 
     /* Seed three representative jobs (running, stopped, done). */
-    proc p1 = {.pid = 1001, .done = false, .stopped = false};
-    proc p2 = {.pid = 1002, .sig = SIGSTOP, .done = false, .stopped = true};
-    proc p3 = {.pid = 1003, .status = 0, .done = true, .stopped = false};
-    job j3 = {.next = nullptr,
-              .id = 3,
-              .pgid = 1003,
-              .procs = &p3,
-              .nprocs = 1,
-              .text = "make check"};
-    job j2 = {.next = &j3,
-              .id = 2,
-              .pgid = 1002,
-              .procs = &p2,
-              .nprocs = 1,
-              .text = "vi notes.txt"};
-    job j1 = {.next = &j2,
-              .id = 1,
-              .pgid = 1001,
-              .procs = &p1,
-              .nprocs = 1,
-              .text = "sleep 60 | cat"};
-    job_list = &j1;
+    job *j3 = make_job(3, 1003, (proc){.pid = 1003, .status = 0, .done = true},
+                       "make check", nullptr);
+    job *j2 =
+        make_job(2, 1002, (proc){.pid = 1002, .sig = SIGSTOP, .stopped = true},
+                 "vi notes.txt", j3);
+    job *j1 = make_job(1, 1001, (proc){.pid = 1001}, "sleep 60 | cat", j2);
+    job_list = j1;
 
     out1 = (output){.fd = OUT_MEM};
     out2.fd = -1;
@@ -142,7 +144,7 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     }
     exc_handler = prev;
 
-    job_list = nullptr;
+    jobs_forget();
     free(out1.buf);
     out1 = (output){.fd = -1};
     arena_release(&scratch, smark);
