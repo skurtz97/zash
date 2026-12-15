@@ -1,0 +1,19 @@
+llo.world|llo|world|wo|ello.worl||||
+llo.wor|rld
+a-b.c|a-b-c|X.b.c|a.b.X|ab.c|abc|a.Z
+^a.b.c|a.b.c$|a.b.c|a.b.c|a.b.c|a.b.c
+bbbbbb|xxx||qqq|aaa
+a+b+c|a-b-c|a-
+<a:b>
+<a_ _b>
+cb dd|cb|dd|ab cb|3
+[aX]
+[cX]
+[dd]
+ab cb YY
+z|dd|cb||unset
+name=val
+bad-name=2
+negative=2
+nounset=2
+[status 0]

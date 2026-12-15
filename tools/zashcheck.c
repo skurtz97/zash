@@ -334,8 +334,15 @@ static void walk_parts(const wpart *p, int line, bool glob) {
                 ((pm->nlen == 6 && !memcmp(pm->name, "RANDOM", 6)) ||
                  (pm->nlen == 7 && !memcmp(pm->name, "SECONDS", 7))))
                 report(line, LACKS_POSIX, "$RANDOM or $SECONDS");
-            bool pattern = pm->op >= PS_TRIML && pm->op <= PS_TRIMRR;
+            if (pm->op == PS_SUBSTR)
+                report(line, LACKS_BOTH, "${x:offset:length}");
+            else if (pm->op >= PS_REPL)
+                report(line, LACKS_BOTH, "${x/pattern/replacement}");
+            if (pm->indirect)
+                report(line, LACKS_BOTH, "${!x}, an indirect expansion");
+            bool pattern = pm->op >= PS_TRIML && pm->op != PS_SUBSTR;
             walk_parts(pm->arg, line, pattern);
+            walk_parts(pm->arg2, line, false);
             break;
         }
         case P_CMDSUB:

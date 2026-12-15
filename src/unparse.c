@@ -73,20 +73,43 @@ static void put_dq_word(strbuf *sb, const wpart *p) {
  */
 static void put_param(strbuf *sb, const param *pm, bool dq) {
     static const char *const ops[] = {
-        [PS_MINUS] = "-", [PS_EQUAL] = "=",   [PS_QUESTION] = "?",
-        [PS_PLUS] = "+",  [PS_TRIML] = "#",   [PS_TRIMLL] = "##",
-        [PS_TRIMR] = "%", [PS_TRIMRR] = "%%",
+        [PS_MINUS] = "-",  [PS_EQUAL] = "=",    [PS_QUESTION] = "?",
+        [PS_PLUS] = "+",   [PS_TRIML] = "#",    [PS_TRIMLL] = "##",
+        [PS_TRIMR] = "%",  [PS_TRIMRR] = "%%",  [PS_SUBSTR] = ":",
+        [PS_REPL] = "/",   [PS_REPLALL] = "//", [PS_REPLL] = "/#",
+        [PS_REPLR] = "/%",
     };
     sb_putc(sb, '$');
-    if (pm->op == PS_NORMAL && (pm->type != PT_POS || pm->nlen == 1)) {
+    if (pm->op == PS_NORMAL && !pm->indirect &&
+        (pm->type != PT_POS || pm->nlen == 1)) {
         sb_put(sb, pm->name, pm->nlen);
         return;
     }
     sb_putc(sb, '{');
     if (pm->op == PS_LENGTH)
         sb_putc(sb, '#');
+    if (pm->indirect)
+        sb_putc(sb, '!');
     sb_put(sb, pm->name, pm->nlen);
-    if (pm->op != PS_NORMAL && pm->op != PS_LENGTH) {
+    if (pm->op == PS_SUBSTR) {
+        /* The offset and length are arithmetic text, written as read. */
+        sb_putc(sb, ':');
+        put_parts(sb, pm->arg, true);
+        if (pm->arg2) {
+            sb_putc(sb, ':');
+            put_parts(sb, pm->arg2, true);
+        }
+    } else if (pm->op >= PS_REPL) {
+        sb_puts(sb, ops[pm->op]);
+        put_parts(sb, pm->arg, false);
+        if (pm->arg2) {
+            sb_putc(sb, '/');
+            if (dq)
+                put_dq_word(sb, pm->arg2);
+            else
+                put_parts(sb, pm->arg2, false);
+        }
+    } else if (pm->op != PS_NORMAL && pm->op != PS_LENGTH) {
         if (pm->colon)
             sb_putc(sb, ':');
         sb_puts(sb, ops[pm->op]);

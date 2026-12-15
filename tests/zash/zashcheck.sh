@@ -21,3 +21,7 @@ echo "syntax error: $?"
 echo "missing: $?"
 "$C" -t bogus 2>/dev/null
 echo "usage: $?"
+
+# bash and ksh93 parameter expansions that /bin/sh lacks.
+printf 'echo ${v:1:2} "${v//a/b}" ${v/#a} ${!p}\n' | "$C"
+echo "bash expansions: $?"

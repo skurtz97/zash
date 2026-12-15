@@ -67,6 +67,11 @@ typedef enum param_op : uint8_t {
     PS_TRIMLL,   /**< `${x##w}` */
     PS_TRIMR,    /**< `${x%w}` */
     PS_TRIMRR,   /**< `${x%%w}` */
+    PS_SUBSTR,   /**< `${x:off}`, `${x:off:len}` */
+    PS_REPL,     /**< `${x/p/r}`: the first match */
+    PS_REPLALL,  /**< `${x//p/r}`: every match */
+    PS_REPLL,    /**< `${x/#p/r}`: a match at the start */
+    PS_REPLR,    /**< `${x/%p/r}`: a match at the end */
 } param_op;
 
 /**
@@ -77,10 +82,14 @@ typedef struct param {
     size_t nlen;
     param_type type;
     param_op op;
-    bool colon;   /**< the ":" form: treat empty as unset */
+    bool colon;    /**< the ":" form: treat empty as unset */
+    bool indirect; /**< `${!x}`: the value names the parameter to use */
+    bool rare;     /**< indirect, or an operator from PS_SUBSTR on: one test
+                    *   keeps them off the common path */
     char special; /**< PT_SPECIAL: one of @ * # ? - $ ! */
     int pos;      /**< PT_POS */
-    wpart *arg;
+    wpart *arg;   /**< the word, pattern or offset */
+    wpart *arg2;  /**< the replacement or length, or nullptr */
 } param;
 
 /**
