@@ -938,6 +938,7 @@ nothing measurable. Concretely:
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
 | `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
 | `base#number` | bash, ksh93 | 2 to 64, digits `0-9` `a-z` `A-Z` `@` `_` |
+| `${v:off:len}`, `${v/p/r}`, `${v//p/r}`, `${v/#p/r}`, `${v/%p/r}`, `${!v}` | bash, ksh93 | in bytes, as `${#v}` is; `${@:o:n}` slices `$0 $1 ...`; `${!v}` follows a name, a number or a special parameter |
 | `pushd`, `popd`, `dirs` | bash | the zopen `.depsenv` of every package uses them when `type echo` reads as bash's and `[[ ]]` works; without them zash re-sourced the same `.env` forever |
 
 ### Deferred or declined
@@ -947,8 +948,8 @@ nothing measurable. Concretely:
   measured first.
 - Co-processes (`|&`, `print -p`). (Extended globbing, once listed
   here, is implemented: `pattern.c`.)
-- ksh93 and bash extras: associative arrays, `${v/pat/repl}`,
-  `${v:off:len}`, floating point, process substitution.
+- ksh93 and bash extras: associative arrays, floating point, process
+  substitution.
 - A `tso` builtin. Measured on z/OS 3.1, `tsocmd` runs a TSO/E command
   in under 0.02 s with no CPU recorded (it is not a 64-bit LE program, so
   it pays no 28 ms start), and keeps the command's return code where
