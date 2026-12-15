@@ -1,5 +1,5 @@
 # Tests for complete builtin (with ZOAU defaults), steplib, and withdd.
-Z=${ZASH:-$TESTS/../zash}
+Z=${TSH:-$TESTS/../zash}
 
 # 1. Built-in ZOAU dataset completions
 complete -p dcp dls dgrep
