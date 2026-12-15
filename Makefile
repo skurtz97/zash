@@ -742,15 +742,19 @@ fuzz-read: fuzz/read.c src/builtin.c src/printf.c src/var.c src/alias.c src/util
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
 	    -fno-sanitize-recover=all -o $@ fuzz/read.c src/printf.c src/var.c src/alias.c src/util.c
 
+fuzz-trap: fuzz/trap.c src/trap.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/trap.c src/trap.c src/util.c
+
 fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand \
       fuzz-zashfmt fuzz-zashcheck fuzz-test fuzz-cond fuzz-interact \
-      fuzz-complete fuzz-edit fuzz-builtins fuzz-history fuzz-read
+      fuzz-complete fuzz-edit fuzz-builtins fuzz-history fuzz-read fuzz-trap
 	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern fuzz/corpus/parser \
 	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand \
 	    fuzz/corpus/zashfmt fuzz/corpus/zashcheck fuzz/corpus/test \
 	    fuzz/corpus/cond fuzz/corpus/interact fuzz/corpus/complete \
 	    fuzz/corpus/edit fuzz/corpus/builtins fuzz/corpus/history \
-	    fuzz/corpus/read
+	    fuzz/corpus/read fuzz/corpus/trap
 	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/mvsfmt
 	./fuzz-pattern -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/pattern
 	./fuzz-parser -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/parser
@@ -767,6 +771,7 @@ fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand \
 	./fuzz-builtins -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/builtins
 	./fuzz-history -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/history
 	./fuzz-read -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/read
+	./fuzz-trap -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/trap
 
 # Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
 cbmc:
