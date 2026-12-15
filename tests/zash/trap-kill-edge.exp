@@ -1,5 +1,6 @@
-kill-l-list=ok
-kill-l-term=ok
+kill-l-HUP=ok
+kill-l-INT=ok
+kill-l-TERM=ok
 kill-l-130=INT
 kill-l-bad=2
 kill-noargs=2

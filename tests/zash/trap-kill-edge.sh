@@ -1,15 +1,13 @@
 # trap and kill edge cases: kill -l, bad pid/usage, trap -p bad signal, numeric reset.
 
-# kill -l lists known signals (at least HUP, INT, TERM).
-sigs=$(kill -l)
-case " $sigs " in
-    *" HUP "*|*" INT "*) echo "kill-l-list=ok" ;;
-    *) echo "kill-l-list=fail:$sigs" ;;
-esac
-case " $sigs " in
-    *" TERM "*) echo "kill-l-term=ok" ;;
-    *) echo "kill-l-term=fail" ;;
-esac
+# kill -l lists known signals: HUP, INT and TERM must each be there.
+sigs=" $(kill -l | tr '\n' ' ') "
+for s in HUP INT TERM; do
+    case $sigs in
+        *" $s "*) echo "kill-l-$s=ok" ;;
+        *) echo "kill-l-$s=missing" ;;
+    esac
+done
 
 # kill -l with status > 128 and bad signal.
 echo "kill-l-130=$(kill -l 130)"
