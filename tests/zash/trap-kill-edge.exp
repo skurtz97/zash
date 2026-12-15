@@ -1,0 +1,14 @@
+kill-l-list=ok
+kill-l-term=ok
+kill-l-130=INT
+kill-l-bad=2
+kill-noargs=2
+kill-badpid=1
+kill-self=0
+kill-zero=0
+kill-badsig=2
+trap -- 'echo bye' EXIT
+trap-p-bad=1
+after-reset:
+trap -- 'echo parent-exit' EXIT
+[status 0]
