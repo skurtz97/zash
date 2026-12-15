@@ -1219,6 +1219,10 @@ terminal that is the default (`jobs.c`).
   shared-address-space surprises unless the user opts in (e.g. for
   `alloc`/`free`).
 - Is `read` from a pipe worth optimising beyond one byte per `read()`?
+  **Decided: keep 1-byte reads on pipes.** Regular (seekable) files
+  already buffer 512 bytes with `lseek()` pushback (`src/builtin.c`),
+  while buffering an unseekable pipe would consume bytes past the
+  delimiter and break POSIX `read a; cat` on shared stdin.
 - Should an interactive shell predefine the Korn aliases (`history`,
   `r`)? At present nothing is predefined, so the alias table stays empty
   unless the user fills it.
