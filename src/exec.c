@@ -23,6 +23,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#ifdef ZASH_FUZZ
+bool fuzz_step_limit(void);
+#endif
+
 #include "expand.h"
 #include "interact.h"
 #include "parser.h"
@@ -596,6 +600,10 @@ void exec_init(void) {
  * @brief fork() a copy of the shell, returning -1 on failure without raising.
  */
 static pid_t fork_shell_try(void) {
+#ifdef ZASH_FUZZ
+    errno = EAGAIN;
+    return -1;
+#else
     flush_all();
     (void)shell_pid(); /* fix $$ before the pid changes */
     pid_t pid = fork();
@@ -615,6 +623,7 @@ static pid_t fork_shell_try(void) {
             job_add_proc(job_launching, pid);
     }
     return pid;
+#endif
 }
 
 /**
@@ -751,6 +760,12 @@ static int exec_error(const char *name, int errnum) {
  * @brief Replace the shell with a program.  Does not return.
  */
 [[noreturn]] static void exec_path(const char *path, char **argv, char **envp) {
+#ifdef ZASH_FUZZ
+    (void)path;
+    (void)argv;
+    (void)envp;
+    exit_shell(127);
+#else
     flush_all();
     trap_reset_exec(); /* not trap_reset_child: see below, a failed exec runs
                         * the EXIT trap */
@@ -764,6 +779,7 @@ static int exec_error(const char *name, int errnum) {
     int status = exec_error(argv[0], errno);
     flush_all();
     exit_shell(status); /* runs the EXIT trap */
+#endif
 }
 
 /**
@@ -806,6 +822,11 @@ void shell_exec(char **argv, char **envp) {
  * @return The status to report if the exec did not happen.
  */
 int shell_exec_try(char **argv, char **envp) {
+#ifdef ZASH_FUZZ
+    (void)argv;
+    (void)envp;
+    return 127;
+#else
     const char *path = exec_lookup(argv);
     if (!path)
         return exec_error(argv[0], ENOENT);
@@ -818,6 +839,7 @@ int shell_exec_try(char **argv, char **envp) {
             execve(nv[0], nv, envp);
     }
     return exec_error(argv[0], errno);
+#endif
 }
 
 /**
@@ -2826,6 +2848,10 @@ static int eval_subshell(node *n, unsigned flags) {
 int eval_node(node *n, unsigned flags) {
     if (!n)
         return exitstatus = 0;
+#ifdef ZASH_FUZZ
+    if (fuzz_step_limit())
+        exc_raise(EXC_ERROR);
+#endif
     if (opt.noexec && !opt.interactive)
         return exitstatus;
 
