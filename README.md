@@ -71,7 +71,7 @@ show on the POSIX test corpus.
    by using `spawn()` instead of `fork()` and by not creating a process at
    all for builtins, even in pipelines and command substitutions.
 3. Interactive comfort that is free for scripts: job control, tab
-   completion for files and commands, history, emacs- and vi-style
+   completion for files and commands, history, and emacs-style line
    editing. The keys are bash's, and `bind '^[[H'=beginning-of-line`
    moves one in the BSD shells' notation. The editor is built in, with
    no terminfo or curses dependency, and a non-interactive shell never
@@ -298,7 +298,7 @@ code in one small file. That is what makes the Linux tooling useful.
 
 On Linux the shell is feature-complete for its first release: the
 scripting core, the FreeBSD and Korn extensions, job control, and the
-interactive layer (built-in editor with emacs and vi modes, completion,
+interactive layer (built-in emacs-style editor, completion,
 history and `fc`). It builds warning-free with Clang as
 C23 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 

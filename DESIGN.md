@@ -150,7 +150,7 @@ One directory, one module per file, each with a narrow header.
 | `builtin_ext.c` | `print`, `whence`, `typeset`, `let`, `setvar`, `ulimit` |
 | `interact.c`, `interact.h` | prompts and reading lines from a terminal |
 | `history.c` | history list, `HISTFILE`, `fc` |
-| `edit_builtin.c` | the built-in line editor (emacs and vi modes) |
+| `edit_builtin.c` | the built-in emacs-style line editor |
 | `complete.c` | completion candidates for the built-in editor |
 | `mvsfmt.c`, `mvsfmt.h` | big-endian decoders for IGGCSI00, PDS directories, TIOT, and EBCDIC/ASCII helpers |
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O) |
@@ -934,7 +934,7 @@ nothing measurable. Concretely:
 | `[[ ]]` | ksh | own parser and evaluator (`cond.c`), about 27% fewer instructions than `[ ]` |
 | `time [-p]` | ksh, POSIX | keyword, shell and children CPU split |
 | `command` on special builtins | POSIX | errors inside become the status instead of exiting, as in dash, bash and ksh93 |
-| `set -o` `notify trackall nolog ignoreeof emacs vi` | both | the first three are accepted and have no effect |
+| `set -o` `notify trackall nolog ignoreeof emacs vi` | both | `notify`, `trackall`, `nolog` and `vi` are accepted and have no effect |
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
 | `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
 | `base#number` | bash, ksh93 | 2 to 64, digits `0-9` `a-z` `A-Z` `@` `_` |
@@ -1005,10 +1005,9 @@ interactive shell?"
 - The built-in editor (`edit_builtin.c`) needs only a terminal that
   understands four ANSI sequences. There is no terminfo or curses
   dependency. The line is drawn on one row that scrolls sideways, and is
-  redrawn in a single `write()` per key. Emacs mode has the usual motion,
-  kill and yank keys, `^R` incremental search and Tab completion. Vi mode
-  has insert and command modes with counts, the common motions, `d c y`
-  with motions, `x X r ~ D C S p P u`, history with `k j G / ? n N`.
+  redrawn in a single `write()` per key. It provides emacs-style motion,
+  kill and yank keys, `^R` incremental search, `^X^E` external `$EDITOR`
+  editing, and Tab completion.
   UTF-8 is handled as far as single-width characters.
 - Prompt width (`esc_seq_len()` in `interact.c`). A prompt is measured by
   skipping the sequences a terminal understands, so that colour and
@@ -1153,7 +1152,7 @@ terminal that is the default (`jobs.c`).
 8. Security hardening and documentation (done; see
    [SECURITY.md](SECURITY.md)):
    - `FD_CLOEXEC` fallback in `sys_open()` on z/OS, `O_NOFOLLOW` +
-     `fstat()` ownership check + 1 MiB cap in vi-mode `edit_read_tmp()`,
+     `fstat()` ownership check + 1 MiB cap in `edit_read_tmp()`,
      pipe descriptor cleanup on `fork()` failure in `forkless_need_fork()`,
      1 MiB width/precision cap in `src/printf.c`, and clean signal/fd
      isolation in `tests/tools/runtest.c`.
@@ -1218,8 +1217,6 @@ terminal that is the default (`jobs.c`).
   shared-address-space surprises unless the user opts in (e.g. for
   `alloc`/`free`).
 - Is `read` from a pipe worth optimising beyond one byte per `read()`?
-- Should a vi-mode user get `v` (edit the line in `$EDITOR`) and `.`
-  (repeat)? They are the two commonly used vi keys still missing.
 - Should an interactive shell predefine the Korn aliases (`history`,
   `r`)? At present nothing is predefined, so the alias table stays empty
   unless the user fills it.
