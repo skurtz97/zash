@@ -38,6 +38,11 @@ int eval_string(const char *s, unsigned flags) {
     (void)flags;
     return 0;
 }
+char *hist_edit_line(const char *line, size_t len) {
+    (void)line;
+    (void)len;
+    return nullptr;
+}
 void jobs_notify(void) {
 }
 int jobs_stopped(void) {

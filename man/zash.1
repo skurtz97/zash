@@ -88,6 +88,18 @@ Exit when a command fails (see
 .Sx EXIT STATUS ) .
 .It Fl E , Fl o Ar emacs
 Start the line editor in emacs mode.
+.Ql ^X^E
+edits the line in
+.Ev VISUAL ,
+else
+.Ev EDITOR ,
+else
+.Ev FCEDIT ,
+else
+.Xr vi 1 ,
+and runs the result.
+Pasted text is inserted as it is, newlines included, on terminals that
+mark a paste (bracketed paste), so nothing pasted runs until Enter.
 .It Fl f , Fl o Ar noglob
 Do not perform pathname expansion.
 .It Fl h , Fl o Ar trackall

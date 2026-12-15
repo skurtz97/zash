@@ -62,7 +62,9 @@ enum : int {
     K_DELETE = 262,
     K_WORD_LEFT = 263,
     K_WORD_RIGHT = 264,
-    K_META = 0x1000, /**< Added to a byte: ESC followed by that byte. */
+    K_PASTE = 265,     /**< ESC [200~: bracketed paste begins */
+    K_EDIT_LINE = 266, /**< edit the line in an editor (^X^E) */
+    K_META = 0x1000,   /**< Added to a byte: ESC followed by that byte. */
 };
 
 /** @brief Everything the editor knows about the line being edited. */
@@ -91,6 +93,10 @@ static editor ed;
 
 /* ---- terminal -------------------------------------------------------- */
 
+static void ob_putc(char c);
+static void ob_puts(const char *s);
+static void ob_flush(void);
+
 /**
  * @brief Can lines be edited on this terminal?
  * @return true if stdin and stderr are terminals and TERM is not "dumb".
@@ -117,13 +123,22 @@ static void raw_on(void) {
     t.c_iflag &= ~(tcflag_t)(IXON | ICRNL | INLCR);
     t.c_cc[VMIN] = 1;
     t.c_cc[VTIME] = 0;
-    if (tcsetattr(0, TCSADRAIN, &t) == 0)
+    if (tcsetattr(0, TCSADRAIN, &t) == 0) {
         ed.raw = true;
+        /* Bracketed paste: the terminal marks pasted text, so a pasted
+         * newline is part of the line and does not run it. */
+        ob_putc(CH_ESC);
+        ob_puts("[?2004h");
+        ob_flush();
+    }
 }
 
 /** @brief Give the terminal back the modes it had before raw_on(). */
 static void raw_off(void) {
     if (ed.raw) {
+        ob_putc(CH_ESC);
+        ob_puts("[?2004l");
+        ob_flush();
         tcsetattr(0, TCSADRAIN, &ed.saved);
         ed.raw = false;
     }
@@ -453,6 +468,7 @@ static const struct {
     {"delete-word-backward", CH_CTRL_W},
     {"delete-word-forward", K_META + 'd'},
     {"down-history", CH_CTRL_N},
+    {"edit-command-line", K_EDIT_LINE},
     {"end-of-line", CH_CTRL_E},
     {"forward-char", CH_CTRL_F},
     {"forward-word", K_WORD_RIGHT},
@@ -675,6 +691,9 @@ static int read_key(void) {
             break;
         case 3:
             k = K_DELETE;
+            break;
+        case 200:
+            k = K_PASTE;
             break;
         default:
             k = 0;
@@ -915,6 +934,88 @@ static void interrupted(void) {
  * @param k The key.
  * @return true if the line is to be accepted.
  */
+/**
+ * @brief Insert pasted text, up to the terminal's ESC [201~.
+ *
+ * Every byte goes in as it is, a newline included, so that nothing runs
+ * until Enter; a carriage return, which is what most terminals paste for
+ * a line end, becomes a newline. A paste that never ends stops at end of
+ * input or an interruption.
+ */
+static void paste(void) {
+    static const char endmark[] = {CH_ESC, '[', '2', '0', '1', '~'};
+    char buf[256];
+    size_t n = 0;
+    size_t matched = 0;
+    for (;;) {
+        int c = read_byte();
+        if (c < 0)
+            break;
+        if ((char)c == endmark[matched]) {
+            if (++matched == sizeof endmark)
+                break;
+            continue;
+        }
+        /* A partial end mark was text after all. */
+        for (size_t i = 0; i < matched; i++) {
+            if (n == sizeof buf) {
+                insert(buf, n);
+                n = 0;
+            }
+            buf[n++] = endmark[i];
+        }
+        matched = (char)c == endmark[0] ? 1 : 0;
+        if (matched)
+            continue;
+        if (c == '\r')
+            c = '\n';
+        else if (c == '\n' && n && buf[n - 1] == '\n')
+            continue; /* the \n of a pasted \r\n */
+        if (n == sizeof buf) {
+            insert(buf, n);
+            n = 0;
+        }
+        buf[n++] = (char)c;
+    }
+    insert(buf, n);
+}
+
+/**
+ * @brief `^X^E`: edit the line in VISUAL or EDITOR, then run it.
+ *
+ * The parser is in the middle of reading this line, so its state is put
+ * aside while the editor command is parsed and run.
+ *
+ * @return true if the edited text replaced the line and should run.
+ */
+static bool edit_in_editor(void) {
+    ob_puts("\n");
+    ob_flush();
+    raw_off();
+    alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
+    parser_save(pstate);
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    char *volatile text = nullptr;
+    volatile int caught = 0;
+    if (setjmp(jl.buf) == 0) {
+        exc_catch(&jl);
+        text = hist_edit_line(ed.buf, ed.len);
+    } else {
+        caught = exc_code;
+    }
+    exc_handler = prev;
+    parser_restore(pstate);
+    if (caught == EXC_EXIT)
+        exc_raise(EXC_EXIT);
+    raw_on();
+    if (!text)
+        return false;
+    set_line(text);
+    free(text);
+    return true;
+}
+
 static bool edit_key(int k) {
     if (k != '\t')
         pager_clear();
@@ -922,6 +1023,15 @@ static bool edit_key(int k) {
     case '\r':
     case '\n':
         return true;
+    case K_PASTE:
+        paste();
+        break;
+    case K_EDIT_LINE:
+        return edit_in_editor();
+    case CH_CTRL_X:
+        if (read_key() == CH_CTRL_E)
+            return edit_in_editor();
+        break;
     case CH_CTRL_A:
     case K_HOME:
         ed.pos = 0;

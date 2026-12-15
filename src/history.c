@@ -344,36 +344,40 @@ static int fc_substitute(const char *old_new, const char *first) {
 }
 
 /**
- * @brief Edit history entries in an editor and run the result.
- * @param editor The editor command.
- * @param lo     First index.
- * @param hi     Last index (may be less than `lo`: reverse order).
- * @return The exit status of the edited commands. 1 if editing failed.
+ * @brief Let the user edit text in an editor.
+ *
+ * The text goes to a temporary file (tagged IBM-1047 on z/OS), the editor
+ * is run on it as `editor 'file'`, and the file is read back.
+ *
+ * @param editor The editor command, which the shell parses.
+ * @param text   The text.
+ * @param len    Its length.
+ * @param who    Prefix for messages: "fc" or "edit".
+ * @param status Receives the editor's exit status.
+ * @return The edited text without trailing newlines, on the heap; nullptr
+ *         if it could not be made or the editor failed (then a message
+ *         was printed or `*status` is nonzero).
  */
-static int fc_edit(const char *editor, int lo, int hi) {
+static char *edit_text(const char *editor, const char *text, size_t len,
+                       const char *who, int *status) {
+    *status = 1;
     char file[PATH_MAX];
     int fd = sh_tmpfile(var_get("TMPDIR"), "zash-fc.", file, sizeof file);
     if (fd < 0) {
-        sh_warn("fc: cannot create a temporary file: %s", strerror(errno));
-        return 1;
+        sh_warn("%s: cannot create a temporary file: %s", who, strerror(errno));
+        return nullptr;
     }
     if (SYS_MVS)
         sys_tmp_tag(fd);
     char buf[1024];
     output o = {buf, 0, sizeof buf, fd, 0};
-    int step = lo <= hi ? 1 : -1;
-    for (int i = lo;; i += step) {
-        out_puts(&o, hist[i]);
-        out_putc(&o, '\n');
-        if (i == hi)
-            break;
-    }
+    out_write(&o, text, len);
     out_flush(&o);
     if (o.err) {
         close(fd);
         unlink(file);
-        sh_warn("fc: write error: %s", strerror(o.err));
-        return 1;
+        sh_warn("%s: write error: %s", who, strerror(o.err));
+        return nullptr;
     }
     close(fd);
 
@@ -383,20 +387,67 @@ static int fc_edit(const char *editor, int lo, int hi) {
     out_quote(&cmd, file); /* TMPDIR may hold a space or a `$` */
     out_write(&cmd, "", 1);
     int caught;
-    int status = eval_string_caught(cmd.buf, &caught);
+    *status = eval_string_caught(cmd.buf, &caught);
     free(cmd.buf);
     if (caught) {
         unlink(file);
         exc_raise(caught);
     }
-    size_t len = 0;
-    char *text = status == 0 ? read_file(file, &len, 0) : nullptr;
+    size_t n = 0;
+    char *edited = *status == 0 ? read_file(file, &n, 0) : nullptr;
     unlink(file);
+    if (edited) {
+        while (n && edited[n - 1] == '\n')
+            edited[--n] = '\0';
+    }
+    return edited;
+}
+
+/**
+ * @brief Edit the line being typed in an editor (`^X^E`).
+ *
+ * The editor is VISUAL, else EDITOR, else FCEDIT, else `vi`.
+ *
+ * @return The edited text on the heap, or nullptr if the editor failed.
+ */
+char *hist_edit_line(const char *line, size_t len) {
+    const char *editor = var_get("VISUAL");
+    if (!editor || !*editor)
+        editor = var_get("EDITOR");
+    if (!editor || !*editor)
+        editor = var_get("FCEDIT");
+    if (!editor || !*editor)
+        editor = "vi";
+    int status;
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    sb_put(&sb, line, len);
+    sb_putc(&sb, '\n');
+    return edit_text(editor, sb_cstr(&sb), sb.len, "edit", &status);
+}
+
+/**
+ * @brief Edit history entries in an editor and run the result.
+ * @param editor The editor command.
+ * @param lo     First index.
+ * @param hi     Last index (may be less than `lo`: reverse order).
+ * @return The exit status of the edited commands. 1 if editing failed.
+ */
+static int fc_edit(const char *editor, int lo, int hi) {
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    int step = lo <= hi ? 1 : -1;
+    for (int i = lo;; i += step) {
+        sb_puts(&sb, hist[i]);
+        sb_putc(&sb, '\n');
+        if (i == hi)
+            break;
+    }
+    int status;
+    char *text = edit_text(editor, sb_cstr(&sb), sb.len, "fc", &status);
     if (!text)
         return status ? status : 1;
-    while (len && text[len - 1] == '\n')
-        text[--len] = '\0';
-    status = len ? hist_run(text) : 0;
+    status = *text ? hist_run(text) : 0;
     free(text);
     return status;
 }

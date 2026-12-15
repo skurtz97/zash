@@ -101,6 +101,19 @@ static const char *const fake_hist[] = {
 int hist_count(void) {
     return (int)ARRAY_LEN(fake_hist);
 }
+/* ^X^E: the editor "returns" a fixed command, so the replace-and-run path
+ * is reached. */
+char *hist_edit_line(const char *line, size_t len) {
+    (void)line;
+    (void)len;
+    return xstrdup("echo edited");
+}
+void parser_save(void *state) {
+    (void)state;
+}
+void parser_restore(const void *state) {
+    (void)state;
+}
 const char *hist_entry(int index) {
     if (index < 0 || index >= (int)ARRAY_LEN(fake_hist))
         return nullptr;
