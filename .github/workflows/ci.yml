@@ -104,8 +104,8 @@ jobs:
       - name: Run CBMC bounded model checking
         run: make cbmc CC="$CC"
 
-  sanitizers-and-fuzz:
-    name: ASan/UBSan/LSan and libFuzzer
+  sanitizers:
+    name: ASan, UBSan, and LSan
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -129,12 +129,36 @@ jobs:
       - name: Run test suite under ASan + UBSan + LSan
         run: make asan CC="$CC"
 
-      - name: Smoke-fuzz all 12 libFuzzer targets
-        run: make fuzz FUZZTIME=5 CC="$CC"
+  fuzz:
+    name: libFuzzer (17 targets)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Clang 19+ (C23 constexpr)
+        run: |
+          cc=""
+          for c in clang-21 clang-20 clang-19; do
+            if command -v "$c" >/dev/null 2>&1; then
+              cc="$c"
+              break
+            fi
+          done
+          if [ -z "$cc" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev
+            cc="clang-19"
+          fi
+          echo "CC=$cc" >> "$GITHUB_ENV"
+
+      - name: Smoke-fuzz all 17 libFuzzer targets (ASan + UBSan + LSan)
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+        run: make -j"$(nproc)" fuzz FUZZTIME=3 CC="$CC"
 
   mirror:
     name: Mirror to git.abendless.com
-    needs: [build-and-test, static-and-formal, sanitizers-and-fuzz]
+    needs: [build-and-test, static-and-formal, sanitizers, fuzz]
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) &&

@@ -32,4 +32,7 @@ $
 $ echo st=$?
 st=130
 $ 
+$ echo cap-ok
+cap-ok
+$ 
 [status 0]

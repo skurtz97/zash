@@ -173,6 +173,11 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     char *line = edit_readline(prompt, &len);
     (void)line;
 
+    free(ed.kill);
+    ed.kill = nullptr;
+    ed.kill_len = 0;
+    nbind = 0;
+
     arena_release(&scratch, smark);
     return 0;
 }
