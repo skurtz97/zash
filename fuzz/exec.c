@@ -422,16 +422,24 @@ void builtin_cd_isolated(int argc, char **argv, int *status) {
     exc_raise(EXC_EXIT);
 }
 
-/** @brief Free all functions and cached paths added to ctab during a run. */
+/** @brief Free all functions, cached paths, and non-builtin ctab entries. */
 static void ctab_reset_funcs(void) {
     for (size_t i = 0; i < CTAB_SIZE; i++) {
-        for (cmdent *e = ctab[i]; e; e = e->next) {
+        cmdent **pp = &ctab[i];
+        while (*pp) {
+            cmdent *e = *pp;
             if (e->fn) {
                 func_unref(e->fn);
                 e->fn = nullptr;
             }
             free(e->path);
             e->path = nullptr;
+            if (!e->bi) {
+                *pp = e->next;
+                free(e);
+            } else {
+                pp = &e->next;
+            }
         }
     }
 }
@@ -498,6 +506,8 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     scope_unwind(top_scope);
     arith_unwind();
     ctab_reset_funcs();
+    char *unalias_all[] = {"unalias", "-a", nullptr};
+    (void)builtin_unalias(2, unalias_all);
     free(out1.buf);
     out1 = (output){.fd = -1};
     arena_release(&scratch, smark);
