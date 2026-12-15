@@ -16,4 +16,7 @@ name=val
 bad-name=2
 negative=2
 nounset=2
+no-bg=2
+none||
+bang=set
 [status 0]

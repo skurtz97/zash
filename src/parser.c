@@ -427,9 +427,13 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
     param *pm = nullptr;
     int c = pgetc_bnl();
     if (c == '!') {
-        /* ${!name} is indirect; ${!} and ${!:-x} are $! itself. */
+        /* ${!name} is indirect; ${!}, ${!:-x} and ${!?}, ${!-x}, ${!=x},
+         * ${!+x} are $! itself with an operator, as POSIX reads them
+         * (FreeBSD's expansion/question1.0 checks ${!?}), not an
+         * indirect $? or $-. */
         int c2 = pgetc_bnl();
-        if (c2 != '}' && (is_name_char(c2) || is_special_param(c2))) {
+        if (c2 != '}' && !strchr("?-=+", c2) &&
+            (is_name_char(c2) || is_special_param(c2))) {
             indirect = true;
             c = c2;
         } else {

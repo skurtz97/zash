@@ -25,3 +25,10 @@ echo "name=$name"
 (echo "${!v}") 2>/dev/null || echo bad-name=$?
 (v=abc; echo "${v:1:-3}") 2>/dev/null || echo negative=$?
 (set -u; echo "${!u}") 2>/dev/null || echo nounset=$?
+# ${!?}, ${!-w}, ${!=w} and ${!+w} are $! with an operator, as POSIX
+# reads them, not an indirect $? or $- (FreeBSD expansion/question1.0).
+(echo "${!?}") 2>/dev/null || echo no-bg=$?
+echo "${!-none}|${!+set}|"
+: &
+[ "${!?}" = "$!" ] && [ "${!-x}" = "$!" ] && echo "bang=${!+set}"
+wait
