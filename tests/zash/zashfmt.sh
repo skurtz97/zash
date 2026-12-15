@@ -97,3 +97,10 @@ for s in "$TESTS"/../bench/report.sh "$TESTS"/../bench/deploy.sh "$TESTS"/../ben
     fi
 done
 echo "idempotent=$ok"
+
+# 7. Trailing unescaped backslash at EOF without newline must not become \\\n
+out=$(printf '2<\\' | "$F")
+rc_bs=$?
+printf '%s' "$out" | "$F" >/dev/null
+rc_bs2=$?
+echo "eof-backslash=$rc_bs,$rc_bs2"

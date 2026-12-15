@@ -17,7 +17,7 @@ jobs:
     name: Build, z/OS lint, check, conform
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Select Clang 19+ (C23 constexpr)
         run: |
@@ -67,7 +67,7 @@ jobs:
     name: clang-tidy and CBMC
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Select Clang 19+ and install clang-tidy and CBMC
         run: |
@@ -108,7 +108,7 @@ jobs:
     name: ASan, UBSan, and LSan
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Select Clang 19+ (C23 constexpr)
         run: |
@@ -133,7 +133,7 @@ jobs:
     name: libFuzzer (21 targets)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Select Clang 19+ (C23 constexpr)
         run: |

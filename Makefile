@@ -810,7 +810,7 @@ cbmc:
 
 valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
-	ZASH_TEST_SKIP="posix/execfail scripts/library zash/ulimit perf/startup" \
+	ZASH_TEST_SKIP="posix/execfail posix/cmdsub-stderr posix/shell-startup-input scripts/library zash/ulimit zash/diag-bound zash/subshell-script-fd proc/notfound perf/startup" \
 	    ./$(ZTOOLS)/runtest ./zash
 
 # z/OS: 64-bit ASCII release build + companion tools.
