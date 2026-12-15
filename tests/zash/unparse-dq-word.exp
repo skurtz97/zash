@@ -1,0 +1,5 @@
+g() { echo "${x-c d}" "${x:-a\"b\$c\`d}" "${x+"$y" z}" "${x#'*'}" "${x%'a b'}"; }
+round-trip=ok
+c d a"b$c`d   
+*a b *a b Y z a b *
+[status 0]

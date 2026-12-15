@@ -45,11 +45,33 @@ static void put_lit(strbuf *sb, const char *s, size_t len, bool quoted) {
 static void put_parts(strbuf *sb, const wpart *p, bool raw);
 
 /**
+ * @brief Append the word of `"${x-word}"`, which is read with the rules of
+ *        the double quotes around it: single quotes there are literal, so
+ *        quoted text is written with backslashes instead.
+ */
+static void put_dq_word(strbuf *sb, const wpart *p) {
+    for (; p; p = p->next) {
+        if (p->kind != P_LIT || !p->quoted) {
+            wpart one = *p;
+            one.next = nullptr;
+            put_parts(sb, &one, false);
+            continue;
+        }
+        for (size_t i = 0; i < p->u.lit.len; i++) {
+            if (strchr("\\$`\"}", p->u.lit.s[i]))
+                sb_putc(sb, '\\');
+            sb_putc(sb, p->u.lit.s[i]);
+        }
+    }
+}
+
+/**
  * @brief Append a parameter expansion, e.g. `$x` or `${x:-word}`.
  * @param sb Destination.
  * @param pm The parameter.
+ * @param dq It is inside double quotes.
  */
-static void put_param(strbuf *sb, const param *pm) {
+static void put_param(strbuf *sb, const param *pm, bool dq) {
     static const char *const ops[] = {
         [PS_MINUS] = "-", [PS_EQUAL] = "=",   [PS_QUESTION] = "?",
         [PS_PLUS] = "+",  [PS_TRIML] = "#",   [PS_TRIMLL] = "##",
@@ -68,7 +90,11 @@ static void put_param(strbuf *sb, const param *pm) {
         if (pm->colon)
             sb_putc(sb, ':');
         sb_puts(sb, ops[pm->op]);
-        put_parts(sb, pm->arg, false);
+        /* A trim pattern is not quoted by the double quotes around it. */
+        if (dq && pm->op < PS_TRIML)
+            put_dq_word(sb, pm->arg);
+        else
+            put_parts(sb, pm->arg, false);
     }
     sb_putc(sb, '}');
 }
@@ -92,7 +118,7 @@ static void put_parts(strbuf *sb, const wpart *p, bool raw) {
         case P_PARAM:
             if (p->quoted && !raw)
                 sb_putc(sb, '"');
-            put_param(sb, p->u.param);
+            put_param(sb, p->u.param, p->quoted && !raw);
             if (p->quoted && !raw)
                 sb_putc(sb, '"');
             break;
