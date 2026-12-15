@@ -686,15 +686,62 @@ fuzz-expand: fuzz/expand.c src/expand.c src/parser.c src/pattern.c src/arith.c \
 	    -fno-sanitize-recover=all -o $@ fuzz/expand.c src/expand.c src/parser.c \
 	    src/pattern.c src/arith.c src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c
 
-fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand
+fuzz-zashfmt: fuzz/zashfmt.c tools/zashfmt.c tools/tool_stubs.c src/parser.c \
+              src/util.c src/alias.c src/input.c src/mvsfmt.c $(HDRS)
+	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/zashfmt.c tools/tool_stubs.c \
+	    src/parser.c src/util.c src/alias.c src/input.c src/mvsfmt.c
+
+fuzz-zashcheck: fuzz/zashcheck.c tools/zashcheck.c tools/tool_stubs.c src/parser.c \
+                src/util.c src/alias.c src/input.c src/mvsfmt.c $(HDRS)
+	$(CC) $(CPPFLAGS) -Isrc -DZASH_CHECK $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/zashcheck.c tools/tool_stubs.c \
+	    src/parser.c src/util.c src/alias.c src/input.c src/mvsfmt.c
+
+fuzz-test: fuzz/test.c src/test.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/test.c src/test.c src/util.c
+
+fuzz-cond: fuzz/cond.c src/cond.c src/test.c src/expand.c src/parser.c \
+           src/pattern.c src/arith.c src/var.c src/alias.c src/input.c \
+           src/mvsfmt.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/cond.c src/cond.c src/test.c \
+	    src/expand.c src/parser.c src/pattern.c src/arith.c src/var.c \
+	    src/alias.c src/input.c src/mvsfmt.c src/util.c
+
+fuzz-interact: fuzz/interact.c src/interact.c src/edit_builtin.c src/expand.c \
+               src/parser.c src/pattern.c src/arith.c src/var.c src/alias.c \
+               src/input.c src/mvsfmt.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/interact.c src/interact.c \
+	    src/edit_builtin.c src/expand.c src/parser.c src/pattern.c src/arith.c \
+	    src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c
+
+fuzz-complete: fuzz/complete.c src/complete.c src/var.c src/alias.c src/mvsfmt.c \
+               src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/complete.c src/complete.c \
+	    src/var.c src/alias.c src/mvsfmt.c src/util.c
+
+fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand \
+      fuzz-zashfmt fuzz-zashcheck fuzz-test fuzz-cond fuzz-interact fuzz-complete
 	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern fuzz/corpus/parser \
-	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand
+	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand \
+	    fuzz/corpus/zashfmt fuzz/corpus/zashcheck fuzz/corpus/test \
+	    fuzz/corpus/cond fuzz/corpus/interact fuzz/corpus/complete
 	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/mvsfmt
 	./fuzz-pattern -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/pattern
 	./fuzz-parser -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/parser
 	./fuzz-arith -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/arith
 	./fuzz-printf -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/printf
 	./fuzz-expand -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/expand
+	./fuzz-zashfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/zashfmt
+	./fuzz-zashcheck -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/zashcheck
+	./fuzz-test -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/test
+	./fuzz-cond -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/cond
+	./fuzz-interact -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/interact
+	./fuzz-complete -max_total_time=$(FUZZTIME) -max_len=1024 fuzz/corpus/complete
 
 # Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
 cbmc:
