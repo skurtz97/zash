@@ -417,12 +417,6 @@ static void put16(unsigned char *p, size_t v) {
     p[1] = (unsigned char)v;
 }
 
-/** @brief Store a big-endian fullword. */
-static void put32(unsigned char *p, size_t v) {
-    put16(p, v >> 16);
-    put16(p + 2, v & 0xffff);
-}
-
 /** @brief Store a name, blank-padded, in EBCDIC. */
 static void put_name(unsigned char *p, const char *name, size_t n) {
     size_t len = strlen(name);
@@ -489,8 +483,8 @@ static int stub_iggcsi00(csi_area *a, void *ctx) {
         off += 46 + ent_extra;
         snprintf(last, sizeof last, "%s", e.name);
     }
-    put32(w + 4, 64);
-    put32(w + 8, off);
+    mvs_put32(w + 4, 64);
+    mvs_put32(w + 8, (uint32_t)off);
     put16(w + 12, nfields + 1);
     return 0;
 }
@@ -583,7 +577,7 @@ bool sys_has_catalog(void) {
 
 /** @brief Work area size for the stand-in: 8 KB (162 entries) to test
  *         multi-page Tab paging and truncation on a 200-entry catalog. */
-#define TEST_WORK 8192
+static constexpr size_t TEST_WORK = 8192;
 
 /**
  * @brief List cataloged names that match a CSI filter key.
@@ -731,21 +725,6 @@ bool sys_is_mvs_path(const char *path) {
     return test_env("ZASH_TEST_MVSDIR") != nullptr && mvs_is_path(path);
 }
 
-/** @brief sys_mvs_stat(): is the name the callback sees the one wanted? */
-typedef struct mvs_find {
-    const char *want;
-    bool found;
-    char type;
-} mvs_find;
-
-static void mvs_find_name(const char *name, char type, void *arg) {
-    mvs_find *f = arg;
-    if (!strcmp(name, f->want)) {
-        f->found = true;
-        f->type = type;
-    }
-}
-
 /**
  * @brief What an MVS name is, for `test` and `[[ ]]`: the stand-in.
  *
@@ -778,13 +757,8 @@ mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
         if (want_kind && !mp.dd && !mp.member[0]) {
             mvs_find f = {.want = mp.name};
             bool trunc;
-            if (sys_catalog_list(mp.name, mvs_find_name, &f, &trunc) &&
-                f.found) {
-                if (f.type == 'C' || f.type == 'G' || f.type == 'R')
-                    return MVSK_VSAM;
-                if (f.type == 'B')
-                    return MVSK_GDG;
-            }
+            if (sys_catalog_list(mp.name, mvs_find_name, &f, &trunc) && f.found)
+                return mvs_kind_from_csi(f.type);
         }
         return MVSK_NONE;
     }
@@ -821,13 +795,7 @@ bool sys_mvs_access(const char *path, char op) {
 
 static int posix_mvs_tmp(const char *tmpdir) {
     char tmpl[PATH_MAX];
-    int n = snprintf(tmpl, sizeof tmpl, "%s/zashmvsXXXXXX",
-                     tmpdir && *tmpdir ? tmpdir : "/tmp");
-    if (n < 0 || (size_t)n >= sizeof tmpl) {
-        errno = ENAMETOOLONG;
-        return -1;
-    }
-    int fd = mkstemp(tmpl);
+    int fd = sh_tmpfile(tmpdir, "zashmvs", tmpl, sizeof tmpl);
     if (fd < 0)
         return -1;
     unlink(tmpl);
@@ -863,16 +831,9 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
             errno = EIO;
             break;
         }
-        size_t off = 0;
-        while (off < n) {
-            ssize_t w = write(fd, buf + off, n - off);
-            if (w < 0) {
-                if (errno == EINTR)
-                    continue;
-                ok = false;
-                break;
-            }
-            off += (size_t)w;
+        if (!write_all(fd, buf, n)) {
+            ok = false;
+            break;
         }
     }
     int errnum = errno;

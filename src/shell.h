@@ -13,7 +13,6 @@
 
 #include <setjmp.h>
 #include <stdarg.h>
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -46,11 +45,6 @@
 #else
 #define NOINLINE
 #endif
-
-/**
- * @brief Mark a deliberate fall into the next `case`.
- */
-#define FALLTHROUGH [[fallthrough]]
 
 /**
  * @brief Tell the compiler that control cannot reach this point.
@@ -119,12 +113,12 @@ typedef struct arena_marker {
 
 extern arena scratch;
 
-arena *arena_new(void);
+[[nodiscard]] arena *arena_new(void);
 void arena_unref(arena *a);
 void arena_reset(arena *a);
-void *arena_alloc(arena *a, size_t n);
-void *arena_grow(arena *a, void *p, size_t oldn, size_t newn);
-char *arena_strndup(arena *a, const char *s, size_t n);
+[[nodiscard]] void *arena_alloc(arena *a, size_t n);
+[[nodiscard]] void *arena_grow(arena *a, void *p, size_t oldn, size_t newn);
+[[nodiscard]] char *arena_strndup(arena *a, const char *s, size_t n);
 void arena_release(arena *a, arena_marker m);
 
 /**
@@ -210,13 +204,13 @@ static inline char *sb_cstr(strbuf *b) {
 /**
  * @brief Value of output::fd for an output that collects in memory.
  */
-#define OUT_MEM (-2)
+static constexpr int OUT_MEM = -2;
 
 /**
  * @brief Value of output::fd for an output whose bytes are dropped: the
  *        diagnostics of a command whose standard error is closed (`2>&-`).
  */
-#define OUT_NULL (-3)
+static constexpr int OUT_NULL = -3;
 
 /**
  * @brief A buffered output stream.
@@ -276,17 +270,17 @@ enum : int {
  * handler is armed and put back by exc_raise() before the jump, while those
  * frames are still alive.
  */
-struct varscope;
-struct redirsave;
-struct input_src;
+typedef struct varscope varscope;
+typedef struct redirsave redirsave;
+typedef struct input_src input_src;
 
 /**
  * @brief Shell state that an exception handler restores.
  */
 typedef struct unwind {
-    struct varscope *scope;
-    struct redirsave *redir;
-    struct input_src *input;
+    varscope *scope;
+    redirsave *redir;
+    input_src *input;
     int err_fd; /**< out2.fd: a planned redirection may point it elsewhere */
 } unwind;
 
@@ -425,11 +419,29 @@ static inline bool is_digit(char c) {
 /**
  * @brief Buffer size that fmt_int() needs: any 64-bit number, sign and NUL.
  */
-#define INT_BUFSZ ((size_t)24)
+static constexpr size_t INT_BUFSZ = 24;
 char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]);
 
 bool is_name(const char *s);
 size_t name_len(const char *s);
 [[nodiscard]] bool parse_long(const char *s, long *out);
+[[nodiscard]] bool write_all(int fd, const void *buf, size_t n);
+[[nodiscard]] char *read_fd_all(int fd, size_t max, bool reject_over,
+                                size_t *out_len);
+[[nodiscard]] int sh_tmpfile(const char *tmpdir, const char *prefix, char *path,
+                             size_t sz);
+int sh_cmp_str(const void *a, const void *b);
+
+/**
+ * @brief State for next_opt() while scanning a builtin's options.
+ */
+typedef struct opt_state {
+    int idx;         /**< current argv index (initialise to 1) */
+    const char *p;   /**< position inside a combined flag word */
+    const char *arg; /**< argument of the last option taking ':' */
+} opt_state;
+
+int next_opt(int argc, char **argv, opt_state *st, const char *spec,
+             const char *cmd);
 
 #endif

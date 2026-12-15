@@ -473,26 +473,14 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
  * @return The command, or nullptr if the substitution is empty.
  */
 static node *parse_cmdsub(void) {
-    token saved = tok;
-    bool saved_pushed = tok_pushed;
-    bool saved_cond = in_cond;
-    bool saved_alias = alias_ended_blank;
-    heredoc *saved_head = here_head;
-    heredoc **saved_tail = here_tail == &here_head ? nullptr : here_tail;
-    tok_pushed = false;
-    in_cond = false;
-    alias_ended_blank = false;
-    here_head = nullptr;
-    here_tail = &here_head;
+    alignas(max_align_t) char saved[PARSER_STATE_SIZE];
+    arena *cur_pa = pa;
+    parser_save(saved);
+    pa = cur_pa;
     node *n = parse_clist();
     if (tok.t != T_RP || !tok_pushed)
         syntax_error("missing ')'");
-    tok = saved;
-    tok_pushed = saved_pushed;
-    in_cond = saved_cond;
-    alias_ended_blank = saved_alias;
-    here_head = saved_head;
-    here_tail = saved_tail ? saved_tail : &here_head;
+    parser_restore(saved);
     return n;
 }
 
@@ -906,6 +894,13 @@ static keyword keyword_lookup(const char *s) {
             return table[i].kw;
     }
     return KW_NONE;
+}
+
+/**
+ * @brief Is `s` a reserved word of the shell language?
+ */
+bool parser_is_keyword(const char *s) {
+    return keyword_lookup(s) != KW_NONE;
 }
 
 /**
@@ -2083,10 +2078,11 @@ static node *parse_pipeline(void) {
         unexpected();
     node *n = parse_command_node();
     if (peek() == T_PIPE) {
-        struct item {
-            struct item *next;
+        typedef struct pipe_item {
+            struct pipe_item *next;
             node *n;
-        } *head = pnew(sizeof *head), **tail = &head->next;
+        } pipe_item;
+        pipe_item *head = pnew(sizeof *head), **tail = &head->next;
         head->n = n;
         int count = 1;
         while (peek() == T_PIPE) {
@@ -2094,7 +2090,7 @@ static node *parse_pipeline(void) {
             skip_newlines();
             if (!command_start())
                 unexpected();
-            struct item *it = pnew(sizeof *it);
+            pipe_item *it = pnew(sizeof *it);
             it->n = parse_command_node();
             *tail = it;
             tail = &it->next;
@@ -2104,7 +2100,7 @@ static node *parse_pipeline(void) {
         n->u.pipe.n = count;
         n->u.pipe.cmds = pnew((size_t)count * sizeof(node *));
         int i = 0;
-        for (struct item *it = head; it; it = it->next)
+        for (pipe_item *it = head; it; it = it->next)
             n->u.pipe.cmds[i++] = it->n;
     }
     if (negate) {
@@ -2228,28 +2224,16 @@ node *parse_command(arena *a, bool *eof) {
  * constant).
  */
 static node *parse_substring(const char *s, size_t len) {
-    token saved = tok;
-    bool saved_pushed = tok_pushed;
-    bool saved_cond = in_cond;
-    bool saved_alias = alias_ended_blank;
-    heredoc *saved_head = here_head;
-    heredoc **saved_tail = here_tail == &here_head ? nullptr : here_tail;
-    tok_pushed = false;
-    in_cond = false;
-    alias_ended_blank = false;
-    here_head = nullptr;
-    here_tail = &here_head;
+    alignas(max_align_t) char saved[PARSER_STATE_SIZE];
+    arena *cur_pa = pa;
+    parser_save(saved);
+    pa = cur_pa;
     input_push_string(s, len);
     node *n = parse_clist();
     if (peek() != T_EOF)
         unexpected();
     input_pop();
-    tok = saved;
-    tok_pushed = saved_pushed;
-    in_cond = saved_cond;
-    alias_ended_blank = saved_alias;
-    here_head = saved_head;
-    here_tail = saved_tail ? saved_tail : &here_head;
+    parser_restore(saved);
     return n;
 }
 

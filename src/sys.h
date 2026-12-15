@@ -14,11 +14,11 @@
 /**
  * @brief Descriptors 0..SYS_NFD-1 are the script's. The shell's own are above.
  */
-#define SYS_NFD 10
+static constexpr int SYS_NFD = 10;
 /**
  * @brief In an fd map: the child's descriptor is to be closed.
  */
-#define FD_CLOSED (-1)
+static constexpr int FD_CLOSED = -1;
 
 /**
  * @brief Everything needed to create a process.

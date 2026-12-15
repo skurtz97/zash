@@ -755,7 +755,8 @@ static constexpr uint32_t OS_VL_BIT = 0x80000000u;
  * so a single 8 KB work area holds up to 162 data set names in one CAS
  * call -- well below 32 KB/64 KB, with no resume loops and no large GETMAIN.
  */
-constexpr unsigned CSI_WORK = 8192; /**< work area for one IGGCSI00 search */
+static constexpr unsigned CSI_WORK =
+    8192; /**< work area for one IGGCSI00 search */
 
 /** @brief Minimum interval (ms) between live IGGCSI00 calls to protect CAS. */
 static constexpr long CSI_COOLDOWN_MS = 150;
@@ -1048,30 +1049,10 @@ typedef struct mvs_out_handle {
     char path[]; /**< MVS path ("//'DSN'" or "//DD:NAME") */
 } mvs_out_handle;
 
-static bool write_all_fd(int fd, const char *buf, size_t n) {
-    while (n) {
-        ssize_t w = write(fd, buf, n);
-        if (w < 0) {
-            if (errno == EINTR)
-                continue;
-            return false;
-        }
-        buf += w;
-        n -= (size_t)w;
-    }
-    return true;
-}
-
 /** @brief Create an unlinked, tagged staging file above descriptor 9. */
 static int mvs_tmp_fd(const char *tmpdir) {
     char tmpl[1024];
-    int n = snprintf(tmpl, sizeof tmpl, "%s/zashmvsXXXXXX",
-                     tmpdir && *tmpdir ? tmpdir : "/tmp");
-    if (n < 0 || (size_t)n >= sizeof tmpl) {
-        errno = ENAMETOOLONG;
-        return -1;
-    }
-    int fd = mkstemp(tmpl);
+    int fd = sh_tmpfile(tmpdir, "zashmvs", tmpl, sizeof tmpl);
     if (fd < 0)
         return -1;
     unlink(tmpl);
@@ -1096,35 +1077,6 @@ static bool mvs_path_plausible(const char *path) {
 
 bool sys_is_mvs_path(const char *path) {
     return mvs_is_path(path);
-}
-
-/** @brief sys_mvs_stat(): is the name the callback sees the one wanted? */
-typedef struct mvs_find {
-    const char *want;
-    bool found;
-    char type; /**< CSI entry type ('A', 'B', 'C', 'G', 'H', 'R', 'X') */
-} mvs_find;
-
-static void mvs_find_name(const char *name, char type, void *arg) {
-    mvs_find *f = arg;
-    if (!strcmp(name, f->want)) {
-        f->found = true;
-        f->type = type;
-    }
-}
-
-/** @brief Classify a CSI entry type when fopen() cannot open it directly. */
-static mvs_kind mvs_kind_from_csi(char type) {
-    switch (type) {
-    case 'C':
-    case 'G':
-    case 'R':
-        return MVSK_VSAM;
-    case 'B':
-        return MVSK_GDG;
-    default:
-        return MVSK_NONE;
-    }
 }
 
 /**
@@ -1289,7 +1241,7 @@ static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir) {
             mvs_from_ebcdic(rec, n);
             if (rec[n - 1] != '\n')
                 rec[n++] = '\n';
-            if (!write_all_fd(fd, rec, n)) {
+            if (!write_all(fd, rec, n)) {
                 errnum = errno;
                 goto fail_fd;
             }
@@ -1391,7 +1343,7 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
         int p[2];
         if (sys_pipe(p) < 0)
             return -1;
-        bool ok = write_all_fd(p[1], buf, n);
+        bool ok = write_all(p[1], buf, n);
         int errnum = errno;
         close(p[1]);
         if (ok)
@@ -1407,7 +1359,7 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
         errno = errnum;
         return -1;
     }
-    bool ok = write_all_fd(fd, buf, n);
+    bool ok = write_all(fd, buf, n);
     while (ok && !feof(f)) {
         n = fread(buf, 1, sizeof buf, f);
         if (ferror(f)) {
@@ -1419,7 +1371,7 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
         if (n) {
             if (raw_ebcdic)
                 mvs_from_ebcdic(buf, n);
-            if (!write_all_fd(fd, buf, n))
+            if (!write_all(fd, buf, n))
                 ok = false;
         }
     }
@@ -1515,6 +1467,21 @@ static void mvs_amrc_detail(char *buf, size_t sz) {
     }
 }
 
+/** @brief Convert one record to EBCDIC and write it to `f`, warning on error.
+ */
+static bool mvs_write_one_record(FILE *f, char *line, size_t len,
+                                 const char *path) {
+    mvs_to_ebcdic(line, len);
+    if (fwrite(line, 1, len, f) != len) {
+        int e = errno;
+        char detail[64];
+        mvs_amrc_detail(detail, sizeof detail);
+        sh_warn("cannot write %s: %s%s", path, strerror(e ? e : EIO), detail);
+        return false;
+    }
+    return true;
+}
+
 /**
  * @brief Write newline-delimited lines from `src_fd` as individual VSAM
  *        records (IBM-1047, without trailing '\n').
@@ -1568,13 +1535,7 @@ static bool mvs_write_records(int src_fd, FILE *f, const char *path) {
             }
             pos += chunk + (nl ? 1 : 0);
             if (nl && len > 0) {
-                mvs_to_ebcdic(line, len);
-                if (fwrite(line, 1, len, f) != len) {
-                    int e = errno;
-                    char detail[64];
-                    mvs_amrc_detail(detail, sizeof detail);
-                    sh_warn("cannot write %s: %s%s", path,
-                            strerror(e ? e : EIO), detail);
+                if (!mvs_write_one_record(f, line, len, path)) {
                     ok = false;
                     goto quit;
                 }
@@ -1582,17 +1543,8 @@ static bool mvs_write_records(int src_fd, FILE *f, const char *path) {
             }
         }
     }
-    if (ok && len > 0) {
-        mvs_to_ebcdic(line, len);
-        if (fwrite(line, 1, len, f) != len) {
-            int e = errno;
-            char detail[64];
-            mvs_amrc_detail(detail, sizeof detail);
-            sh_warn("cannot write %s: %s%s", path, strerror(e ? e : EIO),
-                    detail);
-            ok = false;
-        }
-    }
+    if (ok && len > 0)
+        ok = mvs_write_one_record(f, line, len, path);
 quit:
     free(line);
     return ok;
@@ -1806,7 +1758,7 @@ unsigned sys_init(void) {
  * @brief IBM's default STACK64 maximum: the 64-bit stack's ceiling unless
  *        the installation or `_CEE_RUNOPTS` says otherwise.
  */
-constexpr size_t zos_stack64_default = (size_t)128 << 20;
+static constexpr size_t zos_stack64_default = (size_t)128 << 20;
 
 /**
  * @brief Parse an LE size: digits with an optional K, M or G.

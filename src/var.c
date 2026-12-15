@@ -923,10 +923,10 @@ void var_init(char **envp) {
  * It carries a reference count so that a `for` loop iterating over the
  * parameters keeps them alive across a `set --` in the loop body.
  */
-struct paramblk {
+typedef struct paramblk {
     int refs; /**< number of shparam copies owning this block */
     char **p; /**< the argument vector, inside the same allocation */
-};
+} paramblk;
 
 /**
  * @brief Take another reference to a block of positional parameters.
@@ -950,10 +950,10 @@ void params_free(shparam *sp) {
  */
 void params_set(char **argv, int n) {
     size_t bytes = ((size_t)n + 1) * sizeof(char *);
-    size_t total = sizeof(struct paramblk) + bytes;
+    size_t total = sizeof(paramblk) + bytes;
     for (int i = 0; i < n; i++)
         total += strlen(argv[i]) + 1;
-    struct paramblk *b = xmalloc(total);
+    paramblk *b = xmalloc(total);
     b->refs = 1;
     char **p = (char **)(b + 1);
     b->p = p;

@@ -10,7 +10,7 @@
 /**
  * @brief End of input, as returned by pgetc().
  */
-#define PEOF (-1)
+static constexpr int PEOF = -1;
 
 /* Defined below; an input can be the text of an alias. */
 typedef struct alias alias;
@@ -89,11 +89,12 @@ static inline int pgetc(void) {
 node *parse_command(arena *a, bool *eof);
 void parser_reset(void);
 wpart *parse_text_parts(arena *a, const char *s, size_t len);
+bool parser_is_keyword(const char *s);
 
 /**
  * @brief Room for a snapshot of the parser's state. See parser_save().
  */
-#define PARSER_STATE_SIZE ((size_t)96)
+static constexpr size_t PARSER_STATE_SIZE = 96;
 void parser_save(void *state);
 void parser_restore(const void *state);
 

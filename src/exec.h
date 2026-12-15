@@ -69,7 +69,7 @@ int run_input(unsigned flags);
 char *cmdsub_run(node *n, size_t *len);
 void exec_init(void);
 [[noreturn]] void shell_exec(char **argv, char **envp);
-int shell_exec_try(char **argv, char **envp);
+[[nodiscard]] int shell_exec_try(char **argv, char **envp);
 
 /* ---- command table --------------------------------------------------- */
 
@@ -220,12 +220,12 @@ void plan_init(fdplan *p, int in, int out);
 [[nodiscard]] bool plan_redirs(fdplan *p, const redir *list);
 int plan_errfd(const fdplan *p);
 void plan_close(fdplan *p);
-bool plan_finish(fdplan *p, bool commit);
+[[nodiscard]] bool plan_finish(fdplan *p, bool commit);
 void plan_apply(fdplan *p);
 
 /* ---- processes (exec.c) ---------------------------------------------- */
 
-pid_t fork_shell(void);
+[[nodiscard]] pid_t fork_shell(void);
 
 /* ---- jobs (jobs.c) --------------------------------------------------- */
 

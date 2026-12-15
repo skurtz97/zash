@@ -36,52 +36,6 @@
 
 /* ---- what the shared code expects of a shell ------------------------- */
 
-/* parser.c, input.c, alias.c and util.c are the shell's; these are the few
- * hooks into the rest of it that they reach, and none of them is used by
- * parsing alone. */
-options opt;
-const char *arg0;
-int cur_lineno;
-redirsave *redir_top;
-varscope *var_scope;
-
-void arith_unwind(void) {
-}
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void scope_unwind(varscope *to) {
-    (void)to;
-}
-void trap_poll(void) {
-}
-bool interact_read(input_src *in) {
-    (void)in;
-    return false;
-}
-const char *var_get(const char *name) {
-    (void)name;
-    return nullptr;
-}
-char *path_search(const char *name, const char *path, bool executable) {
-    (void)name;
-    (void)path;
-    (void)executable;
-    return nullptr;
-}
-[[noreturn]] void exit_shell(int status) {
-    flush_all();
-    exit(status);
-}
-#ifndef __MVS__
-/* z/OS links the platform layer (for sys_input_cvt()); elsewhere the stack
- * budget falls back to util.c's default. */
-size_t sys_stack_size(void);
-size_t sys_stack_size(void) {
-    return 0;
-}
-#endif
-
 /* ---- findings -------------------------------------------------------- */
 
 /** @brief Which checks to run: portability targets plus ShellCheck-style lint.

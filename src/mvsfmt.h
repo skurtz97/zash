@@ -15,12 +15,11 @@
 #ifndef ZASH_MVSFMT_H
 #define ZASH_MVSFMT_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 /** @brief Longest data set name. */
-constexpr unsigned MVS_DSN_MAX = 44;
+static constexpr unsigned MVS_DSN_MAX = 44;
 
 /** @brief IBM-1047 to ISO8859-1, with z/OS's NL/LF assignment. */
 extern const unsigned char mvs_e2a[256];
@@ -30,6 +29,7 @@ extern const unsigned char mvs_a2e[256];
 void mvs_from_ebcdic(char *s, size_t n);
 void mvs_to_ebcdic(char *s, size_t n);
 void mvs_name(const unsigned char *field, size_t n, char *dst);
+void mvs_put32(unsigned char *p, uint32_t v);
 
 /**
  * @brief Called with each name a listing finds.
@@ -43,9 +43,9 @@ typedef void mvs_name_fn(const char *name, char type, void *arg);
 /* ---- Catalog Search Interface ----------------------------------------- */
 
 /** @brief Selection criteria with one field name (CSIFIELD). */
-constexpr unsigned CSI_FIELD_LEN = 162;
+static constexpr unsigned CSI_FIELD_LEN = 162;
 /** @brief Smallest work area worth passing. */
-constexpr unsigned CSI_WORK_MIN = 1024;
+static constexpr unsigned CSI_WORK_MIN = 1024;
 
 /**
  * @brief The three areas of a CSI call, as IGGCSI00 sees them.
@@ -89,6 +89,16 @@ typedef struct mvs_parts {
     char member[9];             /**< what was in parentheses, or "" */
 } mvs_parts;
 
+/** @brief Context for mvs_find_name() callbacks when looking up one name. */
+typedef struct mvs_find {
+    const char *want;
+    bool found;
+    char type; /**< CSI entry type ('A', 'B', 'C', 'G', 'H', 'R', 'X') */
+} mvs_find;
+
+void mvs_find_name(const char *name, char type, void *arg);
+mvs_kind mvs_kind_from_csi(char type);
+
 [[nodiscard]] bool mvs_split(const char *path, mvs_parts *out);
 void csi_build(unsigned char *field, const char *filter);
 [[nodiscard]] bool csi_parse(const unsigned char *work, size_t worklen,
@@ -100,7 +110,7 @@ void csi_build(unsigned char *field, const char *filter);
 /* ---- PDS directories and the TIOT -------------------------------------- */
 
 /** @brief Size of a PDS directory block. */
-constexpr unsigned PDS_DIRBLK = 256;
+static constexpr unsigned PDS_DIRBLK = 256;
 
 [[nodiscard]] bool pds_parse_block(const unsigned char *blk, mvs_name_fn *fn,
                                    void *arg, bool *end);

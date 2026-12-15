@@ -135,7 +135,7 @@ AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
-       src/parser.h src/shell.h src/sys.h src/var.h
+       src/parser.h src/shell.h src/sys.h src/var.h src/zvec.h
 COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
          src/interact.c src/jobs.c src/main.c src/mvsfmt.c src/parser.c src/pattern.c \
@@ -176,8 +176,8 @@ zash-posix: $(OBJS)
 # zashcheck: reports what in a script POSIX sh or the z/OS /bin/sh would
 # not run, plus ShellCheck-style bug and z/OS pitfall checks.  Built from
 # tools/zashcheck.c and zash's parser with ZASH_CHECK defined.
-CHECK_SRC = tools/zashcheck.c src/parser.c src/util.c src/alias.c src/input.c \
-            src/mvsfmt.c
+CHECK_SRC = tools/zashcheck.c tools/tool_stubs.c src/parser.c src/util.c \
+            src/alias.c src/input.c src/mvsfmt.c
 
 zashcheck: $(CHECK_SRC) $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
@@ -196,8 +196,8 @@ zashcheck-asan: $(CHECK_SRC) $(HDRS)
 
 # zashfmt: deterministic, lossless ASCII formatter for zash, POSIX, Korn and
 # similar shell scripts.  Pre-validates syntax with zash's parser.
-FMT_SRC = tools/zashfmt.c src/parser.c src/util.c src/alias.c src/input.c \
-          src/mvsfmt.c
+FMT_SRC = tools/zashfmt.c tools/tool_stubs.c src/parser.c src/util.c \
+          src/alias.c src/input.c src/mvsfmt.c
 
 zashfmt: $(FMT_SRC) $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
@@ -233,14 +233,16 @@ attach:
 zos-debug: zash-dbg
 
 zash-dbg: $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(HDRS)
-	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZDBGFLAGS) -fzos-le-char-mode=ascii \
+	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZDBGFLAGS) -march=$(ZARCH) -mzvector \
+	    -fzos-le-char-mode=ascii \
 	    -o $@ $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(LDLIBS)
 
 # Release-Debug: the shipped optimisation level with the debug data a dump
 # needs to name the frame it died in.  Bigger than the release build and
 # slower to start, so it is a diagnostic build, not the one that ships.
 zash-rdbg: $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(HDRS)
-	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZRELDBGFLAGS) -fzos-le-char-mode=ascii \
+	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZRELDBGFLAGS) -march=$(ZARCH) -mzvector \
+	    -fzos-le-char-mode=ascii \
 	    -o $@ $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(LDLIBS)
 
 # One listing per build, beside its binary: every translation unit's compiler
@@ -255,7 +257,8 @@ listings: zos-debug zash-rdbg
 	  case $$v in dbg) F="$(ZDBGFLAGS)";; *) F="$(ZRELDBGFLAGS)";; esac; \
 	  for f in $(COMMON) src/sys_zos.c; do \
 	    b=`basename $$f .c`; \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $$F -fzos-le-char-mode=ascii \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $$F -march=$(ZARCH) -mzvector \
+	        -fzos-le-char-mode=ascii \
 	        -mzos-listing=json -mzos-listing-file-name=$$d/$$b.json \
 	        -c $$f -o $$d/$$b.o || exit 1; \
 	    $(ZLISTFMT) -o $$d/$$b.lst $$d/$$b.json || exit 1; \
@@ -660,7 +663,7 @@ fuzz-mvsfmt: fuzz/mvsfmt.c src/mvsfmt.c src/mvsfmt.h src/charset.h
 	$(CC) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
 	    -fno-sanitize-recover=all -o $@ fuzz/mvsfmt.c src/mvsfmt.c
 
-fuzz-pattern: fuzz/pattern.c src/pattern.c src/expand.h src/shell.h
+fuzz-pattern: fuzz/pattern.c src/pattern.c src/expand.h src/shell.h src/zvec.h
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
 	    -fno-sanitize-recover=all -o $@ fuzz/pattern.c src/pattern.c
 
@@ -718,6 +721,8 @@ compdb:
 	    printf '{"directory":"%s","file":"%s","command":"%s %s %s -c %s"}' \
 	        "$$(pwd)" "$$f" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)" "$$f"; \
 	done; \
+	printf ',\n{"directory":"%s","file":"tools/tool_stubs.c","command":"%s %s -Isrc %s -c tools/tool_stubs.c"}' \
+	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashfmt.c","command":"%s %s -Isrc %s -c tools/zashfmt.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zashcheck.c"}' \
@@ -824,7 +829,7 @@ man:
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/zashfmt.c tools/zashcheck.c
+	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.

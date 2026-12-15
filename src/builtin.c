@@ -995,25 +995,19 @@ static int b_cd(int argc, char **argv) {
     bool physical = false;
     bool err_on_pwd = false; /* POSIX.1-2024: -e */
     bool print = false;
-    int i = 1;
-    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
-            i++;
-            break;
-        }
-        for (const char *p = argv[i] + 1; *p; p++) {
-            if (*p == 'P') {
-                physical = true;
-            } else if (*p == 'L') {
-                physical = false;
-            } else if (*p == 'e') {
-                err_on_pwd = true;
-            } else {
-                sh_warn("cd: -%c: bad option", *p);
-                return 2;
-            }
-        }
+    opt_state st = {.idx = 1};
+    int c;
+    while ((c = next_opt(argc, argv, &st, "PLe", "cd")) != 0) {
+        if (c < 0)
+            return 2;
+        if (c == 'P')
+            physical = true;
+        else if (c == 'L')
+            physical = false;
+        else
+            err_on_pwd = true;
     }
+    int i = st.idx;
     /* POSIX.1-2024: with -e, 1 means "changed, but PWD is unknown", so a
      * failure to change is more than 1. */
     int fail = err_on_pwd ? 2 : 1;
@@ -1482,24 +1476,14 @@ static int b_dirs(int argc, char **argv) {
  */
 static int b_pwd(int argc, char **argv) {
     bool physical = false;
-    int i = 1;
-    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
-            i++;
-            break;
-        }
-        for (const char *p = argv[i] + 1; *p; p++) {
-            if (*p == 'P') {
-                physical = true;
-            } else if (*p == 'L') {
-                physical = false;
-            } else {
-                sh_warn("pwd: -%c: bad option", *p);
-                return 2;
-            }
-        }
+    opt_state st = {.idx = 1};
+    int c;
+    while ((c = next_opt(argc, argv, &st, "PL", "pwd")) != 0) {
+        if (c < 0)
+            return 2;
+        physical = (c == 'P');
     }
-    if (i < argc) { /* pwd takes no operands */
+    if (st.idx < argc) { /* pwd takes no operands */
         sh_warn("pwd: too many arguments");
         return 2;
     }
@@ -1517,22 +1501,6 @@ static int b_pwd(int argc, char **argv) {
 }
 
 /* ---- commands -------------------------------------------------------- */
-
-/**
- * @brief Is this word a reserved word of the shell language?
- */
-static bool is_keyword(const char *s) {
-    static const char *const words[] = {
-        "if",   "then", "else",     "elif",  "fi",  "do",   "done",
-        "case", "esac", "while",    "until", "for", "in",   "{",
-        "}",    "!",    "function", "[[",    "]]",  "time", "select",
-    };
-    for (size_t i = 0; i < ARRAY_LEN(words); i++) {
-        if (!strcmp(s, words[i]))
-            return true;
-    }
-    return false;
-}
 
 /**
  * @brief Say what a command name refers to.
@@ -1558,7 +1526,7 @@ int describe_command(const char *name, bool verbose, unsigned flags) {
         }
         return 0;
     }
-    if (is_keyword(name)) {
+    if (parser_is_keyword(name)) {
         what = "a shell keyword";
     } else {
         find_command(name, &ci, flags);
@@ -1614,32 +1582,26 @@ int describe_command(const char *name, bool verbose, unsigned flags) {
  * strips the prefix before the command is looked up.
  */
 int builtin_command(int argc, char **argv) {
-    int i = 1;
     bool verbose = false;
     bool describe = false;
     bool defpath = false;
-    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
-            i++;
-            break;
-        }
-        for (const char *p = argv[i] + 1; *p; p++) {
-            if (*p == 'v') {
-                describe = true;
-                verbose = false;
-            } else if (*p == 'V') {
-                describe = verbose = true;
-            } else if (*p == 'p') {
-                defpath = true;
-            } else {
-                sh_warn("command: -%c: bad option", *p);
-                return 2;
-            }
+    opt_state st = {.idx = 1};
+    int c;
+    while ((c = next_opt(argc, argv, &st, "vVp", "command")) != 0) {
+        if (c < 0)
+            return 2;
+        if (c == 'v') {
+            describe = true;
+            verbose = false;
+        } else if (c == 'V') {
+            describe = verbose = true;
+        } else {
+            defpath = true;
         }
     }
     int status = 0;
     unsigned flags = defpath ? FC_DEFPATH : 0;
-    for (; describe && i < argc; i++)
+    for (int i = st.idx; describe && i < argc; i++)
         status |= describe_command(argv[i], verbose, flags);
     return status;
 }

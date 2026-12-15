@@ -23,6 +23,7 @@
 #include "var.h"
 #include "expand.h"
 #include "interact.h"
+#include "parser.h"
 #include "sys.h"
 
 /* ---- print ----------------------------------------------------------- */
@@ -137,50 +138,82 @@ int builtin_print(int argc, char **argv) {
  *
  * @return 0 if every name was found, otherwise non-zero.
  */
+/** @brief Is `path` a regular, executable file? */
+static bool is_exec_file(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
+           access(path, X_OK) == 0;
+}
+
+/** @brief Print one `whence` hit, terse or verbose. */
+static void whence_show(const char *name, const char *what, bool verbose) {
+    if (verbose)
+        out_printf(&out1, "%s is %s\n", name, what);
+    else
+        out_printf(&out1, "%s\n", what);
+}
+
 int builtin_whence(int argc, char **argv) {
     bool verbose = false;
     bool path_only = false;
     bool all = false;
-    int i = 1;
-    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
-            i++;
-            break;
-        }
-        for (const char *p = argv[i] + 1; *p; p++) {
-            if (*p == 'v') {
-                verbose = true;
-            } else if (*p == 'p') {
-                path_only = true;
-            } else if (*p == 'a') {
-                all = true;
-            } else {
-                sh_warn("whence: -%c: bad option", *p);
-                return 2;
-            }
-        }
+    opt_state st = {.idx = 1};
+    int c;
+    while ((c = next_opt(argc, argv, &st, "vpa", "whence")) != 0) {
+        if (c < 0)
+            return 2;
+        if (c == 'v')
+            verbose = true;
+        else if (c == 'p')
+            path_only = true;
+        else
+            all = true;
     }
     int status = 0;
-    for (; i < argc; i++) {
+    for (int i = st.idx; i < argc; i++) {
+        if (!all && !path_only) {
+            status |= describe_command(argv[i], verbose, 0);
+            continue;
+        }
         if (all) {
             bool found = false;
             if (!path_only) {
+                const alias *al = alias_count ? alias_find(argv[i]) : nullptr;
+                if (al) {
+                    if (verbose) {
+                        out_printf(&out1, "%s is an alias for ", argv[i]);
+                        out_shown_listing(&out1, al->value);
+                        out_putc(&out1, '\n');
+                    } else {
+                        out_printf(&out1, "alias %s=", argv[i]);
+                        out_quote_listing(&out1, al->value);
+                        out_putc(&out1, '\n');
+                    }
+                    found = true;
+                }
+                if (parser_is_keyword(argv[i])) {
+                    whence_show(argv[i], verbose ? "a shell keyword" : argv[i],
+                                verbose);
+                    found = true;
+                }
                 cmdinfo ci;
                 find_command(argv[i], &ci, 0);
-                if (ci.kind == C_BUILTIN || ci.kind == C_FUNC) {
-                    describe_command(argv[i], verbose, 0);
+                if (ci.kind == C_BUILTIN) {
+                    const char *what = ci.bi->flags & BI_SPECIAL
+                                           ? "a special shell builtin"
+                                           : "a shell builtin";
+                    whence_show(argv[i], verbose ? what : argv[i], verbose);
+                    found = true;
+                } else if (ci.kind == C_FUNC) {
+                    whence_show(argv[i], verbose ? "a shell function" : argv[i],
+                                verbose);
                     found = true;
                 }
             }
             const char *path = var_get("PATH");
             if (strchr(argv[i], '/')) {
-                struct stat st;
-                if (stat(argv[i], &st) == 0 && S_ISREG(st.st_mode) &&
-                    access(argv[i], X_OK) == 0) {
-                    if (verbose)
-                        out_printf(&out1, "%s is %s\n", argv[i], argv[i]);
-                    else
-                        out_printf(&out1, "%s\n", argv[i]);
+                if (is_exec_file(argv[i])) {
+                    whence_show(argv[i], argv[i], verbose);
                     found = true;
                 }
             } else if (path) {
@@ -195,13 +228,8 @@ int builtin_whence(int argc, char **argv) {
                     }
                     sb_puts(&sb, argv[i]);
                     const char *cand = sb_cstr(&sb);
-                    struct stat st;
-                    if (stat(cand, &st) == 0 && S_ISREG(st.st_mode) &&
-                        access(cand, X_OK) == 0) {
-                        if (verbose)
-                            out_printf(&out1, "%s is %s\n", argv[i], cand);
-                        else
-                            out_printf(&out1, "%s\n", cand);
+                    if (is_exec_file(cand)) {
+                        whence_show(argv[i], cand, verbose);
                         found = true;
                     }
                     if (!p[dlen])
@@ -216,24 +244,21 @@ int builtin_whence(int argc, char **argv) {
             }
             continue;
         }
-        if (!path_only) {
-            status |= describe_command(argv[i], verbose, 0);
-            continue;
-        }
         const char *path = var_get("PATH");
         const char *full = nullptr;
         if (strchr(argv[i], '/')) {
-            struct stat st;
-            if (stat(argv[i], &st) == 0 && S_ISREG(st.st_mode) &&
-                access(argv[i], X_OK) == 0)
+            if (is_exec_file(argv[i]))
                 full = argv[i];
         } else {
             full = path_search(argv[i], path ? path : "", true);
         }
-        if (full)
-            out_printf(&out1, "%s\n", full);
-        else
+        if (full) {
+            whence_show(argv[i], full, verbose);
+        } else {
+            if (verbose)
+                sh_warn("%s: not found", argv[i]);
             status = 1;
+        }
     }
     return status;
 }
@@ -730,40 +755,27 @@ int builtin_tag(int argc, char **argv) {
     bool quiet = false;
     int fd_arg = -1;
     const char *codeset = nullptr;
-    int i = 1;
-    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
-            i++;
-            break;
-        }
-        for (const char *p = argv[i] + 1; *p; p++) {
-            if (strchr("ptmbr", *p)) {
-                mode = *p;
-            } else if (*p == 'q') {
-                quiet = true;
-            } else if (*p == 'c') {
-                codeset = p[1] ? p + 1 : (i + 1 < argc ? argv[++i] : nullptr);
-                if (!codeset) {
-                    sh_warn("tag: -c: code set required");
-                    return 2;
-                }
-                break;
-            } else if (*p == 'u') {
-                const char *s =
-                    p[1] ? p + 1 : (i + 1 < argc ? argv[++i] : nullptr);
-                long v = -1;
-                if (!s || !parse_long(s, &v) || v < 0 || v > INT_MAX) {
-                    sh_warn("tag: -u: bad file descriptor");
-                    return 2;
-                }
-                fd_arg = (int)v;
-                break;
-            } else {
-                sh_warn("tag: -%c: bad option", *p);
+    opt_state st = {.idx = 1};
+    int c;
+    while ((c = next_opt(argc, argv, &st, "ptmbrqc:u:", "tag")) != 0) {
+        if (c < 0)
+            return 2;
+        if (c == 'q') {
+            quiet = true;
+        } else if (c == 'c') {
+            codeset = st.arg;
+        } else if (c == 'u') {
+            long v = -1;
+            if (!parse_long(st.arg, &v) || v < 0 || v > INT_MAX) {
+                sh_warn("tag: -u: bad file descriptor");
                 return 2;
             }
+            fd_arg = (int)v;
+        } else {
+            mode = (char)c;
         }
     }
+    int i = st.idx;
     if (fd_arg >= 0) {
         if (i < argc || (!quiet && mode != 'p')) {
             sh_warn("usage: tag [-q [-t|-m|-b|-r] [-c codeset]] -u fd");
@@ -934,20 +946,28 @@ int builtin_free(int argc, char **argv) {
     return dynalloc("free", nullptr, argc - 1, argv + 1);
 }
 
-/** @brief Shell-quote argv[0..argc-1] into @p sb for eval_string(). */
-static void quote_argv(strbuf *sb, int argc, char **argv) {
+/** @brief Run shell-quoted argv[0..argc-1] via eval_string(), catching throws.
+ */
+static int eval_argv_caught(int argc, char **argv, int *caught) {
+    output cmd = {.fd = OUT_MEM};
     for (int i = 0; i < argc; i++) {
         if (i > 0)
-            sb_putc(sb, ' ');
-        sb_putc(sb, '\'');
-        for (const char *p = argv[i]; *p; p++) {
-            if (*p == '\'')
-                sb_puts(sb, "'\\''");
-            else
-                sb_putc(sb, *p);
-        }
-        sb_putc(sb, '\'');
+            out_putc(&cmd, ' ');
+        out_quote(&cmd, argv[i]);
     }
+    out_write(&cmd, "", 1);
+
+    jmploc jl;
+    jmploc *volatile prev = exc_handler;
+    volatile int rc = 0;
+    volatile int exc = 0;
+    exc_catch(&jl);
+    if ((exc = setjmp(jl.buf)) == 0)
+        rc = eval_string(cmd.buf, 0);
+    exc_handler = prev;
+    free(cmd.buf);
+    *caught = exc;
+    return rc;
 }
 
 /** @brief Free an array of allocated DD names in reverse order. */
@@ -1042,21 +1062,8 @@ int builtin_withdd(int argc, char **argv) {
         nalloc++;
     }
 
-    strbuf cmd;
-    arena_marker mark = arena_mark(&scratch);
-    sb_init(&cmd, &scratch);
-    quote_argv(&cmd, argc - (sep + 1), argv + sep + 1);
-    const char *cmd_str = sb_cstr(&cmd);
-
-    jmploc jl;
-    jmploc *volatile prev = exc_handler;
-    volatile int rc = 0;
-    volatile int caught = 0;
-    exc_catch(&jl);
-    if ((caught = setjmp(jl.buf)) == 0)
-        rc = eval_string(cmd_str, 0);
-    exc_handler = prev;
-    arena_release(&scratch, mark);
+    int caught = 0;
+    int rc = eval_argv_caught(argc - (sep + 1), argv + sep + 1, &caught);
     free_dd_list(dds, nalloc);
     if (caught)
         exc_raise(caught);
@@ -1117,21 +1124,8 @@ int builtin_steplib(int argc, char **argv) {
         var_save(var_find("STEPLIB", 7, true), var_scope);
         var_set_n("STEPLIB", 7, val, V_EXPORT);
 
-        strbuf cmd;
-        arena_marker mark = arena_mark(&scratch);
-        sb_init(&cmd, &scratch);
-        quote_argv(&cmd, argc - 3, argv + 3);
-        const char *cmd_str = sb_cstr(&cmd);
-
-        jmploc jl;
-        jmploc *volatile prev = exc_handler;
-        volatile int rc = 0;
-        volatile int caught = 0;
-        exc_catch(&jl);
-        if ((caught = setjmp(jl.buf)) == 0)
-            rc = eval_string(cmd_str, 0);
-        exc_handler = prev;
-        arena_release(&scratch, mark);
+        int caught = 0;
+        int rc = eval_argv_caught(argc - 3, argv + 3, &caught);
         scope_pop();
         if (caught)
             exc_raise(caught);

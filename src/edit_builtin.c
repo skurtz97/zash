@@ -1019,40 +1019,14 @@ static int edit_read_tmp(const char *file, char **out) {
     if (fd < 0)
         return -1;
     char *text = nullptr;
-    int rc = -1;
     struct stat st;
-    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid())
-        goto cleanup;
-    size_t cap = 256;
-    size_t nread = 0;
-    text = xmalloc(cap);
-    while (nread + 1 < cap) {
-        ssize_t r = read(fd, text + nread, cap - nread - 1);
-        if (r < 0 && errno == EINTR)
-            continue;
-        if (r < 0)
-            goto cleanup;
-        if (r == 0)
-            break;
-        nread += (size_t)r;
-        if (nread + 1 == cap) {
-            if (cap >= edit_tmp_max)
-                break;
-            size_t ncap = cap * 2;
-            if (ncap > edit_tmp_max)
-                ncap = edit_tmp_max;
-            text = xrealloc(text, ncap);
-            cap = ncap;
-        }
-    }
-    text[nread] = '\0';
-    *out = text;
-    text = nullptr;
-    rc = 0;
-cleanup:
-    free(text);
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == geteuid())
+        text = read_fd_all(fd, edit_tmp_max, false, nullptr);
     close(fd);
-    return rc;
+    if (!text)
+        return -1;
+    *out = text;
+    return 0;
 }
 
 /**
@@ -1065,69 +1039,41 @@ cleanup:
  * for the next command-mode key.
  */
 static void edit_external(void) {
-    const char *tmpdir = var_get("TMPDIR");
     char file[4096];
-    int n = snprintf(file, sizeof file, "%s/zash-vi.XXXXXX",
-                     tmpdir && *tmpdir ? tmpdir : "/tmp");
-    if (n < 0 || (size_t)n >= sizeof file) {
-        ob_puts("zash: TMPDIR is too long for `v`\n");
-        ob_flush();
-        return;
-    }
-    int fd = mkstemp(file);
+    int fd = sh_tmpfile(var_get("TMPDIR"), "zash-vi.", file, sizeof file);
     if (fd < 0) {
-        ob_puts("zash: `v`: cannot create a temporary file\n");
+        ob_puts(errno == ENAMETOOLONG
+                    ? "zash: TMPDIR is too long for `v`\n"
+                    : "zash: `v`: cannot create a temporary file\n");
         ob_flush();
         return;
     }
     if (SYS_MVS)
         sys_tmp_tag(fd);
-    size_t off = 0;
-    while (off < ed.len) {
-        ssize_t w = write(fd, ed.buf + off, ed.len - off);
-        if (w < 0 && errno == EINTR)
-            continue;
-        if (w <= 0)
-            break;
-        off += (size_t)w;
-    }
-    ssize_t nl = -1;
-    while (off == ed.len && (nl = write(fd, "\n", 1)) < 0 && errno == EINTR)
-        ;
-    bool wrote = (off == ed.len) && (nl == 1);
+    bool wrote = write_all(fd, ed.buf, ed.len) && write_all(fd, "\n", 1);
     close(fd);
+    if (!wrote) {
+        unlink(file);
+        ob_puts("zash: `v`: write error\n");
+        ob_flush();
+        return;
+    }
     const char *editor = var_get("VISUAL");
     if (!editor || !*editor)
         editor = var_get("EDITOR");
     if (!editor || !*editor)
         editor = "vi";
-    /* The editor is a shell command, the file name is a word: quote it, so
-     * a TMPDIR with a space or a `$` in it still names the file. */
-    output cmd = {.fd = OUT_MEM};
-    out_puts(&cmd, editor);
-    out_putc(&cmd, ' ');
-    out_quote(&cmd, file);
-    out_write(&cmd, "", 1); /* the NUL */
     raw_off();
     ob_flush();
-    jmploc jl;
-    jmploc *prev = exc_handler;
-    int status;
-    if (setjmp(jl.buf)) {
-        /* The editor command raised: the file must not be left behind. */
-        exc_handler = prev;
-        raw_on();
-        free(cmd.buf);
-        unlink(file);
-        exc_raise(exc_code);
-    }
-    exc_catch(&jl);
-    status = eval_string(cmd.buf, 0);
-    exc_handler = prev;
+    int caught = 0;
+    int status = interact_run_editor(editor, file, &caught);
     raw_on();
-    free(cmd.buf);
+    if (caught) {
+        unlink(file);
+        exc_raise(caught);
+    }
     char *text = nullptr;
-    if (status == 0 && wrote && edit_read_tmp(file, &text) == 0) {
+    if (status == 0 && edit_read_tmp(file, &text) == 0) {
         text[strcspn(text, "\n")] = '\0';
         vi_save_undo();
         set_line(text);

@@ -900,23 +900,14 @@ int builtin_wait(int argc, char **argv) {
  */
 int builtin_jobs(int argc, char **argv) {
     unsigned flags = 0;
-    int i = 1;
-    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
-            i++;
-            break;
-        }
-        for (const char *p = argv[i] + 1; *p; p++) {
-            if (*p == 'l') {
-                flags = JP_LONG;
-            } else if (*p == 'p') {
-                flags = JP_PIDS;
-            } else {
-                sh_warn("jobs: -%c: bad option", *p);
-                return 2;
-            }
-        }
+    opt_state st = {.idx = 1};
+    int c;
+    while ((c = next_opt(argc, argv, &st, "lp", "jobs")) != 0) {
+        if (c < 0)
+            return 2;
+        flags = (c == 'l') ? JP_LONG : JP_PIDS;
     }
+    int i = st.idx;
     jobs_reap();
     if (subshell_jobless) { /* ( jobs ) run without a fork: none */
         int named = i < argc;
