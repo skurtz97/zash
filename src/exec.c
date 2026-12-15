@@ -23,10 +23,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#ifdef ZASH_FUZZ
-bool fuzz_step_limit(void);
-#endif
-
 #include "expand.h"
 #include "interact.h"
 #include "parser.h"
