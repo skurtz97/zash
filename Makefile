@@ -724,12 +724,28 @@ fuzz-complete: fuzz/complete.c src/complete.c src/var.c src/alias.c src/mvsfmt.c
 	    -fno-sanitize-recover=all -o $@ fuzz/complete.c src/complete.c \
 	    src/var.c src/alias.c src/mvsfmt.c src/util.c
 
+fuzz-edit: fuzz/edit.c src/edit_builtin.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/edit.c src/util.c
+
+fuzz-builtins: fuzz/builtins.c src/builtin_ext.c src/arith.c src/var.c \
+               src/alias.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/builtins.c src/builtin_ext.c \
+	    src/arith.c src/var.c src/alias.c src/util.c
+
+fuzz-history: fuzz/history.c src/history.c src/util.c $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
+	    -fno-sanitize-recover=all -o $@ fuzz/history.c src/history.c src/util.c
+
 fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand \
-      fuzz-zashfmt fuzz-zashcheck fuzz-test fuzz-cond fuzz-interact fuzz-complete
+      fuzz-zashfmt fuzz-zashcheck fuzz-test fuzz-cond fuzz-interact \
+      fuzz-complete fuzz-edit fuzz-builtins fuzz-history
 	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern fuzz/corpus/parser \
 	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand \
 	    fuzz/corpus/zashfmt fuzz/corpus/zashcheck fuzz/corpus/test \
-	    fuzz/corpus/cond fuzz/corpus/interact fuzz/corpus/complete
+	    fuzz/corpus/cond fuzz/corpus/interact fuzz/corpus/complete \
+	    fuzz/corpus/edit fuzz/corpus/builtins fuzz/corpus/history
 	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/mvsfmt
 	./fuzz-pattern -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/pattern
 	./fuzz-parser -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/parser
@@ -742,6 +758,9 @@ fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand \
 	./fuzz-cond -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/cond
 	./fuzz-interact -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/interact
 	./fuzz-complete -max_total_time=$(FUZZTIME) -max_len=1024 fuzz/corpus/complete
+	./fuzz-edit -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/edit
+	./fuzz-builtins -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/builtins
+	./fuzz-history -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/history
 
 # Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
 cbmc:
