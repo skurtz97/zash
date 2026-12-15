@@ -46,57 +46,10 @@ void hash_clear(void) {
 }
 void hash_print(void) {
 }
-int parse_set_options(int argc, char **argv, bool *set_params) {
-    (void)argc;
-    (void)argv;
-    *set_params = false;
-    return 1;
-}
 void options_print(bool as_commands) {
     (void)as_commands;
 }
-int edit_bind(const char *spec) {
-    (void)spec;
-    return 0;
-}
-void edit_bind_list(void) {
-}
 int builtin_test(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_trap(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_kill(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_wait(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_jobs(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_fg(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_bg(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_fc(int argc, char **argv) {
     (void)argc;
     (void)argv;
     return 0;
@@ -127,11 +80,6 @@ int builtin_setvar(int argc, char **argv) {
     return 0;
 }
 int builtin_ulimit(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_complete(int argc, char **argv) {
     (void)argc;
     (void)argv;
     return 0;

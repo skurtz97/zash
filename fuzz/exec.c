@@ -1,8 +1,9 @@
 /**
  * @file exec.c
  * @brief libFuzzer target for the core AST evaluator (src/exec.c) together
- *        with parsing, expansion, arithmetic, `[[ ]]`, `test`, `printf`, and
- *        safe in-memory builtins under ASan/UBSan/LSan.
+ *        with parsing, expansion, arithmetic, `[[ ]]`, and the real
+ *        builtins (src/builtin.c and friends) that are safe to run in-process,
+ *        under ASan/UBSan/LSan.
  *
  * Process creation (`fork`, `execve`, `sys_spawn`) and filesystem redirections
  * are stubbed so every input executes in-process with zero disk or process
@@ -17,6 +18,62 @@
 
 #include "../src/exec.c"
 
+/*
+ * The real builtins.  builtin.c's own table is renamed out of the way; the
+ * harness's table below lists the builtins that are safe to run inside the
+ * fuzzer, so the evaluator is fuzzed with the code it really runs.  Left
+ * out: anything that changes the fuzzer process itself (cd and the
+ * directory stack, exec, trap, ulimit, umask), reads its stdin (read),
+ * needs jobs or a terminal (bg, fg, jobs, kill, wait, bind, complete, fc),
+ * searches the disk (hash), the z/OS-only builtins, and `builtin`, which
+ * would reach the omitted ones through builtin.c's full table.
+ */
+extern const builtin builtin_c_table[];
+extern const size_t builtin_c_count;
+#define builtins builtin_c_table
+#define nbuiltins builtin_c_count
+#include "../src/builtin.c"
+#undef builtins
+#undef nbuiltins
+
+const builtin builtins[] = {
+    {".", b_dot, BI_SPECIAL},
+    {":", b_true, BI_SPECIAL | BI_PURE | BI_WRITER},
+    {"[", builtin_test, BI_PURE},
+    {"alias", builtin_alias, BI_FORK},
+    {"autoload", builtin_typeset, BI_FORK},
+    {"break", b_break, BI_SPECIAL},
+    {"command", builtin_command, 0},
+    {"continue", b_continue, BI_SPECIAL},
+    {"echo", b_echo, BI_PURE | BI_WRITER},
+    {"eval", b_eval, BI_SPECIAL},
+    {"exit", b_exit, BI_SPECIAL},
+    {"export", b_export, BI_SPECIAL},
+    {"false", b_false, BI_PURE | BI_WRITER},
+    {"functions", builtin_typeset, 0},
+    {"getopts", b_getopts, 0},
+    {"integer", builtin_typeset, 0},
+    {"let", builtin_let, 0},
+    {"local", b_local, 0},
+    {"print", builtin_print, BI_PURE | BI_WRITER},
+    {"printf", builtin_printf, BI_PURE | BI_WRITER},
+    {"pwd", b_pwd, BI_PURE | BI_WRITER},
+    {"readonly", b_readonly, BI_SPECIAL},
+    {"return", b_return, BI_SPECIAL},
+    {"set", b_set, BI_SPECIAL},
+    {"setvar", builtin_setvar, 0},
+    {"shift", b_shift, BI_SPECIAL},
+    {"test", builtin_test, BI_PURE},
+    {"times", b_times, BI_SPECIAL},
+    {"true", b_true, BI_PURE | BI_WRITER},
+    {"type", b_type, BI_PURE | BI_WRITER},
+    {"typeset", builtin_typeset, 0},
+    {"unalias", builtin_unalias, BI_FORK},
+    {"unset", b_unset, BI_SPECIAL},
+    {"whence", builtin_whence, BI_PURE | BI_WRITER},
+};
+const size_t nbuiltins = ARRAY_LEN(builtins);
+
 static unsigned fuzz_steps;
 
 bool fuzz_step_limit(void) {
@@ -24,115 +81,6 @@ bool fuzz_step_limit(void) {
 }
 
 /* ---- minimal globals and stubs --------------------------------------- */
-
-static int bi_true(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-static int bi_false(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 1;
-}
-static int bi_return(int argc, char **argv) {
-    long n = exitstatus;
-    if (argc > 1 && parse_long(argv[1], &n))
-        exitstatus = (int)(n & 0xff);
-    skip_kind = SKIP_RETURN;
-    return exitstatus;
-}
-static int bi_break(int argc, char **argv) {
-    long n = 1;
-    if (argc > 1 && (!parse_long(argv[1], &n) || n < 1))
-        n = 1;
-    if (loop_depth > 0) {
-        skip_kind = SKIP_BREAK;
-        skip_count = (int)(n > loop_depth ? loop_depth : n);
-    }
-    return 0;
-}
-static int bi_continue(int argc, char **argv) {
-    long n = 1;
-    if (argc > 1 && (!parse_long(argv[1], &n) || n < 1))
-        n = 1;
-    if (loop_depth > 0) {
-        skip_kind = SKIP_CONTINUE;
-        skip_count = (int)(n > loop_depth ? loop_depth : n);
-    }
-    return 0;
-}
-static int bi_eval(int argc, char **argv) {
-    if (argc <= 1)
-        return 0;
-    strbuf sb;
-    sb_init(&sb, &scratch);
-    for (int i = 1; i < argc; i++) {
-        if (i > 1)
-            sb_putc(&sb, ' ');
-        sb_puts(&sb, argv[i]);
-    }
-    return eval_string(sb_cstr(&sb), cmd_tested ? EV_TESTED : 0);
-}
-static int bi_unset(int argc, char **argv) {
-    bool fn = false;
-    int i = 1;
-    if (i < argc && !strcmp(argv[i], "-f")) {
-        fn = true;
-        i++;
-    } else if (i < argc && !strcmp(argv[i], "-v")) {
-        i++;
-    }
-    for (; i < argc; i++) {
-        if (fn)
-            (void)func_unset(argv[i]);
-        else
-            (void)var_unset(argv[i]);
-    }
-    return 0;
-}
-static int bi_local(int argc, char **argv) {
-    if (!func_depth)
-        return 1;
-    for (int i = 1; i < argc; i++) {
-        if (argv[i][0] == '-')
-            continue;
-        char *eq = strchr(argv[i], '=');
-        if (eq) {
-            *eq = '\0';
-            if (is_name(argv[i]) && var_make_local(argv[i]))
-                var_set(argv[i], eq + 1, 0);
-            *eq = '=';
-        } else if (is_name(argv[i])) {
-            (void)var_make_local(argv[i]);
-        }
-    }
-    return 0;
-}
-static int bi_shift(int argc, char **argv) {
-    long n = 1;
-    if (argc > 1 && !parse_long(argv[1], &n))
-        return 1;
-    if (n < 0 || n > shellparam.n)
-        return 1;
-    shellparam.p += (int)n;
-    shellparam.n -= (int)n;
-    return 0;
-}
-
-const builtin builtins[] = {
-    {":", bi_true, BI_SPECIAL},      {"true", bi_true, 0},
-    {"false", bi_false, 0},          {"return", bi_return, BI_SPECIAL},
-    {"break", bi_break, BI_SPECIAL}, {"continue", bi_continue, BI_SPECIAL},
-    {"eval", bi_eval, BI_SPECIAL},   {"unset", bi_unset, BI_SPECIAL},
-    {"local", bi_local, 0},          {"shift", bi_shift, BI_SPECIAL},
-    {"test", builtin_test, 0},       {"[", builtin_test, 0},
-    {"printf", builtin_printf, 0},   {"print", builtin_print, 0},
-    {"let", builtin_let, 0},         {"typeset", builtin_typeset, 0},
-    {"setvar", builtin_setvar, 0},   {"alias", builtin_alias, 0},
-    {"unalias", builtin_unalias, 0}, {"whence", builtin_whence, 0},
-};
-const size_t nbuiltins = ARRAY_LEN(builtins);
 
 /* Stubs for redirection, jobs, traps, interactive, and platform syscalls. */
 bool redir_push(const redir *list, redirsave *sv) {
@@ -233,40 +181,6 @@ int wait_fg(pid_t pid) {
 bool jc_active(void) {
     return false;
 }
-void cwd_save(cwdsave *c) {
-    memset(c, 0, sizeof *c);
-}
-void cwd_restore(cwdsave *c) {
-    (void)c;
-}
-size_t getopts_pos(void) {
-    return 0;
-}
-void getopts_set_pos(size_t pos) {
-    (void)pos;
-}
-void getopts_reset(const char *val) {
-    (void)val;
-}
-int builtin_command(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_exec(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
-    return 0;
-}
-int builtin_read_reply(void) {
-    return 1;
-}
-int describe_command(const char *name, bool verbose, unsigned flags) {
-    (void)name;
-    (void)verbose;
-    (void)flags;
-    return 0;
-}
 bool interact_refuse_eof(void) {
     return false;
 }
@@ -311,11 +225,6 @@ int sys_dynalloc(const char *request, char *msg, size_t msglen) {
     (void)msglen;
     return -1;
 }
-void builtin_cd_isolated(int argc, char **argv, int *status) {
-    (void)argc;
-    (void)argv;
-    *status = 1;
-}
 [[noreturn]] void exit_shell(int status) {
     exitstatus = status;
     exc_raise(EXC_EXIT);
@@ -344,6 +253,25 @@ static void ctab_reset_funcs(void) {
 }
 
 /** @brief Fuzzer entry point. */
+/**
+ * @brief Stop if an entry of the table above no longer matches builtin.c's:
+ *        same function and flags, so the two cannot drift apart unseen.
+ */
+static void check_table(void) {
+    for (size_t i = 0; i < nbuiltins; i++) {
+        size_t k = 0;
+        while (k < builtin_c_count &&
+               strcmp(builtin_c_table[k].name, builtins[i].name))
+            k++;
+        if (k == builtin_c_count || builtin_c_table[k].fn != builtins[i].fn ||
+            builtin_c_table[k].flags != builtins[i].flags) {
+            fprintf(stderr, "fuzz-exec: builtin %s differs from builtin.c\n",
+                    builtins[i].name);
+            abort();
+        }
+    }
+}
+
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size);
 
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
@@ -352,6 +280,7 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
 
     static bool initialized;
     if (!initialized) {
+        check_table();
         char *empty_env[] = {nullptr};
         var_init(empty_env);
         exec_init();

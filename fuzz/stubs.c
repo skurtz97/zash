@@ -305,3 +305,68 @@ WEAK const char *expand_quietly(const char *raw, bool escapes) {
     (void)escapes;
     return raw;
 }
+
+/* builtin.c's table names every builtin; these are the ones in modules
+ * the harnesses that include builtin.c do not link. */
+WEAK int builtin_bg(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
+WEAK int builtin_complete(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
+WEAK int builtin_fc(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
+WEAK int builtin_fg(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
+WEAK int builtin_jobs(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
+WEAK int builtin_kill(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
+WEAK int builtin_trap(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
+WEAK int builtin_wait(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
+WEAK int edit_bind(const char *spec) {
+    (void)spec;
+    return 0;
+}
+
+WEAK int parse_set_options(int argc, char **argv, bool *set_params) {
+    (void)argc;
+    (void)argv;
+    *set_params = false;
+    return 1;
+}
+
+WEAK void edit_bind_list(void) {
+}
