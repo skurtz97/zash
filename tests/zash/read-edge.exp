@@ -1,0 +1,12 @@
+read=hello|world
+read-d-missing=2
+read-u-bad=2
+read-u-range=2
+read-badopt=2
+unset-dash=gone
+unset-badopt=2
+break-bad=2
+cont-bad=2
+dot-empty=2
+dot-missing=2
+[status 0]
