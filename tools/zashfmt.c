@@ -798,6 +798,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
 
 /* ---- file I/O and atomic in-place write ------------------------------ */
 
+#ifndef ZASH_FUZZ
 /**
  * @brief Atomically rewrite @p path with @p data, preserving permissions.
  */
@@ -842,6 +843,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     free(tmp);
     return ok;
 }
+#endif
 
 /** @brief Return the 1-based line number of the first difference. */
 static size_t first_diff_line(const char *a, size_t alen, const char *b,
@@ -857,6 +859,7 @@ static size_t first_diff_line(const char *a, size_t alen, const char *b,
     return line;
 }
 
+#ifndef ZASH_FUZZ
 /** @brief Format one file (or stdin when @p path is nullptr or "-"). */
 [[nodiscard]] static int process_file(const char *path, const fmt_opts *opts,
                                       bool *any_diff) {
@@ -1002,3 +1005,4 @@ int main(int argc, char **argv) {
         return 1;
     return rc;
 }
+#endif
