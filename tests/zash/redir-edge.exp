@@ -1,4 +1,7 @@
 rw=abc
+rw-create=ok
+persist=one two 
+closed=2
 noclob-refuse=2
 still=orig
 clob-force=forced

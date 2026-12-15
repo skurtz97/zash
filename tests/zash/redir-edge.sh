@@ -1,11 +1,26 @@
 # Redirection edge cases: <>, >|, set -C noclobber, <<-, exec persistent fd, large heredoc.
 
-# <> opens for read/write (creating if missing).
-printf 'abc' > rwfile
+# <> opens for read and write, at offset 0, without truncating.
+printf 'abc\n' > rwfile
 exec 3<>rwfile
 read -u 3 v
 echo "rw=$v"
 exec 3>&-
+
+# <> creates a missing file, empty.
+rm -f rwnew
+: <>rwnew
+[ -f rwnew ] && [ ! -s rwnew ] && echo "rw-create=ok"
+
+# A descriptor opened by exec stays open across commands until 3>&-: two
+# separate writes land one after the other, then the fd is gone.
+exec 3>persist
+echo one >&3
+echo two >&3
+exec 3>&-
+echo "persist=$(tr '\n' ' ' < persist)"
+(echo three >&3) 2>/dev/null
+echo "closed=$?"
 
 # set -C (noclobber) blocks > on existing regular file, allows >| and /dev/null.
 printf 'orig\n' > noclob
