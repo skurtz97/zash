@@ -1,0 +1,10 @@
+rw=abc
+noclob-refuse=2
+still=orig
+clob-force=forced
+noclob-devnull=0
+tab-VAL
+    space-VAL
+quoted-$x
+big-len=6000
+[status 0]
