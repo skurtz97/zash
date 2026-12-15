@@ -339,13 +339,16 @@ static void reserve(size_t extra) {
     }
 }
 
+/* Cap line length so repeated kill/yank loops cannot grow unboundedly. */
+static constexpr size_t EDIT_LINE_MAX = 1u << 20;
+
 /**
  * @brief Insert bytes at the cursor and move the cursor past them.
  * @param s Bytes to insert.
  * @param n How many.
  */
 static void insert(const char *s, size_t n) {
-    if (!n) /* `y` over an empty range has no kill buffer to paste */
+    if (!n || n > EDIT_LINE_MAX || ed.len > EDIT_LINE_MAX - n)
         return;
     reserve(n);
     memmove(ed.buf + ed.pos + n, ed.buf + ed.pos, ed.len - ed.pos);
