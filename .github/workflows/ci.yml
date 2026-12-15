@@ -130,7 +130,7 @@ jobs:
         run: make asan CC="$CC"
 
   fuzz:
-    name: libFuzzer (17 targets)
+    name: libFuzzer (19 targets)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -151,7 +151,7 @@ jobs:
           fi
           echo "CC=$cc" >> "$GITHUB_ENV"
 
-      - name: Smoke-fuzz all 17 libFuzzer targets (ASan + UBSan + LSan)
+      - name: Smoke-fuzz all 19 libFuzzer targets (ASan + UBSan + LSan)
         env:
           ASAN_OPTIONS: detect_leaks=1
         run: make -j"$(nproc)" fuzz FUZZTIME=3 CC="$CC"
