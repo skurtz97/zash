@@ -854,15 +854,17 @@ static int pick_ddname(char out[9]) {
 
 /**
  * @brief Run one BPXWDYN request built from a keyword and the arguments.
+ * @param name  The builtin, for messages.
  * @param verb  "alloc" or "free".
+ * @param extra_dd A DD name to put first, as `dd(name)`, or nullptr.
  * @param argc  Argument count.
  * @param argv  Arguments. argv[1..] are the request's keywords.
  * @return 0, or 1 if BPXWDYN failed (its message is printed).
  */
-static int dynalloc(const char *verb, const char *extra_dd, int argc,
-                    char **argv) {
-    if (argc < 1) {
-        sh_warn("usage: %s keyword...  (BPXWDYN syntax, e.g. %s)", verb,
+static int dynalloc(const char *name, const char *verb, const char *extra_dd,
+                    int argc, char **argv) {
+    if (argc < 1 && !extra_dd) {
+        sh_warn("usage: %s keyword...  (BPXWDYN syntax, e.g. %s)", name,
                 verb[0] == 'a' ? "alloc dd(in) da('sys1.maclib') shr"
                                : "free dd(in)");
         return 2;
@@ -884,7 +886,7 @@ static int dynalloc(const char *verb, const char *extra_dd, int argc,
     int rc = sys_dynalloc(sb_cstr(&sb), msg, sizeof msg);
     arena_release(&scratch, mark);
     if (rc) {
-        sh_warn("%s: %s", verb, msg);
+        sh_warn("%s: %s", name, msg);
         return 1;
     }
     return 0;
@@ -930,20 +932,42 @@ int builtin_alloc(int argc, char **argv) {
             sh_warn("alloc: no free DD name");
             return 1;
         }
-        int rc = dynalloc("alloc", ddname, argc - 3, argv + 3);
+        int rc = dynalloc("alloc", "alloc", ddname, argc - 3, argv + 3);
         if (rc == 0)
             var_set(argv[2], ddname, 0);
         return rc;
     }
     forkless_need_fork();
-    return dynalloc("alloc", nullptr, argc - 1, argv + 1);
+    return dynalloc("alloc", "alloc", nullptr, argc - 1, argv + 1);
 }
 
 /**
  * @brief The `free` builtin: release a dynamic allocation (z/OS only).
  */
 int builtin_free(int argc, char **argv) {
-    return dynalloc("free", nullptr, argc - 1, argv + 1);
+    return dynalloc("free", "free", nullptr, argc - 1, argv + 1);
+}
+
+/**
+ * @brief The `unalloc` builtin: `alloc`'s counterpart (z/OS only).
+ *
+ * `unalloc DDNAME...` frees each DD, so the name `alloc -v VAR` chose can
+ * be given back as it is: `unalloc "$VAR"`. Arguments in BPXWDYN's
+ * keyword syntax, `unalloc 'dd(in)'`, are one request, as for `free`.
+ * @return 0, 1 if a DD could not be freed, or 2 for no arguments.
+ */
+int builtin_unalloc(int argc, char **argv) {
+    bool keywords = false;
+    for (int i = 1; i < argc; i++)
+        keywords = keywords || strchr(argv[i], '(') != nullptr;
+    if (argc < 2 || keywords)
+        return dynalloc("unalloc", "free", nullptr, argc - 1, argv + 1);
+    int status = 0;
+    for (int i = 1; i < argc; i++) {
+        if (dynalloc("unalloc", "free", argv[i], 0, nullptr))
+            status = 1;
+    }
+    return status;
 }
 
 /** @brief Run shell-quoted argv[0..argc-1] via eval_string(), catching throws.

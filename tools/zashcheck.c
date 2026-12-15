@@ -380,6 +380,7 @@ static const struct {
     {"bind", LACKS_BOTH, "bind"},
     {"alloc", LACKS_BOTH, "alloc, a zash builtin"},
     {"free", LACKS_BOTH, "free, a zash builtin"},
+    {"unalloc", LACKS_BOTH, "unalloc, a zash builtin"},
     {"tag", LACKS_BOTH, "tag, a zash builtin"},
 };
 
@@ -1087,10 +1088,13 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC104: z/OS alloc/free inside a subshell or pipeline. */
-    if (subshell_depth > 0 && (!strcmp(name, "alloc") || !strcmp(name, "free")))
-        report(line, LACKS_LINT,
-               "ZSC104: alloc/free inside a subshell or pipeline will not "
-               "affect the parent shell's TIOT");
+    if (subshell_depth > 0 &&
+        (!strcmp(name, "alloc") || !strcmp(name, "free") ||
+         !strcmp(name, "unalloc")))
+        report(
+            line, LACKS_LINT,
+            "ZSC104: alloc/free/unalloc inside a subshell or pipeline will not "
+            "affect the parent shell's TIOT");
 
     /* ZSC133: sudo with shell output redirection. */
     if (!strcmp(name, "sudo") && has_out_file)
