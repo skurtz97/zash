@@ -51,4 +51,5 @@ if true; then
     echo hi
 fi
 idempotent=1
+eof-backslash=0,0
 [status 0]

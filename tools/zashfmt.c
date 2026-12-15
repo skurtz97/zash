@@ -651,7 +651,8 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
         while (pos < len && src[pos] != '\n')
             pos++;
         size_t line_len = pos - line_start;
-        if (pos < len && src[pos] == '\n')
+        bool has_nl = pos < len && src[pos] == '\n';
+        if (has_nl)
             pos++;
 
         const char *line = src + line_start;
@@ -776,12 +777,15 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
             lvl++;
         put_indent(&out, lvl, opts);
         sb_put(&out, trim, tlen);
-        sb_putc(&out, '\n');
 
         if (case_arm_opened)
             blk_push(&st, BK_CASE_ARM);
 
         scan_line(&st, trim, tlen, skip_first_clos, case_arm_opened);
+
+        /* Don't turn an unterminated literal trailing `\` at EOF into `\\\n`. */
+        if (has_nl || !st.cont)
+            sb_putc(&out, '\n');
 
         if (st.qs == QS_NONE && st.hdoc_head < st.hdoc_tail)
             st.in_hdoc = true;
