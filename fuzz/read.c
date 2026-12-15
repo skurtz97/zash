@@ -17,43 +17,14 @@
 
 /* Minimal stubs for symbols referenced by builtin.c / printf.c / var.c /
  * alias.c. */
-options opt;
-const char *arg0 = "fuzz-read";
-int cur_lineno = 1;
-int lineno_base;
-redirsave *redir_top;
-input_src *input;
-pid_t last_bg_pid;
-bool in_subshell;
-int func_depth;
-int loop_depth;
-int dot_depth;
-skip_type skip_kind;
-int skip_count;
-bool cmd_tested;
-local_opts *func_local_opts;
-volatile sig_atomic_t trap_pending;
-int trap_status = -1;
 int break_count;
 bool continuing;
 bool returning;
 int return_status;
 bool eval_no_errexit;
 bool in_cmdsub;
-bool subshell_jobless;
 
-void arith_unwind(void) {
-}
-intmax_t arith_eval(const char *s) {
-    (void)s;
-    return 0;
-}
 void input_sync(void) {
-}
-int jobs_stopped(void) {
-    return 0;
-}
-void jc_sync(void) {
 }
 int shell_exec_try(char **argv, char **envp) {
     (void)argv;
@@ -65,29 +36,7 @@ int shell_exec_try(char **argv, char **envp) {
     (void)envp;
     abort();
 }
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void input_unwind(input_src *to) {
-    (void)to;
-}
-void trap_poll(void) {
-}
-void forkless_need_fork(void) {
-}
-bool forkless_active(void) {
-    return false;
-}
 void forkless_before_cd(void) {
-}
-bool parser_is_keyword(const char *s) {
-    (void)s;
-    return false;
-}
-void find_command(const char *name, cmdinfo *ci, unsigned flags) {
-    (void)name;
-    (void)flags;
-    memset(ci, 0, sizeof *ci);
 }
 bool func_unset(const char *name) {
     (void)name;
@@ -96,21 +45,6 @@ bool func_unset(const char *name) {
 void hash_clear(void) {
 }
 void hash_print(void) {
-}
-int eval_string(const char *s, unsigned flags) {
-    (void)s;
-    (void)flags;
-    return 0;
-}
-int run_input(unsigned flags) {
-    (void)flags;
-    return 0;
-}
-char *path_search(const char *name, const char *path, bool executable) {
-    (void)name;
-    (void)path;
-    (void)executable;
-    return nullptr;
 }
 int parse_set_options(int argc, char **argv, bool *set_params) {
     (void)argc;
@@ -121,43 +55,11 @@ int parse_set_options(int argc, char **argv, bool *set_params) {
 void options_print(bool as_commands) {
     (void)as_commands;
 }
-const char *option_letters(void) {
-    return "";
-}
-pid_t shell_pid(void) {
-    return 1000;
-}
-void hist_add(const char *line, size_t len, bool append) {
-    (void)line;
-    (void)len;
-    (void)append;
-}
 int edit_bind(const char *spec) {
     (void)spec;
     return 0;
 }
 void edit_bind_list(void) {
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
-int sys_open(const char *path, int flags, mode_t mode) {
-    (void)path;
-    (void)flags;
-    (void)mode;
-    return -1;
-}
-int sys_dupfd(int fd, int min) {
-    (void)fd;
-    (void)min;
-    return -1;
-}
-const char *sys_info(sys_info_kind kind) {
-    (void)kind;
-    return nullptr;
-}
-bool sys_setid(void) {
-    return false;
 }
 int builtin_test(int argc, char **argv) {
     (void)argc;
@@ -243,11 +145,6 @@ int builtin_withdd(int argc, char **argv) {
     (void)argc;
     (void)argv;
     return 0;
-}
-
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
 }
 
 /** @brief Fuzzer entry point. */

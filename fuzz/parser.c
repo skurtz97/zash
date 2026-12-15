@@ -16,48 +16,7 @@
 #include "../src/sys.h"
 #include "../src/var.h"
 
-/* Minimal stubs for symbols referenced by util.c / input.c / alias.c. */
-options opt;
-const char *arg0 = "fuzz-parser";
-int cur_lineno = 1;
-varscope *var_scope;
-redirsave *redir_top;
-
-void arith_unwind(void) {
-}
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void scope_unwind(varscope *to) {
-    (void)to;
-}
-void trap_poll(void) {
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
-void sys_input_cvt(int fd) {
-    (void)fd;
-}
-const char *var_get(const char *name) {
-    (void)name;
-    return nullptr;
-}
-char *path_search(const char *name, const char *path, bool executable) {
-    (void)name;
-    (void)path;
-    (void)executable;
-    return nullptr;
-}
-bool interact_read(input_src *in) {
-    (void)in;
-    return false;
-}
-
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
-}
+/* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 
 /** @brief Fuzzer entry point. */
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size);

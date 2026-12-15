@@ -25,21 +25,6 @@ bool fuzz_step_limit(void) {
 
 /* ---- minimal globals and stubs --------------------------------------- */
 
-options opt;
-const char *arg0 = "fuzz-exec";
-int cur_lineno = 1;
-int lineno_base;
-redirsave *redir_top;
-unsigned fd_open_mask = 7u;
-pid_t last_bg_pid;
-bool in_subshell;
-volatile sig_atomic_t trap_pending;
-int trap_status = -1;
-bool trap_err_set;
-bool trap_debug_set;
-job *job_launching;
-job *job_list;
-
 static int bi_true(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -164,9 +149,6 @@ bool redir_pop(bool keep) {
     (void)keep;
     return true;
 }
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
 void redir_forget_saved(void) {
 }
 int redir_fail_status(void) {
@@ -191,8 +173,6 @@ bool plan_finish(fdplan *p, bool commit) {
     (void)p;
     (void)commit;
     return true;
-}
-void trap_poll(void) {
 }
 void trap_reset_child(void) {
 }
@@ -253,10 +233,6 @@ int wait_fg(pid_t pid) {
 bool jc_active(void) {
     return false;
 }
-void jc_sync(void) {
-}
-void jobs_reap(void) {
-}
 void cwd_save(cwdsave *c) {
     memset(c, 0, sizeof *c);
 }
@@ -291,26 +267,6 @@ int describe_command(const char *name, bool verbose, unsigned flags) {
     (void)flags;
     return 0;
 }
-void describe_line(const char *name, const char *what, const char *terse,
-                   bool verbose) {
-    (void)name;
-    (void)what;
-    (void)terse;
-    (void)verbose;
-}
-bool describe_in_shell(const char *name, bool verbose, bool all, unsigned flags,
-                       cmdinfo *ci) {
-    (void)name;
-    (void)verbose;
-    (void)all;
-    (void)flags;
-    memset(ci, 0, sizeof *ci);
-    return false;
-}
-bool interact_read(input_src *in) {
-    (void)in;
-    return false;
-}
 bool interact_refuse_eof(void) {
     return false;
 }
@@ -322,27 +278,10 @@ int option_is_set(const char *name) {
     (void)name;
     return 0;
 }
-void hist_add(const char *line, size_t len, bool append) {
-    (void)line;
-    (void)len;
-    (void)append;
-}
-pid_t shell_pid(void) {
-    return 1000;
-}
-const char *option_letters(void) {
-    return "";
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
 int sys_pipe(int fd[2]) {
     (void)fd;
     errno = EMFILE;
     return -1;
-}
-bool sys_setid(void) {
-    return false;
 }
 pid_t sys_spawn(const spawn_req *req) {
     (void)req;
@@ -366,71 +305,11 @@ int sys_tag_get_fd(int fd, sys_tag *tag) {
     memset(tag, 0, sizeof *tag);
     return -1;
 }
-int sys_tag_set(const char *path, const char *codeset, int text) {
-    (void)path;
-    (void)codeset;
-    (void)text;
-    return -1;
-}
-bool sys_has_catalog(void) {
-    return false;
-}
-bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
-                      bool *truncated) {
-    (void)filter;
-    (void)fn;
-    (void)arg;
-    if (truncated)
-        *truncated = false;
-    return false;
-}
-bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
-    (void)dsn;
-    (void)fn;
-    (void)arg;
-    return false;
-}
-bool sys_dd_names(mvs_name_fn *fn, void *arg) {
-    (void)fn;
-    (void)arg;
-    return false;
-}
-int sys_dd_info(const char *ddname, char *out, size_t outsz) {
-    (void)ddname;
-    (void)out;
-    (void)outsz;
-    return -1;
-}
 int sys_dynalloc(const char *request, char *msg, size_t msglen) {
     (void)request;
     (void)msg;
     (void)msglen;
     return -1;
-}
-bool sys_is_mvs_path(const char *path) {
-    (void)path;
-    return false;
-}
-mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
-    (void)path;
-    (void)want_kind;
-    return MVSK_NONE;
-}
-bool sys_mvs_access(const char *path, char op) {
-    (void)path;
-    (void)op;
-    return false;
-}
-int sys_mvs_open_in(const char *path, const char *tmpdir) {
-    (void)path;
-    (void)tmpdir;
-    errno = ENOENT;
-    return -1;
-}
-bool sys_mvs_close_out(void *out, bool commit) {
-    (void)out;
-    (void)commit;
-    return true;
 }
 void builtin_cd_isolated(int argc, char **argv, int *status) {
     (void)argc;
