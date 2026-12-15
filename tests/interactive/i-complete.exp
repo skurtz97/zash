@@ -1,8 +1,8 @@
 $ ls onefile 
 onefile
 $ cat sub/inner.txt 
-$ ls with\ space 
-'with space'
+$ printf '%s\n' with\ space 
+with space
 $ echo aa
 aa1  aa2
 $ echo aa1
@@ -20,8 +20,8 @@ $ echo $ZTVAR_LONGNAME
 val
 $ echo x | zz-mytool 
 ran-mytool
-$ ls "with space" 
-'with space'
+$ printf '%s\n' "with space" 
+with space
 $ echo nomatch
 nomatch
 $ exit

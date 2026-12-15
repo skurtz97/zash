@@ -28,8 +28,7 @@ $ sleep 33 &
 $ jobs
 [1] - Stopped                sleep 31 | sleep 32
 [2] + Running                sleep 33
-$ kill %1 %2
-$ wait
+$ kill %1 %2; wait
 $ jobs
 $ sleep 30; echo not-run
 ^C

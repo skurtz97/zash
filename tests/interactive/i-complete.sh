@@ -10,7 +10,7 @@ expect onefile
 # a directory gets "/" and the next Tab continues inside it
 send cat su\tin\t\r
 # a name that needs quoting
-send ls wi\t\r
+send printf '%s\\n' wi\t\r
 expect with space
 # several candidates: complete the common part, then list
 send echo a\t\t
@@ -34,7 +34,7 @@ expect val
 # a lone candidate closes the quote
 send echo x | zz-my\t\r
 expect ran-mytool
-send ls "wi\t\r
+send printf '%s\\n' "wi\t\r
 expect with space
 # nothing matches: bell, line unchanged
 send echo nomatch\t\r

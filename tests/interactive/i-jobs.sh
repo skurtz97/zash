@@ -32,8 +32,9 @@ expect Stopped
 send sleep 33 &\r
 send jobs\r
 expect sleep 33
-send kill %1 %2\r
-send wait\r
+# On one line: a job that dies before the next prompt is reported there
+# (z/OS is quick enough to), one reaped by wait is not.
+send kill %1 %2; wait\r
 send jobs\r
 # ^C during a compound command abandons the rest of the line
 send sleep 30; echo not-run\r

@@ -6,14 +6,14 @@
 # listings keep the bytes (tests/zash/control-chars.ascii.sh).
 [ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
 PS1='$ ' ENV='' HISTFILE='' \
-    "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" -i <<'END'
+    "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" -c 120 "$TSH" -i <<'END'
 send alias a=$'x\\033[31my'; alias a; type a; command -V a\r
 expect $ 
 send trap $'echo \\033[1mbold' USR1; trap\r
 expect $ 
-send env -i v=$'p\\033]0;title\\007q' "$TSH" -c 'unset PWD; export -p'\r
+send env -i v=$'p\\033]0;title\\007q' "$TSH" -c 'unset PWD _CEE_RUNOPTS; export -p'\r
 expect $ 
-send env -i v=$'p\\033]0;title\\007q' "$TSH" -c 'unset PWD; export -p' | cat\r
+send env -i v=$'p\\033]0;title\\007q' "$TSH" -c 'unset PWD _CEE_RUNOPTS; export -p' | cat\r
 expect $ 
 send exit\r
 END

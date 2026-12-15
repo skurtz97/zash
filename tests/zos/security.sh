@@ -35,7 +35,7 @@ chmod 755 "$d/runme"
 echo "cwd not in PATH: status $?"
 
 # 5. ENV is not read by a non-interactive shell (an interactive one does
-# read it, which tests/linux/i-startup.sh covers).
+# read it, which tests/interactive/i-startup.sh covers).
 echo 'echo ENV-READ' >"$d/rc"
 ENV="$d/rc" PWD=$PWD "$TSH" -c 'echo quiet' 
 

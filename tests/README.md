@@ -15,6 +15,7 @@ make zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 | `posix/` | behaviour every POSIX shell agrees on | dash: `sh tests/regen.sh posix dash` |
 | `zash/` | behaviour specific to zash | zash, reviewed by hand |
 | `proc/` | how many spawns and forks a script costs | zash, reviewed by hand |
+| `interactive/` | the editor, completion, history, prompts and job control on a pseudo-terminal, on every platform | zash, reviewed by hand |
 | `linux/` | Linux-only (`/dev/full`, error text) | zash on Linux |
 | `zos/` | z/OS-only (`spawn()`, BPX variables, address spaces) | written by hand |
 
@@ -42,7 +43,7 @@ as skipped, not failed.
 
 ## Interactive tests
 
-`tests/linux/i-*.sh` run the shell on a pseudo-terminal with the bundled
+`tests/interactive/i-*.sh` run the shell on a pseudo-terminal with the bundled
 C23 driver (`tests/tools/ptydrive.c`, compiled to
 `build/zos-tools/ptydrive`, falling back to `tests/tools/ptydrive.py`).
 The driver types a script of `send`, `wait` and `expect` steps and prints
@@ -50,4 +51,13 @@ what the terminal showed, with control sequences removed and each redrawn
 row reduced to its final state. `$TESTS` is the path of this directory.
 
 These tests cover the built-in editor (emacs and vi modes), completion,
-history and `fc`, prompts, and job control. They do not run on z/OS.
+history and `fc`, prompts, and job control. They run on Linux and on
+z/OS. On z/OS the driver converts its end of the pty between ASCII and
+IBM-1047, as sshd does, and both drivers give the terminal the special
+characters an ssh client sends (a bare z/OS pty has quit on `^V`), so a
+test sees what a user logged in with ssh sees. Where the platforms'
+terminals really differ (z/OS does not echo `^C` and `^Z`), the test has
+a `.zos.exp`. Write a test's checks with shell builtins, not `grep` or
+`sed`: under `runtest` on z/OS those read an ASCII file as EBCDIC. A
+test that only makes sense against the Linux catalog shim
+(`i-dscomplete`) stays in `linux/`.
