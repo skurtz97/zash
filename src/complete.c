@@ -65,11 +65,6 @@ static void add(candidates *c, const char *head, const char *tail) {
     c->list[c->count++] = s;
 }
 
-/** @brief qsort() comparison of two strings. */
-static int cmp_str(const void *a, const void *b) {
-    return strcmp(*(char *const *)a, *(char *const *)b);
-}
-
 /** @brief Does `s` start with the first `n` bytes of `prefix`? */
 static bool has_prefix(const char *s, const char *prefix, size_t n) {
     return !strncmp(s, prefix, n);
@@ -850,7 +845,7 @@ void complete_line(const char *line, size_t cursor, completion *out) {
     }
     if (c.count) {
         qsort(c.list, (size_t)c.count, sizeof *c.list,
-              mvs_dsn ? cmp_mvs_dsn : cmp_str);
+              mvs_dsn ? cmp_mvs_dsn : sh_cmp_str);
         int k = 1; /* drop duplicates (a builtin that is also in PATH) */
         for (int i = 1; i < c.count; i++) {
             if (strcmp(c.list[i], c.list[k - 1]))

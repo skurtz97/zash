@@ -13,5 +13,6 @@ removed
 first
 inside=1
 in subshell: reset
+sub=3
 then exit
 [status 1]

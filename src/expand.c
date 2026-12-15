@@ -81,13 +81,6 @@ static void glob_add(void *ctx, const char *path) {
     field_add(ctx, arena_strndup(&scratch, path, strlen(path)));
 }
 
-/**
- * @brief qsort() comparison of two strings.
- */
-static int cmp_str(const void *a, const void *b) {
-    return strcmp(*(char *const *)a, *(char *const *)b);
-}
-
 /* The characters special in a pattern, so that a quoted one must be
  * escaped: thirteen, padded to the 16 bytes zvec_find_set16() compares.
  * is_pattern_char() and emit_quoted()'s scan both read this one table. */
@@ -273,7 +266,7 @@ static void glob_field(expansion *x, const char *s) {
         field_add(x, s);
     else
         qsort(x->argv + before, (size_t)(x->argc - before), sizeof *x->argv,
-              cmp_str);
+              sh_cmp_str);
 }
 
 /**

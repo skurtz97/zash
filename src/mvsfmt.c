@@ -147,11 +147,34 @@ static uint32_t be32(const unsigned char *p) {
 }
 
 /** @brief Store a big-endian fullword. */
-static void put32(unsigned char *p, uint32_t v) {
+void mvs_put32(unsigned char *p, uint32_t v) {
     p[0] = (unsigned char)(v >> 24);
     p[1] = (unsigned char)(v >> 16);
     p[2] = (unsigned char)(v >> 8);
     p[3] = (unsigned char)v;
+}
+
+/** @brief mvs_name_fn callback that records whether `f->want` was seen. */
+void mvs_find_name(const char *name, char type, void *arg) {
+    mvs_find *f = arg;
+    if (!strcmp(name, f->want)) {
+        f->found = true;
+        f->type = type;
+    }
+}
+
+/** @brief Classify a CSI entry type when fopen() cannot open it directly. */
+mvs_kind mvs_kind_from_csi(char type) {
+    switch (type) {
+    case 'C':
+    case 'G':
+    case 'R':
+        return MVSK_VSAM;
+    case 'B':
+        return MVSK_GDG;
+    default:
+        return MVSK_NONE;
+    }
 }
 
 /*
@@ -453,8 +476,8 @@ bool csi_search(const char *filter, csi_area *a, csi_call_fn *call, void *ctx,
     csi_build(a->field, filter);
     for (int i = 0; i < CSI_MAX_CALLS; i++) {
         memset(a->reason, 0, 4);
-        put32(a->work, a->worklen);
-        put32(a->work + CSIUSDLN, 0);
+        mvs_put32(a->work, a->worklen);
+        mvs_put32(a->work + CSIUSDLN, 0);
         if (call(a, ctx) > 4)
             return false;
         bool need_more = be32(a->work + CSIREQLN) > a->worklen;

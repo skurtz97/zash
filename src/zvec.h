@@ -12,7 +12,6 @@
 #ifndef ZASH_ZVEC_H
 #define ZASH_ZVEC_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
 

@@ -26,13 +26,14 @@ prep() {
     out=$2
     shift 2
     "$CPP" -E -D__CPROVER__ -D__NO_CTYPE -D'nullptr=((void *)0)' \
+        -Dbool=_Bool -Dtrue=1 -Dfalse=0 \
         -Isrc "$@" "$src" \
         | sed -E \
             -e 's/\[\[nodiscard\]\]//g' \
             -e 's/\[\[noreturn\]\]//g' \
             -e 's/\[\[fallthrough\]\]//g' \
             -e 's/\benum([[:space:]]+[A-Za-z_][A-Za-z0-9_]*)?[[:space:]]*:[[:space:]]*[A-Za-z_][A-Za-z0-9_ ]*\{/enum\1 {/g' \
-            -e 's/^constexpr[[:space:]]+unsigned[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*([0-9]+);/enum { \1 = \2 };/' \
+            -e 's/^(static[[:space:]]+)?constexpr[[:space:]]+(unsigned|size_t|int)[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*(-?[0-9]+);/enum { \3 = \4 };/' \
             -e 's/\bconstexpr\b/const/g' \
         > "$out"
 }

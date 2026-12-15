@@ -185,34 +185,18 @@ static char *read_file(const char *path, size_t *lenp, size_t max) {
         (size_t)st.st_size > max &&
         lseek(fd, st.st_size - (off_t)max, SEEK_SET) >= 0)
         cut = true; /* start in the middle of a line: dropped below */
-    size_t cap = 4096;
     size_t len = 0;
-    char *buf = xmalloc(cap);
-    for (;;) {
-        if (len + 1 >= cap)
-            buf = xrealloc(buf, cap *= 2);
-        size_t room = cap - len - 1;
-        if (max) {
-            if (len >= max)
-                break;
-            if (room > max - len)
-                room = max - len;
-        }
-        ssize_t n = read(fd, buf + len, room);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            break;
-        len += (size_t)n;
-    }
+    char *buf = read_fd_all(fd, max, false, &len);
     close(fd);
+    if (!buf)
+        return nullptr;
     if (cut) {
         char *nl = memchr(buf, '\n', len);
         size_t drop = nl ? (size_t)(nl - buf) + 1 : len;
         memmove(buf, buf + drop, len - drop);
         len -= drop;
+        buf[len] = '\0';
     }
-    buf[len] = '\0';
     *lenp = len;
     return buf;
 }
@@ -352,13 +336,8 @@ static int fc_substitute(const char *old_new, const char *first) {
  * @return The exit status of the edited commands. 1 if editing failed.
  */
 static int fc_edit(const char *editor, int lo, int hi) {
-    const char *tmpdir = var_get("TMPDIR");
-    strbuf path;
-    sb_init(&path, &scratch);
-    sb_puts(&path, tmpdir && *tmpdir ? tmpdir : "/tmp");
-    sb_puts(&path, "/zash-fc.XXXXXX");
-    char *file = sb_cstr(&path);
-    int fd = mkstemp(file);
+    char file[PATH_MAX];
+    int fd = sh_tmpfile(var_get("TMPDIR"), "zash-fc.", file, sizeof file);
     if (fd < 0) {
         sh_warn("fc: cannot create a temporary file: %s", strerror(errno));
         return 1;
@@ -383,25 +362,12 @@ static int fc_edit(const char *editor, int lo, int hi) {
     }
     close(fd);
 
-    output cmd = {.fd = OUT_MEM};
-    out_puts(&cmd, editor);
-    out_putc(&cmd, ' ');
-    out_quote(&cmd, file); /* TMPDIR may hold a space or a `$` */
-    out_write(&cmd, "", 1);
-    jmploc jl;
-    jmploc *prev = exc_handler;
-    int status;
-    if (setjmp(jl.buf)) {
-        /* The editor command raised: the file must not be left behind. */
-        exc_handler = prev;
-        free(cmd.buf);
+    int caught = 0;
+    int status = interact_run_editor(editor, file, &caught);
+    if (caught) {
         unlink(file);
-        exc_raise(exc_code);
+        exc_raise(caught);
     }
-    exc_catch(&jl);
-    status = eval_string(cmd.buf, 0);
-    exc_handler = prev;
-    free(cmd.buf);
     size_t len = 0;
     char *text = status == 0 ? read_file(file, &len, 0) : nullptr;
     unlink(file);

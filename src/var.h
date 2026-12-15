@@ -115,7 +115,7 @@ extern bool ifs_default; /**< true when IFS is the default " \t\n" */
 
 /* ---- positional parameters ------------------------------------------- */
 
-struct paramblk; /**< defined in var.c */
+typedef struct paramblk paramblk; /**< defined in var.c */
 
 /**
  * @brief A set of positional parameters.
@@ -126,8 +126,7 @@ struct paramblk; /**< defined in var.c */
 typedef struct shparam {
     int n;
     char **p;
-    struct paramblk
-        *base; /**< heap block holding p and the strings, or nullptr */
+    paramblk *base; /**< heap block holding p and the strings, or nullptr */
 } shparam;
 
 extern shparam shellparam;

@@ -6,3 +6,17 @@ cat <<TXT
 hi
 TXT
 echo "status=$?"
+# A here-document larger than PIPE_BUF with an overly long TMPDIR fails
+# with ENAMETOOLONG (not a stale/Success errno).
+big=$(awk 'BEGIN { for (i = 0; i < 6000; i++) printf "a" }')
+err=$( (cat <<TXT
+$big
+TXT
+) 2>&1 )
+rc=$?
+echo "big_rc=$rc"
+case "$err" in
+*Success*) echo "stale-errno" ;;
+*here-document*) echo "has-diag" ;;
+*) echo "unexpected: $err" ;;
+esac

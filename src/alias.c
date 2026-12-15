@@ -146,23 +146,17 @@ static bool alias_name_ok(const char *s, size_t n) {
 int builtin_alias(int argc, char **argv) {
     bool tracked = false;
     bool exported = false;
-    int i = 1;
-    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
-            i++;
-            break;
-        }
-        for (const char *p = argv[i] + 1; *p; p++) {
-            if (*p == 't') {
-                tracked = true;
-            } else if (*p == 'x') {
-                exported = true;
-            } else {
-                sh_warn("alias: -%c: bad option", *p);
-                return 2;
-            }
-        }
+    opt_state st = {.idx = 1};
+    int c;
+    while ((c = next_opt(argc, argv, &st, "tx", "alias")) != 0) {
+        if (c < 0)
+            return 2;
+        if (c == 't')
+            tracked = true;
+        else
+            exported = true;
     }
+    int i = st.idx;
     if (tracked && i < argc && !strcmp(argv[i], "-")) {
         /* `alias -t -`: re-resolve tracked aliases. */
         const char *path = var_get("PATH");

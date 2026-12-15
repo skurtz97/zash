@@ -23,16 +23,16 @@
 
 /* A here-document up to this size fits in a pipe without blocking. */
 #ifdef PIPE_BUF
-#define HEREDOC_PIPE_MAX ((size_t)PIPE_BUF)
+static constexpr size_t HEREDOC_PIPE_MAX = (size_t)PIPE_BUF;
 #else
-#define HEREDOC_PIPE_MAX ((size_t)512) /* _POSIX_PIPE_BUF */
+static constexpr size_t HEREDOC_PIPE_MAX = 512; /* _POSIX_PIPE_BUF */
 #endif
 
 /**
  * @brief Where shell-private descriptors start: above everything a script can
  * name.
  */
-#define PRIVATE_FD SYS_NFD
+static constexpr int PRIVATE_FD = SYS_NFD;
 
 /**
  * @brief What a redirection turned out to refer to.
@@ -67,24 +67,6 @@ static void note_fd(int fd, bool open) {
 }
 
 /**
- * @brief Write a whole buffer, retrying after interruptions.
- * @return false on a write error.
- */
-static bool write_all(int fd, const char *s, size_t n) {
-    while (n) {
-        ssize_t w = write(fd, s, n);
-        if (w < 0) {
-            if (errno == EINTR)
-                continue;
-            return false;
-        }
-        s += w;
-        n -= (size_t)w;
-    }
-    return true;
-}
-
-/**
  * @brief Open a descriptor from which a here-document's text can be read.
  *
  * A short document is written into a pipe, which costs no file.  A long
@@ -107,13 +89,8 @@ static int heredoc_open(const redir *r) {
         close(p[0]);
         return -1;
     }
-    const char *dir = var_get("TMPDIR");
     char path[PATH_MAX];
-    int n = snprintf(path, sizeof path, "%s/zashXXXXXX",
-                     dir && *dir ? dir : "/tmp");
-    if (n < 0 || (size_t)n >= sizeof path) /* a TMPDIR longer than PATH_MAX */
-        return -1;
-    int fd = mkstemp(path);
+    int fd = sh_tmpfile(var_get("TMPDIR"), "zash", path, sizeof path);
     if (fd < 0)
         return -1;
     unlink(path);
@@ -314,8 +291,11 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
      * plan maps them too: in `echo x | cat </dev/stdin` the shell's own
      * stdin is not cat's.  On z/OS they also link to /proc/self/fd/N,
      * which cannot be opened on a pipe (EDC5122I), while /dev/fd/N can. */
-    static const char *const stdnames[] = {"/dev/stdin", "/dev/stdout",
-                                           "/dev/stderr"};
+    static const char *const stdnames[] = {
+        "/dev/stdin",
+        "/dev/stdout",
+        "/dev/stderr",
+    };
     for (int k = 0; k < 3; k++) {
         if (!strcmp(target, stdnames[k])) {
             snprintf(devfd, sizeof devfd, "/dev/fd/%d", k);

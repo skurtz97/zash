@@ -103,11 +103,11 @@ void stack_init(void) {
 /**
  * @brief Alignment of every arena allocation.
  */
-#define ARENA_ALIGN ((size_t)8)
+static constexpr size_t ARENA_ALIGN = 8;
 /**
  * @brief Size of an ordinary arena chunk, header included.
  */
-#define ARENA_CHUNK ((size_t)4096)
+static constexpr size_t ARENA_CHUNK = 4096;
 
 /**
  * @brief Header of one block of arena memory. The usable bytes follow it.
@@ -974,4 +974,154 @@ char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
     if (v < 0)
         *--p = '-';
     return p;
+}
+
+/**
+ * @brief Write all `n` bytes to `fd`, retrying short writes and EINTR.
+ * @return false on write error (with errno set).
+ */
+bool write_all(int fd, const void *buf, size_t n) {
+    const char *p = buf;
+    while (n) {
+        ssize_t w = write(fd, p, n);
+        if (w < 0) {
+            if (errno == EINTR)
+                continue;
+            return false;
+        }
+        p += w;
+        n -= (size_t)w;
+    }
+    return true;
+}
+
+/**
+ * @brief Read bytes from `fd` into a NUL-terminated heap buffer.
+ * @param fd          Open descriptor to read from.
+ * @param max         Maximum byte count, or 0 for unlimited.
+ * @param reject_over If true, exceeding `max` fails with EFBIG; if false,
+ *                    reading stops at `max`.
+ * @param out_len     Receives byte count if non-null.
+ * @return Heap-allocated string, or nullptr on error (with errno set).
+ */
+char *read_fd_all(int fd, size_t max, bool reject_over, size_t *out_len) {
+    size_t cap = 4096;
+    if (max && !reject_over && cap > max + 1)
+        cap = max + 1;
+    size_t len = 0;
+    char *buf = xmalloc(cap);
+    for (;;) {
+        if (max && !reject_over && len >= max)
+            break;
+        if (len + 1 >= cap) {
+            size_t limit = max ? max + (reject_over ? 2 : 1) : SIZE_MAX;
+            if (cap >= limit) {
+                free(buf);
+                errno = EFBIG;
+                return nullptr;
+            }
+            size_t next;
+            if (zash_ckd_mul(&next, cap, 2) || next > limit)
+                next = limit;
+            cap = next;
+            buf = xrealloc(buf, cap);
+        }
+        size_t room = cap - len - 1;
+        if (max && !reject_over && room > max - len)
+            room = max - len;
+        ssize_t n = read(fd, buf + len, room);
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            int saved = errno;
+            free(buf);
+            errno = saved;
+            return nullptr;
+        }
+        if (n == 0)
+            break;
+        len += (size_t)n;
+        if (max && reject_over && len > max) {
+            free(buf);
+            errno = EFBIG;
+            return nullptr;
+        }
+    }
+    buf[len] = '\0';
+    if (out_len)
+        *out_len = len;
+    return buf;
+}
+
+/**
+ * @brief Create a unique temporary file under `tmpdir` (default `/tmp`).
+ * @param tmpdir Directory override, or nullptr/empty for `/tmp`.
+ * @param prefix Filename prefix before `XXXXXX`.
+ * @param path   Receives the created path.
+ * @param sz     Capacity of `path`.
+ * @return Open descriptor, or -1 with errno set (ENAMETOOLONG on truncation).
+ */
+int sh_tmpfile(const char *tmpdir, const char *prefix, char *path, size_t sz) {
+    int n = snprintf(path, sz, "%s/%sXXXXXX",
+                     tmpdir && *tmpdir ? tmpdir : "/tmp", prefix);
+    if (n < 0 || (size_t)n >= sz) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    return mkstemp(path);
+}
+
+/**
+ * @brief qsort() comparator for arrays of `char *` strings.
+ */
+int sh_cmp_str(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/**
+ * @brief Parse the next POSIX option from a builtin's `argv`.
+ *
+ * Recognises combined short flags (`-Pv`), `--` end-of-options, and `-` as an
+ * operand.  Characters in `spec` followed by `:` take an argument, returned in
+ * `st->arg`.
+ *
+ * @return The option letter, `0` when options end (`st->idx` is the first
+ *         operand), or `-1` on a bad option or missing argument (already
+ *         diagnosed with sh_warn()).
+ */
+int next_opt(int argc, char **argv, opt_state *st, const char *spec,
+             const char *cmd) {
+    if (!st->p || !*st->p) {
+        if (st->idx >= argc || argv[st->idx][0] != '-' || !argv[st->idx][1])
+            return 0;
+        if (argv[st->idx][1] == '-' && !argv[st->idx][2]) {
+            st->idx++;
+            return 0;
+        }
+        st->p = argv[st->idx] + 1;
+    }
+    int c = (unsigned char)*st->p++;
+    const char *hit = strchr(spec, c);
+    if (!hit || c == ':') {
+        sh_warn("%s: -%c: bad option", cmd, c);
+        return -1;
+    }
+    if (hit[1] == ':') {
+        if (*st->p) {
+            st->arg = st->p;
+            st->p = nullptr;
+            st->idx++;
+        } else if (st->idx + 1 < argc) {
+            st->arg = argv[++st->idx];
+            st->p = nullptr;
+            st->idx++;
+        } else {
+            sh_warn("%s: -%c: requires an argument", cmd, c);
+            return -1;
+        }
+    } else if (!*st->p) {
+        st->p = nullptr;
+        st->idx++;
+    }
+    return c;
 }

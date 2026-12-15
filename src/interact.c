@@ -406,6 +406,27 @@ void interact_init(void) {
         opt.emacs = true;
 }
 
+/** @brief Run `$EDITOR` / `fc` editor on a shell-quoted temp file, catching
+ *         exceptions so the caller can restore terminal state and unlink. */
+int interact_run_editor(const char *editor, const char *file, int *caught) {
+    output cmd = {.fd = OUT_MEM};
+    out_puts(&cmd, editor);
+    out_putc(&cmd, ' ');
+    out_quote(&cmd, file); /* TMPDIR may hold a space or a `$` */
+    out_write(&cmd, "", 1);
+    jmploc jl;
+    jmploc *volatile prev = exc_handler;
+    volatile int status = 0;
+    volatile int exc = 0;
+    exc_catch(&jl);
+    if ((exc = setjmp(jl.buf)) == 0)
+        status = eval_string(cmd.buf, 0);
+    exc_handler = prev;
+    free(cmd.buf);
+    *caught = exc;
+    return status;
+}
+
 /** @brief Leave the interactive layer: save the history. */
 void interact_exit(void) {
     complete_cache_clear();

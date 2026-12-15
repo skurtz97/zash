@@ -17,7 +17,7 @@
 /**
  * @brief Highest signal number the shell handles.
  */
-#define MAXSIG 64
+static constexpr int MAXSIG = 64;
 
 /**
  * @brief Signal names and numbers.
@@ -60,10 +60,10 @@ static const struct {
 };
 
 /** @brief Pseudo-signal number of the Korn shell ERR trap. */
-#define TRAP_ERR (MAXSIG + 1)
+static constexpr int TRAP_ERR = MAXSIG + 1;
 /** @brief Pseudo-signal number of the Korn shell DEBUG trap. */
-#define TRAP_DEBUG (MAXSIG + 2)
-#define TRAP_MAX TRAP_DEBUG
+static constexpr int TRAP_DEBUG = MAXSIG + 2;
+static constexpr int TRAP_MAX = TRAP_DEBUG;
 
 /**
  * @brief Trap actions.  Index 0 is the EXIT trap, TRAP_ERR is ERR, and
@@ -437,18 +437,13 @@ void trap_reset_exec(void) {
 }
 
 /**
- * @brief Run the ERR trap after a command has failed.
- *
- * The action sees the failing status in `$?`, and that status is still
- * the command's status afterwards.  A failure inside the action does not
- * run the trap again.
+ * @brief Run a non-signal hook trap (ERR or DEBUG) without recursion.
  */
-void trap_run_err(void) {
-    static bool running;
-    const char *action = trap_action[TRAP_ERR];
-    if (running || !action || !*action)
+static void trap_run_hook(int sig, bool *running) {
+    const char *action = trap_action[sig];
+    if (*running || !action || !*action)
         return;
-    running = true;
+    *running = true;
     int saved = exitstatus;
     arena_marker mark = arena_mark(&scratch);
     jmploc jl;
@@ -458,13 +453,26 @@ void trap_run_err(void) {
         trap_eval(arena_strndup(&scratch, action, strlen(action)));
     } else {
         exc_handler = prev;
-        running = false;
+        arena_release(&scratch, mark);
+        *running = false;
         exc_raise(exc_code);
     }
     exc_handler = prev;
     arena_release(&scratch, mark);
     exitstatus = saved;
-    running = false;
+    *running = false;
+}
+
+/**
+ * @brief Run the ERR trap after a command has failed.
+ *
+ * The action sees the failing status in `$?`, and that status is still
+ * the command's status afterwards.  A failure inside the action does not
+ * run the trap again.
+ */
+void trap_run_err(void) {
+    static bool running;
+    trap_run_hook(TRAP_ERR, &running);
 }
 
 /**
@@ -475,26 +483,7 @@ void trap_run_err(void) {
  */
 void trap_run_debug(void) {
     static bool running;
-    const char *action = trap_action[TRAP_DEBUG];
-    if (running || !action || !*action)
-        return;
-    running = true;
-    int saved = exitstatus;
-    arena_marker mark = arena_mark(&scratch);
-    jmploc jl;
-    jmploc *prev = exc_handler;
-    if (setjmp(jl.buf) == 0) {
-        exc_catch(&jl);
-        trap_eval(arena_strndup(&scratch, action, strlen(action)));
-    } else {
-        exc_handler = prev;
-        running = false;
-        exc_raise(exc_code);
-    }
-    exc_handler = prev;
-    arena_release(&scratch, mark);
-    exitstatus = saved;
-    running = false;
+    trap_run_hook(TRAP_DEBUG, &running);
 }
 
 /**

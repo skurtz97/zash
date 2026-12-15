@@ -17,6 +17,8 @@ trap 'echo first; false; echo "inside=$?"' ERR
 false
 trap 'echo e' ERR
 (false; echo "in subshell: reset")
+trap - ERR
+(trap 'exit 3' ERR; false; echo not-reached); echo "sub=$?"
 trap 'echo "then exit"' ERR
 set -e
 false

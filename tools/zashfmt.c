@@ -25,49 +25,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* ---- minimal shell-core hooks for parser.c / input.c / util.c -------- */
-
-options opt;
-const char *arg0 = "zashfmt";
-int cur_lineno;
-redirsave *redir_top;
-varscope *var_scope;
-
-void arith_unwind(void) {
-}
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void scope_unwind(varscope *to) {
-    (void)to;
-}
-void trap_poll(void) {
-}
-bool interact_read(input_src *in) {
-    (void)in;
-    return false;
-}
-const char *var_get(const char *name) {
-    (void)name;
-    return nullptr;
-}
-char *path_search(const char *name, const char *path, bool executable) {
-    (void)name;
-    (void)path;
-    (void)executable;
-    return nullptr;
-}
-[[noreturn]] void exit_shell(int status) {
-    flush_all();
-    exit(status);
-}
-#ifndef __MVS__
-size_t sys_stack_size(void);
-size_t sys_stack_size(void) {
-    return 0;
-}
-#endif
-
 /* ---- formatter options and limits ------------------------------------ */
 
 /** @brief Maximum nesting depth of compound blocks tracked by zashfmt. */
@@ -842,63 +799,6 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
 /* ---- file I/O and atomic in-place write ------------------------------ */
 
 /**
- * @brief Read all bytes from an open descriptor into a heap buffer.
- * @param fd      Open descriptor.
- * @param out_len Receives byte count.
- * @return Heap-allocated NUL-terminated buffer, or nullptr on error.
- */
-[[nodiscard]] static char *read_all(int fd, size_t *out_len) {
-    size_t cap = 4096;
-    size_t len = 0;
-    char *buf = xmalloc(cap);
-    for (;;) {
-        if (len + 1 >= cap) {
-            size_t next;
-            if (zash_ckd_mul(&next, cap, 2) || next > FMT_FILE_MAX + 1) {
-                free(buf);
-                errno = EFBIG;
-                return nullptr;
-            }
-            cap = next;
-            buf = xrealloc(buf, cap);
-        }
-        ssize_t n = read(fd, buf + len, cap - len - 1);
-        if (n < 0) {
-            if (errno == EINTR)
-                continue;
-            free(buf);
-            return nullptr;
-        }
-        if (n == 0)
-            break;
-        len += (size_t)n;
-        if (len > FMT_FILE_MAX) {
-            free(buf);
-            errno = EFBIG;
-            return nullptr;
-        }
-    }
-    buf[len] = '\0';
-    *out_len = len;
-    return buf;
-}
-
-/** @brief Write all @p len bytes to @p fd, handling short writes and EINTR. */
-[[nodiscard]] static bool write_all(int fd, const char *buf, size_t len) {
-    size_t off = 0;
-    while (off < len) {
-        ssize_t n = write(fd, buf + off, len - off);
-        if (n < 0) {
-            if (errno == EINTR)
-                continue;
-            return false;
-        }
-        off += (size_t)n;
-    }
-    return true;
-}
-
-/**
  * @brief Atomically rewrite @p path with @p data, preserving permissions.
  */
 [[nodiscard]] static bool write_inplace(const char *path, const char *data,
@@ -978,7 +878,7 @@ static size_t first_diff_line(const char *a, size_t alen, const char *b,
 #endif
 
     size_t srclen = 0;
-    char *src = read_all(fd, &srclen);
+    char *src = read_fd_all(fd, FMT_FILE_MAX, true, &srclen);
     if (!is_stdin)
         close(fd);
     if (!src) {
@@ -1040,6 +940,7 @@ static void usage(void) {
 }
 
 int main(int argc, char **argv) {
+    arg0 = "zashfmt";
     stack_init();
     fmt_opts opts = {.indent = 4};
     int i = 1;
