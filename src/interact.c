@@ -338,6 +338,32 @@ static size_t plain_read(input_src *in, const char *prompt) {
 }
 
 /**
+ * @brief Run PROMPT_COMMAND before the primary prompt, as bash does.
+ *
+ * It is what prompt tools (a git branch, direnv, a terminal told the
+ * working directory) hook into. The parser is in the middle of reading
+ * input, so its state is put aside, and `$?` is kept for the prompt and
+ * the next command. An error is reported and the prompt still comes; an
+ * `exit` leaves the shell.
+ */
+static void run_prompt_command(void) {
+    const char *pc = var_get("PROMPT_COMMAND");
+    if (!pc || !*pc)
+        return;
+    alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
+    int saved_status = exitstatus;
+    char *text = xstrdup(pc); /* it may unset or change the variable */
+    int caught;
+    parser_save(pstate);
+    (void)eval_string_caught(text, &caught);
+    parser_restore(pstate);
+    free(text);
+    if (caught == EXC_EXIT)
+        exc_raise(EXC_EXIT);
+    exitstatus = saved_status;
+}
+
+/**
  * @brief Get the next line of commands from the terminal.
  *
  * @param in The terminal input. In->p and in->end are set to the line.
@@ -345,8 +371,16 @@ static size_t plain_read(input_src *in, const char *prompt) {
  */
 bool interact_read(input_src *in) {
     int which = prompt_state == 2 ? 2 : 1;
-    if (which == 1)
+    if (which == 1) {
         jobs_notify();
+        run_prompt_command();
+    }
+    static bool vi_noted;
+    if (opt.vi && !vi_noted) {
+        /* Profiles written for ksh select vi mode; say once what they get. */
+        vi_noted = true;
+        sh_warn("set -o vi: the line editor has emacs keys only");
+    }
 
     arena_marker mark = arena_mark(&scratch);
     const char *prompt = prompt_text(which);

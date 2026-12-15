@@ -38,6 +38,11 @@ int eval_string(const char *s, unsigned flags) {
     (void)flags;
     return 0;
 }
+int eval_string_caught(const char *s, int *caught) {
+    (void)s;
+    *caught = 0;
+    return 0;
+}
 char *hist_edit_line(const char *line, size_t len) {
     (void)line;
     (void)len;

@@ -140,7 +140,9 @@ Report an error when an expansion names an unset variable.
 .It Fl v , Fl o Ar verbose
 Echo each line of input as it is read.
 .It Fl V , Fl o Ar vi
-Accepted for script compatibility; no-op (only emacs-style line editing is built in).
+Accepted so that profiles which select vi mode keep working.
+The built-in editor has only emacs key bindings, which stay in use, and
+the first prompt after it is set says so.
 .It Fl x , Fl o Ar xtrace
 Echo each command after expansion, prefixed with the value of
 .Ev PS4 .
@@ -275,6 +277,10 @@ The line number of the command being run, when tracing.
 .It Ev OPTARG , Ev OPTIND
 Set by
 .Ic getopts .
+.It Ev PROMPT_COMMAND
+Commands run before each primary prompt, as in bash.
+.Li $?
+is kept for the prompt and the next command.
 .It Ev PS1
 The interactive prompt.
 .It Ev PS2
