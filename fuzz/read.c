@@ -25,6 +25,7 @@ redirsave *redir_top;
 input_src *input;
 pid_t last_bg_pid;
 bool in_subshell;
+bool pure_subshell; /* printf -v, in printf.c */
 int func_depth;
 int loop_depth;
 int dot_depth;
