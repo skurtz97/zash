@@ -216,6 +216,10 @@ void trap_pop_func(char *saved_exit, char *saved_err, bool run_exit) {
 }
 void jobs_forget(void) {
 }
+void jobs_add(pid_t pid, const node *n) {
+    (void)pid;
+    (void)n;
+}
 void job_child_setup(void) {
 }
 void job_add_proc(job *j, pid_t pid) {
