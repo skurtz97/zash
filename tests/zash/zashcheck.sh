@@ -25,3 +25,6 @@ echo "usage: $?"
 # Here-strings, on a simple command and on a compound one.
 printf 'cat <<< x\nwhile read l; do :; done <<< "$v"\n' | "$C"
 echo "here-string: $?"
+# bash and ksh93 parameter expansions that /bin/sh lacks.
+printf 'echo ${v:1:2} "${v//a/b}" ${v/#a} ${!p}\n' | "$C"
+echo "bash expansions: $?"

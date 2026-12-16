@@ -87,9 +87,10 @@ show on the POSIX test corpus.
 
 ## Non-goals
 
-- bash or ksh93 extensions: arrays, process substitution,
-  `${var//a/b}`, brace expansion, coprocesses. (Here-strings, `<<<`,
-  are implemented, and `zashcheck` reports them as not portable to
+- bash or ksh93 extensions: arrays, process substitution, brace
+  expansion, coprocesses. (Here-strings, `<<<`, and the most used
+  parameter expansions, `${v:off:len}`, `${v/pat/rep}` and `${!v}`, are
+  implemented, and `zashcheck` reports them as not portable to
   `/bin/sh`.)
 - Being buildable with the z/OS XL C/C++ compiler (`xlc`).
 - Portability to every UNIX. Linux is supported: most development and all
