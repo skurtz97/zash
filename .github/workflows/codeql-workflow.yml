@@ -1,11 +1,16 @@
 # zopencommunity's CodeQL scan (from zopen-generate), through its shared
 # workflow; it runs only once this repository belongs to zopencommunity.
+# GitHub checks the called workflow's permissions before it looks at the
+# job's `if`, so this job must grant everything that workflow's jobs ask
+# for (its triage job wants pull-requests: write), or every run fails at
+# startup even where it would be skipped.
 name: "CodeQL"
 
 permissions:
   actions: read
   contents: read
   security-events: write
+  pull-requests: write
 
 on:
   push:
@@ -25,6 +30,7 @@ jobs:
       actions: read
       contents: read
       security-events: write
+      pull-requests: write
     with:
       languages: "c-cpp"
       build-mode: "none"
