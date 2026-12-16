@@ -128,7 +128,12 @@ Report an error when an expansion names an unset variable.
 .It Fl v , Fl o Ar verbose
 Echo each line of input as it is read.
 .It Fl V , Fl o Ar vi
-Accepted for script compatibility; no-op (only emacs-style line editing is built in).
+Accepted so that profiles which select vi mode keep working.
+It turns
+.Fl o Ar emacs
+off and is shown by
+.Ic set Fl o ,
+but the built-in editor has only emacs key bindings, which stay in use.
 .It Fl x , Fl o Ar xtrace
 Echo each command after expansion, prefixed with the value of
 .Ev PS4 .

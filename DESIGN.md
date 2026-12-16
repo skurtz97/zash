@@ -1006,8 +1006,8 @@ interactive shell?"
   understands four ANSI sequences. There is no terminfo or curses
   dependency. The line is drawn on one row that scrolls sideways, and is
   redrawn in a single `write()` per key. It provides emacs-style motion,
-  kill and yank keys, `^R` incremental search, `^X^E` external `$EDITOR`
-  editing, and Tab completion.
+  kill and yank keys, `^R` incremental search and Tab completion. Editing
+  a command in `$EDITOR` is `fc`'s job; the line editor has no key for it.
   UTF-8 is handled as far as single-width characters.
 - Prompt width (`esc_seq_len()` in `interact.c`). A prompt is measured by
   skipping the sequences a terminal understands, so that colour and
@@ -1152,7 +1152,7 @@ terminal that is the default (`jobs.c`).
 8. Security hardening and documentation (done; see
    [SECURITY.md](SECURITY.md)):
    - `FD_CLOEXEC` fallback in `sys_open()` on z/OS, `O_NOFOLLOW` +
-     `fstat()` ownership check + 1 MiB cap in `edit_read_tmp()`,
+     `fstat()` ownership check in `hist_open()` (history and `fc`),
      pipe descriptor cleanup on `fork()` failure in `forkless_need_fork()`,
      1 MiB width/precision cap in `src/printf.c`, and clean signal/fd
      isolation in `tests/tools/runtest.c`.
