@@ -30,6 +30,7 @@ enum : unsigned {
     RI_EXEC_LAST = 1u << 1, /**< the last command may replace the shell */
     RI_RECOVER = 1u << 2,   /**< a startup file: recover, but no prompt */
     RI_TESTED = 1u << 3,    /**< eval or `.` being tested: no errexit */
+    RI_CACHE = 1u << 4,     /**< eval_string(): offer the parse to its cache */
 };
 
 /**
