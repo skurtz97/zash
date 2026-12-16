@@ -10,6 +10,7 @@
 #include "expand.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <inttypes.h>
 #include <pwd.h>
 #include <stdio.h>
@@ -805,6 +806,10 @@ static void expand_arg(expansion *x, const param *pm, bool quoted) {
         x->arg_depth--;
 }
 
+/* The rarer parameter expansions, out of line at the end of the file. */
+static void expand_indirect(expansion *x, const param *pm, bool quoted);
+static void expand_param_more(expansion *x, const param *pm, bool quoted);
+
 /**
  * @brief Expand one parameter expansion, with its operator.
  * @param x      Expansion state.
@@ -941,7 +946,16 @@ static void expand_parts(expansion *x, const wpart *p) {
                 emit_lit(x, p->u.lit.s, p->u.lit.len);
             break;
         case P_PARAM:
-            expand_param(x, p->u.param, p->quoted);
+            /* The rarer operators are dispatched here, not in
+             * expand_param(), which stays small enough to be inlined. */
+            if (__builtin_expect(p->u.param->rare, 0)) {
+                if (p->u.param->indirect)
+                    expand_indirect(x, p->u.param, p->quoted);
+                else
+                    expand_param_more(x, p->u.param, p->quoted);
+            } else {
+                expand_param(x, p->u.param, p->quoted);
+            }
             break;
         case P_CMDSUB: {
             size_t len;
@@ -1088,4 +1102,302 @@ char *expand_assign(const word *w) {
         }
     }
     return sb_cstr(&x.text);
+}
+
+/* ---- the rarer parameter expansions ---------------------------------- */
+
+/**
+ * @brief An operator applied to each value it reaches: a trim or a
+ *        replacement.
+ */
+typedef struct xform {
+    param_op op;
+    const char *pat;
+    const char *rep; /**< the replacement; "" deletes the match */
+} xform;
+
+/**
+ * @brief Length of the longest match of a pattern that starts at `val + i`.
+ * @param empty_ok Whether an empty match counts.
+ * @return The length, or SIZE_MAX if nothing there matches.
+ */
+static size_t longest_at(const char *pat, const char *val, size_t i, size_t n,
+                         bool empty_ok) {
+    size_t lo = i + (empty_ok ? 0 : 1);
+    for (size_t j = n + 1; j-- > lo;) {
+        if (pat_match(pat, val + i, val + j))
+            return j - i;
+    }
+    return SIZE_MAX;
+}
+
+/**
+ * @brief `${x/p/r}`, `${x//p/r}`, `${x/#p/r}` and `${x/%p/r}`.
+ *
+ * As in bash and ksh93 the longest match is replaced, leftmost first, and
+ * `//` goes on after each match. A pattern without wildcards is searched
+ * for as a string.
+ * @param lenp Receives the length of the result.
+ * @return The result: `val` itself when nothing matched, else in scratch
+ *         memory.
+ */
+static const char *replace(const char *val, const xform *t, size_t *lenp) {
+    const char *pat = t->pat;
+    size_t n = strlen(val);
+    size_t pl = strlen(pat);
+    *lenp = n;
+    if (!pl && (t->op == PS_REPL || t->op == PS_REPLALL))
+        return val;
+    bool lit =
+        zvec_find_any8(pat, pl, '*', '?', '[', '\\', '(', '(', '(', '(') == pl;
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    if (t->op == PS_REPLL) {
+        size_t m = lit ? (pl <= n && !memcmp(val, pat, pl) ? pl : SIZE_MAX)
+                       : longest_at(pat, val, 0, n, true);
+        if (m == SIZE_MAX)
+            return val;
+        sb_puts(&sb, t->rep);
+        sb_put(&sb, val + m, n - m);
+    } else if (t->op == PS_REPLR) {
+        size_t at = SIZE_MAX;
+        if (lit) {
+            if (pl <= n && !memcmp(val + n - pl, pat, pl))
+                at = n - pl;
+        } else {
+            for (size_t i = 0; i <= n && at == SIZE_MAX; i++) {
+                if (pat_match(pat, val + i, val + n))
+                    at = i;
+            }
+        }
+        if (at == SIZE_MAX)
+            return val;
+        sb_put(&sb, val, at);
+        sb_puts(&sb, t->rep);
+    } else {
+        /* A pattern that starts with an ordinary character can only match
+         * where that character is. */
+        bool lead = !strchr("*?[\\@!+", pat[0]);
+        size_t done = 0;
+        size_t i = 0;
+        while (i < n) {
+            size_t m;
+            if (lit) {
+                size_t at = find_first(val + i, n - i, pat, pl);
+                if (at > n - i)
+                    break;
+                i += at;
+                m = pl;
+            } else {
+                if (lead) {
+                    const char *q = memchr(val + i, pat[0], n - i);
+                    if (!q)
+                        break;
+                    i = (size_t)(q - val);
+                }
+                m = longest_at(pat, val, i, n, false);
+                if (m == SIZE_MAX) {
+                    i++;
+                    continue;
+                }
+            }
+            sb_put(&sb, val + done, i - done);
+            sb_puts(&sb, t->rep);
+            i += m;
+            done = i;
+            if (t->op != PS_REPLALL)
+                break;
+        }
+        if (!done)
+            return val;
+        sb_put(&sb, val + done, n - done);
+    }
+    *lenp = sb.len;
+    return sb_cstr(&sb);
+}
+
+/**
+ * @brief Where `${x:off:len}` starts and how much it takes, from `n` items
+ *        (bytes of a value, or `$0` and the positional parameters).
+ *
+ * A negative offset counts from the end; one outside the value gives
+ * nothing. A negative length is where to stop, counted from the end.
+ */
+static void substr_bounds(const param *pm, size_t n, size_t *from,
+                          size_t *count) {
+    intmax_t len = (intmax_t)n;
+    intmax_t off = arith_eval(expand_string(pm->arg, 0));
+    if (off < 0)
+        off += len;
+    *from = 0;
+    *count = 0;
+    if (off < 0 || off > len)
+        return;
+    intmax_t end = len;
+    if (pm->arg2) {
+        intmax_t l = arith_eval(expand_string(pm->arg2, 0));
+        if (l < 0) {
+            end = len + l;
+            if (end < off)
+                sh_error("%s: substring expression < 0", pm->name);
+        } else if (l < len - off) {
+            end = off + l;
+        }
+    }
+    *from = (size_t)off;
+    *count = (size_t)(end - off);
+}
+
+/** @brief The operator of a trim or replacement, with its words expanded. */
+static xform xform_of(const param *pm) {
+    xform t = {pm->op, expand_pattern(pm->arg), ""};
+    if (pm->op >= PS_REPL && pm->arg2)
+        t.rep = expand_string(pm->arg2, XS_TILDE);
+    return t;
+}
+
+/**
+ * @brief Join a list of values into one string.
+ * @param p   The values.
+ * @param n   How many.
+ * @param sep Separator, or NUL for none.
+ * @param t   Operator for each value, or nullptr.
+ * @return The joined string, in scratch memory.
+ */
+static const char *join_list(char **p, int n, char sep, const xform *t) {
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    for (int i = 0; i < n; i++) {
+        if (i && sep)
+            sb_putc(&sb, sep);
+        size_t len = strlen(p[i]);
+        const char *s = t ? replace(p[i], t, &len) : p[i];
+        sb_put(&sb, s, len);
+    }
+    return sb_cstr(&sb);
+}
+
+/**
+ * @brief `$@` or `$*` over a list of values, each through an operator:
+ *        expand_all_params() for `${@:o:n}` and `${@/p/r}`, kept apart
+ *        so that the common `$@` is compiled as it was.
+ */
+static void expand_list(expansion *x, char which, bool quoted, char **p, int n,
+                        const xform *t) {
+    if (x->mode != X_FIELDS || (quoted && which == '*')) {
+        const char *s = join_list(p, n, which == '*' ? ifs_first : ' ', t);
+        if (x->mode != X_FIELDS)
+            emit(x, s, strlen(s), quoted);
+        else
+            emit_quoted(x, s, strlen(s));
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        size_t len = strlen(p[i]);
+        const char *s = t ? replace(p[i], t, &len) : p[i];
+        if (quoted) {
+            emit_quoted(x, s, len);
+            if (i < n - 1)
+                field_end(x);
+        } else {
+            emit_split(x, s, len);
+            if (i < n - 1) {
+                if (x->have)
+                    field_end(x);
+                x->sep = SEP_NONE;
+            }
+        }
+    }
+}
+
+/**
+ * @brief `${!x}`: expand the parameter that the value of `x` names, with
+ *        the operator of `${!x...}`.
+ *
+ * The name may be a variable, a positional parameter or a special one;
+ * a temporary record for it is expanded like any other, so `${!x:-w}`,
+ * `${!x=w}` and `${!x:1:2}` need nothing of their own. It goes through
+ * expand_parts(), already recursive, so that expand_param() is not and
+ * stays inlined there.
+ */
+static NOINLINE void expand_indirect(expansion *x, const param *pm,
+                                     bool quoted) {
+    char buf[32];
+    param to = *pm;
+    to.indirect = false;
+    to.rare = to.op >= PS_SUBSTR;
+    const char *ref = param_value(pm, buf, sizeof buf);
+    if (!ref) {
+        if (opt.nounset)
+            sh_error("%s: parameter not set", pm->name);
+        ref = "";
+    }
+    size_t n = strlen(ref);
+    to.name = arena_strndup(&scratch, ref, n);
+    to.nlen = n;
+    if (is_name(ref)) {
+        to.type = PT_VAR;
+    } else if (n && strspn(ref, "0123456789") == n) {
+        errno = 0;
+        long v = strtol(ref, nullptr, 10);
+        to.type = PT_POS;
+        to.pos = errno == 0 && v <= INT_MAX ? (int)v : INT_MAX;
+    } else if (n == 1 && strchr("@*#?-$!", ref[0])) {
+        to.type = PT_SPECIAL;
+        to.special = ref[0];
+    } else if (!n) {
+        /* x unset or empty names nothing: a parameter that is never set,
+         * so that ${!x:-w} still gives w. */
+        to.name = pm->name;
+        to.nlen = pm->nlen;
+        to.type = PT_POS;
+        to.pos = INT_MAX;
+    } else {
+        sh_error("%s: bad substitution", ref);
+    }
+    wpart one = {.kind = P_PARAM, .quoted = quoted, .u.param = &to};
+    expand_parts(x, &one);
+}
+
+/**
+ * @brief `${x:off:len}` and the `${x/p/r}` forms, kept out of line so that
+ *        the common expansions pay nothing for them.
+ */
+static NOINLINE void expand_param_more(expansion *x, const param *pm,
+                                       bool quoted) {
+    char buf[32];
+    if (pm->type == PT_SPECIAL && (pm->special == '@' || pm->special == '*')) {
+        if (pm->op != PS_SUBSTR) {
+            /* "${@/p/r}" replaces in each parameter; "$@" rules follow. */
+            xform t = xform_of(pm);
+            expand_list(x, pm->special, quoted, shellparam.p, shellparam.n, &t);
+            return;
+        }
+        /* ${@:o:n} slices the list $0 $1 ... as bash and ksh93 do. */
+        int n = shellparam.n + 1;
+        char **list = arena_alloc(&scratch, (size_t)n * sizeof *list);
+        list[0] = (char *)arg0;
+        memcpy(list + 1, shellparam.p, (size_t)shellparam.n * sizeof *list);
+        size_t from;
+        size_t count;
+        substr_bounds(pm, (size_t)n, &from, &count);
+        expand_list(x, pm->special, quoted, list + from, (int)count, nullptr);
+        return;
+    }
+    const char *val = param_value(pm, buf, sizeof buf);
+    if (!val) {
+        if (opt.nounset)
+            sh_error("%s: parameter not set", pm->name);
+        val = "";
+    }
+    size_t len;
+    if (pm->op == PS_SUBSTR) {
+        size_t from;
+        substr_bounds(pm, strlen(val), &from, &len);
+        val += from;
+    } else {
+        xform t = xform_of(pm);
+        val = replace(val, &t, &len);
+    }
+    emit(x, val, len, quoted);
 }

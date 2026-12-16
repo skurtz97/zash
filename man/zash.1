@@ -356,13 +356,64 @@ The forms
 .Ql ${#name} ,
 .Ql ${name#pat} ,
 .Ql ${name##pat} ,
+.Ql ${name%pat} ,
 and
 .Ql ${name%%pat}
-are supported; a subscript or a length suffix is not.
+are supported; a subscript is not.
 .Va ${#*}
 and
 .Va ${#@}
 give the number of positional parameters.
+.Pp
+As in bash and ksh93, and not in
+.Pa /bin/sh :
+.Bl -tag -width "${name/pat/rep}"
+.It Li ${name:off} , ${name:off:len}
+The part of the value that starts
+.Ar off
+bytes in and is
+.Ar len
+bytes long; both are arithmetic.
+A negative
+.Ar off
+counts from the end, and needs a space after the colon,
+.Ql ${v: -1} ,
+so as not to read as
+.Ql ${v:-word} .
+A negative
+.Ar len
+is where to stop, counted from the end.
+.Ql ${@:off:len}
+gives
+.Ar len
+parameters from the list
+.Li $0 $1 ... .
+.It Li ${name/pat/rep}
+The value with the longest match of
+.Ar pat ,
+leftmost, replaced by
+.Ar rep ;
+without
+.Ql / rep
+the match is deleted.
+.Ql //
+replaces every match,
+.Ql /#
+a match at the start and
+.Ql /%
+one at the end.
+With
+.Li $@
+or
+.Li $*
+each parameter is replaced in.
+.It Li ${!name}
+The parameter whose name is the value of
+.Ar name :
+a variable, a positional parameter, or a special parameter.
+.Ql ${!#}
+is the last positional parameter.
+.El
 .Ss Command substitution
 .Ql $( command )
 and

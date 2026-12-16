@@ -64,4 +64,8 @@ usage: 2
 (standard input):1: <<<, a here-string (not in POSIX sh, z/OS sh)
 (standard input):2: <<<, a here-string (not in POSIX sh, z/OS sh)
 here-string: 1
+(standard input):1: ${x:offset:length} (not in POSIX sh, z/OS sh)
+(standard input):1: ${x/pattern/replacement} (not in POSIX sh, z/OS sh)
+(standard input):1: ${!x}, an indirect expansion (not in POSIX sh, z/OS sh)
+bash expansions: 1
 [status 0]

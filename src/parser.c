@@ -232,7 +232,12 @@ typedef enum lex_mode : uint8_t {
     M_HERE,     /**< here-document body: ends at end of input */
 } lex_mode;
 
-static void read_parts(pbuild *b, lex_mode mode, bool litq);
+static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop);
+
+/** @brief read_parts_to() with no extra character to stop at. */
+static void read_parts(pbuild *b, lex_mode mode, bool litq) {
+    (void)read_parts_to(b, mode, litq, 0);
+}
 
 /**
  * @brief Start building a word.
@@ -360,6 +365,57 @@ static param *read_param_name(int c, bool braced) {
 }
 
 /**
+ * @brief Parse the rest of `${x:off}` or `${x:off:len}`, after the colon.
+ *
+ * Both are arithmetic, read as text and evaluated when expanded; the
+ * text is literal, so `${x: -1}` needs its space as in bash and ksh93.
+ */
+static void parse_substr(param *pm, lex_mode mode) {
+    pm->op = PS_SUBSTR;
+    pbuild ab;
+    pb_init(&ab);
+    int end = read_parts_to(&ab, mode, true, ':');
+    pb_flush(&ab);
+    pm->arg = ab.head;
+    if (end != ':')
+        return;
+    pb_init(&ab);
+    pb_empty_quoted(&ab); /* ${x:1:} has an empty length, which is 0 */
+    read_parts(&ab, mode, true);
+    pb_flush(&ab);
+    pm->arg2 = ab.head;
+}
+
+/**
+ * @brief Parse the rest of `${x/pat/rep}`, after the first slash.
+ *
+ * `//` replaces every match, `/#` one at the start and `/%` one at the
+ * end. The pattern ends at the next unquoted slash; without one there
+ * is no replacement and matches are deleted. Like a trim pattern, the
+ * pattern is not quoted by surrounding double quotes.
+ */
+static void parse_replace(param *pm, lex_mode mode, bool q) {
+    int c = pgetc_bnl();
+    pm->op = c == '/'   ? PS_REPLALL
+             : c == '#' ? PS_REPLL
+             : c == '%' ? PS_REPLR
+                        : PS_REPL;
+    if (pm->op == PS_REPL)
+        unget(c);
+    pbuild ab;
+    pb_init(&ab);
+    int end = read_parts_to(&ab, mode, false, '/');
+    pb_flush(&ab);
+    pm->arg = ab.head;
+    if (end != '/')
+        return;
+    pb_init(&ab);
+    read_parts(&ab, mode, q);
+    pb_flush(&ab);
+    pm->arg2 = ab.head;
+}
+
+/**
  * @brief Parse `${...}`: the name, an optional operator and its word.
  * @param b  Word being built.
  * @param q  The expansion is quoted.
@@ -367,9 +423,24 @@ static param *read_param_name(int c, bool braced) {
  */
 static void parse_braced_param(pbuild *b, bool q, bool dq) {
     bool length = false;
+    bool indirect = false;
     param *pm = nullptr;
     int c = pgetc_bnl();
-    if (c == '#') {
+    if (c == '!') {
+        /* ${!name} is indirect; ${!}, ${!:-x} and ${!?}, ${!-x}, ${!=x},
+         * ${!+x} are $! itself with an operator, as POSIX reads them
+         * (FreeBSD's expansion/question1.0 checks ${!?}), not an
+         * indirect $? or $-. */
+        int c2 = pgetc_bnl();
+        if (c2 != '}' && !strchr("?-=+", c2) &&
+            (is_name_char(c2) || is_special_param(c2))) {
+            indirect = true;
+            c = c2;
+        } else {
+            unget(c2);
+        }
+    }
+    if (c == '#' && !indirect) {
         int c2 = pgetc_bnl();
         if (c2 == '}') { /* ${#} */
             pb_add(b, P_PARAM, q)->u.param = new_param("#", 1);
@@ -406,6 +477,8 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
         pm = read_param_name(c, true);
         c = pgetc_bnl();
     }
+    pm->indirect = indirect;
+    pm->rare = indirect;
     if (length) {
         if (c != '}')
             syntax_error("bad substitution");
@@ -417,9 +490,23 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
         pb_add(b, P_PARAM, q)->u.param = pm;
         return;
     }
+    lex_mode mode = dq ? M_BRACE_DQ : M_BRACE;
+    if (c == '/') {
+        parse_replace(pm, mode, q);
+        pm->rare = true;
+        pb_add(b, P_PARAM, q)->u.param = pm;
+        return;
+    }
     if (c == ':') {
-        pm->colon = true;
         c = pgetc_bnl();
+        if (c != '-' && c != '=' && c != '?' && c != '+') {
+            unget(c);
+            parse_substr(pm, mode);
+            pm->rare = true;
+            pb_add(b, P_PARAM, q)->u.param = pm;
+            return;
+        }
+        pm->colon = true;
     }
     bool trim = false;
     switch (c) {
@@ -459,7 +546,7 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
      */
     pbuild ab;
     pb_init(&ab);
-    read_parts(&ab, dq ? M_BRACE_DQ : M_BRACE, trim ? false : q);
+    read_parts(&ab, mode, trim ? false : q);
     pb_flush(&ab);
     pm->arg = ab.head;
     pb_add(b, P_PARAM, q)->u.param = pm;
@@ -748,8 +835,12 @@ static void read_double_quoted(pbuild *b) {
  * @param b    Word being built.
  * @param mode The surrounding construct.
  * @param litq Whether literal text read here counts as quoted.
+ * @param stop In the word of `${...}`, an unquoted character that also
+ *             ends it (the `/` after a pattern, the `:` after an offset),
+ *             or 0.
+ * @return The character that ended the construct, or PEOF.
  */
-static void read_parts(pbuild *b, lex_mode mode, bool litq) {
+static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
     /* Contexts that follow double-quote rules for backslash and quotes. */
     bool dq = mode != M_WORD && mode != M_BRACE;
     /* A trim pattern inside double quotes: quotes still quote. */
@@ -761,10 +852,12 @@ static void read_parts(pbuild *b, lex_mode mode, bool litq) {
 
     for (;;) {
         int c = pgetc();
+        if (c == stop && c != 0)
+            return c;
         switch (c) {
         case PEOF:
             if (mode == M_WORD || mode == M_HERE)
-                return;
+                return PEOF;
             syntax_error(mode == M_DQ ? "unterminated quoted string"
                                       : "unterminated substitution");
         case '\\': {
@@ -792,7 +885,7 @@ static void read_parts(pbuild *b, lex_mode mode, bool litq) {
             continue;
         case '"':
             if (mode == M_DQ)
-                return;
+                return c;
             if (mode == M_HERE || mode == M_ARITH)
                 break;
             read_double_quoted(b);
@@ -806,7 +899,7 @@ static void read_parts(pbuild *b, lex_mode mode, bool litq) {
             continue;
         case '}':
             if (mode == M_BRACE || mode == M_BRACE_DQ)
-                return;
+                return c;
             break;
         case '(':
             if (mode == M_ARITH) {
@@ -825,7 +918,7 @@ static void read_parts(pbuild *b, lex_mode mode, bool litq) {
                 if (depth == 0) {
                     if (pgetc_bnl() != ')')
                         syntax_error("missing '))'");
-                    return;
+                    return c;
                 }
                 depth--;
             } else if (mode == M_WORD && depth > 0) {
@@ -849,7 +942,7 @@ static void read_parts(pbuild *b, lex_mode mode, bool litq) {
         }
         if (mode == M_WORD && is_meta(c)) {
             unget(c);
-            return;
+            return c;
         }
         pb_lit(b, c, litq);
     }
