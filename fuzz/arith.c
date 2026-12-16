@@ -14,33 +14,7 @@
 #include "../src/sys.h"
 #include "../src/var.h"
 
-/* Minimal stubs for symbols referenced by util.c / arith.c. */
-options opt;
-const char *arg0 = "fuzz-arith";
-int cur_lineno = 1;
-varscope *var_scope;
-redirsave *redir_top;
-input_src *input;
-
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void scope_unwind(varscope *to) {
-    (void)to;
-}
-void input_unwind(input_src *to) {
-    (void)to;
-}
-void trap_poll(void) {
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
-
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
-}
+/* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 
 /* Tiny 4-slot variable table so assignments and recursive refs are fuzzed. */
 static struct {

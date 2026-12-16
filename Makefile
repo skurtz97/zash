@@ -17,7 +17,7 @@
 #   make valgrind         run the test suite under Valgrind
 #   make coverage         line coverage of the suite, gcc and gcov, into cov/
 #   make bench            compare against other shells
-#   make fuzz             fuzz the MVS decoders for FUZZTIME seconds (60)
+#   make fuzz             build every libFuzzer target, run each FUZZTIME s (60)
 #   make compdb           write compile_commands.json for clangd
 #   make format           clang-format the sources
 #   make tidy             clang-tidy the sources (runs compdb first)
@@ -657,152 +657,127 @@ zos-lint:
 	    $(CC) $(CPPFLAGS) $(CSTD) $(WARN) -DZASH_LINT_MVS -fsyntax-only $$f || exit 1; \
 	done
 
-# Fuzz the MVS decoders and pattern matcher (needs clang with libFuzzer).
+# libFuzzer targets (clang).  Each is built from its harness in fuzz/, the
+# parts of the shell it exercises, and, unless it needs none, fuzz/stubs.c:
+# weak stand-ins for the rest.  `make fuzz` builds them all and runs each
+# for FUZZTIME seconds.
 FUZZTIME = 60
-fuzz-mvsfmt: fuzz/mvsfmt.c src/mvsfmt.c src/mvsfmt.h src/charset.h
-	$(CC) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/mvsfmt.c src/mvsfmt.c
+FUZZCC = $(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 \
+         -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all
+FUZZ_STUBS = fuzz/stubs.c
+# Expansion and what it needs: the core several harnesses share.
+FUZZ_CORE = src/expand.c src/parser.c src/pattern.c src/arith.c src/var.c \
+            src/alias.c src/input.c src/mvsfmt.c src/util.c
 
-fuzz-pattern: fuzz/pattern.c src/pattern.c src/expand.h src/shell.h src/zvec.h
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/pattern.c src/pattern.c
+FUZZ_MVSFMT_SRC = fuzz/mvsfmt.c src/mvsfmt.c
+fuzz-mvsfmt: $(FUZZ_MVSFMT_SRC) src/mvsfmt.h src/charset.h $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_MVSFMT_SRC)
 
-fuzz-parser: fuzz/parser.c src/parser.c src/unparse.c src/alias.c src/input.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/parser.c src/parser.c src/unparse.c \
-	    src/alias.c src/input.c src/util.c
+FUZZ_PATTERN_SRC = fuzz/pattern.c src/pattern.c
+fuzz-pattern: $(FUZZ_PATTERN_SRC) src/expand.h src/shell.h src/zvec.h $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_PATTERN_SRC)
 
-fuzz-arith: fuzz/arith.c src/arith.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/arith.c src/arith.c src/util.c
+FUZZ_PARSER_SRC = fuzz/parser.c src/parser.c src/unparse.c src/alias.c \
+                  src/input.c src/util.c
+fuzz-parser: $(FUZZ_PARSER_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_PARSER_SRC) $(FUZZ_STUBS)
 
-fuzz-printf: fuzz/printf.c src/printf.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/printf.c src/printf.c src/util.c
+FUZZ_ARITH_SRC = fuzz/arith.c src/arith.c src/util.c
+fuzz-arith: $(FUZZ_ARITH_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_ARITH_SRC) $(FUZZ_STUBS)
 
-fuzz-expand: fuzz/expand.c src/expand.c src/parser.c src/pattern.c src/arith.c \
-             src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/expand.c src/expand.c src/parser.c \
-	    src/pattern.c src/arith.c src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c
+FUZZ_PRINTF_SRC = fuzz/printf.c src/printf.c src/util.c
+fuzz-printf: $(FUZZ_PRINTF_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_PRINTF_SRC) $(FUZZ_STUBS)
 
-fuzz-zashfmt: fuzz/zashfmt.c tools/zashfmt.c tools/tool_stubs.c src/parser.c \
-              src/util.c src/alias.c src/input.c src/mvsfmt.c $(HDRS)
-	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/zashfmt.c tools/tool_stubs.c \
-	    src/parser.c src/util.c src/alias.c src/input.c src/mvsfmt.c
+FUZZ_EXPAND_SRC = fuzz/expand.c $(FUZZ_CORE)
+fuzz-expand: $(FUZZ_EXPAND_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_EXPAND_SRC) $(FUZZ_STUBS)
 
-fuzz-zashcheck: fuzz/zashcheck.c tools/zashcheck.c tools/tool_stubs.c src/parser.c \
-                src/util.c src/alias.c src/input.c src/mvsfmt.c $(HDRS)
-	$(CC) $(CPPFLAGS) -Isrc -DZASH_CHECK $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/zashcheck.c tools/tool_stubs.c \
-	    src/parser.c src/util.c src/alias.c src/input.c src/mvsfmt.c
+FUZZ_ZASHFMT_SRC = fuzz/zashfmt.c tools/tool_stubs.c src/parser.c src/util.c \
+                   src/alias.c src/input.c src/mvsfmt.c
+fuzz-zashfmt: $(FUZZ_ZASHFMT_SRC) tools/zashfmt.c $(HDRS)
+	$(FUZZCC) -Isrc -o $@ $(FUZZ_ZASHFMT_SRC)
 
-fuzz-test: fuzz/test.c src/test.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/test.c src/test.c src/util.c
+FUZZ_ZASHCHECK_SRC = fuzz/zashcheck.c tools/tool_stubs.c src/parser.c \
+                     src/util.c src/alias.c src/input.c src/mvsfmt.c
+fuzz-zashcheck: $(FUZZ_ZASHCHECK_SRC) tools/zashcheck.c $(HDRS)
+	$(FUZZCC) -Isrc -DZASH_CHECK -o $@ $(FUZZ_ZASHCHECK_SRC)
 
-fuzz-cond: fuzz/cond.c src/cond.c src/test.c src/expand.c src/parser.c \
-           src/pattern.c src/arith.c src/var.c src/alias.c src/input.c \
-           src/mvsfmt.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/cond.c src/cond.c src/test.c \
-	    src/expand.c src/parser.c src/pattern.c src/arith.c src/var.c \
-	    src/alias.c src/input.c src/mvsfmt.c src/util.c
+FUZZ_TEST_SRC = fuzz/test.c src/test.c src/util.c
+fuzz-test: $(FUZZ_TEST_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_TEST_SRC) $(FUZZ_STUBS)
 
-fuzz-interact: fuzz/interact.c src/interact.c src/edit_builtin.c src/expand.c \
-               src/parser.c src/pattern.c src/arith.c src/var.c src/alias.c \
-               src/input.c src/mvsfmt.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/interact.c src/interact.c \
-	    src/edit_builtin.c src/expand.c src/parser.c src/pattern.c src/arith.c \
-	    src/var.c src/alias.c src/input.c src/mvsfmt.c src/util.c
+FUZZ_COND_SRC = fuzz/cond.c src/cond.c src/test.c $(FUZZ_CORE)
+fuzz-cond: $(FUZZ_COND_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_COND_SRC) $(FUZZ_STUBS)
 
-fuzz-complete: fuzz/complete.c src/complete.c src/var.c src/alias.c src/mvsfmt.c \
-               src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/complete.c src/complete.c \
-	    src/var.c src/alias.c src/mvsfmt.c src/util.c
+FUZZ_INTERACT_SRC = fuzz/interact.c src/interact.c src/edit_builtin.c \
+                    $(FUZZ_CORE)
+fuzz-interact: $(FUZZ_INTERACT_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_INTERACT_SRC) $(FUZZ_STUBS)
 
-fuzz-edit: fuzz/edit.c src/edit_builtin.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/edit.c src/util.c
+FUZZ_COMPLETE_SRC = fuzz/complete.c src/complete.c src/var.c src/alias.c \
+                    src/mvsfmt.c src/util.c
+fuzz-complete: $(FUZZ_COMPLETE_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_COMPLETE_SRC) $(FUZZ_STUBS)
 
-fuzz-builtins: fuzz/builtins.c src/builtin_ext.c src/arith.c src/var.c \
-               src/alias.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/builtins.c src/builtin_ext.c \
-	    src/arith.c src/var.c src/alias.c src/util.c
+FUZZ_EDIT_SRC = fuzz/edit.c src/util.c
+fuzz-edit: $(FUZZ_EDIT_SRC) src/edit_builtin.c $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_EDIT_SRC) $(FUZZ_STUBS)
 
-fuzz-history: fuzz/history.c src/history.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/history.c src/history.c src/util.c
+FUZZ_BUILTINS_SRC = fuzz/builtins.c src/builtin_ext.c src/arith.c src/var.c \
+                    src/alias.c src/util.c
+fuzz-builtins: $(FUZZ_BUILTINS_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_BUILTINS_SRC) $(FUZZ_STUBS)
 
-fuzz-read: fuzz/read.c src/builtin.c src/printf.c src/var.c src/alias.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/read.c src/printf.c src/var.c src/alias.c src/util.c
+FUZZ_HISTORY_SRC = fuzz/history.c src/history.c src/util.c
+fuzz-history: $(FUZZ_HISTORY_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_HISTORY_SRC) $(FUZZ_STUBS)
 
-fuzz-trap: fuzz/trap.c src/trap.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/trap.c src/trap.c src/util.c
+FUZZ_READ_SRC = fuzz/read.c src/printf.c src/var.c src/alias.c src/util.c
+fuzz-read: $(FUZZ_READ_SRC) src/builtin.c $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_READ_SRC) $(FUZZ_STUBS)
 
-fuzz-exec: fuzz/exec.c src/exec.c src/parser.c src/expand.c src/cond.c src/test.c \
-           src/arith.c src/pattern.c src/printf.c src/builtin_ext.c src/var.c \
-           src/alias.c src/input.c src/unparse.c src/mvsfmt.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/exec.c src/parser.c src/expand.c \
-	    src/cond.c src/test.c src/arith.c src/pattern.c src/printf.c \
-	    src/builtin_ext.c src/var.c src/alias.c src/input.c src/unparse.c \
-	    src/mvsfmt.c src/util.c
+FUZZ_TRAP_SRC = fuzz/trap.c src/trap.c src/util.c
+fuzz-trap: $(FUZZ_TRAP_SRC) $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_TRAP_SRC) $(FUZZ_STUBS)
 
-fuzz-opts: fuzz/opts.c src/main.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/opts.c src/util.c
+FUZZ_EXEC_SRC = fuzz/exec.c src/cond.c src/test.c src/printf.c \
+                src/builtin_ext.c src/unparse.c $(FUZZ_CORE)
+fuzz-exec: $(FUZZ_EXEC_SRC) src/exec.c $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_EXEC_SRC) $(FUZZ_STUBS)
 
-fuzz-jobs: fuzz/jobs.c src/jobs.c src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/jobs.c src/util.c
+FUZZ_OPTS_SRC = fuzz/opts.c src/util.c
+fuzz-opts: $(FUZZ_OPTS_SRC) src/main.c $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_OPTS_SRC) $(FUZZ_STUBS)
 
-fuzz-redir: fuzz/redir.c src/redir.c src/parser.c src/expand.c src/arith.c \
-            src/pattern.c src/var.c src/alias.c src/input.c src/mvsfmt.c \
-            src/util.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 -fsanitize=fuzzer,address,undefined \
-	    -fno-sanitize-recover=all -o $@ fuzz/redir.c src/parser.c src/expand.c \
-	    src/arith.c src/pattern.c src/var.c src/alias.c src/input.c \
-	    src/mvsfmt.c src/util.c
+FUZZ_JOBS_SRC = fuzz/jobs.c src/util.c
+fuzz-jobs: $(FUZZ_JOBS_SRC) src/jobs.c $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_JOBS_SRC) $(FUZZ_STUBS)
 
-fuzz: fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf fuzz-expand \
-      fuzz-zashfmt fuzz-zashcheck fuzz-test fuzz-cond fuzz-interact \
-      fuzz-complete fuzz-edit fuzz-builtins fuzz-history fuzz-read fuzz-trap \
-      fuzz-exec fuzz-opts fuzz-jobs fuzz-redir
-	mkdir -p fuzz/corpus/mvsfmt fuzz/corpus/pattern fuzz/corpus/parser \
-	    fuzz/corpus/arith fuzz/corpus/printf fuzz/corpus/expand \
-	    fuzz/corpus/zashfmt fuzz/corpus/zashcheck fuzz/corpus/test \
-	    fuzz/corpus/cond fuzz/corpus/interact fuzz/corpus/complete \
-	    fuzz/corpus/edit fuzz/corpus/builtins fuzz/corpus/history \
-	    fuzz/corpus/read fuzz/corpus/trap fuzz/corpus/exec fuzz/corpus/opts \
-	    fuzz/corpus/jobs fuzz/corpus/redir
-	./fuzz-mvsfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/mvsfmt
-	./fuzz-pattern -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/pattern
-	./fuzz-parser -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/parser
-	./fuzz-arith -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/arith
-	./fuzz-printf -max_total_time=$(FUZZTIME) -max_len=256 fuzz/corpus/printf
-	./fuzz-expand -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/expand
-	./fuzz-zashfmt -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/zashfmt
-	./fuzz-zashcheck -max_total_time=$(FUZZTIME) -max_len=4096 fuzz/corpus/zashcheck
-	./fuzz-test -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/test
-	./fuzz-cond -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/cond
-	./fuzz-interact -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/interact
-	./fuzz-complete -max_total_time=$(FUZZTIME) -max_len=1024 fuzz/corpus/complete
-	./fuzz-edit -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/edit
-	./fuzz-builtins -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/builtins
-	./fuzz-history -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/history
-	./fuzz-read -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/read
-	./fuzz-trap -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/trap
-	./fuzz-exec -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/exec
-	./fuzz-opts -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/opts
-	./fuzz-jobs -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/jobs
-	./fuzz-redir -max_total_time=$(FUZZTIME) -max_len=512 fuzz/corpus/redir
+FUZZ_REDIR_SRC = fuzz/redir.c $(FUZZ_CORE)
+fuzz-redir: $(FUZZ_REDIR_SRC) src/redir.c $(FUZZ_STUBS) $(HDRS)
+	$(FUZZCC) -o $@ $(FUZZ_REDIR_SRC) $(FUZZ_STUBS)
+
+FUZZ_TARGETS = fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf \
+               fuzz-expand fuzz-zashfmt fuzz-zashcheck fuzz-test fuzz-cond \
+               fuzz-interact fuzz-complete fuzz-edit fuzz-builtins \
+               fuzz-history fuzz-read fuzz-trap fuzz-exec fuzz-opts fuzz-jobs \
+               fuzz-redir
+
+# Each target gets inputs of up to 512 bytes unless listed in the case.
+fuzz: $(FUZZ_TARGETS)
+	for t in $(FUZZ_TARGETS); do \
+	    n=$${t#fuzz-}; len=512; \
+	    case $$n in \
+	    pattern|printf) len=256 ;; \
+	    complete) len=1024 ;; \
+	    mvsfmt|parser|zashfmt|zashcheck) len=4096 ;; \
+	    esac; \
+	    mkdir -p fuzz/corpus/$$n || exit 1; \
+	    ./$$t -max_total_time=$(FUZZTIME) -max_len=$$len fuzz/corpus/$$n || exit 1; \
+	done
 
 # Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
 cbmc:

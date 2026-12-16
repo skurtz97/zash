@@ -66,6 +66,10 @@ extern pid_t last_bg_pid; /**< $! */
 int eval_node(node *n, unsigned flags);
 int eval_string(const char *s, unsigned flags);
 int eval_string_caught(const char *s, int *caught);
+#ifdef ZASH_FUZZ
+/* Defined by fuzz/exec.c: true once an input has evaluated too many nodes. */
+bool fuzz_step_limit(void);
+#endif
 int run_input(unsigned flags);
 char *cmdsub_run(node *n, size_t *len);
 void exec_init(void);

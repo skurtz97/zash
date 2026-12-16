@@ -175,10 +175,7 @@ static void ob_csi(size_t n, char final) {
 
 /** @brief Send everything queued to the terminal in one write. */
 static void ob_flush(void) {
-#ifdef ZASH_FUZZ
-    obuf_len = 0;
-    return;
-#endif
+#ifndef ZASH_FUZZ /* the fuzzer has no terminal: drop the output */
     size_t done = 0;
     while (done < obuf_len) {
         ssize_t n = write(2, obuf + done, obuf_len - done);
@@ -188,6 +185,7 @@ static void ob_flush(void) {
             break;
         done += (size_t)n;
     }
+#endif
     obuf_len = 0;
 }
 

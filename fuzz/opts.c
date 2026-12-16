@@ -15,49 +15,12 @@ int zash_main(int argc, char **argv);
 #undef main
 #include "../src/expand.h"
 
-/* Minimal stubs for symbols referenced by main.c / util.c. */
-int cur_lineno = 1;
-int lineno_base;
-varscope *var_scope;
-redirsave *redir_top;
-unsigned fd_open_mask = 7u;
-input_src *input;
-bool in_subshell;
-bool trap_err_set;
-bool trap_debug_set;
-int trap_status = -1;
-volatile sig_atomic_t trap_pending;
-job *job_list;
-job *job_launching;
-skip_type skip_kind;
-int skip_count;
-int loop_depth;
-int func_depth;
-int dot_depth;
-bool cmd_tested;
-local_opts *func_local_opts;
+/* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 shparam shellparam;
 
-void arith_unwind(void) {
-}
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void scope_unwind(varscope *to) {
-    (void)to;
-}
-void input_unwind(input_src *to) {
-    (void)to;
-}
 void input_push_string(const char *s, size_t len) {
     (void)s;
     (void)len;
-}
-void input_push_fd(int fd, bool close_fd) {
-    (void)fd;
-    (void)close_fd;
-}
-void input_pop(void) {
 }
 node *parse_command(arena *a, bool *eof) {
     (void)a;
@@ -67,10 +30,6 @@ node *parse_command(arena *a, bool *eof) {
 }
 void var_init(char **envp) {
     (void)envp;
-}
-const char *var_get(const char *name) {
-    (void)name;
-    return nullptr;
 }
 void var_set(const char *name, const char *value, unsigned flags) {
     (void)name;
@@ -88,25 +47,14 @@ int eval_node(node *n, unsigned flags) {
     (void)flags;
     return 0;
 }
-int eval_string(const char *s, unsigned flags) {
-    (void)s;
-    (void)flags;
-    return 0;
-}
 void trap_init(void) {
-}
-void trap_poll(void) {
 }
 void trap_run_exit(void) {
 }
 void trap_sig_default(int sig) {
     (void)sig;
 }
-void jc_sync(void) {
-}
 void jc_exit(void) {
-}
-void jobs_reap(void) {
 }
 void pwd_init(void) {
 }
@@ -116,29 +64,11 @@ void interact_exit(void) {
 }
 void hist_init(void) {
 }
-void hist_save(void) {
-}
-int run_input(unsigned flags) {
-    (void)flags;
-    return 0;
-}
 unsigned sys_init(void) {
     return 0;
 }
-bool sys_setid(void) {
-    return false;
-}
 bool sys_drop_caps(void) {
     return true;
-}
-int sys_open(const char *path, int flags, mode_t mode) {
-    (void)path;
-    (void)flags;
-    (void)mode;
-    return -1;
-}
-size_t sys_stack_size(void) {
-    return 0;
 }
 
 /** @brief Fuzzer entry point. */

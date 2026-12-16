@@ -35,14 +35,16 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     stack_init();
     arena_marker smark = arena_mark(&scratch);
 
-    /* Exercise both the syntax pre-checker and the formatter on arbitrary input. */
+    /* Exercise both the syntax pre-checker and the formatter on arbitrary
+     * input. */
     (void)check_syntax(src, len, "<fuzz>");
 
     size_t fmtlen = 0;
     char *formatted = format_script(src, len, &opts, &fmtlen);
     (void)first_diff_line(src, len, formatted, fmtlen);
 
-    /* Second pass: format_script() must remain memory-safe on its own output. */
+    /* Second pass: format_script() must remain memory-safe on its own output.
+     */
     size_t fmtlen2 = 0;
     char *formatted2 = format_script(formatted, fmtlen, &opts, &fmtlen2);
     (void)first_diff_line(formatted, fmtlen, formatted2, fmtlen2);

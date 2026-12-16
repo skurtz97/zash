@@ -20,101 +20,17 @@
 
 /* Minimal stubs for symbols referenced by interact.c / edit_builtin.c /
  * expand.c / var.c. */
-options opt;
-const char *arg0 = "fuzz-interact";
-int cur_lineno = 1;
-int lineno_base;
-redirsave *redir_top;
-pid_t last_bg_pid;
-bool in_subshell;
 
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void trap_poll(void) {
-}
-int eval_string(const char *s, unsigned flags) {
-    (void)s;
-    (void)flags;
-    return 0;
-}
 void jobs_notify(void) {
-}
-int jobs_stopped(void) {
-    return 0;
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
-void sys_input_cvt(int fd) {
-    (void)fd;
-}
-int sys_open(const char *path, int flags, mode_t mode) {
-    (void)path;
-    (void)flags;
-    (void)mode;
-    return -1;
-}
-void sys_tmp_tag(int fd) {
-    (void)fd;
 }
 const char *sys_info(sys_info_kind kind) {
     (void)kind;
     return "SYS1";
 }
-bool sys_has_catalog(void) {
-    return false;
-}
-bool sys_setid(void) {
-    return false;
-}
-bool sys_is_mvs_path(const char *path) {
-    (void)path;
-    return false;
-}
-bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
-                      bool *truncated) {
-    (void)filter;
-    (void)fn;
-    (void)arg;
-    if (truncated)
-        *truncated = false;
-    return false;
-}
-bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
-    (void)dsn;
-    (void)fn;
-    (void)arg;
-    return false;
-}
-bool sys_dd_names(mvs_name_fn *fn, void *arg) {
-    (void)fn;
-    (void)arg;
-    return false;
-}
-char *path_search(const char *name, const char *path, bool executable) {
-    (void)name;
-    (void)path;
-    (void)executable;
-    return nullptr;
-}
-const char *option_letters(void) {
-    return "";
-}
-pid_t shell_pid(void) {
-    return 1000;
-}
 char *cmdsub_run(node *n, size_t *len) {
     (void)n;
     *len = 2;
     return arena_strndup(&scratch, "ok", 2);
-}
-void hist_add(const char *line, size_t len, bool append) {
-    (void)line;
-    (void)len;
-    (void)append;
-}
-void hist_save(void) {
 }
 const char *hist_entry(int index) {
     (void)index;
@@ -148,11 +64,6 @@ char *complete_listing_page(const completion *c, size_t cols, size_t rows,
     if (shown_out)
         *shown_out = 0;
     return xstrdup("\n");
-}
-
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
 }
 
 /** @brief Fuzzer entry point. */

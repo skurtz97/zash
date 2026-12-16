@@ -17,50 +17,12 @@
 #include "../src/sys.h"
 #include "../src/var.h"
 
-/* Minimal stubs for symbols referenced by trap.c / util.c. */
-options opt;
-const char *arg0 = "fuzz-trap";
-int cur_lineno = 1;
-varscope *var_scope;
-redirsave *redir_top;
-input_src *input;
-bool in_subshell;
-skip_type skip_kind;
-int skip_count;
+/* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 
-void arith_unwind(void) {
-}
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void scope_unwind(varscope *to) {
-    (void)to;
-}
-void input_unwind(input_src *to) {
-    (void)to;
-}
-void forkless_need_fork(void) {
-}
-bool forkless_active(void) {
-    return false;
-}
-int eval_string(const char *s, unsigned flags) {
-    (void)s;
-    (void)flags;
-    return 0;
-}
 int job_signal(const char *spec, int sig) {
     (void)spec;
     (void)sig;
     return -1;
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
-
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
 }
 
 /** @brief Fuzzer entry point. */
