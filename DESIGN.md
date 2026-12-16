@@ -372,6 +372,22 @@ marks are not measured.
   reference and the read loop moves on to a fresh arena. Function bodies
   are therefore never copied, and are freed when the function is
   redefined or unset and no call is in progress.
+- `eval`'s parse cache: a string given to `eval`, or run as a trap
+  action, that is one complete command keeps its tree, so running it
+  again does not parse it. This is for the POSIX stand-in for arrays,
+  `eval "total_$key=\$((total_$key + n))"` in a loop: on
+  `bench/realistic/settle.sh` parsing those strings was a fifth of the
+  run, and the cache took 17% off it. The key is the text and the input
+  line it was read at (the tree's line numbers count from there); an
+  entry is used only while the aliases are as they were when it was
+  parsed, the one outside thing a parse reads. It holds up to 1024
+  strings of up to 1 KB, replacing the least recently used of a set of
+  four. Each keeps a reference to its parse arena, as a function does,
+  and so does a run in progress, so replacing an entry never frees a
+  tree that is running. Those arenas start with a 512-byte chunk, not
+  4 KB, since most commands parse to a few hundred bytes. A script's
+  own parse arena does not: a loop's tree split over two chunks cost
+  1.3% of a function-call loop on z/OS.
 - Heap: long-lived things only: variables, the command table, traps.
 
 Each arena keeps one released chunk for reuse, so a loop body crossing a
