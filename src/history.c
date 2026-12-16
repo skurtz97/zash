@@ -8,6 +8,7 @@
  * set, is read at startup and rewritten at exit.  `HISTSIZE` bounds the
  * list (default 500).
  */
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -70,11 +71,26 @@ static void hist_drop_last(void) {
         free(hist[--hist_n]);
 }
 
+/** @brief The command being entered was left out (HISTCONTROL). */
+static bool hist_skipping;
+
+/**
+ * @brief Does HISTCONTROL ask for lines that start with a blank to be
+ *        left out (`ignorespace` or `ignoreboth`, as in bash)?
+ */
+static bool hist_ignorespace(void) {
+    const char *v = var_get("HISTCONTROL");
+    return v && (strstr(v, "ignorespace") || strstr(v, "ignoreboth"));
+}
+
 /**
  * @brief Add a line to the history.
  *
  * Blank lines are not recorded, and neither is an exact repeat of the
- * newest entry.
+ * newest entry. With HISTCONTROL=ignorespace (or ignoreboth) a command
+ * whose first line starts with a blank is left out, continuation lines
+ * and all, which keeps a password typed on a command line out of the
+ * history file.
  *
  * @param line   The text, without a trailing newline.
  * @param len    Its length.
@@ -84,6 +100,10 @@ static void hist_drop_last(void) {
 void hist_add(const char *line, size_t len, bool append) {
     while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
         len--;
+    if (append && hist_skipping)
+        return;
+    if (!append)
+        hist_skipping = false;
     if (append && hist_n) {
         size_t old = strlen(hist[hist_n - 1]);
         char *e = xrealloc(hist[hist_n - 1], old + len + 2);
@@ -98,6 +118,10 @@ void hist_add(const char *line, size_t len, bool append) {
         blank++;
     if (blank == len)
         return;
+    if (blank && hist_ignorespace()) {
+        hist_skipping = true;
+        return;
+    }
     if (hist_n && strlen(hist[hist_n - 1]) == len &&
         !memcmp(hist[hist_n - 1], line, len))
         return;
@@ -340,36 +364,40 @@ static int fc_substitute(const char *old_new, const char *first) {
 }
 
 /**
- * @brief Edit history entries in an editor and run the result.
- * @param editor The editor command.
- * @param lo     First index.
- * @param hi     Last index (may be less than `lo`: reverse order).
- * @return The exit status of the edited commands. 1 if editing failed.
+ * @brief Let the user edit text in an editor.
+ *
+ * The text goes to a temporary file (tagged IBM-1047 on z/OS), the editor
+ * is run on it as `editor 'file'`, and the file is read back.
+ *
+ * @param editor The editor command, which the shell parses.
+ * @param text   The text.
+ * @param len    Its length.
+ * @param who    Prefix for messages: "fc" or "edit".
+ * @param status Receives the editor's exit status.
+ * @return The edited text without trailing newlines, on the heap; nullptr
+ *         if it could not be made or the editor failed (then a message
+ *         was printed or `*status` is nonzero).
  */
-static int fc_edit(const char *editor, int lo, int hi) {
+static char *edit_text(const char *editor, const char *text, size_t len,
+                       const char *who, int *status) {
+    *status = 1;
     char file[PATH_MAX];
     int fd = sh_tmpfile(var_get("TMPDIR"), "zash-fc.", file, sizeof file);
     if (fd < 0) {
-        sh_warn("fc: cannot create a temporary file: %s", strerror(errno));
-        return 1;
+        sh_warn("%s: cannot create a temporary file: %s", who, strerror(errno));
+        return nullptr;
     }
     if (SYS_MVS)
         sys_tmp_tag(fd);
     char buf[1024];
     output o = {buf, 0, sizeof buf, fd, 0};
-    int step = lo <= hi ? 1 : -1;
-    for (int i = lo;; i += step) {
-        out_puts(&o, hist[i]);
-        out_putc(&o, '\n');
-        if (i == hi)
-            break;
-    }
+    out_write(&o, text, len);
     out_flush(&o);
     if (o.err) {
         close(fd);
         unlink(file);
-        sh_warn("fc: write error: %s", strerror(o.err));
-        return 1;
+        sh_warn("%s: write error: %s", who, strerror(o.err));
+        return nullptr;
     }
     close(fd);
 
@@ -379,20 +407,67 @@ static int fc_edit(const char *editor, int lo, int hi) {
     out_quote(&cmd, file); /* TMPDIR may hold a space or a `$` */
     out_write(&cmd, "", 1);
     int caught;
-    int status = eval_string_caught(cmd.buf, &caught);
+    *status = eval_string_caught(cmd.buf, &caught);
     free(cmd.buf);
     if (caught) {
         unlink(file);
         exc_raise(caught);
     }
-    size_t len = 0;
-    char *text = status == 0 ? read_file(file, &len, 0) : nullptr;
+    size_t n = 0;
+    char *edited = *status == 0 ? read_file(file, &n, 0) : nullptr;
     unlink(file);
+    if (edited) {
+        while (n && edited[n - 1] == '\n')
+            edited[--n] = '\0';
+    }
+    return edited;
+}
+
+/**
+ * @brief Edit the line being typed in an editor (`^X^E`).
+ *
+ * The editor is VISUAL, else EDITOR, else FCEDIT, else `vi`.
+ *
+ * @return The edited text on the heap, or nullptr if the editor failed.
+ */
+char *hist_edit_line(const char *line, size_t len) {
+    const char *editor = var_get("VISUAL");
+    if (!editor || !*editor)
+        editor = var_get("EDITOR");
+    if (!editor || !*editor)
+        editor = var_get("FCEDIT");
+    if (!editor || !*editor)
+        editor = "vi";
+    int status;
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    sb_put(&sb, line, len);
+    sb_putc(&sb, '\n');
+    return edit_text(editor, sb_cstr(&sb), sb.len, "edit", &status);
+}
+
+/**
+ * @brief Edit history entries in an editor and run the result.
+ * @param editor The editor command.
+ * @param lo     First index.
+ * @param hi     Last index (may be less than `lo`: reverse order).
+ * @return The exit status of the edited commands. 1 if editing failed.
+ */
+static int fc_edit(const char *editor, int lo, int hi) {
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    int step = lo <= hi ? 1 : -1;
+    for (int i = lo;; i += step) {
+        sb_puts(&sb, hist[i]);
+        sb_putc(&sb, '\n');
+        if (i == hi)
+            break;
+    }
+    int status;
+    char *text = edit_text(editor, sb_cstr(&sb), sb.len, "fc", &status);
     if (!text)
         return status ? status : 1;
-    while (len && text[len - 1] == '\n')
-        text[--len] = '\0';
-    status = len ? hist_run(text) : 0;
+    status = *text ? hist_run(text) : 0;
     free(text);
     return status;
 }
@@ -510,4 +585,278 @@ int builtin_fc(int argc, char **argv) {
             break;
     }
     return 0;
+}
+
+/* ---- history expansion ----------------------------------------------- */
+
+/** @brief Where `needle` first occurs in `s[0..n)`, or nullptr. */
+static const char *hx_find(const char *s, size_t n, const char *needle,
+                           size_t nl) {
+    for (size_t i = 0; nl && i + nl <= n; i++) {
+        if (s[i] == needle[0] && !memcmp(s + i, needle, nl))
+            return s + i;
+    }
+    return nullptr;
+}
+
+/**
+ * @brief Split a history entry into words for a word designator: blanks
+ *        separate words, quotes and backslashes keep them together, and
+ *        each run of `|&;<>()` is a word of its own, as in bash.
+ * @param s     The entry.
+ * @param words Receives the start of each word (at most `max`).
+ * @param lens  Receives each word's length.
+ * @return The number of words.
+ */
+static int hx_words(const char *s, const char **words, size_t *lens, int max) {
+    int n = 0;
+    while (*s && n < max) {
+        while (*s == ' ' || *s == '\t' || *s == '\n')
+            s++;
+        if (!*s)
+            break;
+        const char *w = s;
+        if (strchr("|&;<>()", *s)) {
+            while (*s && strchr("|&;<>()", *s))
+                s++;
+        } else {
+            char q = 0;
+            while (*s && (q || !strchr(" \t\n|&;<>()", *s))) {
+                if (*s == '\\' && s[1] && q != '\'')
+                    s++;
+                else if (q && *s == q)
+                    q = 0;
+                else if (!q && (*s == '\'' || *s == '"'))
+                    q = *s;
+                s++;
+            }
+        }
+        words[n] = w;
+        lens[n++] = (size_t)(s - w);
+    }
+    return n;
+}
+
+/**
+ * @brief Find the event a `!` designator names.
+ * @param s   Text after the `!`.
+ * @param end Receives the first byte after the designator.
+ * @return The entry, or nullptr (with a message) if there is none.
+ */
+static const char *hx_event(const char *s, const char **end) {
+    /* hist_n - 1 is the line being expanded's predecessor: the line itself
+     * is not in the history yet. */
+    int idx = -1;
+    const char *p = s;
+    if (*p == '!') {
+        idx = hist_n - 1;
+        p++;
+    } else if (*p == '-' || isdigit((unsigned char)*p)) {
+        bool neg = *p == '-';
+        if (neg)
+            p++;
+        long v = 0;
+        while (isdigit((unsigned char)*p) && v < 100000000)
+            v = v * 10 + (*p++ - '0');
+        idx = neg ? hist_n - (int)v : (int)(v - hist_base);
+    } else if (*p == '$' || *p == '^' || *p == '*' || *p == ':') {
+        idx = hist_n - 1; /* !$ and friends: words of the previous line */
+    } else {
+        bool contains = *p == '?';
+        if (contains)
+            p++;
+        const char *str = p;
+        while (*p && !(contains ? *p == '?' || *p == '\n'
+                                : strchr(" \t\n:;&|<>()\"'", *p) != nullptr))
+            p++;
+        size_t sl = (size_t)(p - str);
+        if (contains && *p == '?')
+            p++;
+        for (int i = hist_n - 1; i >= 0 && sl; i--) {
+            if (contains ? hx_find(hist[i], strlen(hist[i]), str, sl) != nullptr
+                         : !strncmp(hist[i], str, sl)) {
+                idx = i;
+                break;
+            }
+        }
+        if (!sl)
+            idx = -1;
+    }
+    *end = p;
+    if (idx < 0 || idx >= hist_n) {
+        sh_warn("!%.*s: event not found", (int)(p - s), s);
+        return nullptr;
+    }
+    return hist[idx];
+}
+
+/**
+ * @brief Append the words a designator picks (`:2`, `$`, `^`, `*`, `x-y`)
+ *        of an entry.
+ * @param s   The designator, after any `:`.
+ * @param end Receives the first byte after it.
+ * @return false (with a message) if the words are not there.
+ */
+static bool hx_word_range(strbuf *out, const char *entry, const char *s,
+                          const char **end) {
+    enum { MAXW = 256 };
+    const char *w[MAXW];
+    size_t wl[MAXW];
+    int n = hx_words(entry, w, wl, MAXW);
+    int last = n - 1;
+    int lo;
+    int hi;
+    const char *p = s;
+    if (*p == '*') {
+        lo = 1;
+        hi = last;
+        p++;
+        if (n < 2) { /* !* with no arguments is empty, not an error */
+            *end = p;
+            return true;
+        }
+    } else {
+        if (*p == '^') {
+            lo = 1;
+            p++;
+        } else if (*p == '$') {
+            lo = last;
+            p++;
+        } else if (isdigit((unsigned char)*p)) {
+            lo = 0;
+            while (isdigit((unsigned char)*p) && lo < 100000)
+                lo = lo * 10 + (*p++ - '0');
+        } else {
+            lo = 0; /* x-y with x left out */
+        }
+        hi = lo;
+        if (*p == '-') {
+            p++;
+            if (*p == '$') {
+                hi = last;
+                p++;
+            } else if (isdigit((unsigned char)*p)) {
+                hi = 0;
+                while (isdigit((unsigned char)*p) && hi < 100000)
+                    hi = hi * 10 + (*p++ - '0');
+            } else {
+                hi = last - 1; /* x- leaves out the last word */
+            }
+        } else if (*p == '*') {
+            hi = last;
+            p++;
+        }
+    }
+    *end = p;
+    if (lo < 0 || hi >= n || lo > hi) {
+        sh_warn("%.*s: bad word specifier", (int)(p - s), s);
+        return false;
+    }
+    for (int i = lo; i <= hi; i++) {
+        if (i > lo)
+            sb_putc(out, ' ');
+        sb_put(out, w[i], wl[i]);
+    }
+    return true;
+}
+
+/**
+ * @brief `^old^new^`: the previous command with the first `old` replaced.
+ */
+static int hx_quick(const char *s, size_t len, strbuf *out) {
+    const char *end = s + len;
+    const char *old = s + 1;
+    const char *sep = memchr(old, '^', (size_t)(end - old));
+    const char *nw = sep ? sep + 1 : end;
+    const char *nend = sep ? memchr(nw, '^', (size_t)(end - nw)) : nullptr;
+    const char *rest = nend ? nend + 1 : end;
+    if (!nend) {
+        nend = end;
+        while (nend > nw && (nend[-1] == '\n' || nend[-1] == '\r'))
+            nend--;
+        rest = nend;
+    }
+    size_t ol = (size_t)((sep ? sep : end) - old);
+    if (!hist_n || !ol) {
+        sh_warn("%.*s: event not found", (int)len, s);
+        return -1;
+    }
+    const char *prev = hist[hist_n - 1];
+    const char *at = hx_find(prev, strlen(prev), old, ol);
+    if (!at) {
+        sh_warn("^%.*s: substitution failed", (int)ol, old);
+        return -1;
+    }
+    sb_put(out, prev, (size_t)(at - prev));
+    sb_put(out, nw, (size_t)(nend - nw));
+    sb_puts(out, at + ol);
+    sb_put(out, rest, (size_t)(end - rest));
+    return 1;
+}
+
+/**
+ * @brief History expansion of a line typed at the prompt, as csh and bash
+ *        do it: `!!`, `!n`, `!-n`, `!str`, `!?str?`, a word designator
+ *        such as `!$`, `!^`, `!*` or `!!:2`, and `^old^new^`.
+ *
+ * A `!` is left alone inside single quotes, after a backslash, before a
+ * blank, `=`, `(` or the end of the line, before the `"` that closes a
+ * double-quoted string, and in `$!`, `${!` and `[!`.
+ *
+ * @param line The line, with its newline; it need not be NUL-terminated.
+ * @param len  Its length.
+ * @param out  Receives the expanded line when it changed (in scratch).
+ * @return 1 if the line was expanded, 0 if it has nothing to expand, -1
+ *         if an event or word was not found (a message has been printed).
+ */
+int hist_expand(const char *line, size_t len, strbuf *out) {
+    if (!len || (!memchr(line, '!', len) && line[0] != '^'))
+        return 0;
+    /* The scanners below stop at a NUL; the line read from the terminal
+     * has none, so they get a terminated copy. */
+    line = arena_strndup(&scratch, line, len);
+    if (line[0] == '^')
+        return hx_quick(line, len, out);
+    bool changed = false;
+    bool dq = false;
+    bool sq = false;
+    size_t i = 0;
+    while (i < len) {
+        char c = line[i];
+        if (c == '\\' && !sq && i + 1 < len) {
+            sb_put(out, line + i, 2);
+            i += 2;
+            continue;
+        }
+        if (c == '\'' && !dq)
+            sq = !sq;
+        else if (c == '"' && !sq)
+            dq = !dq;
+        char nx = i + 1 < len ? line[i + 1] : '\0';
+        char pv = i ? line[i - 1] : '\0';
+        if (c != '!' || sq || strchr(" \t\n\r=(", nx) || (dq && nx == '"') ||
+            pv == '$' || pv == '[' ||
+            (pv == '{' && i > 1 && line[i - 2] == '$')) {
+            sb_putc(out, c);
+            i++;
+            continue;
+        }
+        const char *end;
+        const char *entry = hx_event(line + i + 1, &end);
+        if (!entry)
+            return -1;
+        bool implicit = strchr("$^*:", line[i + 1]) != nullptr;
+        const char *p = end;
+        if (implicit || (*p == ':' && strchr("0123456789^$*-", p[1]))) {
+            if (*p == ':')
+                p++;
+            if (!hx_word_range(out, entry, p, &end))
+                return -1;
+        } else {
+            sb_puts(out, entry);
+        }
+        i = (size_t)(end - line);
+        changed = true;
+    }
+    return changed ? 1 : 0;
 }

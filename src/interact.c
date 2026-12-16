@@ -338,6 +338,57 @@ static size_t plain_read(input_src *in, const char *prompt) {
 }
 
 /**
+ * @brief Run PROMPT_COMMAND before the primary prompt, as bash does.
+ *
+ * It is what prompt tools (a git branch, direnv, a terminal told the
+ * working directory) hook into. The parser is in the middle of reading
+ * input, so its state is put aside, and `$?` is kept for the prompt and
+ * the next command. An error is reported and the prompt still comes; an
+ * `exit` leaves the shell.
+ */
+static void run_prompt_command(void) {
+    const char *pc = var_get("PROMPT_COMMAND");
+    if (!pc || !*pc)
+        return;
+    alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
+    int saved_status = exitstatus;
+    char *text = xstrdup(pc); /* it may unset or change the variable */
+    int caught;
+    parser_save(pstate);
+    (void)eval_string_caught(text, &caught);
+    parser_restore(pstate);
+    free(text);
+    if (caught == EXC_EXIT)
+        exc_raise(EXC_EXIT);
+    exitstatus = saved_status;
+}
+
+/**
+ * @brief Expand history references in the line just read (`set -H`).
+ *
+ * The expanded line is shown, as bash and csh show it, and replaces the
+ * one typed. A reference that finds nothing leaves an empty line that is
+ * not recorded.
+ *
+ * @return The new length, or 0 if the line is to be dropped.
+ */
+static size_t expand_history(input_src *in, size_t len) {
+    strbuf sb;
+    sb_init(&sb, &scratch);
+    int r = hist_expand(in->buf, len, &sb);
+    if (r == 0)
+        return len;
+    if (r < 0)
+        return 0;
+    out_write(&out2, sb_cstr(&sb), sb.len);
+    out_flush(&out2);
+    in->buf =
+        xrealloc(in->buf, sb.len + 2 > TTY_BUFSZ ? sb.len + 2 : TTY_BUFSZ);
+    memcpy(in->buf, sb_cstr(&sb), sb.len);
+    return sb.len;
+}
+
+/**
  * @brief Get the next line of commands from the terminal.
  *
  * @param in The terminal input. In->p and in->end are set to the line.
@@ -345,8 +396,16 @@ static size_t plain_read(input_src *in, const char *prompt) {
  */
 bool interact_read(input_src *in) {
     int which = prompt_state == 2 ? 2 : 1;
-    if (which == 1)
+    if (which == 1) {
         jobs_notify();
+        run_prompt_command();
+    }
+    static bool vi_noted;
+    if (opt.vi && !vi_noted) {
+        /* Profiles written for ksh select vi mode; say once what they get. */
+        vi_noted = true;
+        sh_warn("set -o vi: the line editor has emacs keys only");
+    }
 
     arena_marker mark = arena_mark(&scratch);
     const char *prompt = prompt_text(which);
@@ -364,11 +423,20 @@ bool interact_read(input_src *in) {
     } else {
         len = plain_read(in, prompt);
     }
-    arena_release(&scratch, mark);
-    if (!len)
+    if (!len) {
+        arena_release(&scratch, mark);
         return false;
+    }
+    bool record = true;
+    if (opt.histexpand && (len = expand_history(in, len)) == 0) {
+        in->buf[0] = '\n';
+        len = 1;
+        record = false;
+    }
+    arena_release(&scratch, mark);
     prompt_state = 2;
-    hist_add(in->buf, len, which == 2);
+    if (record)
+        hist_add(in->buf, len, which == 2);
     in->p = in->buf;
     in->end = in->buf + len;
     return true;
@@ -404,6 +472,7 @@ bool interact_refuse_eof(void) {
 void interact_init(void) {
     if (!opt.vi)
         opt.emacs = true;
+    opt.histexpand = true; /* as in bash; set +H turns it off */
 }
 
 /** @brief Leave the interactive layer: save the history. */

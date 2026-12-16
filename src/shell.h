@@ -371,6 +371,7 @@ static inline bool stack_low(void) {
     X(trackall, 'h', "trackall", false) /* accepted; paths always hashed */    \
     X(ignoreeof, 0, "ignoreeof", false) /* ^D does not leave the shell */      \
     X(nolog, 0, "nolog", false)         /* accepted */                         \
+    X(histexpand, 'H', "histexpand", false)                                    \
     X(emacs, 'E', "emacs", false)                                              \
     X(vi, 'V', "vi", false)                                                    \
     X(gmacs, 0, "gmacs", false)                                                \

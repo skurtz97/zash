@@ -28,6 +28,8 @@ void hist_add(const char *line, size_t len, bool append);
 int hist_count(void);
 const char *hist_entry(int index);
 void hist_save(void);
+[[nodiscard]] char *hist_edit_line(const char *line, size_t len);
+int hist_expand(const char *line, size_t len, strbuf *out);
 
 /* ---- the line editor (edit_builtin.c) -------------------------------- */
 
