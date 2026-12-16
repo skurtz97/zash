@@ -915,6 +915,8 @@ static void read_redir_op(int c, int fd) {
             int c3 = pgetc_bnl();
             if (c3 == '-')
                 tok.strip = true;
+            else if (c3 == '<')
+                tok.op = R_HERESTR;
             else
                 unget(c3);
         } else if (c2 == '&') {

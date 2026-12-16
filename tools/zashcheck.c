@@ -989,7 +989,7 @@ static void lint_simple(const node *n, const char *name, const word *args,
     bool has_out_file = false;
     bool has_in_redir = false;
     for (const redir *r = n->redirs; r; r = r->next) {
-        if (r->op == R_IN || r->op == R_HERE)
+        if (r->op == R_IN || r->op == R_HERE || r->op == R_HERESTR)
             has_in_redir = true;
         if (r->op == R_DUPOUT && r->fd == 2) {
             char tbuf[16];
@@ -1405,9 +1405,13 @@ static void walk_cond(const cond *c, int line) {
 
 /** @brief Report what a command's redirections use. */
 static void walk_redirs(const redir *r, int line) {
-    for (; r; r = r->next) /* a here-document's text is not a pattern */
+    for (; r; r = r->next) {
+        if (r->op == R_HERESTR)
+            report(line, LACKS_BOTH, "<<<, a here-string");
+        /* a here-document's or here-string's text is not a pattern */
         walk_parts(r->target ? r->target->parts : nullptr, line,
-                   r->op != R_HERE);
+                   r->op != R_HERE && r->op != R_HERESTR);
+    }
 }
 
 /** @brief Is @p n an unconditional `exit` or `return` simple command? */

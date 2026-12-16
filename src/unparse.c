@@ -141,12 +141,12 @@ static void put_redirs(strbuf *sb, const redir *r) {
     static const char *const ops[] = {
         [R_IN] = "<",      [R_OUT] = ">",   [R_CLOBBER] = ">|",
         [R_APPEND] = ">>", [R_RDWR] = "<>", [R_DUPIN] = "<&",
-        [R_DUPOUT] = ">&", [R_HERE] = "<<",
+        [R_DUPOUT] = ">&", [R_HERE] = "<<", [R_HERESTR] = "<<<",
     };
     for (; r; r = r->next) {
         char buf[INT_BUFSZ];
         int dflt = (r->op == R_IN || r->op == R_RDWR || r->op == R_DUPIN ||
-                    r->op == R_HERE)
+                    r->op == R_HERE || r->op == R_HERESTR)
                        ? 0
                        : 1;
         sb_putc(sb, ' ');

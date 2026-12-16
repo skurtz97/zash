@@ -61,4 +61,7 @@ portable: 0
 syntax error: 2
 missing: 2
 usage: 2
+(standard input):1: <<<, a here-string (not in POSIX sh, z/OS sh)
+(standard input):2: <<<, a here-string (not in POSIX sh, z/OS sh)
+here-string: 1
 [status 0]

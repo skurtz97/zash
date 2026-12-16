@@ -105,6 +105,7 @@ typedef enum redir_op : uint8_t {
     R_DUPIN,   /**< <&  */
     R_DUPOUT,  /**< >&  */
     R_HERE,    /**< << and <<- */
+    R_HERESTR, /**< <<< word */
 } redir_op;
 
 /**
