@@ -19,22 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Select Clang 19+ (C23 constexpr)
-        run: |
-          cc=""
-          for c in clang-21 clang-20 clang-19; do
-            if command -v "$c" >/dev/null 2>&1; then
-              cc="$c"
-              break
-            fi
-          done
-          if [ -z "$cc" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev
-            cc="clang-19"
-          fi
-          "$cc" --version
-          echo "CC=$cc" >> "$GITHUB_ENV"
+      - name: Set up Clang 19+
+        uses: ./.github/actions/setup-clang
 
       - name: Build (C23, warnings clean)
         run: make CC="$CC"
@@ -69,34 +55,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Select Clang 19+ and install clang-tidy and CBMC
-        run: |
-          cc=""
-          for c in clang-21 clang-20 clang-19; do
-            if command -v "$c" >/dev/null 2>&1; then
-              cc="$c"
-              break
-            fi
-          done
-          pkgs=""
-          if [ -z "$cc" ]; then
-            pkgs="$pkgs clang-19 libclang-rt-19-dev"
-            cc="clang-19"
-          fi
-          ver="${cc#clang-}"
-          tidy="clang-tidy-$ver"
-          if ! command -v "$tidy" >/dev/null 2>&1; then
-            pkgs="$pkgs $tidy"
-          fi
-          if ! command -v cbmc >/dev/null 2>&1; then
-            pkgs="$pkgs cbmc"
-          fi
-          if [ -n "$pkgs" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends $pkgs
-          fi
-          echo "CC=$cc" >> "$GITHUB_ENV"
-          echo "CLANG_TIDY=$tidy" >> "$GITHUB_ENV"
+      - name: Set up Clang 19+, clang-tidy and CBMC
+        uses: ./.github/actions/setup-clang
+        with:
+          tidy: true
+          cbmc: true
 
       - name: Run clang-tidy static analysis
         run: make tidy CC="$CC" CLANG_TIDY="$CLANG_TIDY"
@@ -110,48 +73,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Select Clang 19+ (C23 constexpr)
-        run: |
-          cc=""
-          for c in clang-21 clang-20 clang-19; do
-            if command -v "$c" >/dev/null 2>&1; then
-              cc="$c"
-              break
-            fi
-          done
-          if [ -z "$cc" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev
-            cc="clang-19"
-          fi
-          echo "CC=$cc" >> "$GITHUB_ENV"
+      - name: Set up Clang 19+
+        uses: ./.github/actions/setup-clang
 
       - name: Run test suite under ASan + UBSan + LSan
         run: make asan CC="$CC"
 
   fuzz:
-    name: libFuzzer (21 targets)
+    name: libFuzzer smoke run
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
-      - name: Select Clang 19+ (C23 constexpr)
-        run: |
-          cc=""
-          for c in clang-21 clang-20 clang-19; do
-            if command -v "$c" >/dev/null 2>&1; then
-              cc="$c"
-              break
-            fi
-          done
-          if [ -z "$cc" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev
-            cc="clang-19"
-          fi
-          echo "CC=$cc" >> "$GITHUB_ENV"
+      - name: Set up Clang 19+
+        uses: ./.github/actions/setup-clang
 
-      - name: Smoke-fuzz all 21 libFuzzer targets (ASan + UBSan + LSan)
+      - name: Smoke-fuzz every libFuzzer target (ASan + UBSan + LSan)
         env:
           ASAN_OPTIONS: detect_leaks=1
         run: make -j"$(nproc)" fuzz FUZZTIME=3 CC="$CC"

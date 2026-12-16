@@ -50,7 +50,7 @@ The driver types a script of `send`, `wait` and `expect` steps and prints
 what the terminal showed, with control sequences removed and each redrawn
 row reduced to its final state. `$TESTS` is the path of this directory.
 
-These tests cover the built-in editor (emacs and vi modes), completion,
+These tests cover the built-in emacs-style editor, completion,
 history and `fc`, prompts, and job control. They run on Linux and on
 z/OS. On z/OS the driver converts its end of the pty between ASCII and
 IBM-1047, as sshd does, and both drivers give the terminal the special

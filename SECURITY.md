@@ -39,12 +39,11 @@ defenses are implemented and verified in the codebase:
   after `fstat()` verifies `S_ISREG` and `st_uid == geteuid()`, preventing
   symlink redirection and FIFO blocking attacks (`tests/linux/histfile-fifo.sh`).
 - **Safe temporary files (`src/redir.c`, `src/history.c`,
-  `src/edit_builtin.c`, `src/sys_zos.c`):** Heredocs, `fc`, vi-mode `v`,
-  and MVS staging files use `mkstemp()` (mode `0600`), respect `$TMPDIR`,
-  and shell-quote temporary paths with `out_quote()` before invoking an
-  editor. Vi-mode `v` (`edit_read_tmp()`) reopens the edited file with
-  `O_NOFOLLOW | O_NONBLOCK`, verifies regular-file ownership via `fstat()`,
-  and caps the read buffer at 1 MiB.
+  `src/sys_zos.c`):** Heredocs, `fc` and MVS staging files use `mkstemp()`
+  (mode `0600`) through `sh_tmpfile()`, respect `$TMPDIR`, and shell-quote
+  temporary paths with `out_quote()` before invoking an editor. `fc`
+  reopens the edited file through `hist_open()`: `O_NOFOLLOW | O_NONBLOCK`,
+  then an `fstat()` check that it is a regular file owned by the user.
 - **No-clobber atomicity (`src/redir.c`):** `set -C` (`noclobber`) creates
   new files with `O_WRONLY | O_CREAT | O_EXCL` in a single atomic step.
 
@@ -90,7 +89,7 @@ defenses are implemented and verified in the codebase:
 ## Trust Boundaries
 
 - **`$VISUAL`, `$EDITOR`, and `$FCEDIT`:** Consistent with POSIX and bash,
-  `fc` and vi-mode `v` evaluate the editor variable as a shell command so
+  `fc` evaluates the editor variable as a shell command so
   multi-word editors (such as `EDITOR="emacs -nw"`) work. Treat those
   environment variables as trusted shell code.
 - **Shell scripts and `ENV`:** As with any POSIX shell, executing untrusted

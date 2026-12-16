@@ -41,43 +41,8 @@ static bool fuzz_edit_has_byte(void) {
 #define ZASH_FUZZ 1
 #include "../src/edit_builtin.c"
 
-/* Minimal stubs for symbols referenced by edit_builtin.c / util.c. */
-options opt;
-const char *arg0 = "fuzz-edit";
-int cur_lineno = 1;
-varscope *var_scope;
-redirsave *redir_top;
-input_src *input;
+/* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 
-void arith_unwind(void) {
-}
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void scope_unwind(varscope *to) {
-    (void)to;
-}
-void input_unwind(input_src *to) {
-    (void)to;
-}
-void trap_poll(void) {
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
-int sys_open(const char *path, int flags, mode_t mode) {
-    (void)path;
-    (void)flags;
-    (void)mode;
-    return -1;
-}
-void sys_tmp_tag(int fd) {
-    (void)fd;
-}
-const char *var_get(const char *name) {
-    (void)name;
-    return nullptr;
-}
 size_t term_cols(void) {
     return fuzz_cols;
 }
@@ -92,12 +57,6 @@ size_t esc_seq_len(const char *s) {
         return s[i] ? i + 1 : i;
     }
     return s[i] ? 2 : 1;
-}
-int interact_run_editor(const char *editor, const char *file, int *caught) {
-    (void)editor;
-    (void)file;
-    *caught = 0;
-    return 0;
 }
 static const char *const fake_hist[] = {
     "echo hello world",
@@ -141,11 +100,6 @@ char *complete_listing_page(const completion *c, size_t cols, size_t rows,
     if (shown_out)
         *shown_out = offset < (size_t)c->count ? (size_t)c->count - offset : 0;
     return xstrdup("\nalpha  alphanumeric\n");
-}
-
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
 }
 
 /** @brief Fuzzer entry point. */

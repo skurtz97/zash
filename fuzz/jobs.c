@@ -13,39 +13,14 @@
 #include "../src/parser.h"
 #include "../src/var.h"
 
-/* Minimal stubs for symbols referenced by jobs.c / util.c. */
-options opt;
-const char *arg0 = "fuzz-jobs";
-int cur_lineno = 1;
-varscope *var_scope;
-redirsave *redir_top;
-input_src *input;
-bool in_subshell;
+/* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 bool pure_subshell;
-bool subshell_jobless;
-volatile sig_atomic_t trap_pending;
 
-void arith_unwind(void) {
-}
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void scope_unwind(varscope *to) {
-    (void)to;
-}
-void input_unwind(input_src *to) {
-    (void)to;
-}
-void trap_poll(void) {
-}
 void trap_jobctl(bool on) {
     (void)on;
 }
 void trap_note(int sig) {
     (void)sig;
-}
-bool trap_can_run(void) {
-    return false;
 }
 char *node_text(const node *n) {
     (void)n;
@@ -54,21 +29,9 @@ char *node_text(const node *n) {
 bool sys_spawn_gives_tty(void) {
     return false;
 }
-int sys_dupfd(int fd, int min) {
-    (void)fd;
-    (void)min;
-    return -1;
-}
 const char *sys_strsignal(int sig) {
     (void)sig;
     return "Signal";
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
 }
 
 /** @brief Allocate one heap job for fuzzing (builtin_jobs may free done jobs).

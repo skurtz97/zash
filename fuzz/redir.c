@@ -19,70 +19,14 @@
 #include "../src/interact.h"
 #include "../src/parser.h"
 
-/* Minimal stubs for symbols referenced by redir.c / parser.c / expand.c. */
-options opt;
-const char *arg0 = "fuzz-redir";
-int cur_lineno = 1;
-int lineno_base;
-pid_t last_bg_pid;
-bool in_subshell;
-volatile sig_atomic_t trap_pending;
-int trap_status = -1;
-bool trap_err_set;
-bool trap_debug_set;
-job *job_list;
-job *job_launching;
-skip_type skip_kind;
-int skip_count;
-int loop_depth;
-int func_depth;
-int dot_depth;
-bool cmd_tested;
-local_opts *func_local_opts;
+/* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 
 static int devnull_fd = -1;
 
-void trap_poll(void) {
-}
-bool trap_can_run(void) {
-    return false;
-}
-char *path_search(const char *name, const char *path, bool executable) {
-    (void)name;
-    (void)path;
-    (void)executable;
-    return nullptr;
-}
-void forkless_need_fork(void) {
-}
-bool forkless_active(void) {
-    return false;
-}
-void hist_add(const char *line, size_t len, bool append) {
-    (void)line;
-    (void)len;
-    (void)append;
-}
-bool interact_read(input_src *in) {
-    (void)in;
-    return false;
-}
-pid_t shell_pid(void) {
-    return 1000;
-}
-const char *option_letters(void) {
-    return "";
-}
 char *cmdsub_run(node *n, size_t *len) {
     (void)n;
     *len = 0;
     return "";
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
-bool sys_setid(void) {
-    return false;
 }
 int sys_pipe(int fd[2]) {
     return pipe(fd);
@@ -101,35 +45,6 @@ int sys_open(const char *path, int flags, mode_t mode) {
 bool sys_is_mvs_path(const char *path) {
     return path && path[0] == '/' && path[1] == '/';
 }
-bool sys_has_catalog(void) {
-    return false;
-}
-bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
-                      bool *truncated) {
-    (void)filter;
-    (void)fn;
-    (void)arg;
-    if (truncated)
-        *truncated = false;
-    return false;
-}
-bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
-    (void)dsn;
-    (void)fn;
-    (void)arg;
-    return false;
-}
-bool sys_dd_names(mvs_name_fn *fn, void *arg) {
-    (void)fn;
-    (void)arg;
-    return false;
-}
-int sys_mvs_open_in(const char *path, const char *tmpdir) {
-    (void)path;
-    (void)tmpdir;
-    errno = ENOENT;
-    return -1;
-}
 int sys_mvs_open_out(const char *path, bool append, bool noclobber,
                      const char *tmpdir, void **out) {
     (void)path;
@@ -145,20 +60,11 @@ int sys_mvs_out_fd(const void *out) {
     (void)out;
     return -1;
 }
-bool sys_mvs_close_out(void *out, bool commit) {
-    (void)out;
-    (void)commit;
-    return true;
-}
 int sys_tag_set(const char *path, const char *codeset, int text) {
     (void)path;
     (void)codeset;
     (void)text;
     return 0;
-}
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
 }
 
 /** @brief Walk an AST and plan every redirection list attached to any node. */

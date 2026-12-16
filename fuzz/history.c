@@ -20,58 +20,13 @@
 #include "../src/sys.h"
 #include "../src/var.h"
 
-/* Minimal stubs for symbols referenced by history.c / util.c. */
-options opt;
-const char *arg0 = "fuzz-history";
-int cur_lineno = 1;
-varscope *var_scope;
-redirsave *redir_top;
-input_src *input;
+/* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 
-void arith_unwind(void) {
-}
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void scope_unwind(varscope *to) {
-    (void)to;
-}
-void input_unwind(input_src *to) {
-    (void)to;
-}
-void trap_poll(void) {
-}
-size_t sys_stack_size(void) {
-    return 0;
-}
-int sys_open(const char *path, int flags, mode_t mode) {
-    (void)path;
-    (void)flags;
-    (void)mode;
-    return -1;
-}
-void sys_tmp_tag(int fd) {
-    (void)fd;
-}
-const char *var_get(const char *name) {
-    (void)name;
-    return nullptr;
-}
-int eval_string(const char *s, unsigned flags) {
+/* Every command, editor included, "fails": fc never reads the temp file. */
+int eval_string_caught(const char *s, int *caught) {
     (void)s;
-    (void)flags;
-    return 0;
-}
-int interact_run_editor(const char *editor, const char *file, int *caught) {
-    (void)editor;
-    (void)file;
     *caught = 0;
     return 1;
-}
-
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
 }
 
 /** @brief Fuzzer entry point. */
@@ -83,10 +38,8 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
         initialized = true;
         stack_init();
         static const char *const seed[] = {
-            "echo hello world",
-            "printf '%s\\n' alpha beta",
-            "ls -la /tmp",
-            "for i in 1 2 3; do echo $i; done",
+            "echo hello world",     "printf '%s\\n' alpha beta",
+            "ls -la /tmp",          "for i in 1 2 3; do echo $i; done",
             "var=value; echo $var",
         };
         for (size_t i = 0; i < ARRAY_LEN(seed); i++)

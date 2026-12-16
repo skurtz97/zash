@@ -1503,6 +1503,69 @@ static int b_pwd(int argc, char **argv) {
 /* ---- commands -------------------------------------------------------- */
 
 /**
+ * @brief Print one line of `type` / `command -v` / `whence` output.
+ * @param name    The name asked about.
+ * @param what    The verbose description: "a shell builtin", a path, ...
+ * @param terse   What the terse form prints: the name, or a path.
+ * @param verbose Which form.
+ */
+void describe_line(const char *name, const char *what, const char *terse,
+                   bool verbose) {
+    if (verbose)
+        out_printf(&out1, "%s is %s\n", name, what);
+    else
+        out_printf(&out1, "%s\n", terse);
+}
+
+/**
+ * @brief Say what a name is to the shell itself: an alias, a keyword, a
+ *        function or a builtin.
+ * @param name    The name.
+ * @param verbose The `type` form instead of the `command -v` form.
+ * @param all     Report each that applies (`whence -a`), not just the first.
+ * @param flags   Search flags for find_command() (e.g., FC_DEFPATH).
+ * @param ci      Receives find_command()'s answer.  Always set when the
+ *                result is false.
+ * @return true if anything was reported.
+ */
+bool describe_in_shell(const char *name, bool verbose, bool all, unsigned flags,
+                       cmdinfo *ci) {
+    bool found = false;
+    const alias *al = alias_count ? alias_find(name) : nullptr;
+    if (al) {
+        if (verbose) {
+            out_printf(&out1, "%s is an alias for ", name);
+            out_shown_listing(&out1, al->value);
+        } else {
+            out_printf(&out1, "alias %s=", name);
+            out_quote_listing(&out1, al->value);
+        }
+        out_putc(&out1, '\n');
+        if (!all)
+            return true;
+        found = true;
+    }
+    if (parser_is_keyword(name)) {
+        describe_line(name, "a shell keyword", name, verbose);
+        if (!all)
+            return true;
+        found = true;
+    }
+    find_command(name, ci, flags);
+    const char *what = nullptr;
+    if (ci->kind == C_BUILTIN)
+        what = ci->bi->flags & BI_SPECIAL ? "a special shell builtin"
+                                          : "a shell builtin";
+    else if (ci->kind == C_FUNC)
+        what = "a shell function";
+    if (what) {
+        describe_line(name, what, name, verbose);
+        found = true;
+    }
+    return found;
+}
+
+/**
  * @brief Say what a command name refers to.
  * @param name    The name.
  * @param verbose The `type` / `command -V` form instead of the terse
@@ -1512,67 +1575,30 @@ static int b_pwd(int argc, char **argv) {
  */
 int describe_command(const char *name, bool verbose, unsigned flags) {
     cmdinfo ci;
-    const char *what = nullptr;
-    const alias *al = alias_count ? alias_find(name) : nullptr;
-    if (al) {
-        if (verbose) {
-            out_printf(&out1, "%s is an alias for ", name);
-            out_shown_listing(&out1, al->value);
-            out_putc(&out1, '\n');
-        } else {
-            out_printf(&out1, "alias %s=", name);
-            out_quote_listing(&out1, al->value);
-            out_putc(&out1, '\n');
+    if (describe_in_shell(name, verbose, false, flags, &ci))
+        return 0;
+    if (ci.kind == C_EXTERNAL && access(ci.path, X_OK) == 0) {
+        /* POSIX: as an absolute pathname, even when a PATH entry or the
+         * name itself was relative (`PATH=. command -v ls`). */
+        const char *path = ci.path;
+        const char *pwd = var_get("PWD");
+        if (path[0] != '/' && pwd && pwd[0] == '/') {
+            while (path[0] == '.' && path[1] == '/')
+                path += 2;
+            strbuf sb;
+            sb_init(&sb, &scratch);
+            sb_puts(&sb, pwd);
+            if (pwd[1])
+                sb_putc(&sb, '/');
+            sb_puts(&sb, path);
+            path = sb_cstr(&sb);
         }
+        describe_line(name, path, path, verbose);
         return 0;
     }
-    if (parser_is_keyword(name)) {
-        what = "a shell keyword";
-    } else {
-        find_command(name, &ci, flags);
-        switch (ci.kind) {
-        case C_BUILTIN:
-            what = ci.bi->flags & BI_SPECIAL ? "a special shell builtin"
-                                             : "a shell builtin";
-            break;
-        case C_FUNC:
-            what = "a shell function";
-            break;
-        case C_EXTERNAL:
-            if (access(ci.path, X_OK) == 0) {
-                /* POSIX: as an absolute pathname, even when a PATH entry
-                 * or the name itself was relative (`PATH=. command -v ls`). */
-                const char *path = ci.path;
-                const char *pwd = var_get("PWD");
-                if (path[0] != '/' && pwd && pwd[0] == '/') {
-                    while (path[0] == '.' && path[1] == '/')
-                        path += 2;
-                    strbuf sb;
-                    sb_init(&sb, &scratch);
-                    sb_puts(&sb, pwd);
-                    if (pwd[1])
-                        sb_putc(&sb, '/');
-                    sb_puts(&sb, path);
-                    path = sb_cstr(&sb);
-                }
-                if (verbose)
-                    out_printf(&out1, "%s is %s\n", name, path);
-                else
-                    out_printf(&out1, "%s\n", path);
-                return 0;
-            }
-            [[fallthrough]];
-        case C_NOTFOUND:
-            if (verbose)
-                sh_warn("%s: not found", name);
-            return 127;
-        }
-    }
     if (verbose)
-        out_printf(&out1, "%s is %s\n", name, what);
-    else
-        out_printf(&out1, "%s\n", name);
-    return 0;
+        sh_warn("%s: not found", name);
+    return 127;
 }
 
 /**

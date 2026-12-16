@@ -65,6 +65,11 @@ extern pid_t last_bg_pid; /**< $! */
 
 int eval_node(node *n, unsigned flags);
 int eval_string(const char *s, unsigned flags);
+int eval_string_caught(const char *s, int *caught);
+#ifdef ZASH_FUZZ
+/* Defined by fuzz/exec.c: true once an input has evaluated too many nodes. */
+bool fuzz_step_limit(void);
+#endif
 int run_input(unsigned flags);
 char *cmdsub_run(node *n, size_t *len);
 void exec_init(void);
@@ -171,6 +176,7 @@ bool func_set_attr(const char *name, bool autoload, bool trace,
 int func_print(const char *name, bool names_only);
 void hash_clear(void);
 void hash_print(void);
+bool is_exec_file(const char *path);
 char *path_search(const char *name, const char *path, bool executable);
 int call_function(func *fn, int argc, char **argv, unsigned flags);
 
@@ -321,6 +327,10 @@ int builtin_steplib(int argc, char **argv);
 int builtin_fc(int argc, char **argv);
 int builtin_alias(int argc, char **argv);
 int builtin_unalias(int argc, char **argv);
+void describe_line(const char *name, const char *what, const char *terse,
+                   bool verbose);
+bool describe_in_shell(const char *name, bool verbose, bool all, unsigned flags,
+                       cmdinfo *ci);
 int describe_command(const char *name, bool verbose, unsigned flags);
 void getopts_reset(const char *value);
 bool out_escaped(output *o, const char *s, bool echo_style);

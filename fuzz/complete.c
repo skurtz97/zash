@@ -16,14 +16,7 @@
 #include "../src/sys.h"
 #include "../src/var.h"
 
-/* Minimal stubs for symbols referenced by complete.c / util.c / var.c. */
-options opt;
-const char *arg0 = "fuzz-complete";
-int cur_lineno = 1;
-int lineno_base;
-redirsave *redir_top;
-input_src *input;
-pid_t last_bg_pid;
+/* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 const builtin builtins[] = {
     {"echo", nullptr, 0},
     {"printf", nullptr, 0},
@@ -31,41 +24,15 @@ const builtin builtins[] = {
 };
 const size_t nbuiltins = ARRAY_LEN(builtins);
 
-void arith_unwind(void) {
-}
-intmax_t arith_eval(const char *s) {
-    (void)s;
-    return 0;
-}
-char *path_search(const char *name, const char *path, bool executable) {
-    (void)name;
+bool is_exec_file(const char *path) {
     (void)path;
-    (void)executable;
-    return nullptr;
-}
-void redir_unwind(redirsave *to) {
-    (void)to;
-}
-void input_unwind(input_src *to) {
-    (void)to;
-}
-void trap_poll(void) {
+    return false;
 }
 void func_each(void (*fn)(const char *name, void *arg), void *arg) {
     fn("myfunc", arg);
 }
-size_t sys_stack_size(void) {
-    return 0;
-}
-const char *sys_info(sys_info_kind kind) {
-    (void)kind;
-    return nullptr;
-}
 bool sys_has_catalog(void) {
     return true;
-}
-bool sys_setid(void) {
-    return false;
 }
 bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
                       bool *truncated) {
@@ -86,11 +53,6 @@ bool sys_dd_names(mvs_name_fn *fn, void *arg) {
     fn("SYSPRINT", 0, arg);
     fn("SYSIN", 0, arg);
     return true;
-}
-
-[[noreturn]] void exit_shell(int status) {
-    (void)status;
-    abort();
 }
 
 /** @brief Fuzzer entry point. */
