@@ -1,7 +1,8 @@
 /**
  * @file read.c
  * @brief libFuzzer target for core POSIX builtins in src/builtin.c:
- *        `read` (IFS field splitting, backslash escaping, `-r`, `-d`, `-u`),
+ *        `read` (IFS field splitting, backslash escaping, `-r`, `-d`, `-u`,
+ *        a pipe read a byte at a time, a file's read-ahead kept),
  *        `umask` (symbolic mode parser `u=rwx,go-w,+X` and octal),
  *        `getopts` (optstring and OPTIND/OPTARG state machine), and
  *        `echo` / `out_escaped` (XSI backslash escapes) under ASan/UBSan/LSan.
@@ -122,11 +123,30 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);
         if (mode == 0) {
-            /* 1. builtin `read`: pipe fuzzed data into `read -u <fd>`. */
-            int p[2];
-            if (pipe(p) == 0) {
+            /* 1. builtin `read`: fuzzed data into `read -u <fd>`, from a
+             *    pipe, or from a regular file three times in a row, which
+             *    keeps what the first read past its line for the next. */
+            int p[2] = {-1, -1};
+            bool file = data[1] & 32u;
+            if (file) {
+                /* A deleted file, reopened read-only so it is kept. */
+                static int wfd = -1;
+                if (wfd < 0) {
+                    char path[] = "/tmp/zash-fuzz-read.XXXXXX";
+                    wfd = mkstemp(path);
+                    if (wfd >= 0)
+                        unlink(path);
+                }
+                char proc[64];
+                snprintf(proc, sizeof proc, "/proc/self/fd/%d", wfd);
+                if (wfd >= 0 && ftruncate(wfd, 0) == 0 &&
+                    pwrite(wfd, buf, len, 0) == (ssize_t)len)
+                    p[0] = open(proc, O_RDONLY);
+            } else if (pipe(p) == 0) {
                 (void)write_all(p[1], buf, len);
                 close(p[1]);
+            }
+            if (p[0] >= 0) {
                 static const char *const ifs_vals[] = {" \t\n", ":", " :,", ""};
                 var_set("IFS", ifs_vals[data[1] & 3u], 0);
                 char fdstr[16];
@@ -147,7 +167,9 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
                 argv[argc++] = "v2";
                 argv[argc++] = "v3";
                 argv[argc] = nullptr;
-                (void)b_read(argc, argv);
+                for (int k = 0; k < (file ? 3 : 1); k++)
+                    (void)b_read(argc, argv);
+                read_sync(); /* as a redirection would before the close */
                 close(p[0]);
             }
         } else if (mode == 1) {
