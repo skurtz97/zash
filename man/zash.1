@@ -88,8 +88,57 @@ Exit when a command fails (see
 .Sx EXIT STATUS ) .
 .It Fl E , Fl o Ar emacs
 Start the line editor in emacs mode.
+.Ql ^X^E
+edits the line in
+.Ev VISUAL ,
+else
+.Ev EDITOR ,
+else
+.Ev FCEDIT ,
+else
+.Xr vi 1 ,
+and runs the result.
+Pasted text is inserted as it is, newlines included, on terminals that
+mark a paste (bracketed paste), so nothing pasted runs until Enter.
 .It Fl f , Fl o Ar noglob
 Do not perform pathname expansion.
+.It Fl H , Fl o Ar histexpand
+History expansion at the prompt, as in bash and csh:
+.Ql !!
+is the previous command,
+.Ql !n
+and
+.Ql !-n
+command
+.Ar n
+and the
+.Ar n Ns th
+last,
+.Ql !str
+and
+.Ql !?str?
+the last that starts with or contains
+.Ar str ;
+a word designator follows a colon
+.Pq Ql !!:2 , Ql !-2:1-3 ,
+or stands alone in
+.Ql !$ ,
+.Ql !^
+and
+.Ql !* .
+.Ql ^old^new^
+repeats the previous command with
+.Ar old
+replaced.
+A
+.Ql !
+is literal inside single quotes, after a backslash, and before a
+blank,
+.Ql = ,
+.Ql \&( ,
+a closing double quote or the end of the line.
+The expanded line is shown before it runs.
+On by default in an interactive shell.
 .It Fl h , Fl o Ar trackall
 Remember the location of commands as they are first run.
 .It Fl i , Fl o Ar interactive
@@ -133,7 +182,8 @@ It turns
 .Fl o Ar emacs
 off and is shown by
 .Ic set Fl o ,
-but the built-in editor has only emacs key bindings, which stay in use.
+but the built-in editor has only emacs key bindings, which stay in use, and
+the first prompt after it is set says so.
 .It Fl x , Fl o Ar xtrace
 Echo each command after expansion, prefixed with the value of
 .Ev PS4 .
@@ -250,6 +300,13 @@ The file history is read from and written to.
 It is read after the profiles and the
 .Ev ENV
 file, so it may be set in them.
+.It Ev HISTCONTROL
+With
+.Ql ignorespace
+or
+.Ql ignoreboth ,
+a command typed with a leading blank is not recorded in the history.
+A repeat of the previous command is never recorded.
 .It Ev HISTSIZE
 How many history entries are kept.
 .It Ev HOME , Ev PATH , Ev PWD , Ev OLDPWD , Ev PPID
@@ -261,6 +318,10 @@ The line number of the command being run, when tracing.
 .It Ev OPTARG , Ev OPTIND
 Set by
 .Ic getopts .
+.It Ev PROMPT_COMMAND
+Commands run before each primary prompt, as in bash.
+.Li $?
+is kept for the prompt and the next command.
 .It Ev PS1
 The interactive prompt.
 .It Ev PS2

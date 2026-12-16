@@ -94,6 +94,12 @@ WEAK int eval_string(const char *s, unsigned flags) {
     return 0;
 }
 
+WEAK int eval_string_caught(const char *s, int *caught) {
+    (void)s;
+    *caught = 0;
+    return 0;
+}
+
 [[noreturn]] WEAK void exit_shell(int status) {
     (void)status;
     abort();
@@ -116,6 +122,19 @@ WEAK void hist_add(const char *line, size_t len, bool append) {
     (void)line;
     (void)len;
     (void)append;
+}
+
+WEAK char *hist_edit_line(const char *line, size_t len) {
+    (void)line;
+    (void)len;
+    return nullptr;
+}
+
+WEAK int hist_expand(const char *line, size_t len, strbuf *out) {
+    (void)line;
+    (void)len;
+    (void)out;
+    return 0;
 }
 
 WEAK void hist_save(void) {

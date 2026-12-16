@@ -1,0 +1,19 @@
+$ PROMPT_COMMAND='n=$((n+1))'; false
+$ echo n=$n status=$?
+n=1 status=1
+$ PROMPT_COMMAND='nosuchcmd'
+SHELL: nosuchcmd: not found
+$ unset PROMPT_COMMAND
+$ #echo pasted-ran^J
+$ echo after-paste
+after-paste
+$ echo one^Jecho two
+one
+two
+$ foo
+$ echo edited-foo
+edited-foo
+$ set -o vi
+SHELL: set -o vi: the line editor has emacs keys only
+$ exit
+[status 0]
