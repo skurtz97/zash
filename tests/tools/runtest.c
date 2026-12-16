@@ -618,8 +618,8 @@ int main(int argc, char **argv) {
         }
     }
 
-    static const char *const base_dirs[] = {"posix", "scripts", "zash", "proc",
-                                            "perf"};
+    static const char *const base_dirs[] = {"posix",       "scripts", "zash",
+                                            "interactive", "proc",    "perf"};
     test_case *all = nullptr;
     size_t nall = 0;
     size_t cap = 0;
@@ -703,6 +703,22 @@ int main(int argc, char **argv) {
                 fail++;
                 continue;
             }
+#ifdef __MVS__
+            /*
+             * Tag the transcript IBM-1047 text before anything writes it,
+             * which is what zash and /bin/sh make of a standard stream
+             * that arrives untagged (cvt_1047() in sys_zos.c): every
+             * writer then lands EBCDIC, and reading it back here converts
+             * it. Left untagged, the first writer decided, and a pty test
+             * whose only writer is ptydrive left it untagged, so the
+             * EBCDIC in it was compared as it was. The .ebcdic runs want
+             * the raw bytes and convert them below.
+             */
+            if (!exp_suffix || strcmp(exp_suffix, ".ebcdic") != 0) {
+                struct file_tag tag = {.ft_ccsid = 1047, .ft_txtflag = 1};
+                (void)fcntl(ofd, F_SETTAG, &tag);
+            }
+#endif
 #ifndef __MVS__
             (void)fcntl(ofd, F_SETFD, FD_CLOEXEC);
 #endif

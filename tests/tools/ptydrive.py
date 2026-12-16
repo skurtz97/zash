@@ -24,6 +24,19 @@ def main():
         cols = int(args[1]); args = args[2:]
     pid, fd = pty.fork()
     if pid == 0:
+        # The special characters an ssh client sends from an ordinary
+        # terminal (a Linux pty's defaults): a bare z/OS pty has quit on
+        # ^V, which would turn a typed ^V into SIGQUIT. See ptydrive.c.
+        import termios
+        try:
+            a = termios.tcgetattr(0)
+            for name, ch in (("VINTR", 3), ("VQUIT", 0x1c), ("VERASE", 0x7f),
+                             ("VKILL", 0x15), ("VEOF", 4), ("VSUSP", 0x1a),
+                             ("VSTART", 0x11), ("VSTOP", 0x13)):
+                a[6][getattr(termios, name)] = bytes([ch])
+            termios.tcsetattr(0, termios.TCSANOW, a)
+        except (termios.error, AttributeError):
+            pass
         os.environ["TERM"] = "vt100"
         os.execvp(args[0], args)
     import fcntl, struct, termios

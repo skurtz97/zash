@@ -7,7 +7,7 @@
 # The listings (set, export -p, alias, trap) are input for other shells,
 # the z/OS /bin/sh among them, so redirected or captured they keep the
 # bytes as they are; on a terminal they use $'...'
-# (tests/linux/i-listing-escape.sh).
+# (tests/interactive/i-listing-escape.sh).
 esc=$(printf '\033')
 bel=$(printf '\007')
 del=$(printf '\177')

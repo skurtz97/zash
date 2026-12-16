@@ -757,7 +757,7 @@ Tests are written with the code, not after it.
 | `tests/zash/`: behaviour specific to zash | regressions in the deliberate differences | Linux, z/OS |
 | `tests/proc/`: process accounting (`ZASH_PROCSTAT`) | an unexpected `fork()` or extra process | Linux, z/OS |
 | `tests/linux/`, `tests/zos/` | platform-specific behaviour (`/dev/full`, `spawn()`, BPX variables, address spaces) | one platform each |
-| `tests/linux/i-*.sh`: the interactive shell driven through a pseudo-terminal | editor keys, completion, history, prompts, job control | Linux (bundled C23 `ptydrive.c`) |
+| `tests/interactive/i-*.sh`: the interactive shell driven through a pseudo-terminal | editor keys, completion, history, prompts, job control | Linux, z/OS (bundled C23 `ptydrive.c`) |
 | `make asan`: the suite under ASan + UBSan | memory errors, undefined behaviour | Linux |
 | `make valgrind`: the suite under Valgrind, leak checking on | uninitialised reads, invalid frees, definite leaks | Linux |
 | `make asan` also runs LeakSanitizer | leaks, including memory lost when an error unwinds | Linux |
