@@ -104,3 +104,21 @@ rc_bs=$?
 printf '%s' "$out" | "$F" >/dev/null
 rc_bs2=$?
 echo "eof-backslash=$rc_bs,$rc_bs2"
+
+# 8. The 16 MiB input limit: a file of exactly 16 MiB is read, one byte
+#    more is refused with EFBIG.  Before read_fd_all() the buffer's growth
+#    overshot the limit and refused the exact-size file too.
+dd if=/dev/zero of=fmt16 bs=1048576 count=16 2>/dev/null
+"$F" -l fmt16 >/dev/null 2>fmt16.err
+case $(cat fmt16.err) in
+*"too large"*) echo "limit-exact=refused" ;;
+*) echo "limit-exact=read" ;;
+esac
+printf 'x' >> fmt16
+"$F" -l fmt16 >/dev/null 2>fmt16.err
+echo "limit-over=$?"
+case $(cat fmt16.err) in
+*"too large"*) echo "limit-over=refused" ;;
+*) echo "limit-over=read: $(cat fmt16.err)" ;;
+esac
+rm -f fmt16 fmt16.err

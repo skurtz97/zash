@@ -17,7 +17,7 @@ On Linux:
 
 ```sh
 make check           # the test suite
-make asan            # the same under ASan and UBSan
+make asan            # the same under ASan, UBSan and LeakSanitizer
 make format tidy     # clang-format, clang-tidy
 ```
 
@@ -41,6 +41,18 @@ metadata links to). `zopen_check_results` in `buildenv` reads the
 - zopen framework files (`buildenv`): the
   [Google Shell Style Guide](https://google.github.io/styleguide/shellguide.html),
   as zopen recommends.
+
+### Commits and pull requests
+
+- One commit per logical unit of change. Commit as you go rather than
+  folding a session's work into one commit.
+- Keep a pull request small enough for a person to review in one sitting:
+  about six to twelve focused commits at most. Open several small pull
+  requests rather than one large one.
+- Every bug fix comes with a test that fails without the fix.
+- Run the sanitizer suite with leak detection on. `make asan` sets
+  `ASAN_OPTIONS=detect_leaks=1`; keep it that way when running a
+  sanitizer build by hand.
 
 ### Commit messages
 

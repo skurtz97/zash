@@ -49,5 +49,5 @@ The driver types a script of `send`, `wait` and `expect` steps and prints
 what the terminal showed, with control sequences removed and each redrawn
 row reduced to its final state. `$TESTS` is the path of this directory.
 
-These tests cover the built-in editor (emacs and vi modes), completion,
+These tests cover the built-in emacs-style editor, completion,
 history and `fc`, prompts, and job control. They do not run on z/OS.

@@ -3031,7 +3031,7 @@ int run_input(unsigned flags) {
     }
     input_depth++;
     /*
-     * A trap, or the vi `v` command, runs eval_string() while the outer
+     * A trap, or `fc` running its editor, runs eval_string() while the outer
      * parse is half way through a command; its parse_command() moves the
      * static arena pointer and parser_reset() drops the pending tokens.
      * Every way out of this function restores what the caller was in the

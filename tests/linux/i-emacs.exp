@@ -31,8 +31,8 @@ $ 23456789012345678901234567890123456789012345678901234567890123456789 | wc -c
 $ 
 $ echo st=$?
 st=130
-$ 
-$ echo cap-ok
-cap-ok
+$ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+$ echo len=${#v}
+len=524288
 $ 
 [status 0]

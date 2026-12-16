@@ -22,9 +22,11 @@ typeset -i65 bad65=0 2>/dev/null
 echo "bad-base65=$?"
 typeset -i 99 bad99=0 2>/dev/null
 echo "bad-base99=$?"
-typeset -Z 2>/dev/null
 typeset -Q 2>/dev/null
 echo "bad-opt=$?"
+# -Z is ksh's zero fill, not a bad option.
+typeset -Z3 zf=7
+echo "zero-fill=$zf"
 typeset -- dashvar=ok
 echo "dashvar=$dashvar"
 

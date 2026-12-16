@@ -1,0 +1,8 @@
+ast_demo() { if [[ ( ! -z foo && bar ) ]]; then time -p :; time :; fi; ( echo 'it'\''s ok' ) & wait; inner_fn() { case $1 in a) echo A;& b) echo B;; esac; }; inner_fn a; }
+round-trip=ok
+it's ok
+A
+B
+B
+can't
+[status 0]

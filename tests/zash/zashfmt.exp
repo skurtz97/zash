@@ -52,4 +52,7 @@ if true; then
 fi
 idempotent=1
 eof-backslash=0,0
+limit-exact=read
+limit-over=2
+limit-over=refused
 [status 0]
