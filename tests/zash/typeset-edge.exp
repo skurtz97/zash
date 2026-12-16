@@ -7,6 +7,7 @@ bad-base1=2
 bad-base65=2
 bad-base99=2
 bad-opt=2
+zero-fill=007
 dashvar=ok
 my_wfn
 my_wfn is a shell function
