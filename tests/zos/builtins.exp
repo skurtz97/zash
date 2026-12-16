@@ -8,4 +8,10 @@ t ISO8859-1
 alloc: 0
 free: 0
 free again: 1
+unalloc names: 0
+unalloc again: 1
+unalloc keywords: 0
+usage: unalloc keyword...  (BPXWDYN syntax, e.g. free dd(in))
+unalloc none: 2
+unalloc:
 [status 0]

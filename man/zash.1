@@ -542,6 +542,11 @@ inspects and sets file tags, and
 and
 .Ic free
 allocate and release data sets via BPXWDYN.
+.Ic unalloc Ar ddname ...
+releases each DD, such as the one
+.Ic alloc Fl v Ar var
+chose, and with arguments in BPXWDYN syntax is
+.Ic free .
 With
 .Ar shareas
 set, a foreground command runs as a task in the shell's address space
