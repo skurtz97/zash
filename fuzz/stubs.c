@@ -321,6 +321,15 @@ WEAK void input_push_fd(int fd, bool is_stdin) {
 WEAK void input_pop(void) {
 }
 
+WEAK int read_ahead_fd = -1;
+
+WEAK void read_sync(void) {
+}
+
+WEAK void read_sync_file(int fd) {
+    (void)fd;
+}
+
 WEAK const char *expand_quietly(const char *raw, bool escapes) {
     (void)escapes;
     return raw;

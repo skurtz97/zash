@@ -36,6 +36,9 @@ void scope_unwind(varscope *to) {
 void trap_poll(void) {
 }
 
+void read_sync(void) {
+}
+
 bool interact_read(input_src *in) {
     (void)in;
     return false;
