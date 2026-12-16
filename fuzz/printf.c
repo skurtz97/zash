@@ -4,6 +4,8 @@
  *
  * Splits the input on NUL bytes into a format string and up to 6 operands
  * and runs builtin_printf() into an in-memory output buffer under ASan/UBSan.
+ * An input of odd length runs as `printf -v out ...`, so the -v path (output
+ * collected in memory, then assigned) is fuzzed too.
  */
 #include <setjmp.h>
 #include <stdlib.h>
@@ -18,6 +20,15 @@
 
 /* Stubs this harness needs beyond the defaults in fuzz/stubs.c. */
 
+/* printf -v: the result goes to var_set_n(), which reads all of it, so
+ * ASan sees a short or unterminated value. This harness links no var.c. */
+static volatile size_t fuzz_sink;
+void var_set_n(const char *name, size_t nlen, const char *value,
+               unsigned flags) {
+    (void)flags;
+    fuzz_sink = nlen + strlen(name) + strlen(value);
+}
+
 /** @brief Fuzzer entry point. */
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size);
 
@@ -30,12 +41,16 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     memcpy(buf, data, size);
     buf[size] = '\0';
 
-    char *argv[9];
+    char *argv[11];
     int argc = 0;
     argv[argc++] = "printf";
+    if (size & 1) {
+        argv[argc++] = "-v";
+        argv[argc++] = "out";
+    }
     char *p = buf;
     char *end = buf + size;
-    while (p <= end && argc < 8) {
+    while (p <= end && argc < 10) {
         argv[argc++] = p;
         char *nul = memchr(p, '\0', (size_t)(end - p));
         if (!nul)

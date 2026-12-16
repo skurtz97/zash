@@ -28,3 +28,6 @@ echo "here-string: $?"
 # bash and ksh93 parameter expansions that /bin/sh lacks.
 printf 'echo ${v:1:2} "${v//a/b}" ${v/#a} ${!p}\n' | "$C"
 echo "bash expansions: $?"
+# printf -v, in both spellings; -v as an argument is not the option.
+printf 'printf -v x %%s y\nprintf -vx y\nprintf %%s -v\n' | "$C"
+echo "printf -v: $?"

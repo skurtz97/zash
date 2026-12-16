@@ -940,6 +940,7 @@ nothing measurable. Concretely:
 | `base#number` | bash, ksh93 | 2 to 64, digits `0-9` `a-z` `A-Z` `@` `_` |
 | `<<< word` | bash, ksh93 | opened as a here-document is: a pipe, or a temporary file when too long for one |
 | `${v:off:len}`, `${v/p/r}`, `${v//p/r}`, `${v/#p/r}`, `${v/%p/r}`, `${!v}` | bash, ksh93 | in bytes, as `${#v}` is; `${@:o:n}` slices `$0 $1 ...`; `${!v}` follows a name, a number or a special parameter |
+| `printf -v var` | bash | the output is assigned, not written; in a subshell or pipeline stage the assignment is lost, as there |
 | `pushd`, `popd`, `dirs` | bash | the zopen `.depsenv` of every package uses them when `type echo` reads as bash's and `[[ ]]` works; without them zash re-sourced the same `.env` forever |
 
 ### Deferred or declined
