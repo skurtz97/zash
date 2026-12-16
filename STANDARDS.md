@@ -7,7 +7,7 @@ This document defines the engineering standards, language dialect, type conventi
 ### 1.1 Language Level
 * Standard: Pure C23 (`-std=c23`).
 * Compilers:
-  * Linux (cross-development and sanitizers): Clang with `-std=c23`.
+  * Linux (cross-development and sanitizers): Clang with `-std=c23`. CI pins clang 21, the clang that IBM Open XL C/C++ 2.2 is built on, so Linux CI compiles with the z/OS front end.
   * z/OS (native compilation): IBM Open XL C/C++ 2.2+ (`ibm-clang`) with `-std=c23`.
   * Forbidden: Classic IBM XL C/C++ (`xlc`). The legacy compiler does not support modern C standards and must not be targeted.
 * Standard C23 Features (use consistently across all `src/` and `tools/`):
