@@ -291,6 +291,22 @@ int describe_command(const char *name, bool verbose, unsigned flags) {
     (void)flags;
     return 0;
 }
+void describe_line(const char *name, const char *what, const char *terse,
+                   bool verbose) {
+    (void)name;
+    (void)what;
+    (void)terse;
+    (void)verbose;
+}
+bool describe_in_shell(const char *name, bool verbose, bool all, unsigned flags,
+                       cmdinfo *ci) {
+    (void)name;
+    (void)verbose;
+    (void)all;
+    (void)flags;
+    memset(ci, 0, sizeof *ci);
+    return false;
+}
 bool interact_read(input_src *in) {
     (void)in;
     return false;

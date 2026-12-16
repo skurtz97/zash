@@ -93,12 +93,6 @@ size_t esc_seq_len(const char *s) {
     }
     return s[i] ? 2 : 1;
 }
-int interact_run_editor(const char *editor, const char *file, int *caught) {
-    (void)editor;
-    (void)file;
-    *caught = 0;
-    return 0;
-}
 static const char *const fake_hist[] = {
     "echo hello world",
     "printf '%s\\n' foo bar",

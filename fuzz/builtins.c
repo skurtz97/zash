@@ -60,6 +60,26 @@ int describe_command(const char *name, bool verbose, unsigned flags) {
     (void)flags;
     return 1;
 }
+void describe_line(const char *name, const char *what, const char *terse,
+                   bool verbose) {
+    (void)name;
+    (void)what;
+    (void)terse;
+    (void)verbose;
+}
+bool describe_in_shell(const char *name, bool verbose, bool all, unsigned flags,
+                       cmdinfo *ci) {
+    (void)name;
+    (void)verbose;
+    (void)all;
+    (void)flags;
+    memset(ci, 0, sizeof *ci);
+    return false;
+}
+bool is_exec_file(const char *path) {
+    (void)path;
+    return false;
+}
 void find_command(const char *name, cmdinfo *ci, unsigned flags) {
     (void)name;
     (void)flags;
@@ -78,9 +98,9 @@ int func_print(const char *name, bool names_only) {
     (void)names_only;
     return 0;
 }
-int eval_string(const char *s, unsigned flags) {
+int eval_string_caught(const char *s, int *caught) {
     (void)s;
-    (void)flags;
+    *caught = 0;
     return 0;
 }
 size_t sys_stack_size(void) {

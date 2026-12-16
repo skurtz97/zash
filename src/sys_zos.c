@@ -749,14 +749,14 @@ static constexpr uint32_t OS_VL_BIT = 0x80000000u;
  * csi_ep so no 31-bit storage is held between searches.
  */
 
-/** @brief Size of the CSI return work area.
+/**
+ * @brief Size of the work area for one IGGCSI00 search.
  *
  * With CSINUMEN = 0 (name-only search), each returned entry is 50 bytes,
  * so a single 8 KB work area holds up to 162 data set names in one CAS
  * call -- well below 32 KB/64 KB, with no resume loops and no large GETMAIN.
  */
-static constexpr unsigned CSI_WORK =
-    8192; /**< work area for one IGGCSI00 search */
+static constexpr unsigned CSI_WORK = 8192;
 
 /** @brief Minimum interval (ms) between live IGGCSI00 calls to protect CAS. */
 static constexpr long CSI_COOLDOWN_MS = 150;

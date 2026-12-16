@@ -57,14 +57,9 @@ const char *var_get(const char *name) {
     (void)name;
     return nullptr;
 }
-int eval_string(const char *s, unsigned flags) {
+/* Every command, editor included, "fails": fc never reads the temp file. */
+int eval_string_caught(const char *s, int *caught) {
     (void)s;
-    (void)flags;
-    return 0;
-}
-int interact_run_editor(const char *editor, const char *file, int *caught) {
-    (void)editor;
-    (void)file;
     *caught = 0;
     return 1;
 }

@@ -102,15 +102,14 @@ static void add_files(candidates *c, const char *dir, const char *shown,
         if (path.len && path.s[path.len - 1] != '/')
             sb_putc(&path, '/');
         sb_puts(&path, name);
-        struct stat st;
-        bool ok = stat(sb_cstr(&path), &st) == 0;
-        bool is_dir = ok && S_ISDIR(st.st_mode);
         if (execs) {
-            if (ok && S_ISREG(st.st_mode) && access(sb_cstr(&path), X_OK) == 0)
+            if (is_exec_file(sb_cstr(&path)))
                 add(c, "", name);
         } else {
+            struct stat st;
             add(c, shown, name);
-            if (is_dir) { /* mark a directory with a trailing slash */
+            if (stat(sb_cstr(&path), &st) == 0 && S_ISDIR(st.st_mode)) {
+                /* mark a directory with a trailing slash */
                 char *s = c->list[c->count - 1];
                 size_t n = strlen(s);
                 s[n] = '/';

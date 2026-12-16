@@ -474,9 +474,7 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
  */
 static node *parse_cmdsub(void) {
     alignas(max_align_t) char saved[PARSER_STATE_SIZE];
-    arena *cur_pa = pa;
     parser_save(saved);
-    pa = cur_pa;
     node *n = parse_clist();
     if (tok.t != T_RP || !tok_pushed)
         syntax_error("missing ')'");
@@ -2225,9 +2223,7 @@ node *parse_command(arena *a, bool *eof) {
  */
 static node *parse_substring(const char *s, size_t len) {
     alignas(max_align_t) char saved[PARSER_STATE_SIZE];
-    arena *cur_pa = pa;
     parser_save(saved);
-    pa = cur_pa;
     input_push_string(s, len);
     node *n = parse_clist();
     if (peek() != T_EOF)

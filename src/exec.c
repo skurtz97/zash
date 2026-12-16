@@ -346,6 +346,15 @@ static void path_changed(const char *value) {
 }
 
 /**
+ * @brief Is `path` a regular file the shell may execute?
+ */
+bool is_exec_file(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
+           access(path, X_OK) == 0;
+}
+
+/**
  * @brief Search a path list for a file.
  * @param name       File name without a slash.
  * @param path       Colon-separated directories.
@@ -2240,10 +2249,12 @@ static int eval_background(node *body) {
             sigaction(SIGQUIT, &ignore, &old_quit);
             spawn_sigmask = &old_mask;
         }
-        bool raised = setjmp(jl.buf) != 0;
-        if (!raised) {
+        bool raised = false;
+        if (setjmp(jl.buf) == 0) {
             exc_catch(&jl);
             run_external(&sc, 0, jb ? -1 : null, -1, &pid, nullptr);
+        } else {
+            raised = true;
         }
         exc_handler = prev;
         if (!jb) {
@@ -3121,4 +3132,29 @@ int eval_string(const char *s, unsigned flags) {
     run_input(flags);
     input_pop();
     return exitstatus;
+}
+
+/**
+ * @brief eval_string() for a caller that has to clean up before an error or
+ *        `exit` in the string unwinds past it.
+ * @param s      The commands.
+ * @param caught Receives the exception raised, or 0 if none was.
+ * @return The commands' exit status (meaningless when `*caught` is set).
+ *
+ * The caller frees what it holds and then, if `*caught`, re-raises it with
+ * exc_raise(*caught).
+ */
+int eval_string_caught(const char *s, int *caught) {
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    volatile int status = 0;
+    *caught = 0;
+    if (setjmp(jl.buf) == 0) {
+        exc_catch(&jl);
+        status = eval_string(s, 0);
+    } else {
+        *caught = exc_code;
+    }
+    exc_handler = prev;
+    return status;
 }

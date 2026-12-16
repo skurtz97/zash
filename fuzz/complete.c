@@ -37,6 +37,10 @@ intmax_t arith_eval(const char *s) {
     (void)s;
     return 0;
 }
+bool is_exec_file(const char *path) {
+    (void)path;
+    return false;
+}
 char *path_search(const char *name, const char *path, bool executable) {
     (void)name;
     (void)path;

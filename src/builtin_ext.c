@@ -130,29 +130,42 @@ int builtin_print(int argc, char **argv) {
 /* ---- whence ---------------------------------------------------------- */
 
 /**
- * @brief The `whence` builtin: `whence [-pv] name ...`.
+ * @brief Print every runnable `name` along PATH, in order (`whence -a`).
+ * @return true if there was at least one.
+ */
+static bool whence_path_all(const char *name, bool verbose) {
+    const char *path = var_get("PATH");
+    bool found = false;
+    for (const char *p = path; p;) {
+        size_t dlen = strcspn(p, ":");
+        strbuf sb;
+        sb_init(&sb, &scratch);
+        if (dlen) {
+            sb_put(&sb, p, dlen);
+            if (p[dlen - 1] != '/')
+                sb_putc(&sb, '/');
+        }
+        sb_puts(&sb, name);
+        const char *cand = sb_cstr(&sb);
+        if (is_exec_file(cand)) {
+            describe_line(name, cand, cand, verbose);
+            found = true;
+        }
+        p = p[dlen] ? p + dlen + 1 : nullptr;
+    }
+    return found;
+}
+
+/**
+ * @brief The `whence` builtin: `whence [-apv] name ...`.
  *
  * Without options it prints what `command -v` prints. `-v` gives the
  * descriptive form that `type` gives. `-p` searches PATH only, ignoring
- * aliases, functions and builtins.
+ * aliases, keywords, functions and builtins. `-a` reports every match:
+ * each of those that applies, then each runnable file along PATH.
  *
  * @return 0 if every name was found, otherwise non-zero.
  */
-/** @brief Is `path` a regular, executable file? */
-static bool is_exec_file(const char *path) {
-    struct stat st;
-    return stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
-           access(path, X_OK) == 0;
-}
-
-/** @brief Print one `whence` hit, terse or verbose. */
-static void whence_show(const char *name, const char *what, bool verbose) {
-    if (verbose)
-        out_printf(&out1, "%s is %s\n", name, what);
-    else
-        out_printf(&out1, "%s\n", what);
-}
-
 int builtin_whence(int argc, char **argv) {
     bool verbose = false;
     bool path_only = false;
@@ -171,92 +184,34 @@ int builtin_whence(int argc, char **argv) {
     }
     int status = 0;
     for (int i = st.idx; i < argc; i++) {
+        const char *name = argv[i];
         if (!all && !path_only) {
-            status |= describe_command(argv[i], verbose, 0);
+            status |= describe_command(name, verbose, 0);
             continue;
         }
-        if (all) {
-            bool found = false;
-            if (!path_only) {
-                const alias *al = alias_count ? alias_find(argv[i]) : nullptr;
-                if (al) {
-                    if (verbose) {
-                        out_printf(&out1, "%s is an alias for ", argv[i]);
-                        out_shown_listing(&out1, al->value);
-                        out_putc(&out1, '\n');
-                    } else {
-                        out_printf(&out1, "alias %s=", argv[i]);
-                        out_quote_listing(&out1, al->value);
-                        out_putc(&out1, '\n');
-                    }
-                    found = true;
-                }
-                if (parser_is_keyword(argv[i])) {
-                    whence_show(argv[i], verbose ? "a shell keyword" : argv[i],
-                                verbose);
-                    found = true;
-                }
-                cmdinfo ci;
-                find_command(argv[i], &ci, 0);
-                if (ci.kind == C_BUILTIN) {
-                    const char *what = ci.bi->flags & BI_SPECIAL
-                                           ? "a special shell builtin"
-                                           : "a shell builtin";
-                    whence_show(argv[i], verbose ? what : argv[i], verbose);
-                    found = true;
-                } else if (ci.kind == C_FUNC) {
-                    whence_show(argv[i], verbose ? "a shell function" : argv[i],
-                                verbose);
-                    found = true;
-                }
+        bool found = false;
+        if (!path_only) {
+            cmdinfo ci;
+            found = describe_in_shell(name, verbose, true, 0, &ci);
+        }
+        if (strchr(name, '/')) {
+            if (is_exec_file(name)) {
+                describe_line(name, name, name, verbose);
+                found = true;
             }
+        } else if (all) {
+            found |= whence_path_all(name, verbose);
+        } else {
             const char *path = var_get("PATH");
-            if (strchr(argv[i], '/')) {
-                if (is_exec_file(argv[i])) {
-                    whence_show(argv[i], argv[i], verbose);
-                    found = true;
-                }
-            } else if (path) {
-                for (const char *p = path;;) {
-                    size_t dlen = strcspn(p, ":");
-                    strbuf sb;
-                    sb_init(&sb, &scratch);
-                    if (dlen) {
-                        sb_put(&sb, p, dlen);
-                        if (p[dlen - 1] != '/')
-                            sb_putc(&sb, '/');
-                    }
-                    sb_puts(&sb, argv[i]);
-                    const char *cand = sb_cstr(&sb);
-                    if (is_exec_file(cand)) {
-                        whence_show(argv[i], cand, verbose);
-                        found = true;
-                    }
-                    if (!p[dlen])
-                        break;
-                    p += dlen + 1;
-                }
+            const char *full = path_search(name, path ? path : "", true);
+            if (full) {
+                describe_line(name, full, full, verbose);
+                found = true;
             }
-            if (!found) {
-                if (verbose)
-                    sh_warn("%s: not found", argv[i]);
-                status = 1;
-            }
-            continue;
         }
-        const char *path = var_get("PATH");
-        const char *full = nullptr;
-        if (strchr(argv[i], '/')) {
-            if (is_exec_file(argv[i]))
-                full = argv[i];
-        } else {
-            full = path_search(argv[i], path ? path : "", true);
-        }
-        if (full) {
-            whence_show(argv[i], full, verbose);
-        } else {
+        if (!found) {
             if (verbose)
-                sh_warn("%s: not found", argv[i]);
+                sh_warn("%s: not found", name);
             status = 1;
         }
     }
@@ -946,7 +901,9 @@ int builtin_free(int argc, char **argv) {
     return dynalloc("free", nullptr, argc - 1, argv + 1);
 }
 
-/** @brief Run shell-quoted argv[0..argc-1] via eval_string(), catching throws.
+/**
+ * @brief Run argv[0..argc-1] as a command, quoted word by word, catching
+ *        what it raises. See eval_string_caught().
  */
 static int eval_argv_caught(int argc, char **argv, int *caught) {
     output cmd = {.fd = OUT_MEM};
@@ -956,18 +913,9 @@ static int eval_argv_caught(int argc, char **argv, int *caught) {
         out_quote(&cmd, argv[i]);
     }
     out_write(&cmd, "", 1);
-
-    jmploc jl;
-    jmploc *volatile prev = exc_handler;
-    volatile int rc = 0;
-    volatile int exc = 0;
-    exc_catch(&jl);
-    if ((exc = setjmp(jl.buf)) == 0)
-        rc = eval_string(cmd.buf, 0);
-    exc_handler = prev;
+    int status = eval_string_caught(cmd.buf, caught);
     free(cmd.buf);
-    *caught = exc;
-    return rc;
+    return status;
 }
 
 /** @brief Free an array of allocated DD names in reverse order. */
