@@ -29,6 +29,7 @@
 
 WEAK bool cmd_tested;
 WEAK bool in_subshell;
+WEAK bool pure_subshell;
 WEAK bool subshell_jobless;
 WEAK bool trap_debug_set;
 WEAK bool trap_err_set;
