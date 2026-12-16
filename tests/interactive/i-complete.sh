@@ -26,7 +26,7 @@ expect in-func
 send alias myalias_x='echo in-alias'\r
 send myalias\t\r
 expect in-alias
-send unal\tmyalias_x\r
+send unali\tmyalias_x\r
 # variables
 send echo $ZTVAR_L\t\r
 expect val
