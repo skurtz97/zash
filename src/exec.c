@@ -3116,11 +3116,21 @@ int run_input(unsigned flags) {
 
 /**
  * @brief Run the commands in a string (`eval`, trap actions, `-c`).
+ *
+ * Its lines count from the line of the command running it, so $LINENO in
+ * `eval` text is the line of the `eval`, and in a trap action the line the
+ * signal interrupted.  The enclosing input's own count is no use: its
+ * parser has read past the command's newline, and a function's body was
+ * parsed long before.
  */
 int eval_string(const char *s, unsigned flags) {
+    int line = cur_lineno;
     input_push_string(s, strlen(s));
+    if (line > 0)
+        input->lineno = line;
     run_input(flags);
     input_pop();
+    cur_lineno = line;
     return exitstatus;
 }
 

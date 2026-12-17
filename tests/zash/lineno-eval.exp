@@ -1,0 +1,15 @@
+eval on 5: 5
+eval on 6: 6
+second line, 7: 7
+eval in f on 9: 9
+nested on 13: 13
+in $( ) on 14: 14
+USR1 trap, kill on 16: 16
+eval on line 2 of the . file: 2
+after the evals, 21: 21
+same line, 21: 21
+SCRIPT: line 23: nosuch_lineno_eval: not found
+SCRIPT: line 25: nosuch_lineno_in_h: not found
+end
+EXIT trap, last command on 29: 29
+[status 0]
