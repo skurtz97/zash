@@ -610,6 +610,7 @@ static pid_t fork_shell_try(void) {
     return -1;
 #else
     flush_all();
+    read_sync();       /* the child shares the file offsets */
     (void)shell_pid(); /* fix $$ before the pid changes */
     pid_t pid = fork();
     if (pid < 0)
@@ -772,6 +773,7 @@ static int exec_error(const char *name, int errnum) {
     exit_shell(127);
 #else
     flush_all();
+    read_sync();
     trap_reset_exec(); /* not trap_reset_child: see below, a failed exec runs
                         * the EXIT trap */
     COVERAGE_FLUSH();
@@ -836,6 +838,7 @@ int shell_exec_try(char **argv, char **envp) {
     if (!path)
         return exec_error(argv[0], ENOENT);
     flush_all();
+    read_sync();
     COVERAGE_FLUSH();
     execve(path, argv, envp);
     if (errno == ENOEXEC) {
@@ -880,6 +883,7 @@ static pid_t spawn_command(const char *path, char **argv, char **envp,
         .tty_fd = job_launching ? job_tty() : -1,
     };
     flush_all();
+    read_sync();
     pid_t pid = sys_spawn(&rq);
     if (pid < 0 && errno == ENOEXEC) {
         char **nv = script_argv(path, argv);

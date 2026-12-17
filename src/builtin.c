@@ -417,13 +417,73 @@ static int b_shift(int argc, char **argv) {
     return 0;
 }
 
+/*
+ * `read`'s read-ahead.
+ *
+ * The shell must not consume input beyond the line `read` returns, since
+ * the next command may read the same file.  But ksh93 keeps what it read
+ * past the line for the next `read`, and so does zash: a loop reading a
+ * file then costs a read() per block, not four system calls a line.
+ *
+ * What is kept belongs to one descriptor, read_ahead_fd, whose file offset
+ * is then that many bytes past the line returned last.  Whatever else
+ * could see the offset first gives the bytes back with read_sync():
+ *
+ *  - another process: fork(), spawn() and exec(), and the shell's exit;
+ *  - a redirection that moves or closes the descriptor (redir.c);
+ *  - the shell reading its own input from a descriptor, which may share
+ *    the file (`sh <script` whose script reads stdin, `. /dev/fd/3`);
+ *  - `read` from another descriptor, which may share it too (`4<&3`);
+ *  - a redirection opening the same file to write (read_sync_file()).
+ *
+ * Only a regular file open for reading alone is kept: nothing can write
+ * through it, so nothing is written at the wrong offset.  A process that
+ * dies of a signal leaves the offset where the block ended, as ksh93's
+ * does.
+ */
+int read_ahead_fd = -1;
+static struct {
+    dev_t dev; /**< the file read_ahead_fd is open on */
+    ino_t ino;
+    unsigned grow; /**< the next block is 512 << grow bytes */
+    ssize_t pos;   /**< the next byte to return */
+    ssize_t have;  /**< bytes in buf */
+    char buf[8192];
+} ahead;
+
+/**
+ * @brief Give back `read`'s read-ahead: put the offset of read_ahead_fd back
+ * after the last line `read` returned, and keep nothing.
+ */
+void read_sync(void) {
+    if (read_ahead_fd < 0)
+        return;
+    if (ahead.pos < ahead.have)
+        (void)lseek(read_ahead_fd, -(off_t)(ahead.have - ahead.pos), SEEK_CUR);
+    read_ahead_fd = -1;
+    ahead.pos = ahead.have = 0;
+}
+
+/**
+ * @brief read_sync() if a descriptor just opened to write is open on the file
+ * `read` keeps read-ahead of.
+ *
+ * `: >file` in a loop reading the file then ends the loop, as it does
+ * when nothing is kept, instead of the loop going on through the block.
+ */
+void read_sync_file(int fd) {
+    struct stat st;
+    if (read_ahead_fd >= 0 && fstat(fd, &st) == 0 && st.st_ino == ahead.ino &&
+        st.st_dev == ahead.dev)
+        read_sync();
+}
+
 /**
  * @brief The `read` builtin: `read [-r] [-t seconds] [name...]`.
  *
- * The shell must not consume input beyond the line it returns, because
- * the next command may read the same descriptor.  On a seekable input the
- * line is read in blocks and the excess given back with lseek(). On a
- * pipe or terminal it is read a byte at a time.
+ * A regular file is read in blocks and what is past the line kept (see
+ * read_sync()); another seekable file in blocks with the excess given
+ * back with lseek().  A pipe or terminal is read a byte at a time.
  *
  * @return 0, 1 at end of input, over 128 if `-t` timed out or a trapped
  *         signal arrived.
@@ -486,8 +546,11 @@ static int b_read(int argc, char **argv) {
             }
         }
     }
+    /* A descriptor with read-ahead kept is a regular file, never a
+     * terminal. */
+    bool kept = fd == read_ahead_fd;
     struct timeval deadline = {0};
-    if (timeout < 0 && isatty(fd)) {
+    if (timeout < 0 && !kept && isatty(fd)) {
         const char *tm = var_get("TMOUT");
         long t;
         if (tm && parse_long(tm, &t) && t > 0)
@@ -524,11 +587,13 @@ static int b_read(int argc, char **argv) {
     }
 
     /*
-     * Read exactly one line and nothing after it.  From a seekable file a
-     * block is read and the surplus given back. From a pipe or terminal
-     * there is no way to give bytes back, so they are read one at a time.
+     * Read one line.  What is read past it is kept (a regular file only
+     * read) or given back (any other seekable file).  From a pipe or a
+     * terminal it cannot be given back, so bytes are read one at a time.
      */
     input_sync();
+    if (!kept)
+        read_sync(); /* another descriptor's, perhaps of this same file */
     strbuf line;
     /* 1 where the byte was backslash-escaped.  Made only once a byte is
      * escaped: `read -r`, and most lines, never need it. */
@@ -536,22 +601,40 @@ static int b_read(int argc, char **argv) {
     bool escaped = false;
     sb_init(&line, &scratch);
     sb_init(&esc, &scratch);
-    bool seekable = lseek(fd, 0, SEEK_CUR) != (off_t)-1;
+    bool seekable = kept;
     /*
      * A descriptor that cannot block is read without waiting for poll().
      * z/OS never reports /dev/null as readable, so `read -t 1 v </dev/null`
      * waited out the second and returned 128+SIGALRM instead of end of
      * input. A terminal still waits, because only it can make poll() block.
      */
-    struct stat st;
-    bool always_ready =
-        fstat(fd, &st) == 0 &&
-        (S_ISREG(st.st_mode) || (S_ISCHR(st.st_mode) && !isatty(fd)));
+    bool always_ready = kept;
+    if (!kept) {
+        struct stat st;
+        bool known = fstat(fd, &st) == 0;
+        if (known && S_ISREG(st.st_mode)) {
+            seekable = true;
+            int fl = fcntl(fd, F_GETFL);
+            if (fl != -1 && (fl & O_ACCMODE) == O_RDONLY) {
+                read_ahead_fd = fd;
+                ahead.dev = st.st_dev;
+                ahead.ino = st.st_ino;
+                ahead.grow = 0;
+            }
+        } else {
+            seekable = lseek(fd, 0, SEEK_CUR) != (off_t)-1;
+        }
+        always_ready =
+            timeout >= 0 && known &&
+            (S_ISREG(st.st_mode) || (S_ISCHR(st.st_mode) && !isatty(fd)));
+    }
+    /* Read into ahead.buf, which is free unless this descriptor's. */
+    bool keep = fd == read_ahead_fd;
     bool eof = false;
     bool backslash = false;
-    char buf[512];
-    ssize_t have = 0;
-    ssize_t pos = 0;
+    ssize_t have = ahead.have;
+    ssize_t pos = ahead.pos;
+    size_t want = seekable ? 512 : 1;
     bool timed_out = false;
     for (;;) {
         if (pos == have) {
@@ -572,20 +655,34 @@ static int b_read(int argc, char **argv) {
                     break;
                 }
                 if (ready < 0 && errno == EINTR) {
-                    if (trap_pending)
+                    if (trap_pending) {
+                        ahead.pos = ahead.have = 0; /* all of it was used */
                         return 128 + (int)trap_pending;
+                    }
                     continue;
                 }
             }
-            have = read(fd, buf, seekable ? sizeof buf : 1);
+            /* What is kept is read in blocks that grow while nothing gives
+             * them back: a loop that runs a program a line gives back
+             * most of a block each time. */
+            if (keep) {
+                want = (size_t)512 << ahead.grow;
+                if (ahead.grow < 4) /* 512 bytes, 1K, 2K, 4K, then 8K */
+                    ahead.grow++;
+            }
+            have = read(fd, ahead.buf, want);
             if (have < 0 && errno == EINTR) {
                 have = pos = 0;
-                if (trap_pending)
+                if (trap_pending) {
+                    ahead.pos = ahead.have = 0;
                     return 128 + (int)trap_pending;
+                }
                 continue;
             }
             if (have < 0) { /* `read x <&-`: an error, not end of input */
                 sh_warn("read: %s", strerror(errno));
+                read_ahead_fd = -1;
+                ahead.pos = ahead.have = 0;
                 return 2;
             }
             if (have == 0) {
@@ -600,11 +697,11 @@ static int b_read(int argc, char **argv) {
              * needs a look: the delimiter, a backslash, a NUL.  (A pipe
              * is read a byte at a time, which this would only slow.) */
             ssize_t run = pos;
-            while (run < have && buf[run] != delim && buf[run] &&
-                   (raw || buf[run] != '\\'))
+            while (run < have && ahead.buf[run] != delim && ahead.buf[run] &&
+                   (raw || ahead.buf[run] != '\\'))
                 run++;
             if (run > pos) {
-                sb_put(&line, buf + pos, (size_t)(run - pos));
+                sb_put(&line, ahead.buf + pos, (size_t)(run - pos));
                 if (escaped) {
                     sb_reserve(&esc, (size_t)(run - pos));
                     memset(esc.s + esc.len, 0, (size_t)(run - pos));
@@ -614,7 +711,7 @@ static int b_read(int argc, char **argv) {
                 continue;
             }
         }
-        char c = buf[pos++];
+        char c = ahead.buf[pos++];
         if (backslash) {
             backslash = false;
             if (delim == '\n' && c == '\n')
@@ -639,8 +736,12 @@ static int b_read(int argc, char **argv) {
                 sb_putc(&esc, 0);
         }
     }
-    if (seekable && pos < have)
+    if (keep) {
+        ahead.pos = pos;
+        ahead.have = have;
+    } else if (seekable && pos < have) {
         lseek(fd, -(off_t)(have - pos), SEEK_CUR);
+    }
     if (save_hist && opt.interactive && (!eof || line.len > 0))
         hist_add(sb_cstr(&line), line.len, false);
 

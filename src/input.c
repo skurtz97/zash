@@ -241,6 +241,7 @@ int input_fill(void) {
         return (unsigned char)*in->p++;
     }
     ssize_t n;
+    read_sync(); /* `sh <script` whose script reads its stdin, say */
     for (;;) {
         while ((n = read(in->fd, in->buf, in->bytewise ? 1 : INPUT_BUFSZ)) <
                0) {
