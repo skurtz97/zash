@@ -1,11 +1,15 @@
-# Pick the newest Clang 19+ on the runner (zash needs C23 constexpr), or
-# install clang-19, and export it as CC.  With tidy: true it also exports
-# the matching clang-tidy as CLANG_TIDY; with cbmc: true it installs CBMC.
-name: Set up Clang 19+
-description: Export CC (and optionally CLANG_TIDY) for a C23-capable Clang.
+# Install clang 21 and export it as CC.  IBM Open XL C/C++ 2.2, the z/OS
+# compiler, is clang 21.1, so Linux CI builds, lints and sanitizes with
+# the same front end the z/OS build uses.  Ubuntu 24.04 does not package
+# clang 21; it comes from apt.llvm.org, whose signing key is checked
+# against its published fingerprint before apt trusts it.  With
+# tidy: true it also installs clang-tidy-21 and exports CLANG_TIDY; with
+# cbmc: true it installs CBMC.
+name: Set up Clang 21
+description: Export CC (and optionally CLANG_TIDY) as clang 21, the version IBM Open XL 2.2 is built on.
 inputs:
   tidy:
-    description: Also install the matching clang-tidy and export CLANG_TIDY.
+    description: Also install clang-tidy-21 and export CLANG_TIDY.
     default: "false"
   cbmc:
     description: Also install CBMC.
@@ -18,31 +22,40 @@ runs:
         WANT_TIDY: ${{ inputs.tidy }}
         WANT_CBMC: ${{ inputs.cbmc }}
       run: |
-        cc=""
-        for c in clang-21 clang-20 clang-19; do
-          if command -v "$c" >/dev/null 2>&1; then
-            cc="$c"
-            break
+        set -euo pipefail
+        v=21
+        fpr=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+        key=/etc/apt/keyrings/apt.llvm.org.asc
+        sudo install -d -m 0755 /etc/apt/keyrings
+        curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key |
+          sudo tee "$key" >/dev/null
+        got=$(gpg --show-keys --with-colons "$key" |
+          awk -F: '/^fpr/ { print $10; exit }')
+        if [ "$got" != "$fpr" ]; then
+          echo "apt.llvm.org key is $got, expected $fpr" >&2
+          exit 1
+        fi
+        . /etc/os-release
+        echo "deb [signed-by=$key] https://apt.llvm.org/$VERSION_CODENAME/ llvm-toolchain-$VERSION_CODENAME-$v main" |
+          sudo tee /etc/apt/sources.list.d/llvm-$v.list >/dev/null
+        # The runner image's Microsoft repository has answered 403 and
+        # failed apt-get update; nothing installed here comes from it.
+        for f in /etc/apt/sources.list.d/*; do
+          if [ -f "$f" ] && grep -q packages.microsoft.com "$f"; then
+            sudo rm -f "$f"
           fi
         done
-        pkgs=""
-        if [ -z "$cc" ]; then
-          pkgs="clang-19 libclang-rt-19-dev"
-          cc="clang-19"
+        pkgs="clang-$v libclang-rt-$v-dev"
+        if [ "$WANT_TIDY" = true ]; then
+          pkgs="$pkgs clang-tidy-$v"
         fi
-        tidy="clang-tidy-${cc#clang-}"
-        if [ "$WANT_TIDY" = true ] && ! command -v "$tidy" >/dev/null 2>&1; then
-          pkgs="$pkgs $tidy"
-        fi
-        if [ "$WANT_CBMC" = true ] && ! command -v cbmc >/dev/null 2>&1; then
+        if [ "$WANT_CBMC" = true ]; then
           pkgs="$pkgs cbmc"
         fi
-        if [ -n "$pkgs" ]; then
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends $pkgs
-        fi
-        "$cc" --version
-        echo "CC=$cc" >> "$GITHUB_ENV"
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends $pkgs
+        "clang-$v" --version
+        echo "CC=clang-$v" >> "$GITHUB_ENV"
         if [ "$WANT_TIDY" = true ]; then
-          echo "CLANG_TIDY=$tidy" >> "$GITHUB_ENV"
+          echo "CLANG_TIDY=clang-tidy-$v" >> "$GITHUB_ENV"
         fi

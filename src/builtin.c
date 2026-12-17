@@ -1018,7 +1018,7 @@ static int b_cd(int argc, char **argv) {
     const char *old =
         arena_strndup(&scratch, get_curdir(), strlen(get_curdir()));
     const char *dest;
-    if (argc - i >= 2) {
+    if (i < argc - 1) {
         /* ksh88: `cd old new` replaces first occurrence of `old` in PWD. */
         const char *sub_old = argv[i];
         const char *sub_new = argv[i + 1];

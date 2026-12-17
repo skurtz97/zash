@@ -61,7 +61,9 @@ creation and character encoding.
   both toolchains could be relied on at C23: IBM Open XL C/C++ 2.2
   (clang 21.1) reports `__STDC_VERSION__` 202311 and accepts
   `-std=c23`, so there is nothing left to hold back for.
-- Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS. The tree
+- Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS. CI pins
+  clang 21, the clang Open XL 2.2 is built on, so the Linux jobs see
+  the C23 front end that z/OS compiles with. The tree
   also builds cleanly with GCC (`-std=c2x -pedantic -Wall -Wextra`),
   which is checked from time to time to keep the code honest. The
   z/OS XL C/C++ (`xlc`) is not a target.

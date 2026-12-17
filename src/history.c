@@ -752,7 +752,9 @@ static bool hx_word_range(strbuf *out, const char *entry, const char *s,
         sh_warn("%.*s: bad word specifier", (int)(p - s), s);
         return false;
     }
-    for (int i = lo; i <= hi; i++) {
+    /* hi < n <= MAXW already; i < MAXW says so where the static
+     * analyzer can see it. */
+    for (int i = lo; i <= hi && i < MAXW; i++) {
         if (i > lo)
             sb_putc(out, ' ');
         sb_put(out, w[i], wl[i]);
