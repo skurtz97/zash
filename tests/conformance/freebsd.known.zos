@@ -2,8 +2,11 @@
 # freebsd.known.  None is a zash bug: each is the system the test runs on.
 # freebsd.sh reads this file as well when uname says OS/390.
 
+# ---- perm: the result depends on the account; either is accepted
+builtins/cd1.0                     perm  fails for an account that bypasses directory permissions; passes as ZASHCI and ZASHTST
+builtins/cd4.0                     perm  as ZASHCI, z/OS getcwd() needs no read permission on the parents, so cd -Pe never returns 1; a privileged account exits early
+
 # ---- zos-env: the test assumes a FreeBSD or Linux system
-builtins/cd1.0                     zos-env: SKURTZ bypasses directory permissions; passes run as ZASHTST (2026-12-12)
 builtins/trap1.0                   zos-env: no /usr/bin/true or /usr/bin/false
 execution/fork1.0                  zos-env: ps -o comm= prints the full path of the program
 execution/fork2.0                  zos-env: sleep takes whole seconds only ("0.1")
