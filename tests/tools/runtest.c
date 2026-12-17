@@ -696,6 +696,11 @@ int main(int argc, char **argv) {
                 fail++;
                 continue;
             }
+            /* A new file for each test, not the last one's truncated: on
+             * z/OS a program can tag its standard output (IBM dd tags it
+             * binary), and F_SETTAG below then succeeds without changing
+             * that tag, so every later test in the slot would inherit it. */
+            (void)unlink(slots[s].out_path);
             int ofd = open(slots[s].out_path, O_WRONLY | O_CREAT | O_TRUNC,
                            S_IRUSR | S_IWUSR);
             if (ofd < 0) {
