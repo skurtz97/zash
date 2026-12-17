@@ -61,7 +61,9 @@ creation and character encoding.
   both toolchains could be relied on at C23: IBM Open XL C/C++ 2.2
   (clang 21.1) reports `__STDC_VERSION__` 202311 and accepts
   `-std=c23`, so there is nothing left to hold back for.
-- Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS. The tree
+- Clang on Linux, IBM Open XL C/C++ (Clang-based) on z/OS. CI pins
+  clang 21, the clang Open XL 2.2 is built on, so the Linux jobs see
+  the C23 front end that z/OS compiles with. The tree
   also builds cleanly with GCC (`-std=c2x -pedantic -Wall -Wextra`),
   which is checked from time to time to keep the code honest. The
   z/OS XL C/C++ (`xlc`) is not a target.
@@ -372,6 +374,22 @@ marks are not measured.
   reference and the read loop moves on to a fresh arena. Function bodies
   are therefore never copied, and are freed when the function is
   redefined or unset and no call is in progress.
+- `eval`'s parse cache: a string given to `eval`, or run as a trap
+  action, that is one complete command keeps its tree, so running it
+  again does not parse it. This is for the POSIX stand-in for arrays,
+  `eval "total_$key=\$((total_$key + n))"` in a loop: on
+  `bench/realistic/settle.sh` parsing those strings was a fifth of the
+  run, and the cache took 17% off it. The key is the text and the input
+  line it was read at (the tree's line numbers count from there); an
+  entry is used only while the aliases are as they were when it was
+  parsed, the one outside thing a parse reads. It holds up to 1024
+  strings of up to 1 KB, replacing the least recently used of a set of
+  four. Each keeps a reference to its parse arena, as a function does,
+  and so does a run in progress, so replacing an entry never frees a
+  tree that is running. Those arenas start with a 512-byte chunk, not
+  4 KB, since most commands parse to a few hundred bytes. A script's
+  own parse arena does not: a loop's tree split over two chunks cost
+  1.3% of a function-call loop on z/OS.
 - Heap: long-lived things only: variables, the command table, traps.
 
 Each arena keeps one released chunk for reuse, so a loop body crossing a
@@ -404,6 +422,14 @@ A hand-written lexer and recursive-descent parser produce the tree in
   command substitution (dash has the same rule).
 - Input is a stack of sources (file, string). Commands read from stdin
   are never over-read: see `input.c`.
+- The lexer copies text in runs, not a character at a time. A run of
+  characters that are plain in every mode (all but blanks, the
+  metacharacters, quotes, backslash, `$`, `` ` `` and `}`) goes from the
+  input buffer into the word in one copy; so do single-quoted text,
+  here-document lines, comments and the blanks between words. A run
+  ends at the end of the buffer, and the character-at-a-time loop that
+  handles everything else refills it. This took parsing 1.4 MB of
+  scripts from 110 to 94 million instructions.
 
 ## Expansion
 
@@ -495,6 +521,43 @@ constantly and a process each would dominate run time.
 
 `echo` follows XSI, like the z/OS `/bin/sh` and dash: `-n` is recognised
 and backslash escapes are always interpreted.
+
+### `read`'s read-ahead
+
+`read` must leave the file offset just after the line it returns: the
+next command may read the same open file. dash and bash read a block and
+`lseek()` back what was past the line, and zash did too, with an
+`fstat()` and an `isatty()` besides: five system calls a line, half of a
+`while read` loop's time on z/OS, where `fstat()` alone takes 1.4 µs.
+
+Now, as in ksh93, `read` keeps the rest of the block for the next
+`read`, when the descriptor is a regular file open only for reading. The
+file offset is then past the line by what is kept, so before anything
+else can see the offset, `read_sync()` gives it back with one `lseek()`:
+
+- another process: before `fork()`, `spawn()` and `exec()`, and when the
+  shell exits;
+- a redirection that moves or closes the descriptor, or puts it back;
+- the shell reading its own input from a descriptor, which can share the
+  open file (`sh <script` whose script reads its standard input);
+- `read` from another descriptor, which can share it too (`4<&3`);
+- a redirection opening the same file to write, so `: >file` in a loop
+  that reads the file ends the loop as it did before.
+
+Only a file open for reading alone is kept, so nothing is ever written
+through it at the wrong offset. Blocks grow from 512 bytes to 8 KB while
+nothing gives them back, so a loop that runs a program each line still
+reads 512 bytes a line. A pipe or a terminal is read a byte at a time,
+as before: what is read from a pipe cannot be given back.
+
+A 2000-line `while read` loop makes 13 system calls instead of 10,000.
+On Linux `bench/readloop` went from 44.5 to 25.7 ms of CPU and
+`bench/report` from 35.0 to 25.1 ms.
+
+One thing differs: a shell killed by a signal it does not trap, in the
+middle of a loop of builtins, leaves the offset at the end of the block
+and not after the line, as ksh93's does. `tests/zash/read-ahead.sh` runs
+each case above and compares it with what zash did before.
 
 ## The z/OS layer
 
@@ -1224,10 +1287,11 @@ terminal that is the default (`jobs.c`).
   shared-address-space surprises unless the user opts in (e.g. for
   `alloc`/`free`).
 - Is `read` from a pipe worth optimising beyond one byte per `read()`?
-  **Decided: keep 1-byte reads on pipes.** Regular (seekable) files
-  already buffer 512 bytes with `lseek()` pushback (`src/builtin.c`),
-  while buffering an unseekable pipe would consume bytes past the
-  delimiter and break POSIX `read a; cat` on shared stdin.
+  **Decided: keep 1-byte reads on pipes.** Regular files are read in
+  blocks and the rest kept for the next `read` (see
+  [`read`'s read-ahead](#reads-read-ahead)), while buffering an
+  unseekable pipe would consume bytes past the delimiter and break POSIX
+  `read a; cat` on shared stdin.
 - Should an interactive shell predefine the Korn aliases (`history`,
   `r`)? At present nothing is predefined, so the alias table stays empty
   unless the user fills it.

@@ -348,6 +348,8 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
                    target, strerror(errno));
         return RK_ERROR;
     }
+    if (r->op != R_IN)
+        read_sync_file(*fdp);
     if (SYS_MVS)
         redir_tag(r, *fdp);
     return RK_FD;
@@ -451,6 +453,8 @@ bool redir_push(const redir *list, redirsave *sv) {
             goto fail;
         if (k == RK_DUP && src == r->fd)
             continue;
+        if (r->fd == read_ahead_fd)
+            read_sync(); /* before the descriptor names another file */
         if (k == RK_FD && src == r->fd) {
             /* open() returned the very descriptor wanted, so it was
              * closed before. It only needs close-on-exec cleared. */
@@ -508,6 +512,8 @@ fail:
  * @param src Descriptor to put there. It is consumed (closed).
  */
 void redir_push_fd(redirsave *sv, int fd, int src) {
+    if (fd == read_ahead_fd)
+        read_sync();
     begin_save(sv, 1);
     if (!save_fd(sv, fd, false)) {
         close(src);
@@ -535,6 +541,8 @@ static bool redir_pop_ex(bool keep, bool commit) {
         int copy = sv->e[i].copy;
         if (copy == SAVE_FORGOTTEN)
             continue;
+        if (!keep && fd == read_ahead_fd)
+            read_sync();
         if (keep) {
             if (copy >= 0)
                 close(copy);
@@ -759,6 +767,7 @@ bool plan_finish(fdplan *p, bool commit) {
  * saved.
  */
 void plan_apply(fdplan *p) {
+    read_sync(); /* while its descriptor is still where it was */
     /* Move every source out of the 0..9 range so no dup2 below can
      * overwrite a descriptor that is still needed. */
     for (int i = 0; i < SYS_NFD; i++) {

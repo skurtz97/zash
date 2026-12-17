@@ -114,6 +114,7 @@ typedef struct arena_marker {
 extern arena scratch;
 
 [[nodiscard]] arena *arena_new(void);
+[[nodiscard]] arena *arena_new_small(void);
 void arena_unref(arena *a);
 void arena_reset(arena *a);
 [[nodiscard]] void *arena_alloc(arena *a, size_t n);

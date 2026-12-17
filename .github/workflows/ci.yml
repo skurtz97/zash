@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Clang 19+
+      - name: Set up Clang 21
         uses: ./.github/actions/setup-clang
 
       - name: Build (C23, warnings clean)
@@ -55,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Clang 19+, clang-tidy and CBMC
+      - name: Set up Clang 21, clang-tidy and CBMC
         uses: ./.github/actions/setup-clang
         with:
           tidy: true
@@ -73,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Clang 19+
+      - name: Set up Clang 21
         uses: ./.github/actions/setup-clang
 
       - name: Run test suite under ASan + UBSan + LSan
@@ -85,7 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Clang 19+
+      - name: Set up Clang 21
         uses: ./.github/actions/setup-clang
 
       - name: Smoke-fuzz every libFuzzer target (ASan + UBSan + LSan)

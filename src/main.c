@@ -304,6 +304,7 @@ void exit_shell(int status) {
         out_printf(&out2, "zash: spawns=%ld forks=%ld\n", stat_spawns,
                    stat_forks);
     flush_all();
+    read_sync(); /* the next process to read the file starts after the line */
     _exit(code);
 }
 

@@ -101,7 +101,7 @@ show on the POSIX test corpus.
 
 | Platform | Compiler | Standard |
 | --- | --- | --- |
-| Linux | Clang | `-std=c23` |
+| Linux | Clang 19 or later (CI uses clang 21, the clang Open XL 2.2 is built on) | `-std=c23` |
 | z/OS | IBM Open XL C/C++ (`ibm-clang`) | `-std=c23` |
 
 The code is plain C23. It draws the line at the language itself: no

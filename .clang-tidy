@@ -55,7 +55,8 @@ Checks: >
   -bugprone-implicit-widening-of-multiplication-result,
   -performance-no-int-to-ptr,
   -readability-implicit-bool-conversion,
-  -bugprone-signed-bitwise
+  -bugprone-signed-bitwise,
+  -clang-analyzer-valist.Uninitialized
 
 # Not enabled, on purpose:
 #   readability-implicit-bool-conversion
@@ -86,6 +87,12 @@ Checks: >
 #   readability-magic-numbers, readability-identifier-length
 #                       (noise in a parser and a bit-twiddling arithmetic
 #                        scanner)
+#   clang-analyzer-valist.Uninitialized
+#                       (clang-tidy 21, the version CI pins, reports a
+#                        list as uninitialized right after va_start() once
+#                        it has been passed to a v*() function; every
+#                        report was that.  valist.Unterminated and
+#                        valist.CopyToSelf stay on)
 
 WarningsAsErrors: '*'
 HeaderFilterRegex: '^.*/src/.*\.h$'

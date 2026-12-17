@@ -1,0 +1,25 @@
+script file:
+word 9000 same
+single-quoted 9008 same
+double-quoted 9001 same
+here-doc line 9000 same
+here-doc 8191 ends 5; quoted 8192 ends $n
+pattern 10005 -> 5014: abcdefghij_yz:a
+lines 12 26
+dot:
+word 9000 same
+single-quoted 9008 same
+double-quoted 9001 same
+here-doc line 9000 same
+here-doc 8191 ends 5; quoted 8192 ends $n
+pattern 10005 -> 5014: abcdefghij_yz:a
+lines 12 26
+pipe:
+word 9000 same
+single-quoted 9008 same
+double-quoted 9001 same
+here-doc line 9000 same
+here-doc 8191 ends 5; quoted 8192 ends $n
+pattern 10005 -> 5014: abcdefghij_yz:a
+lines 12 26
+[status 0]

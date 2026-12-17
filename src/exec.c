@@ -607,6 +607,7 @@ static pid_t fork_shell_try(void) {
     return -1;
 #else
     flush_all();
+    read_sync();       /* the child shares the file offsets */
     (void)shell_pid(); /* fix $$ before the pid changes */
     pid_t pid = fork();
     if (pid < 0)
@@ -769,6 +770,7 @@ static int exec_error(const char *name, int errnum) {
     exit_shell(127);
 #else
     flush_all();
+    read_sync();
     trap_reset_exec(); /* not trap_reset_child: see below, a failed exec runs
                         * the EXIT trap */
     COVERAGE_FLUSH();
@@ -833,6 +835,7 @@ int shell_exec_try(char **argv, char **envp) {
     if (!path)
         return exec_error(argv[0], ENOENT);
     flush_all();
+    read_sync();
     COVERAGE_FLUSH();
     execve(path, argv, envp);
     if (errno == ENOEXEC) {
@@ -877,6 +880,7 @@ static pid_t spawn_command(const char *path, char **argv, char **envp,
         .tty_fd = job_launching ? job_tty() : -1,
     };
     flush_all();
+    read_sync();
     pid_t pid = sys_spawn(&rq);
     if (pid < 0 && errno == ENOEXEC) {
         char **nv = script_argv(path, argv);
@@ -3001,6 +3005,178 @@ static constexpr int EOF_IGNORE_MAX = 50;
 /** Commands run_input() has run, so `eval ''` can tell it ran none. */
 unsigned long commands_run;
 
+/* ---- eval's parse cache ---------------------------------------------- */
+
+/*
+ * A script that fakes arrays with `eval "bal_$acct=\$((cur + \$2))"` in a
+ * loop parses the same few strings over and over: in
+ * bench/realistic/settle.sh parsing them was a fifth of the run.  A string
+ * that is one complete command keeps its tree here and runs it again
+ * without parsing.
+ *
+ * The key is the text and the input line it was read at, because the
+ * tree's line numbers count from that line.  The only outside thing a
+ * parse reads is the alias table, so an entry is good while alias_gen is
+ * what it was then.  Under `set -n` a string is parsed and not run (a
+ * trap action at exit), so the cache is not used.  The tree stays in the
+ * arena it was parsed into, which the entry holds a reference to; so
+ * does a function the string defined, and a run in progress.
+ */
+
+/** @brief One parsed string. */
+typedef struct evc_ent {
+    node *n;            /**< the command, or nullptr if the slot is free */
+    arena *a;           /**< holds `n` and `text` */
+    const char *text;   /**< the string */
+    size_t len;         /**< its length */
+    unsigned hash;      /**< evc_hash() of it */
+    int line;           /**< input line it was read at */
+    int end_line;       /**< the string's line number when parsed */
+    unsigned long gen;  /**< alias_gen when parsed */
+    unsigned long used; /**< evc_clock when last used */
+} evc_ent;
+
+/** @brief Sets of the cache, chosen by hash. */
+static constexpr size_t EVC_SETS = 256;
+/** @brief Entries in a set; the least recently used one is replaced. */
+static constexpr size_t EVC_WAYS = 4;
+/** @brief Longest string kept: a long one is rarely run twice. */
+static constexpr size_t EVC_MAXLEN = 1024;
+
+/** @brief The cache, made by the first string offered to it: a script that
+ * never evals keeps its static data as it was. */
+static evc_ent (*evc)[EVC_WAYS];
+static unsigned long evc_clock;
+
+/** @brief A string as eval_string() offers it to the cache. */
+typedef struct evc_key {
+    const char *text;
+    size_t len;
+    unsigned hash;
+    int line;
+} evc_key;
+
+/** @brief Handed from eval_string() to the run_input() it calls. */
+static evc_key evc_offer;
+
+/** @brief FNV-1a. */
+static unsigned evc_hash(const char *s, size_t len) {
+    unsigned h = 2166136261u;
+    for (size_t i = 0; i < len; i++)
+        h = (h ^ (unsigned char)s[i]) * 16777619u;
+    return h;
+}
+
+/**
+ * @brief The cached parse of a string read at a line, if there is a good
+ *        one.
+ */
+static evc_ent *evc_find(const char *s, size_t len, unsigned h, int line) {
+    if (!evc)
+        return nullptr;
+    evc_ent *set = evc[h % EVC_SETS];
+    for (size_t w = 0; w < EVC_WAYS; w++) {
+        evc_ent *e = &set[w];
+        if (!e->n || e->hash != h || e->len != len || e->line != line ||
+            memcmp(e->text, s, len))
+            continue;
+        if (e->gen != alias_gen) { /* parsed with other aliases */
+            arena_unref(e->a);
+            e->n = nullptr;
+            return nullptr;
+        }
+        e->used = ++evc_clock;
+        return e;
+    }
+    return nullptr;
+}
+
+/**
+ * @brief Keep the tree of a string eval_string() offered.
+ * @param k        The string.
+ * @param n        Its one command.
+ * @param a        The arena that holds it. A reference is taken.
+ * @param end_line The string's line number after parsing it.
+ */
+static void evc_store(const evc_key *k, node *n, arena *a, int end_line) {
+    if (!evc)
+        evc =
+            memset(xmalloc(EVC_SETS * sizeof *evc), 0, EVC_SETS * sizeof *evc);
+    evc_ent *set = evc[k->hash % EVC_SETS];
+    evc_ent *e = &set[0];
+    for (size_t w = 0; w < EVC_WAYS; w++) {
+        if (!set[w].n) {
+            e = &set[w];
+            break;
+        }
+        if (set[w].used < e->used)
+            e = &set[w];
+    }
+    if (e->n)
+        arena_unref(e->a);
+    a->refs++;
+    *e = (evc_ent){
+        .n = n,
+        .a = a,
+        .text = arena_strndup(a, k->text, k->len),
+        .len = k->len,
+        .hash = k->hash,
+        .line = k->line,
+        .end_line = end_line,
+        .gen = alias_gen,
+        .used = ++evc_clock,
+    };
+}
+
+/**
+ * @brief Is nothing but blanks and newlines left in a string being read?
+ */
+static bool src_blank(const input_src *in) {
+    for (const char *p = in->p; p < in->end; p++) {
+        if (*p != ' ' && *p != '\t' && *p != '\n')
+            return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Run a cached string as run_input() would have run it.
+ *
+ * An empty string input stands in for the text, at the line the parse
+ * left it at, so that `$LINENO` and a nested `eval` see what they would
+ * have.
+ */
+static int evc_run(evc_ent *e, unsigned flags) {
+    if (input_depth >= nest_max || stack_low())
+        sh_error("eval or . nested too deeply");
+    arena *a = e->a;
+    node *n = e->n;
+    arena_marker mark = arena_mark(&scratch);
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    a->refs++; /* the entry may be replaced while `n` runs */
+    input_push_string("", 0);
+    input->lineno = e->end_line;
+    input_depth++;
+    if (setjmp(jl.buf)) {
+        exc_handler = prev;
+        arena_unref(a);
+        input_depth--;
+        exc_raise(exc_code);
+    }
+    exc_catch(&jl);
+    commands_run++;
+    eval_node(n, flags & RI_TESTED ? EV_TESTED : 0);
+    if (job_list && !opt.interactive)
+        jobs_reap();
+    exc_handler = prev;
+    arena_release(&scratch, mark);
+    input_depth--;
+    input_pop();
+    arena_unref(a);
+    return exitstatus;
+}
+
 /**
  * @brief Read commands from the current input and run them until it ends.
  * @param flags RI_TOP for the main loop (recover from errors at a
@@ -3010,7 +3186,8 @@ unsigned long commands_run;
  */
 int run_input(unsigned flags) {
     alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
-    arena *volatile pa = arena_new();
+    /* A string offered to the cache is parsed small: the cache keeps it. */
+    arena *volatile pa = flags & RI_CACHE ? arena_new_small() : arena_new();
     arena_marker mark = arena_mark(&scratch);
     jmploc jl;
     jmploc *prev = exc_handler;
@@ -3018,6 +3195,9 @@ int run_input(unsigned flags) {
     volatile int eofs_ignored = 0; /* in a row; read after longjmp */
     bool recover =
         ((flags & RI_TOP) && opt.interactive) || (flags & RI_RECOVER);
+    /* eval_string()'s string, whose first command may be cached */
+    input_src *offered = flags & RI_CACHE ? input : nullptr;
+    evc_key key = offered ? evc_offer : (evc_key){0};
 
     if (input_depth >= nest_max || stack_low()) {
         arena_unref(pa);
@@ -3073,6 +3253,12 @@ int run_input(unsigned flags) {
         }
         bool eof = false;
         node *n = parse_command(pa, &eof);
+        if (offered) {
+            /* Only a string that is one command, all of it parsed. */
+            if (n && input == offered && (eof || src_blank(offered)))
+                evc_store(&key, n, pa, offered->lineno);
+            offered = nullptr;
+        }
         if (n && (!opt.noexec || opt.interactive)) {
             input_sync();
             bool last = (flags & RI_EXEC_LAST) && (eof || input_at_end());
@@ -3124,13 +3310,25 @@ int run_input(unsigned flags) {
  * parsed long before.
  */
 int eval_string(const char *s, unsigned flags) {
-    int line = cur_lineno;
-    input_push_string(s, strlen(s));
-    if (line > 0)
-        input->lineno = line;
+    int saved = cur_lineno;
+    int line = saved > 0 ? saved : input ? input->lineno : 1;
+    size_t len = strlen(s);
+    if (len <= EVC_MAXLEN && !opt.noexec) {
+        unsigned h = evc_hash(s, len);
+        evc_ent *e = evc_find(s, len, h, line);
+        if (e) {
+            int status = evc_run(e, flags);
+            cur_lineno = saved;
+            return status;
+        }
+        evc_offer = (evc_key){s, len, h, line};
+        flags |= RI_CACHE;
+    }
+    input_push_string(s, len);
+    input->lineno = line;
     run_input(flags);
     input_pop();
-    cur_lineno = line;
+    cur_lineno = saved;
     return exitstatus;
 }
 

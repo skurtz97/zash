@@ -1,0 +1,36 @@
+x_1=10
+x_2=20
+x_3=30
+hello world
+hello world
+bye world
+function world
+line 18
+line 19
+line 20
+line 20
+line 23
+line 23
+a=1 b=2
+one
+two
+multi 1
+multi 2
+blank: 0
+ef 1
+ef 2
+kept alive
+churn no 
+churn yes 4999
+depth 3
+error: 2
+error again: 2
+false: 1
+loop 1
+loop 3
+return: 7
+return again: 7
+v=a
+v=b
+debug traps: 4
+[status 0]
