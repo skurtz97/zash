@@ -9,7 +9,7 @@ printf 'echo "profile read"\nPROFILE_VAR=yes\nPS1="$ "\n' >home/.profile
 # the transcript, and put USER back for the \u test (ENV is read after the
 # profiles).
 printf 'echo "env file read"\nalias ll="echo aliased"\nUSER=tester\n' >home/envfile
-HOME=$PWD/home ENV='$HOME/envfile' PS1='$ ' HISTFILE='' USER=tester \
+HOME=$PWD/home ENV='$HOME/envfile' PS1='$ ' HISTFILE='' USER=tester SHELL="$TSH" \
     "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" -l >out 2>&1 <<'END'
 expect env file read
 send echo "var=$PROFILE_VAR"\r
