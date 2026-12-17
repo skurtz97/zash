@@ -1,0 +1,46 @@
+# Native z/OS build and test.  A self-hosted runner on Linux, labelled
+# zos, drives the z/OS host over ssh with ci/zos/run.sh (ci/zos/README.md
+# sets the runner up).  It runs on pushes to main only: a self-hosted
+# runner must never run a pull request's code, least of all a fork's,
+# since that code would then run on the z/OS system.
+name: z/OS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One z/OS host: one run at a time, and a newer push waits rather than
+# cancelling a run part way through the suite.
+concurrency:
+  group: zos
+  cancel-in-progress: false
+
+jobs:
+  zos:
+    name: z/OS native build, check, conform
+    # Until a runner labelled zos is registered, the job would wait for one
+    # for a day and then fail; ZOS_RUNNER says one is there.
+    if: vars.ZOS_RUNNER == 'true'
+    runs-on: [self-hosted, linux, zos]
+    timeout-minutes: 90
+    env:
+      ZOS_HOST: zos-ci
+      ZOS_DEDICATED: '1'
+      ZOS_TIMEOUT: '40'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # run.sh bundles the commit, and a shallow clone cannot be bundled.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build and test on z/OS
+        run: sh ci/zos/run.sh "$GITHUB_SHA"
+
+      - name: End what the cancelled run left on z/OS
+        if: cancelled()
+        run: sh ci/zos/run.sh clean
