@@ -400,7 +400,6 @@ int parse_set_options(int argc, char **argv, bool *set_params);
 
 extern const char *arg0; /* $0 */
 extern int cur_lineno;   /* line of the command being executed */
-extern int lineno_base;  /* subtracted for $LINENO inside a function */
 extern bool in_subshell; /* running in a forked copy of the shell */
 extern long stat_spawns; /* processes created with spawn */
 extern long stat_forks;  /* processes created with fork */

@@ -9,7 +9,7 @@
 #
 # Every entry has been looked at and is in one of these sections, with
 # the reason on its line: zash differs on purpose (utf8, parse-time, wrap,
-# echo, names), the test checks FreeBSD's own behaviour or extensions
+# echo, names, lineno), the test checks FreeBSD's own behaviour or extensions
 # (freebsd: dash and bash fail these too), only a message differs
 # (wording), or the test needs FreeBSD's files (env).
 #
@@ -47,6 +47,9 @@ builtins/echo3.0                   echo: -e is printed, not an option
 
 # ---- names: a function name is a POSIX name, not any byte (FreeBSD allows 0x80-0xff in ISO8859-1)
 parser/func1.0                     names: bytes 128-255 are not name characters
+
+# ---- lineno: $LINENO is the line in the file, inside a function too, as in ksh93, OpenBSD sh and bash ("within a script or function", POSIX 2.5.3, allows either)
+builtins/lineno.0                  lineno: the two lines in f() print 5 and 6, where FreeBSD sh and dash print 2 and 3
 
 # ---- freebsd: FreeBSD sh behaviour or extensions; dash and bash fail these too
 execution/bg14.0                   set -T: FreeBSD's option for traps while waiting

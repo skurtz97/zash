@@ -24,7 +24,6 @@ extern char **environ;
 options opt;
 const char *arg0;
 int cur_lineno;
-int lineno_base;
 
 static const char *invoked_as; /**< argv[0] */
 static char *start_dir;        /**< cwd at startup, if invoked_as is relative */

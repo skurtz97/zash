@@ -623,11 +623,7 @@ static void ifs_changed(const char *value) {
  */
 static const char *get_lineno(void) {
     static char buf[16];
-    /* Text read from a string (eval, a trap action) numbers its lines from
-     * where it started in the script, not from the function. */
-    bool from_string = input && input->fd < 0 && !input->autopop;
-    snprintf(buf, sizeof buf, "%d",
-             cur_lineno - (from_string ? 0 : lineno_base));
+    snprintf(buf, sizeof buf, "%d", cur_lineno);
     return buf;
 }
 
