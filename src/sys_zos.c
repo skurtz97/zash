@@ -819,6 +819,7 @@ static int os31_call_guarded(os31_blk *b, bool *abended) {
 
 typedef struct csi_call_ctx {
     csi_req *req;
+    bool called; /**< IGGCSI00 was called, so blk.ep says whether it loaded */
     bool abended;
 } csi_call_ctx;
 
@@ -831,6 +832,7 @@ typedef struct csi_call_ctx {
  */
 static int csi_call(csi_area *a, void *ctx) {
     csi_call_ctx *cx = ctx;
+    cx->called = true;
     os31_blk *b = &cx->req->blk;
     b->parm[0] = (uint32_t)(uintptr_t)a->reason;
     b->parm[1] = (uint32_t)(uintptr_t)a->field;
@@ -912,11 +914,12 @@ static bool csi_run(const char *filter, mvs_name_fn *fn, void *arg,
     memset(&r->blk, 0, sizeof r->blk);
     memcpy(r->blk.name, iggcsi00_name, 8);
     csi_area a = {r->blk.reason, r->field, r->work, CSI_WORK};
-    csi_call_ctx cx = {.req = r, .abended = false};
+    csi_call_ctx cx = {.req = r};
     csi_in_flight = true;
     bool ok = csi_search(filter, &a, csi_call, &cx, fn, arg, truncated);
     csi_in_flight = false;
-    bool no_ep = r->blk.ep == 0;
+    /* A filter csi_search() refused was never searched: no LOAD failed. */
+    bool no_ep = cx.called && r->blk.ep == 0;
     free(r);
     if (cx.abended || no_ep) {
         csi_ep = 0;
