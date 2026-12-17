@@ -50,6 +50,7 @@ typedef struct alias {
 } alias;
 
 extern int alias_count;        /**< number of aliases defined */
+extern unsigned long alias_gen; /**< changes whenever an alias does */
 extern bool alias_ended_blank; /**< see next_token() in parser.c */
 alias *alias_find(const char *name);
 void alias_set(const char *name, const char *value);

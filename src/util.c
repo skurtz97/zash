@@ -108,6 +108,10 @@ static constexpr size_t ARENA_ALIGN = 8;
  * @brief Size of an ordinary arena chunk, header included.
  */
 static constexpr size_t ARENA_CHUNK = 4096;
+/**
+ * @brief Size of the first chunk of arena_new_small(), header included.
+ */
+static constexpr size_t ARENA_SMALL = 512;
 
 /**
  * @brief Header of one block of arena memory. The usable bytes follow it.
@@ -262,6 +266,26 @@ void arena_release(arena *a, arena_marker m) {
 arena *arena_new(void) {
     arena *a = xmalloc(sizeof *a);
     *a = (arena){.refs = 1};
+    return a;
+}
+
+/**
+ * @brief Create an empty arena with one reference and a first chunk of 512
+ *        bytes, for a small tree that is kept: most commands parse to a few
+ *        hundred bytes.  A bigger tree goes on in ordinary chunks.
+ *
+ * Not for a script's parse arena: a loop's tree split over two chunks
+ * cost 1.3% of a function-call loop on z/OS.
+ *
+ * @return The arena. Drop it with arena_unref().
+ */
+arena *arena_new_small(void) {
+    arena *a = arena_new();
+    arena_chunk *c = xmalloc(ARENA_SMALL);
+    *c = (arena_chunk){nullptr, (char *)c + ARENA_SMALL};
+    a->head = c;
+    a->next = (char *)(c + 1);
+    a->end = c->end;
     return a;
 }
 

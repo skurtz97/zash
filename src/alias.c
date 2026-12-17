@@ -22,6 +22,9 @@ static alias *atab[ATAB_SIZE];
 
 int alias_count;
 
+/** @brief Bumped by every change to the aliases, which a parse depends on. */
+unsigned long alias_gen;
+
 /**
  * @brief Hash an alias name to a bucket index.
  * @param s NUL-terminated name.
@@ -66,6 +69,7 @@ void alias_each(void (*fn)(const char *name, void *arg), void *arg) {
  */
 void alias_set(const char *name, const char *value) {
     alias *a = alias_find(name);
+    alias_gen++;
     if (a) {
         /* The lexer reads its own copy of the text (input_push_alias()), so
          * the old one can go even while it is being read. */
@@ -92,6 +96,7 @@ static bool alias_remove(const char *name) {
             continue;
         *pa = a->next;
         alias_count--;
+        alias_gen++;
         /* The lexer reads its own copy of the text (input_push_alias()). */
         free(a->value);
         free(a->name);
