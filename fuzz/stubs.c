@@ -37,7 +37,6 @@ WEAK input_src *input;
 WEAK int cur_lineno = 1;
 WEAK int dot_depth;
 WEAK int func_depth;
-WEAK int lineno_base;
 WEAK int loop_depth;
 WEAK int skip_count;
 WEAK int trap_status = -1;

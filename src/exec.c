@@ -480,16 +480,14 @@ static void func_unref(func *fn) {
  * @param body  Its body.
  * @param owner Arena that owns the body. A reference is taken.
  * @param ksh   True when defined with `function name { }`.
- * @param line  Line of the definition.
  */
-void func_define(const char *name, node *body, arena *owner, bool ksh,
-                 int line) {
+void func_define(const char *name, node *body, arena *owner, bool ksh) {
     cmdent *e = cmd_lookup(name, true);
     bool trace = e->fn ? e->fn->trace : false;
     if (e->fn)
         func_unref(e->fn);
     e->fn = xmalloc(sizeof *e->fn);
-    *e->fn = (func){body, owner, 1, ksh, trace, false, line};
+    *e->fn = (func){body, owner, 1, ksh, trace, false};
     owner->refs++;
 }
 
@@ -506,8 +504,7 @@ bool func_set_attr(const char *name, bool autoload, bool trace,
         if (!autoload)
             return false;
         e->fn = xmalloc(sizeof *e->fn);
-        *e->fn =
-            (func){nullptr, nullptr, 1, true, trace && !clear_trace, true, 0};
+        *e->fn = (func){nullptr, nullptr, 1, true, trace && !clear_trace, true};
         return true;
     }
     if (autoload && !e->fn->body)
@@ -1536,11 +1533,8 @@ int call_function(func *fn, int argc, char **argv, unsigned flags) {
     bool raised = false;
     local_opts lo = {.set = false};
     local_opts *outer_lo = func_local_opts;
-    int saved_base = lineno_base;
 
     fn->refs++;
-    /* POSIX: $LINENO counts lines "within a script or function". */
-    lineno_base = fn->line > 0 ? fn->line - 1 : 0;
     func_depth++;
     func_local_opts = &lo;
     loop_depth = 0;
@@ -1567,7 +1561,6 @@ int call_function(func *fn, int argc, char **argv, unsigned flags) {
         opt.xtrace = saved_xtrace;
     }
     func_local_opts = outer_lo;
-    lineno_base = saved_base;
     if (lo.set) { /* `local -`: the function's `set` changes end with it */
         opt = lo.saved;
         jc_sync();
@@ -2960,7 +2953,7 @@ int eval_node(node *n, unsigned flags) {
     case N_FUNC:
         forkless_need_fork(); /* the function table is not put back */
         func_define(n->u.func.name, n->u.func.body, n->u.func.arena,
-                    n->u.func.ksh, n->lineno);
+                    n->u.func.ksh);
         break;
     case N_COND:
         cur_lineno = n->lineno;

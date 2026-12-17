@@ -116,7 +116,6 @@ typedef struct func {
     bool ksh;      /**< defined with `function name { }` */
     bool trace;    /**< `typeset -ft`: trace execution */
     bool autoload; /**< `typeset -fu`: load from FPATH on first call */
-    int line;      /**< line of the definition; $LINENO counts from it */
 } func;
 
 /**
@@ -167,8 +166,7 @@ void forkless_need_fork(void);
 bool forkless_active(void);
 void forkless_before_cd(void);
 void pwd_init(void);
-void func_define(const char *name, node *body, arena *owner, bool ksh,
-                 int line);
+void func_define(const char *name, node *body, arena *owner, bool ksh);
 bool func_unset(const char *name);
 void func_each(void (*fn)(const char *name, void *arg), void *arg);
 bool func_set_attr(const char *name, bool autoload, bool trace,
