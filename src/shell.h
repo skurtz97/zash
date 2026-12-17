@@ -398,11 +398,12 @@ int parse_set_options(int argc, char **argv, bool *set_params);
 
 /* ---- miscellany ------------------------------------------------------ */
 
-extern const char *arg0; /* $0 */
-extern int cur_lineno;   /* line of the command being executed */
-extern bool in_subshell; /* running in a forked copy of the shell */
-extern long stat_spawns; /* processes created with spawn */
-extern long stat_forks;  /* processes created with fork */
+extern const char *arg0;     /* $0 */
+extern int cur_lineno;       /* line of the command being executed */
+extern int func_lineno_base; /* $FUNC_LINENO is cur_lineno minus this */
+extern bool in_subshell;     /* running in a forked copy of the shell */
+extern long stat_spawns;     /* processes created with spawn */
+extern long stat_forks;      /* processes created with fork */
 
 pid_t shell_pid(void);        /* $$: pid of the original shell */
 const char *shell_path(void); /* path used to re-run the shell on scripts */

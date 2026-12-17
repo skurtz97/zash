@@ -35,6 +35,7 @@ WEAK bool trap_debug_set;
 WEAK bool trap_err_set;
 WEAK input_src *input;
 WEAK int cur_lineno = 1;
+WEAK int func_lineno_base;
 WEAK int dot_depth;
 WEAK int func_depth;
 WEAK int loop_depth;

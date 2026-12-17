@@ -210,6 +210,8 @@ static int b_dot(int argc, char **argv) {
 
     input_push_fd(high, false);
     dot_depth++;
+    int saved_base = func_lineno_base;
+    func_lineno_base = 0; /* the file's own lines, even inside a function */
     shparam saved_param = shellparam;
     bool has_args = argc > i + 1;
     if (has_args) {
@@ -232,6 +234,7 @@ static int b_dot(int argc, char **argv) {
         shellparam = saved_param;
     }
     dot_depth--;
+    func_lineno_base = saved_base;
     input_pop();
     if (raised)
         exc_raise(exc_code);
