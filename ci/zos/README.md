@@ -118,8 +118,8 @@ built and tested on z/OS.
            --build-arg RUNNER_SHA256=54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f \
            -t zash-zos-runner ci/zos/runner
 
-2. Get a registration token from the repository's Settings → Actions →
-   Runners → New self-hosted runner. It is good for an hour and is
+2. Get a registration token from the repository's Settings > Actions >
+   Runners > New self-hosted runner. It is good for an hour and is
    needed only the first time: the registration is kept in the
    `zash-zos-runner` volume.
 
@@ -137,8 +137,8 @@ built and tested on z/OS.
    The runner registers with the labels `self-hosted`, `linux` and
    `zos`.
 
-4. Set the repository variable `ZOS_RUNNER` to `true` (Settings →
-   Secrets and variables → Actions → Variables). Until then the z/OS
+4. Set the repository variable `ZOS_RUNNER` to `true` (Settings >
+   Secrets and variables > Actions > Variables). Until then the z/OS
    job is skipped, rather than waiting a day for a runner that is not
    there.
 
