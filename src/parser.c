@@ -289,6 +289,56 @@ static void pb_lit(pbuild *b, int c, bool quoted) {
 }
 
 /**
+ * @brief pb_lit() for a run of characters.
+ */
+static void pb_put(pbuild *b, const char *s, size_t n, bool quoted) {
+    if ((b->lit.len || b->force) && b->litq != quoted)
+        pb_flush(b);
+    b->litq = quoted;
+    sb_put(&b->lit, s, n);
+}
+
+/**
+ * @brief Characters that read_parts_to() may treat as more than literal
+ *        text in some mode, and so end a run it copies whole.
+ *
+ * Everything else, the letters, digits and most punctuation of a script,
+ * goes into the word as it is in every mode. NUL is here too, so a stop
+ * character of 0 (none) never needs testing against a run.
+ */
+static const bool run_end[256] = {
+    ['\0'] = true, ['\n'] = true, [' '] = true,  ['\t'] = true, [';'] = true,
+    ['&'] = true,  ['|'] = true,  ['<'] = true,  ['>'] = true,  ['('] = true,
+    [')'] = true,  ['\\'] = true, ['\''] = true, ['"'] = true,  ['$'] = true,
+    ['`'] = true,  ['}'] = true,
+};
+
+/**
+ * @brief Copy the plain characters at the read position into the word.
+ *
+ * Reading them one pgetc() and one pb_lit() at a time was most of the
+ * cost of parsing.  Only what is already in the buffer is taken; the
+ * caller's own loop refills it.
+ *
+ * @param stop A character that also ends the run (see read_parts_to()),
+ *             or 0.
+ * @return Whether there was anything to copy.
+ */
+static bool pb_run(pbuild *b, bool quoted, int stop) {
+    input_src *in = input;
+    const char *s = in->p;
+    const char *e = s;
+    while (e < in->end && !run_end[(unsigned char)*e] &&
+           (unsigned char)*e != stop)
+        e++;
+    if (e == s)
+        return false;
+    in->p = e;
+    pb_put(b, s, (size_t)(e - s), quoted);
+    return true;
+}
+
+/**
  * @brief Record an empty quoted string (`''` or `""`), which still makes a
  * field.
  */
@@ -803,7 +853,17 @@ static void read_single_quoted(pbuild *b) {
     size_t len0 = b->lit.len;
     wpart **tail0 = b->tail;
     int c;
-    while ((c = pgetc()) != '\'') {
+    for (;;) {
+        input_src *in = input;
+        const char *e = in->p;
+        while (e < in->end && *e != '\'' && *e != '\n')
+            e++;
+        if (e > in->p) {
+            pb_put(b, in->p, (size_t)(e - in->p), true);
+            in->p = e;
+        }
+        if ((c = pgetc()) == '\'')
+            break;
         if (c == PEOF)
             syntax_error("unterminated quoted string");
         if (c == '\n')
@@ -851,6 +911,8 @@ static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
         syntax_error("expansions nested too deeply");
 
     for (;;) {
+        if (pb_run(b, litq, stop))
+            continue;
         int c = pgetc();
         if (c == stop && c != 0)
             return c;
@@ -1099,6 +1161,9 @@ static void lex_token(void) {
     int c;
     tok.bare = false;
     for (;;) {
+        input_src *in = input;
+        while (in->p < in->end && (*in->p == ' ' || *in->p == '\t'))
+            in->p++;
         c = pgetc();
         if (c == ' ' || c == '\t')
             continue;
@@ -1118,8 +1183,13 @@ static void lex_token(void) {
         break;
     }
     if (c == '#') {
-        while ((c = pgetc()) != '\n' && c != PEOF)
-            ;
+        do { /* to the newline, a buffer at a time */
+            input_src *in = input;
+            if (in->p < in->end) {
+                const char *nl = memchr(in->p, '\n', (size_t)(in->end - in->p));
+                in->p = nl ? nl : in->end;
+            }
+        } while ((c = pgetc()) != '\n' && c != PEOF);
     }
     tok.word = nullptr;
     tok.kw = KW_NONE;
@@ -1349,6 +1419,14 @@ static void read_heredoc_body(heredoc *h) {
             c = pgetc();
         while (c != '\n' && c != PEOF) {
             sb_putc(&sb, (char)c);
+            /* The rest of the line, as far as the buffer holds it. */
+            input_src *in = input;
+            if (in->p < in->end) {
+                const char *nl = memchr(in->p, '\n', (size_t)(in->end - in->p));
+                const char *e = nl ? nl : in->end;
+                sb_put(&sb, in->p, (size_t)(e - in->p));
+                in->p = e;
+            }
             c = pgetc();
         }
         if (c == '\n')

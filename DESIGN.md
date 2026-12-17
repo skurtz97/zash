@@ -404,6 +404,14 @@ A hand-written lexer and recursive-descent parser produce the tree in
   command substitution (dash has the same rule).
 - Input is a stack of sources (file, string). Commands read from stdin
   are never over-read: see `input.c`.
+- The lexer copies text in runs, not a character at a time. A run of
+  characters that are plain in every mode (all but blanks, the
+  metacharacters, quotes, backslash, `$`, `` ` `` and `}`) goes from the
+  input buffer into the word in one copy; so do single-quoted text,
+  here-document lines, comments and the blanks between words. A run
+  ends at the end of the buffer, and the character-at-a-time loop that
+  handles everything else refills it. This took parsing 1.4 MB of
+  scripts from 110 to 94 million instructions.
 
 ## Expansion
 
