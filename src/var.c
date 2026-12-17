@@ -628,6 +628,17 @@ static const char *get_lineno(void) {
 }
 
 /**
+ * @brief Value of `$FUNC_LINENO`: `$LINENO` counted from the running
+ *        function's definition, which is line 1, and the file's line
+ *        outside any function and in a `.` file.
+ */
+static const char *get_func_lineno(void) {
+    static char buf[16];
+    snprintf(buf, sizeof buf, "%d", cur_lineno - func_lineno_base);
+    return buf;
+}
+
+/**
  * @brief Value of `$PPID`.
  */
 static const char *get_ppid(void) {
@@ -828,6 +839,7 @@ void var_init(char **envp) {
     static char ps4[] = "PS4=+ ";
     static char optind1[] = "OPTIND=1";
     static char lineno[] = "LINENO=";
+    static char func_lineno[] = "FUNC_LINENO=";
     static char ppid[] = "PPID=";
     static char random[] = "RANDOM=";
     static char seconds[] = "SECONDS=";
@@ -886,6 +898,7 @@ void var_init(char **envp) {
         set_default(optind1);
     }
     set_dynamic(lineno, get_lineno);
+    set_dynamic(func_lineno, get_func_lineno);
     set_dynamic(ppid, get_ppid);
     /* Computed when read, so they cost nothing until a script asks. */
     seconds_base = time(nullptr);
