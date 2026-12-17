@@ -43,23 +43,40 @@ On z/OS the job logs in as `ZASHCI`, an account set up only for CI:
    `ZASHCI`, lets it `su -s` to `ZASHTST`, protects `ZASHCI.**`, and
    defines the catalog alias.
 
-2. As a superuser, give `ZASHCI` its home directory, its ssh key and
-   the environment its sessions start with. sshd needs
-   `PermitUserEnvironment yes` to read `~/.ssh/environment`. Copy the
-   PATH and the `_BPXK_*`, `_CEE_RUNOPTS` and `_EDC_*` settings from a
-   developer's `~/.ssh/environment`; they must include git, md5sum and
-   Open XL.
+2. Give `ZASHCI` its home: a zFS of its own, the ssh key, and the
+   environment its sessions start with.
 
-       mkdir -p /u/zashci/.ssh /u/zashci/tmp
-       cp ci-key.pub /u/zashci/.ssh/authorized_keys
-       cp ~developer/.ssh/environment /u/zashci/.ssh/environment
-       chown -R ZASHCI /u/zashci
-       chmod 700 /u/zashci/.ssh
-       chmod 600 /u/zashci/.ssh/*
+   Where `/u` is automounted with `allocuser`, as on cbt, the automounter
+   allocates and mounts `ZASHCI.OMVS.ZFS` at `/u/zashci` the first time
+   `ZASHCI` itself uses the directory. A lookup by anyone else finds
+   nothing. `ZASHCI` cannot log in without a key that would live there,
+   so set the home up through `su -s`. The job defines
+   `BPX.SRV.ZASHCI` for that. Owning the profile grants nothing, so
+   permit the person who looks after the account:
+
+       PERMIT BPX.SRV.ZASHCI CLASS(SURROGAT) ID(ADMIN) ACCESS(READ)
+       SETROPTS RACLIST(SURROGAT) REFRESH
+
+   Without an automounted `/u`, a superuser makes `/u/zashci` and gives
+   it to `ZASHCI` instead.
+
+   sshd needs `PermitUserEnvironment yes` to read `~/.ssh/environment`.
+   Take the PATH and the `_BPXK_*`, `_CEE_RUNOPTS` and `_EDC_*` settings
+   from a developer's `~/.ssh/environment`. They must include git,
+   md5sum and Open XL. The developer copies the file somewhere `ZASHCI`
+   can read it, then:
+
+       su -s ZASHCI -c 'umask 077
+           mkdir -p /u/zashci/.ssh /u/zashci/tmp
+           cp /path/to/environment /u/zashci/.ssh/environment
+           chtag -tc IBM-1047 /u/zashci/.ssh/environment
+           cp /path/to/ci-key.pub /u/zashci/.ssh/authorized_keys
+           chmod 755 /u/zashci/tmp'
 
    The work directory, `~/tmp/zash-ci`, holds a checkout and a build,
-   a few hundred MB at most. It must not be under `/tmp`, which on z/OS
-   is memory.
+   about 50 MB. The automounted zFS starts small and grows when zFS's
+   `aggrgrow` is on. The work directory must not be under `/tmp`, which
+   on z/OS is memory.
 
 ### 2. A key and an ssh directory for the runner
 
@@ -101,8 +118,8 @@ built and tested on z/OS.
            --build-arg RUNNER_SHA256=54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f \
            -t zash-zos-runner ci/zos/runner
 
-2. Get a registration token from the repository's Settings → Actions →
-   Runners → New self-hosted runner. It is good for an hour and is
+2. Get a registration token from the repository's Settings > Actions >
+   Runners > New self-hosted runner. It is good for an hour and is
    needed only the first time: the registration is kept in the
    `zash-zos-runner` volume.
 
@@ -120,8 +137,8 @@ built and tested on z/OS.
    The runner registers with the labels `self-hosted`, `linux` and
    `zos`.
 
-4. Set the repository variable `ZOS_RUNNER` to `true` (Settings →
-   Secrets and variables → Actions → Variables). Until then the z/OS
+4. Set the repository variable `ZOS_RUNNER` to `true` (Settings >
+   Secrets and variables > Actions > Variables). Until then the z/OS
    job is skipped, rather than waiting a day for a runner that is not
    there.
 

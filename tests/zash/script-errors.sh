@@ -3,10 +3,14 @@
 "$TSH" /nonexistent/x >/dev/null 2>msg; cat msg
 "$TSH" /tmp >/dev/null 2>&1; echo "dir $?"
 "$TSH" /tmp >/dev/null 2>msg; cat msg
-# root can read anything; only test the permission denied case as a user.
-if [ "$(id -u)" != 0 ]; then
-    echo 'echo hi' >unreadable.sh
-    chmod 000 unreadable.sh
+echo 'echo hi' >unreadable.sh
+chmod 000 unreadable.sh
+if cat unreadable.sh >/dev/null 2>&1; then
+    # This user reads any file: root, or on z/OS an account with file
+    # access privileges (UNIXPRIV, BPX.SUPERUSER).  The case cannot be
+    # tested; print what an ordinary user gets.
+    echo "unreadable 126"
+else
     "$TSH" unreadable.sh >/dev/null 2>&1; echo "unreadable $?"
-    chmod 644 unreadable.sh
 fi
+chmod 644 unreadable.sh

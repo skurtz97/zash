@@ -96,12 +96,32 @@ jobs:
   mirror:
     name: Mirror to git.abendless.com
     needs: [build-and-test, static-and-formal, sanitizers, fuzz]
+    # Every push to main and every tag.  It used to wait for the variable
+    # MIRROR_SYNC as well, so while that was unset the mirror was skipped
+    # on every push and fell behind without anything showing red.  Now a
+    # missing setting fails the job, by name.
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) &&
-      vars.MIRROR_SYNC == 'true'
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     steps:
+      - name: Check the mirror's secrets are set
+        env:
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          missing=
+          for name in TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET DEPLOY_SSH_KEY DEPLOY_HOST DEPLOY_USER; do
+            [ -n "$(printenv "$name")" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::repository secrets not set:$missing"
+            exit 1
+          fi
+
       - name: Connect to Tailscale
         uses: tailscale/github-action@v3
         with:

@@ -22,7 +22,10 @@
 #   FAIL    failed, and not listed: a regression, or a new test
 #   XPASS   passed, but listed: fixed, so take it out of the list
 # and the run fails only on FAIL or XPASS.  A test listed with the reason
-# "race" fails only some of the time, and either result is accepted.
+# "race" fails only some of the time, and one listed with "perm" passes or
+# fails depending on whether the user can bypass file permissions (root,
+# or on z/OS a developer's privileged account against the unprivileged CI
+# account): either result is accepted for both.
 # KNOWN=/dev/null runs with no list, for another shell or to see every
 # failure.
 #
@@ -73,7 +76,7 @@ export TMPDIR
 cat $known > "$work/list" || exit 2
 sed -e 's/#.*//' -e '/^[[:space:]]*$/d' -e 's/[[:space:]].*//' "$work/list" \
     > "$work/known" || exit 2
-awk '$2 == "race" { print $1 }' "$work/list" > "$work/flaky" || exit 2
+awk '$2 == "race" || $2 == "perm" { print $1 }' "$work/list" > "$work/flaky" || exit 2
 
 # A shell cannot trap a signal that was ignored when it started (POSIX
 # 2.11), and GitHub Actions starts its steps with SIGPIPE ignored, which

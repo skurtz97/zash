@@ -9,7 +9,9 @@
 //* ZASHTST, as they do from a developer's account.  Its data sets
 //* (the tests make ZASHCI.ZASHTEST.*) go in a user catalog, and only
 //* it may use them.  HOME is under /u, not /tmp, which on z/OS is
-//* memory: CI keeps its checkout in ~/tmp/zash-ci.
+//* memory: CI keeps its checkout in ~/tmp/zash-ci.  BPX.SRV.ZASHCI
+//* lets whoever is permitted to it su -s to ZASHCI, to set up its
+//* home (ci/zos/README.md).
 //*
 //RACF     EXEC PGM=IKJEFT01
 //SYSTSPRT DD SYSOUT=*
@@ -19,6 +21,8 @@
  PERMIT BPX.SRV.ZASHTST CLASS(SURROGAT) ID(ZASHCI) ACCESS(READ)
  SETROPTS RACLIST(SURROGAT) REFRESH
  ADDSD 'ZASHCI.**' OWNER(ZASHCI) UACC(NONE)
+ RDEFINE SURROGAT BPX.SRV.ZASHCI UACC(NONE) OWNER(SKURTZ)
+ SETROPTS RACLIST(SURROGAT) REFRESH
  LU ZASHCI OMVS
 /*
 //ALIAS    EXEC PGM=IDCAMS,COND=(4,LT)
