@@ -472,7 +472,6 @@ bool interact_refuse_eof(void) {
 void interact_init(void) {
     if (!opt.vi)
         opt.emacs = true;
-    opt.histexpand = true; /* as in bash; set +H turns it off */
 }
 
 /** @brief Leave the interactive layer: save the history. */

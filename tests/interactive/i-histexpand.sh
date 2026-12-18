@@ -22,7 +22,11 @@ send echo \!\!\r
 expect !!
 send echo !nosuch\r
 expect event not found
+send echo !:foo\r
+expect bad word specifier
 send ^zzz^y\r
+expect substitution failed
+send ^noend\r
 expect substitution failed
 send  echo hidden\r
 expect hidden
@@ -31,5 +35,14 @@ send echo !!\r
 expect !!
 send fc -l\r
 expect set +H
+send exit\r
+END
+# +H on the command line disables history expansion from startup.
+PS1='$ ' ENV='' HISTFILE='' \
+    "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" +H <<'END'
+send echo hi\r
+expect hi
+send echo !!\r
+expect !!
 send exit\r
 END

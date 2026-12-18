@@ -49,7 +49,8 @@ static const struct {
 #undef OPTION_ROW
 };
 
-static bool monitor_given; /**< -m or +m appeared on the command line */
+static bool monitor_given;    /**< -m or +m appeared on the command line */
+static bool histexpand_given; /**< -H or +H appeared on the command line */
 
 /**
  * @brief Give up the privileges a set-ID shell was started with.
@@ -97,6 +98,8 @@ static void option_changed(const bool *value, bool on) {
         opt.vi = false;
     } else if (value == &opt.monitor && startup) {
         monitor_given = true;
+    } else if (value == &opt.histexpand && startup) {
+        histexpand_given = true;
     } else if (value == &opt.privileged && !on && !startup && sys_setid()) {
         drop_privileges();
     }
@@ -505,8 +508,11 @@ int main(int argc, char **argv) {
     if (opt.interactive && !monitor_given)
         opt.monitor = true; /* job control is the interactive default */
     jc_sync();
-    if (opt.interactive)
+    if (opt.interactive) {
+        if (!histexpand_given)
+            opt.histexpand = true; /* as in bash; set +H turns it off */
         interact_init();
+    }
     /*
      * A login shell reads the profiles, but not when it was started set-ID,
      * even after giving the privileges up (POSIX, and as bash): a set-ID

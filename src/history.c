@@ -184,6 +184,8 @@ static int hist_open(const char *path, int flags, mode_t mode) {
         if (errno != ENOENT || !(flags & O_CREAT))
             return -1;
         flags |= O_EXCL;
+    } else {
+        flags &= ~O_CREAT;
     }
     int fd = sys_open(path, flags, mode);
     if (fd < 0)
@@ -726,8 +728,12 @@ static bool hx_word_range(strbuf *out, const char *entry, const char *s,
             lo = 0;
             while (isdigit((unsigned char)*p) && lo < 100000)
                 lo = lo * 10 + (*p++ - '0');
-        } else {
+        } else if (*p == '-') {
             lo = 0; /* x-y with x left out */
+        } else {
+            lo = -1;
+            if (*p && *p != '\n' && *p != '\r')
+                p++;
         }
         hi = lo;
         if (*p == '-') {
@@ -769,8 +775,14 @@ static int hx_quick(const char *s, size_t len, strbuf *out) {
     const char *end = s + len;
     const char *old = s + 1;
     const char *sep = memchr(old, '^', (size_t)(end - old));
-    const char *nw = sep ? sep + 1 : end;
-    const char *nend = sep ? memchr(nw, '^', (size_t)(end - nw)) : nullptr;
+    if (!sep) {
+        while (end > s && (end[-1] == '\n' || end[-1] == '\r'))
+            end--;
+        sh_warn("%.*s: substitution failed", (int)(end - s), s);
+        return -1;
+    }
+    const char *nw = sep + 1;
+    const char *nend = memchr(nw, '^', (size_t)(end - nw));
     const char *rest = nend ? nend + 1 : end;
     if (!nend) {
         nend = end;
@@ -778,9 +790,11 @@ static int hx_quick(const char *s, size_t len, strbuf *out) {
             nend--;
         rest = nend;
     }
-    size_t ol = (size_t)((sep ? sep : end) - old);
+    size_t ol = (size_t)(sep - old);
     if (!hist_n || !ol) {
-        sh_warn("%.*s: event not found", (int)len, s);
+        while (end > s && (end[-1] == '\n' || end[-1] == '\r'))
+            end--;
+        sh_warn("%.*s: event not found", (int)(end - s), s);
         return -1;
     }
     const char *prev = hist[hist_n - 1];
@@ -849,7 +863,7 @@ int hist_expand(const char *line, size_t len, strbuf *out) {
             return -1;
         bool implicit = strchr("$^*:", line[i + 1]) != nullptr;
         const char *p = end;
-        if (implicit || (*p == ':' && strchr("0123456789^$*-", p[1]))) {
+        if (implicit || (*p == ':' && p[1] && strchr("0123456789^$*-", p[1]))) {
             if (*p == ':')
                 p++;
             if (!hx_word_range(out, entry, p, &end))
