@@ -928,11 +928,6 @@ static void interrupted(void) {
 }
 
 /**
- * @brief Carry out one editing key.
- * @param k The key.
- * @return true if the line is to be accepted.
- */
-/**
  * @brief Insert pasted text, up to the terminal's ESC [201~.
  *
  * Every byte goes in as it is, a newline included, so that nothing runs
@@ -945,6 +940,7 @@ static void paste(void) {
     char buf[256];
     size_t n = 0;
     size_t matched = 0;
+    bool prev_cr = false;
     for (;;) {
         int c = read_byte();
         if (c < 0)
@@ -955,6 +951,8 @@ static void paste(void) {
             continue;
         }
         /* A partial end mark was text after all. */
+        if (matched)
+            prev_cr = false;
         for (size_t i = 0; i < matched; i++) {
             if (n == sizeof buf) {
                 insert(buf, n);
@@ -965,10 +963,15 @@ static void paste(void) {
         matched = (char)c == endmark[0] ? 1 : 0;
         if (matched)
             continue;
-        if (c == '\r')
+        if (c == '\r') {
             c = '\n';
-        else if (c == '\n' && n && buf[n - 1] == '\n')
+            prev_cr = true;
+        } else if (c == '\n' && prev_cr) {
+            prev_cr = false;
             continue; /* the \n of a pasted \r\n */
+        } else {
+            prev_cr = false;
+        }
         if (n == sizeof buf) {
             insert(buf, n);
             n = 0;
@@ -992,6 +995,7 @@ static bool edit_in_editor(void) {
     raw_off();
     alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
     parser_save(pstate);
+    int saved_status = exitstatus;
     jmploc jl;
     jmploc *prev = exc_handler;
     char *volatile text = nullptr;
@@ -1006,6 +1010,7 @@ static bool edit_in_editor(void) {
     parser_restore(pstate);
     if (caught == EXC_EXIT)
         exc_raise(EXC_EXIT);
+    exitstatus = saved_status;
     raw_on();
     if (!text)
         return false;
@@ -1014,6 +1019,11 @@ static bool edit_in_editor(void) {
     return true;
 }
 
+/**
+ * @brief Carry out one editing key.
+ * @param k The key.
+ * @return true if the line is to be accepted.
+ */
 static bool edit_key(int k) {
     if (k != '\t')
         pager_clear();
