@@ -29,7 +29,7 @@ set -eu
 host=${ZOS_HOST:-zos-ci}
 dir=${ZOS_DIR:-tmp/zash-ci}
 limit=${ZOS_TIMEOUT:-60}
-case $dir in /* | *..* | *\'* | '') echo "run.sh: ZOS_DIR must be a plain path under home" >&2; exit 2 ;; esac
+case $dir in /* | *..* | '' | *[!A-Za-z0-9._/-]*) echo "run.sh: ZOS_DIR must be a plain path under home" >&2; exit 2 ;; esac
 
 here=$(mktemp -d)
 ctl=$here/ssh
@@ -175,8 +175,8 @@ fi
 # What failed, from the logs: the FAIL lines with a few lines of diff.
 zos "cd '$dir' && for f in build check conform; do
         [ -f \$f.log ] || continue
-        grep -n -A8 -E '^(FAIL|XPASS) |error' \$f.log | head -80 |
-            sed \"s/^/\$f: /\"
+        awk '/^(FAIL|XPASS) |error/{n=9} n>0{print NR\":\"\$0; n--}' \$f.log |
+            head -80 | sed \"s/^/\$f: /\"
      done" >&2 || :
 
 if [ -n "${ZOS_LOGS:-}" ]; then
