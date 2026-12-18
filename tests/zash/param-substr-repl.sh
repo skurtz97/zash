@@ -32,3 +32,13 @@ echo "${!-none}|${!+set}|"
 : &
 [ "${!?}" = "$!" ] && [ "${!-x}" = "$!" ] && echo "bang=${!+set}"
 wait
+# Leading slash pattern, empty-string wildcard match, ternary offset,
+# empty $@ slice, negative $@ length, and unparser round-trip of / and }.
+v="a/b/c"; echo "${v////X}|${v///}|${v///b/Y}"
+v=""; echo "${v/*/X}|${v//*/X}|${v/a/X}"
+v="abcdef"; echo "${v:(1?2:3)}|${v:(0?1:2):2}"
+set --; echo "empty-at:${@:0:0}"
+set -- a b c; (echo "${@:1:-1}") 2>/dev/null || echo neg-at=$?
+f() { echo ${v/\//X} "${v/'/'/X}" ${v/a\}b/X}; }
+eval "$(typeset -f f)"
+v='a/b a}b'; f

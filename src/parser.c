@@ -454,6 +454,14 @@ static void parse_replace(param *pm, lex_mode mode, bool q) {
         unget(c);
     pbuild ab;
     pb_init(&ab);
+    if (pm->op == PS_REPLALL) {
+        /* `${v////X}` and `${v///}`: a leading slash is the pattern. */
+        int c2 = pgetc_bnl();
+        if (c2 == '/')
+            pb_lit(&ab, '/', false);
+        else
+            unget(c2);
+    }
     int end = read_parts_to(&ab, mode, false, '/');
     pb_flush(&ab);
     pm->arg = ab.head;
@@ -914,7 +922,7 @@ static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
         if (pb_run(b, litq, stop))
             continue;
         int c = pgetc();
-        if (c == stop && c != 0)
+        if (c == stop && c != 0 && depth == 0)
             return c;
         switch (c) {
         case PEOF:
@@ -964,7 +972,7 @@ static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
                 return c;
             break;
         case '(':
-            if (mode == M_ARITH) {
+            if (mode == M_ARITH || stop == ':') {
                 depth++;
             } else if (mode == M_WORD &&
                        (depth > 0 ||
@@ -982,6 +990,8 @@ static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
                         syntax_error("missing '))'");
                     return c;
                 }
+                depth--;
+            } else if (stop == ':' && depth > 0) {
                 depth--;
             } else if (mode == M_WORD && depth > 0) {
                 depth--;
