@@ -353,15 +353,20 @@ int builtin_printf(int argc, char **argv) {
         int status = printf_run(argv[i], argv + i + 1);
         output mem = out1;
         out1 = saved;
+        const char *val =
+            arena_strndup(&scratch, mem.buf ? mem.buf : "", mem.len);
+        free(mem.buf);
         /* Standing in for a subshell or a pipeline stage (run_pure()), the
-         * assignment is lost, as it would be in the child. */
+         * assignment is lost, as it would be in the child, while readonly
+         * and integer-arithmetic errors still fire. */
         if (pure_subshell) {
-            free(mem.buf);
+            varscope vs;
+            scope_push(&vs, true, false);
+            var_set_n(var, strlen(var), val, 0);
+            scope_pop();
             return status;
         }
-        var_set_n(var, strlen(var),
-                  arena_strndup(&scratch, mem.buf ? mem.buf : "", mem.len), 0);
-        free(mem.buf);
+        var_set_n(var, strlen(var), val, 0);
         return status;
     }
     return printf_run(argv[i], argv + i + 1);

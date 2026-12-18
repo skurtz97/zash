@@ -16,4 +16,10 @@ l=42
 after=[unset]
 conv=1 n=[0]
 c=[a\cb]
+SCRIPT: line 17: r: is read only
+pure-ro=2 r=1
+SCRIPT: line 18: r: is read only
+pure-cmdsub=2 r=1
+SCRIPT: line 19: arithmetic: division by zero: "1/0"
+pure-int=2 iv=0
 [status 0]
