@@ -184,6 +184,14 @@ WEAK int run_input(unsigned flags) {
     return 0;
 }
 
+WEAK void scope_push(varscope *s, bool capture, bool is_func) {
+    (void)s;
+    (void)capture;
+    (void)is_func;
+}
+
+WEAK void scope_pop(void) {}
+
 WEAK void scope_unwind(varscope *to) {
     (void)to;
 }
