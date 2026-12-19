@@ -144,6 +144,7 @@ make                 # default release build: ./zash, ./zashcheck, ./zashfmt
 make zos             # z/OS release build: 64-bit ASCII ./zash
 make zos-check       # z/OS: functional tests only, no sanitizers
 make zos-heapcheck   # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
+make zos-storage     # z/OS: heap and stack use, from LE's storage report
 make zos-lint        # z/OS code paths compiled on Linux, against shims
 make mvs-paths-linux-asan  # Linux: the suite with the z/OS code paths
                            # compiled in, under ASan and UBSan
@@ -554,9 +555,8 @@ set +o pipetag
 
 Linux is feature-complete for the first release (see [Status](#status)).
 What is left is on z/OS: publishing the zopen port, building the RPM
-there, `zashcheck` diagnostics for tagged and untagged pipes, and a
-recorded storage baseline. [DESIGN.md](DESIGN.md#roadmap) has the detail
-and the open questions, and
+there, and `zashcheck` diagnostics for tagged and untagged pipes.
+[DESIGN.md](DESIGN.md#roadmap) has the detail and the open questions, and
 [what was declined](DESIGN.md#deferred-or-declined) and why.
 
 ## License

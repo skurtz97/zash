@@ -217,7 +217,7 @@ other two modes Open XL spells, `-m32` (32-bit XPLINK) and `-m32n`
 ruled out by the assembler probe: no C run-time, and it starts in 0.8 ms
 at 31 bits *and* at 64 bits (see [Is it the address mode or the
 C runtime?](#is-it-the-address-mode-or-the-c-runtime)). zash's own
-storage is too small to matter: LE reports 50 KB of user heap, 94 KB of
+storage is too small to matter: LE reports 76 KB of user heap, 94 KB of
 library heap and 1 MB of stack for `zash -c :`, so a fork has almost
 nothing to copy.
 
@@ -647,16 +647,33 @@ assembler CSECT left to check, so the listing should show one member and
 ### What storage does the program actually use?
 
 This is the input to fork cost, and the reason a big shell forks more
-slowly than a small one:
+slowly than a small one. On z/OS:
 
 ```sh
-_CEE_RUNOPTS='RPTSTG(ON)' ./zash -c : 2>rpt.txt
-_CEE_RUNOPTS='RPTOPTS(ON)' ./zash -c : 2>opts.txt
+make zos-storage
 ```
 
-RPTSTG reports heap and stack use per enclave; RPTOPTS reports every
-run-time option, its value, and where it was set. Both go to the message
-file, stderr by default.
+`storage.sh` runs each workload under `RPTOPTS(ON)` and `RPTSTG(ON)`,
+prints a line for it, and keeps Language Environment's whole reports in
+`build/storage`: heap and stack use, and every run-time option with its
+value and where it was set.
+
+The baseline, in bytes, from z/OS 3.1 at `d88a18f` (2026-12-19). Two runs
+agreed in every figure, so a difference from this table is a change in
+zash, the compiler or the C run-time, not noise.
+
+| workload | user heap | library heap | stack | segments | gets | frees |
+| --- | --- | --- | --- | --- | --- | --- |
+| startup (`-c :`) | 77,600 | 96,608 | 1M | 0 | 77 | 4 |
+| `loop` | 81,984 | 96,608 | 1M | 0 | 400,084 | 400,006 |
+| `functions` | 86,272 | 97,760 | 1M | 0 | 120,226 | 120,143 |
+| `recurse` | 98,464 | 131,744 | 1M | 0 | 2,084 | 2,005 |
+| `strings` | 82,240 | 96,608 | 1M | 0 | 360,090 | 360,007 |
+| `heredoc` | 82,240 | 96,608 | 1M | 0 | 36,090 | 36,007 |
+| `readloop` | 84,352 | 97,184 | 1M | 0 | 320,107 | 320,020 |
+
+`HEAPCHK` is off here because it adds storage of its own;
+`make zos-leakcheck` is the run for it.
 
 ### Where is the shell spending CPU?
 

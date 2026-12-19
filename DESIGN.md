@@ -1252,9 +1252,6 @@ what was turned down is under
    (2026-12-18).
 3. **Pipe tags in `zashcheck`.** Diagnostics for scripts that depend on
    whether a pipe is tagged.
-4. **A storage baseline.** Record what Language Environment reports for
-   zash under `RPTOPTS(ON)` and `HEAPCHK(ON)`, to compare later releases
-   with.
 
 [docs/mvs-redirection.md](docs/mvs-redirection.md) lists what data set
 redirection does not do yet.
