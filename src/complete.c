@@ -189,6 +189,8 @@ static csi_cache cat_cache;
 
 /** @brief Release the cached CSI catalog results. */
 void complete_cache_clear(void) {
+    if (!SYS_MVS)
+        return;
     for (int i = 0; i < cat_cache.count; i++)
         free(cat_cache.names[i]);
     free(cat_cache.names);
@@ -501,6 +503,7 @@ static size_t ncspecs;
 static size_t capcspecs;
 static bool cspecs_inited;
 
+/** The Z Open Automation Utilities, which take data set names. */
 static const char *const zoau_default_cmds[] = {
     "dcat", "dcp", "ddiff", "decho",  "dgrep",  "dhead", "dinfo", "dls",
     "dmv",  "drm", "dtail", "dtouch", "dunzip", "dzip",  "jsub",
@@ -531,7 +534,7 @@ static void compspec_init(void) {
     if (cspecs_inited)
         return;
     cspecs_inited = true;
-    for (size_t i = 0; i < ARRAY_LEN(zoau_default_cmds); i++)
+    for (size_t i = 0; SYS_MVS && i < ARRAY_LEN(zoau_default_cmds); i++)
         compspec_set(zoau_default_cmds[i], CA_DSN, nullptr);
 }
 
@@ -556,21 +559,32 @@ static void compspec_remove(const char *cmd) {
     }
 }
 
+/** @brief What `complete -A` takes. */
+static const struct {
+    const char *name;
+    comp_action action;
+    bool mvs; /**< asks the catalog or the DD list, so z/OS only */
+} actions[] = {
+    {"dsn", CA_DSN, true},    {"dd", CA_DD, true},
+    {"file", CA_FILE, false}, {"command", CA_COMMAND, false},
+    {"var", CA_VAR, false},
+};
+
 static const char *action_name(comp_action a) {
-    switch (a) {
-    case CA_DSN:
-        return "dsn";
-    case CA_DD:
-        return "dd";
-    case CA_FILE:
-        return "file";
-    case CA_COMMAND:
-        return "command";
-    case CA_VAR:
-        return "var";
-    default:
-        return "";
+    for (size_t i = 0; i < ARRAY_LEN(actions); i++) {
+        if (actions[i].action == a)
+            return actions[i].name;
     }
+    return "";
+}
+
+/** @brief The action of that name, or CA_NONE. */
+static comp_action action_find(const char *name) {
+    for (size_t i = 0; i < ARRAY_LEN(actions); i++) {
+        if ((SYS_MVS || !actions[i].mvs) && !strcmp(actions[i].name, name))
+            return actions[i].action;
+    }
+    return CA_NONE;
 }
 
 static void compspec_print_one(const compspec *cs) {
@@ -609,32 +623,23 @@ int builtin_complete(int argc, char **argv) {
             remove = true;
         } else if (!strcmp(argv[i], "-W")) {
             if (++i >= argc) {
-                out_printf(&out2, "complete: -W requires an argument\n");
+                sh_warn("complete: -W requires an argument");
                 return 2;
             }
             act = CA_WORDLIST;
             words = argv[i];
         } else if (!strcmp(argv[i], "-A")) {
             if (++i >= argc) {
-                out_printf(&out2, "complete: -A requires an action\n");
+                sh_warn("complete: -A requires an action");
                 return 2;
             }
-            if (!strcmp(argv[i], "dsn")) {
-                act = CA_DSN;
-            } else if (!strcmp(argv[i], "dd")) {
-                act = CA_DD;
-            } else if (!strcmp(argv[i], "file")) {
-                act = CA_FILE;
-            } else if (!strcmp(argv[i], "command")) {
-                act = CA_COMMAND;
-            } else if (!strcmp(argv[i], "var")) {
-                act = CA_VAR;
-            } else {
-                out_printf(&out2, "complete: unknown action '%s'\n", argv[i]);
+            act = action_find(argv[i]);
+            if (act == CA_NONE) {
+                sh_warn("complete: unknown action '%s'", argv[i]);
                 return 2;
             }
         } else {
-            out_printf(&out2, "complete: unknown option '%s'\n", argv[i]);
+            sh_warn("complete: unknown option '%s'", argv[i]);
             return 2;
         }
     }
@@ -669,13 +674,35 @@ int builtin_complete(int argc, char **argv) {
         return 0;
     }
     if (act == CA_NONE || i >= argc) {
-        out_printf(&out2, "usage: complete [-p | -r | -W words | -A action] "
-                          "[cmd ...]\n");
+        sh_warn("usage: complete [-p | -r | -W words | -A action] [cmd ...]");
         return 2;
     }
     for (; i < argc; i++)
         compspec_set(argv[i], act, words);
     return 0;
+}
+
+/** @brief Complete a bare data set or DD name, for `-A dsn` and `-A dd`. */
+static bool apply_mvs_spec(const compspec *cs, candidates *c, const char *w,
+                           bool *mvs_out, bool *truncated, bool *dsn_out) {
+    bool dsn = cs->action == CA_DSN;
+    /* Options or UNIX paths still fall back to normal file completion. */
+    if (dsn && (w[0] == '-' || strchr(w, '/')))
+        return false;
+    char up[MVS_DSN_MAX + 24] = {};
+    size_t len = strlen(w);
+    if (len >= (dsn ? sizeof up : 16))
+        return true;
+    for (size_t i = 0; i <= len; i++)
+        up[i] = (char)toupper((unsigned char)w[i]);
+    if (dsn) {
+        add_mvs_dsn(c, up, "", "", truncated, dsn_out);
+        *mvs_out = true;
+        return true;
+    }
+    mvs_ctx x = {.c = c, .head = "", .tail = "", .prefix = up, .plen = len};
+    (void)sys_dd_names(mvs_add, &x);
+    return true;
 }
 
 /** @brief Apply a registered compspec to the current argument word. */
@@ -684,31 +711,9 @@ static bool apply_compspec(const compspec *cs, candidates *c, const char *w,
     if (!cs)
         return false;
     switch (cs->action) {
-    case CA_DSN: {
-        /* Options or UNIX paths still fall back to normal file completion. */
-        if (w[0] == '-' || strchr(w, '/'))
-            return false;
-        char up[MVS_DSN_MAX + 24] = {0};
-        size_t len = strlen(w);
-        if (len >= sizeof up)
-            return true;
-        for (size_t i = 0; i <= len; i++)
-            up[i] = (char)toupper((unsigned char)w[i]);
-        add_mvs_dsn(c, up, "", "", truncated, dsn_out);
-        *mvs_out = true;
-        return true;
-    }
-    case CA_DD: {
-        char up[16] = {0};
-        size_t len = strlen(w);
-        if (len >= sizeof up)
-            return true;
-        for (size_t i = 0; i <= len; i++)
-            up[i] = (char)toupper((unsigned char)w[i]);
-        mvs_ctx x = {.c = c, .head = "", .tail = "", .prefix = up, .plen = len};
-        (void)sys_dd_names(mvs_add, &x);
-        return true;
-    }
+    case CA_DSN:
+    case CA_DD:
+        return SYS_MVS && apply_mvs_spec(cs, c, w, mvs_out, truncated, dsn_out);
     case CA_COMMAND:
         add_commands(c, w);
         return true;
@@ -813,8 +818,9 @@ void complete_line(const char *line, size_t cursor, completion *out) {
     bool mvs_dsn = false;
     const char *slash = strrchr(w, '/');
     /* Inside a quote only if it opened the word: "//'SYS1.MA, not //'SY. */
-    bool mvs = w[0] == '/' && w[1] == '/' && (!quote || word_quoted) &&
-               quote != '\'' && add_mvs(&c, w, &truncated, &mvs_dsn);
+    bool mvs = SYS_MVS && w[0] == '/' && w[1] == '/' &&
+               (!quote || word_quoted) && quote != '\'' &&
+               add_mvs(&c, w, &truncated, &mvs_dsn);
     if (mvs) {
         /* candidates added */
     } else if (w[0] == '$' && !slash) {
@@ -844,7 +850,7 @@ void complete_line(const char *line, size_t cursor, completion *out) {
     }
     if (c.count) {
         qsort(c.list, (size_t)c.count, sizeof *c.list,
-              mvs_dsn ? cmp_mvs_dsn : sh_cmp_str);
+              SYS_MVS && mvs_dsn ? cmp_mvs_dsn : sh_cmp_str);
         int k = 1; /* drop duplicates (a builtin that is also in PATH) */
         for (int i = 1; i < c.count; i++) {
             if (strcmp(c.list[i], c.list[k - 1]))
