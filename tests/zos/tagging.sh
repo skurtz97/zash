@@ -52,6 +52,11 @@ tag keep
 # external writer: the tag is the writer's CCSID (cat is EBCDIC)
 _TAG_REDIR_OUT=TXT cat plain >t2
 ls -T t2 | awk '{ print $1, $2 }'
+# lower case, as zopen's set-up exports it and /bin/sh accepts it
+_TAG_REDIR_OUT=txt echo text >t3
+tag t3
+_TAG_REDIR_OUT=bin echo text >b3
+tag b3
 
 echo "-- _TAG_REDIR_ERR"
 _TAG_REDIR_ERR=TXT ls /nonexistent 2>e1

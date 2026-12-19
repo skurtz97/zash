@@ -6,6 +6,8 @@ m self T=off
 after: build default
 t IBM-037 T=on
 t IBM-1047
+t self T=on
+m self T=off
 -- _TAG_REDIR_ERR
 t T=on
 -- exported reaches a child shell

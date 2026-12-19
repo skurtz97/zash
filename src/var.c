@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -753,11 +754,13 @@ static const char *get_underscore(void) {
  */
 /**
  * @brief Decode the value of a `_TAG_REDIR_*` variable.
+ *
+ * In either case, as /bin/sh takes it: zopen's set-up exports `txt`.
  */
 tag_mode tag_value(const char *v) {
-    if (v && !strcmp(v, "TXT"))
+    if (v && !strcasecmp(v, "TXT"))
         return TAG_TXT;
-    if (v && !strcmp(v, "BIN"))
+    if (v && !strcasecmp(v, "BIN"))
         return TAG_BIN;
     return TAG_UNSET;
 }

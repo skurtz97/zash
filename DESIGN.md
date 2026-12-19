@@ -650,7 +650,7 @@ shell needs to work beside EBCDIC programs.
 | Situation | Behaviour (ASCII build) |
 | --- | --- |
 | `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | new or empty target: tagged IBM-1047 text, the shell's writes converted; target with data: tag left alone, writes still converted |
-| `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN`, untagged empty target on fd 1 / 2 | deferred tag, text flag on / off |
+| `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN` (either case), untagged empty target on fd 1 / 2 | deferred tag, text flag on / off |
 | target already tagged, or has data, or is a device | left alone |
 | `_TAG_REDIR_IN=TXT`, tagged input on fd 0 | `F_CONTROL_CVT` `SETCVTON` from the tag |
 | `_TAG_REDIR_IN=BIN` | `SETCVTOFF` |
