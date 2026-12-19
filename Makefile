@@ -40,6 +40,7 @@
 #   make zos-heapcheck    z/OS: the same tests twice, under LE HEAPCHK
 #                         and then under LE HEAPZONES
 #   make zos-leakcheck    z/OS: the same tests, LE leak reports into build/leaks
+#   make zos-storage      z/OS: heap and stack use, from LE's storage report
 #   make zos-lint         compile the z/OS code paths on Linux, shim headers
 #   make mvs-paths-linux-asan
 #                         Linux: the suite with the z/OS (SYS_MVS) code
@@ -637,6 +638,14 @@ zos-leakcheck: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 	@echo "reports in build/leaks: $$(ls build/leaks | wc -l)"
 
+# What storage the shell uses, from Language Environment's own report: one
+# line per workload here, the whole reports in build/storage.  The numbers
+# to compare with are in bench/README.md.
+#
+#   make zos-storage
+zos-storage: zos
+	sh bench/storage.sh ./zash build/storage
+
 asan: zash-asan zashcheck-asan zashfmt-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP='perf/startup' \
 	    ZASHCHECK=$$(pwd)/zashcheck-asan ZASHFMT=$$(pwd)/zashfmt-asan \
@@ -962,7 +971,7 @@ clean:
 
 .PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install dist rpm clean \
-        zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-debug \
+        zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
         zos-dump-live
