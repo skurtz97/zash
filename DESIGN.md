@@ -150,12 +150,13 @@ One directory, one module per file, each with a narrow header.
 | `trap.c` | signals, `trap`, `kill` |
 | `builtin.c`, `test.c`, `printf.c` | POSIX builtins |
 | `builtin_ext.c` | `print`, `whence`, `typeset`, `let`, `setvar`, `ulimit` |
+| `builtin_zos.c` | `tag`, `alloc`, `free`, `withdd`, `steplib` (z/OS and simulated-MVS test builds only) |
 | `interact.c`, `interact.h` | prompts and reading lines from a terminal |
 | `history.c` | history list, `HISTFILE`, `fc` |
 | `edit_builtin.c` | the built-in emacs-style line editor |
 | `complete.c` | completion candidates for the built-in editor |
-| `mvsfmt.c`, `mvsfmt.h` | big-endian decoders for IGGCSI00, PDS directories, TIOT, and EBCDIC/ASCII helpers |
-| `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O) |
+| `mvsfmt.c`, `mvsfmt.h` | big-endian decoders for IGGCSI00, PDS directories, TIOT, and EBCDIC/ASCII helpers (z/OS, simulated-MVS test, and tool builds only) |
+| `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O); Linux MVS test simulator lives in `tests/tools/mvs_sim.c` |
 | `zos_os31.S` | `RMODE 31` HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
 | `main.c` | startup, options, exit |
 | `zashcheck.c` | the portability checker, a separate program ([zashcheck](#zashcheck)) |
@@ -616,11 +617,14 @@ each case above and compares it with what zash did before.
 - System facts from control blocks, the catalog, PDS directories, the
   TIOT and BPXWDYN (below).
 
-`sys_posix.c` has the same interface. Its tagging calls are no-ops, and
-its MVS calls work against a stand-in catalog file so the code above
-them can be tested (see [Checking z/OS code off z/OS](#checking-zos-code-off-zos)).
-Code outside `sys_*.c` tests `SYS_MVS`, a compile-time 0 or 1, so the
-Linux build compiles the z/OS-only branches away entirely.
+`sys_posix.c` has the same POSIX interface, with none of the z/OS code.
+The Linux test build (`make mvs-paths-linux-asan`) links `builtin_zos.c`,
+`mvsfmt.c`, and `tests/tools/mvs_sim.c` to stand in for the MVS services so
+the code above them can be tested (see [Checking z/OS code off
+z/OS](#checking-zos-code-off-zos)). Code outside `sys_*.c` guards
+z/OS-only calls with `SYS_MVS` (a compile-time 0 or 1) or `MVS_PATH()`, so
+the Linux build compiles those branches away entirely, and
+`ci/check-platform.sh` verifies that `./zash` holds no z/OS symbols.
 
 It compiles and runs on z/OS. `make` (the default release build on z/OS) builds
 64-bit XPLINK ASCII `./zash`, `./zashcheck` (`tools/zashcheck.c`), and

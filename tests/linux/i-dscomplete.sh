@@ -1,7 +1,8 @@
 # Interactive: completion of MVS names (data sets, members, DD names).
-# Off z/OS the catalog is a stand-in (ZASH_TEST_CATALOG, see sys_posix.c)
+# Off z/OS the catalog is a stand-in (ZASH_TEST_CATALOG, see tests/tools/mvs_sim.c)
 # that is turned into real CSI work areas, PDS directory blocks and TIOT
 # entries, so this drives the same decoding the z/OS build uses.
+[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: make mvs-paths-linux-asan
 [ -x "${PTYDRIVE:-}" ] || command -v python3 >/dev/null 2>&1 || exit 77
 {
     echo "X SYS1"

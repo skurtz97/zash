@@ -1,0 +1,19 @@
+complete -W 'start stop reload' myservice
+complete -A file myfile
+complete -A command mycmd
+complete -A var myvar
+complete -W 'start stop' myservice
+removed=1
+complete -A file myfile
+others stay=0
+none=0
+SCRIPT: line 14: complete: unknown action 'nosuch'
+bad action=2
+SCRIPT: line 15: complete: -A requires an action
+no action=2
+SCRIPT: line 16: complete: -W requires an argument
+no words=2
+SCRIPT: line 17: complete: unknown option '-Z'
+bad option=2
+no command=2
+[status 0]

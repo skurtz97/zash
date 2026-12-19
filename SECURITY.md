@@ -99,8 +99,10 @@ defenses are implemented and verified in the codebase:
 ## Verification
 
 - **Linux:** `make check`, `make asan` (ASan + UBSan + LeakSanitizer),
-  `make zos-lint` (compiles `src/sys_zos.c` and all `src/*.c` with
-  `-DZASH_LINT_MVS`), `clang-format`, and `clang-tidy`.
+  `make mvs-paths-linux-asan` (simulated-MVS build under ASan + UBSan +
+  LSan), `make zos-lint` (compiles `src/sys_zos.c` and all `src/*.c` with
+  `-DZASH_LINT_MVS`), `sh ci/check-platform.sh ./zash`, `clang-format`, and
+  `clang-tidy`.
 - **z/OS:** Native `ibm-clang -m64` build, `make check` (including
   `tests/zos/`), and Language Environment heap checking (`RPTOPTS(ON)
   HEAPCHK(ON)` via `make zos-heapcheck`).

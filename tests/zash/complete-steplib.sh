@@ -1,14 +1,12 @@
-# Tests for complete builtin (with ZOAU defaults), steplib, and withdd.
+# The complete builtin's data set actions and ZOAU defaults, steplib and
+# withdd.  The rest of complete is in complete-builtin.sh.
+[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: make mvs-paths-linux-asan
 Z=${TSH:-$TESTS/../zash}
 
 # 1. Built-in ZOAU dataset completions
 complete -p dcp dls dgrep
-complete -W "start stop reload" myservice
 complete -A dd myddtool
-complete -p myservice myddtool
-complete -r myservice
-complete -p myservice
-echo "removed=$?"
+complete -p myddtool
 
 # 2. steplib builtin: inspect, check NONE, scoped execution
 unset STEPLIB

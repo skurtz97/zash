@@ -25,6 +25,9 @@ jobs:
       - name: Build (C23, warnings clean)
         run: make CC="$CC"
 
+      - name: Verify Linux binary holds no z/OS code
+        run: sh ci/check-platform.sh ./zash
+
       - name: Check that z/OS can check out every file
         run: sh ci/check-attributes.sh
 

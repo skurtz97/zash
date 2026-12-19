@@ -188,6 +188,19 @@ int call_function(func *fn, int argc, char **argv, unsigned flags);
 /* ---- redirection (redir.c) ------------------------------------------- */
 
 /**
+ * @brief The data sets a command's redirections write.
+ *
+ * Each is staged in a file and written when the command has ended
+ * (sys_mvs_open_out()).  Only z/OS ever has any.
+ */
+typedef struct mvs_outs {
+    void **v; /**< handles for sys_mvs_close_out() */
+    int n;
+} mvs_outs;
+
+[[nodiscard]] bool mvs_outs_finish(mvs_outs *o, bool commit);
+
+/**
  * @brief The descriptors a redir_push() replaced, for redir_pop().
  */
 typedef struct redirsave {
@@ -198,8 +211,7 @@ typedef struct redirsave {
         int copy; /**< where the old descriptor was moved; -1 if it was closed
                    */
     } *e;
-    void **mvs_outs; /**< staged MVS output handles, nullptr for Unix paths */
-    int nmvs_outs;
+    mvs_outs outs;
     bool stdin_set; /**< the list redirects descriptor 0, even onto itself */
 } redirsave;
 
@@ -223,8 +235,7 @@ typedef struct fdplan {
     int map[SYS_NFD];
     int *temps; /**< descriptors opened for the plan, to close afterwards */
     int ntemps;
-    void **mvs_outs; /**< staged MVS output handles, nullptr for Unix paths */
-    int nmvs_outs;
+    mvs_outs outs;
 } fdplan;
 
 void plan_init(fdplan *p, int in, int out);

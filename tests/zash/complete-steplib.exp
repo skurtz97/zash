@@ -1,9 +1,7 @@
 complete -A dsn dcp
 complete -A dsn dls
 complete -A dsn dgrep
-complete -W 'start stop reload' myservice
 complete -A dd myddtool
-removed=1
 (unset)
 ORIG.LOADLIB
 inner=NONE

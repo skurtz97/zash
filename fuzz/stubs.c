@@ -56,58 +56,40 @@ WEAK unsigned long commands_run;
 WEAK long stat_forks;
 WEAK long stat_spawns;
 
-WEAK intmax_t arith_eval(const char *s) {
-    (void)s;
+WEAK intmax_t arith_eval(const char *) {
     return 0;
 }
 
 WEAK void arith_unwind(void) {
 }
 
-WEAK char *cmdsub_run(node *n, size_t *len) {
-    (void)n;
+WEAK char *cmdsub_run(node *, size_t *len) {
     *len = 3;
     return arena_strndup(&scratch, "sub", 3);
 }
 
-WEAK bool describe_in_shell(const char *name, bool verbose, bool all,
-                            unsigned flags, cmdinfo *ci) {
-    (void)name;
-    (void)verbose;
-    (void)all;
-    (void)flags;
+WEAK bool describe_in_shell(const char *, bool, bool, unsigned, cmdinfo *ci) {
     memset(ci, 0, sizeof *ci);
     return false;
 }
 
-WEAK void describe_line(const char *name, const char *what, const char *terse,
-                        bool verbose) {
-    (void)name;
-    (void)what;
-    (void)terse;
-    (void)verbose;
+WEAK void describe_line(const char *, const char *, const char *, bool) {
 }
 
-WEAK int eval_string(const char *s, unsigned flags) {
-    (void)s;
-    (void)flags;
+WEAK int eval_string(const char *, unsigned) {
     return 0;
 }
 
-WEAK int eval_string_caught(const char *s, int *caught) {
-    (void)s;
+WEAK int eval_string_caught(const char *, int *caught) {
     *caught = 0;
     return 0;
 }
 
-[[noreturn]] WEAK void exit_shell(int status) {
-    (void)status;
+[[noreturn]] WEAK void exit_shell(int) {
     abort();
 }
 
-WEAK void find_command(const char *name, cmdinfo *ci, unsigned flags) {
-    (void)name;
-    (void)flags;
+WEAK void find_command(const char *, cmdinfo *ci, unsigned) {
     memset(ci, 0, sizeof *ci);
 }
 
@@ -118,34 +100,24 @@ WEAK bool forkless_active(void) {
 WEAK void forkless_need_fork(void) {
 }
 
-WEAK void hist_add(const char *line, size_t len, bool append) {
-    (void)line;
-    (void)len;
-    (void)append;
+WEAK void hist_add(const char *, size_t, bool) {
 }
 
-WEAK char *hist_edit_line(const char *line, size_t len) {
-    (void)line;
-    (void)len;
+WEAK char *hist_edit_line(const char *, size_t) {
     return nullptr;
 }
 
-WEAK int hist_expand(const char *line, size_t len, strbuf *out) {
-    (void)line;
-    (void)len;
-    (void)out;
+WEAK int hist_expand(const char *, size_t, strbuf *) {
     return 0;
 }
 
 WEAK void hist_save(void) {
 }
 
-WEAK void input_unwind(input_src *to) {
-    (void)to;
+WEAK void input_unwind(input_src *) {
 }
 
-WEAK bool interact_read(input_src *in) {
-    (void)in;
+WEAK bool interact_read(input_src *) {
     return false;
 }
 
@@ -163,69 +135,50 @@ WEAK const char *option_letters(void) {
     return "";
 }
 
-WEAK bool parser_is_keyword(const char *s) {
-    (void)s;
+WEAK bool parser_is_keyword(const char *) {
     return false;
 }
 
-WEAK char *path_search(const char *name, const char *path, bool executable) {
-    (void)name;
-    (void)path;
-    (void)executable;
+WEAK char *path_search(const char *, const char *, bool) {
     return nullptr;
 }
 
-WEAK void redir_unwind(redirsave *to) {
-    (void)to;
+WEAK void redir_unwind(redirsave *) {
 }
 
-WEAK int run_input(unsigned flags) {
-    (void)flags;
+WEAK int run_input(unsigned) {
     return 0;
 }
 
-WEAK void scope_push(varscope *s, bool capture, bool is_func) {
-    (void)s;
-    (void)capture;
-    (void)is_func;
+WEAK void scope_push(varscope *, bool, bool) {
 }
 
-WEAK void scope_pop(void) {}
+WEAK void scope_pop(void) {
+}
 
-WEAK void scope_unwind(varscope *to) {
-    (void)to;
+WEAK void scope_unwind(varscope *) {
 }
 
 WEAK pid_t shell_pid(void) {
     return 1000;
 }
 
-WEAK bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
+WEAK bool sys_catalog_list(const char *, mvs_name_fn *, void *,
                            bool *truncated) {
-    (void)filter;
-    (void)fn;
-    (void)arg;
     if (truncated)
         *truncated = false;
     return false;
 }
 
-WEAK int sys_dd_info(const char *ddname, char *out, size_t outsz) {
-    (void)ddname;
-    (void)out;
-    (void)outsz;
+WEAK int sys_dd_info(const char *, char *, size_t) {
     return -1;
 }
 
-WEAK bool sys_dd_names(mvs_name_fn *fn, void *arg) {
-    (void)fn;
-    (void)arg;
+WEAK bool sys_dd_names(mvs_name_fn *, void *) {
     return false;
 }
 
-WEAK int sys_dupfd(int fd, int min) {
-    (void)fd;
-    (void)min;
+WEAK int sys_dupfd(int, int) {
     return -1;
 }
 
@@ -233,56 +186,39 @@ WEAK bool sys_has_catalog(void) {
     return false;
 }
 
-WEAK const char *sys_info(sys_info_kind kind) {
-    (void)kind;
+WEAK const char *sys_info(sys_info_kind) {
     return nullptr;
 }
 
-WEAK void sys_input_cvt(int fd) {
-    (void)fd;
+WEAK void sys_input_cvt(int) {
 }
 
-WEAK bool sys_is_mvs_path(const char *path) {
-    (void)path;
+WEAK bool sys_is_mvs_path(const char *) {
     return false;
 }
 
-WEAK bool sys_mvs_access(const char *path, char op) {
-    (void)path;
-    (void)op;
+WEAK bool sys_mvs_access(const char *, char) {
     return false;
 }
 
-WEAK bool sys_mvs_close_out(void *out, bool commit) {
-    (void)out;
-    (void)commit;
+WEAK bool sys_mvs_close_out(void *, bool) {
     return true;
 }
 
-WEAK int sys_mvs_open_in(const char *path, const char *tmpdir) {
-    (void)path;
-    (void)tmpdir;
+WEAK int sys_mvs_open_in(const char *, const char *) {
     errno = ENOENT;
     return -1;
 }
 
-WEAK mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
-    (void)path;
-    (void)want_kind;
+WEAK mvs_kind sys_mvs_stat(const char *, bool) {
     return MVSK_NONE;
 }
 
-WEAK int sys_open(const char *path, int flags, mode_t mode) {
-    (void)path;
-    (void)flags;
-    (void)mode;
+WEAK int sys_open(const char *, int, mode_t) {
     return -1;
 }
 
-WEAK bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
-    (void)dsn;
-    (void)fn;
-    (void)arg;
+WEAK bool sys_pds_members(const char *, mvs_name_fn *, void *) {
     return false;
 }
 
@@ -294,15 +230,61 @@ WEAK size_t sys_stack_size(void) {
     return 0;
 }
 
-WEAK int sys_tag_set(const char *path, const char *codeset, int text) {
-    (void)path;
-    (void)codeset;
-    (void)text;
+WEAK int sys_tag_set(const char *, const char *, int) {
     return -1;
 }
 
-WEAK void sys_tmp_tag(int fd) {
-    (void)fd;
+WEAK void sys_tmp_tag(int) {
+}
+
+/* The z/OS code (ZASH_LINT_MVS) without any z/OS behind it. */
+WEAK tag_mode tag_redir[3];
+
+WEAK tag_mode tag_value(const char *) {
+    return TAG_UNSET;
+}
+
+WEAK void sys_redir_tag(int, const char *, tag_stream, tag_mode, bool) {
+}
+WEAK void sys_fifo_tag(const char *) {
+}
+WEAK void sys_pipe_writer(int, int, const char *) {
+}
+WEAK void sys_dsn_codeset(const char *) {
+}
+WEAK void sys_dsn_stdin(int) {
+}
+
+WEAK int sys_dsn_ccsid(void) {
+    return 0;
+}
+
+WEAK bool sys_autocvt_on(void) {
+    return false;
+}
+
+WEAK bool mvs_outs_finish(mvs_outs *, bool) {
+    return true;
+}
+
+WEAK int builtin_alloc(int, char **) {
+    return 1;
+}
+
+WEAK int builtin_free(int, char **) {
+    return 1;
+}
+
+WEAK int builtin_steplib(int, char **) {
+    return 1;
+}
+
+WEAK int builtin_tag(int, char **) {
+    return 1;
+}
+
+WEAK int builtin_withdd(int, char **) {
+    return 1;
 }
 
 WEAK bool trap_can_run(void) {
@@ -312,8 +294,7 @@ WEAK bool trap_can_run(void) {
 WEAK void trap_poll(void) {
 }
 
-WEAK const char *var_get(const char *name) {
-    (void)name;
+WEAK const char *var_get(const char *) {
     return nullptr;
 }
 
@@ -321,9 +302,7 @@ WEAK const char *var_get(const char *name) {
  * calls them, so the optimizer dropped paths those stubs made dead (`.`
  * opening its file) together with what those paths call.  Defined here, out
  * of sight, the paths stay; these satisfy them. */
-WEAK void input_push_fd(int fd, bool is_stdin) {
-    (void)fd;
-    (void)is_stdin;
+WEAK void input_push_fd(int, bool) {
 }
 
 WEAK void input_pop(void) {
@@ -334,73 +313,52 @@ WEAK int read_ahead_fd = -1;
 WEAK void read_sync(void) {
 }
 
-WEAK void read_sync_file(int fd) {
-    (void)fd;
+WEAK void read_sync_file(int) {
 }
 
-WEAK const char *expand_quietly(const char *raw, bool escapes) {
-    (void)escapes;
+WEAK const char *expand_quietly(const char *raw, bool) {
     return raw;
 }
 
 /* builtin.c's table names every builtin; these are the ones in modules
  * the harnesses that include builtin.c do not link. */
-WEAK int builtin_bg(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+WEAK int builtin_bg(int, char **) {
     return 0;
 }
 
-WEAK int builtin_complete(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+WEAK int builtin_complete(int, char **) {
     return 0;
 }
 
-WEAK int builtin_fc(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+WEAK int builtin_fc(int, char **) {
     return 0;
 }
 
-WEAK int builtin_fg(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+WEAK int builtin_fg(int, char **) {
     return 0;
 }
 
-WEAK int builtin_jobs(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+WEAK int builtin_jobs(int, char **) {
     return 0;
 }
 
-WEAK int builtin_kill(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+WEAK int builtin_kill(int, char **) {
     return 0;
 }
 
-WEAK int builtin_trap(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+WEAK int builtin_trap(int, char **) {
     return 0;
 }
 
-WEAK int builtin_wait(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+WEAK int builtin_wait(int, char **) {
     return 0;
 }
 
-WEAK int edit_bind(const char *spec) {
-    (void)spec;
+WEAK int edit_bind(const char *) {
     return 0;
 }
 
-WEAK int parse_set_options(int argc, char **argv, bool *set_params) {
-    (void)argc;
-    (void)argv;
+WEAK int parse_set_options(int, char **, bool *set_params) {
     *set_params = false;
     return 1;
 }

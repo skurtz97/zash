@@ -959,6 +959,18 @@ bool parse_long(const char *s, long *out) {
 }
 
 /**
+ * @brief Close a descriptor on the way out of a failed call, keeping the
+ *        error that made it fail.
+ * @return -1, for the caller to return.
+ */
+int close_err(int fd) {
+    int saved = errno;
+    close(fd);
+    errno = saved;
+    return -1;
+}
+
+/**
  * @brief Format an integer in decimal.
  *
  * Hand-written because snprintf("%jd") costs more than the arithmetic

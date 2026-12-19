@@ -428,6 +428,7 @@ bool is_name(const char *s);
 size_t name_len(const char *s);
 [[nodiscard]] bool parse_long(const char *s, long *out);
 [[nodiscard]] bool write_all(int fd, const void *buf, size_t n);
+int close_err(int fd);
 [[nodiscard]] char *read_fd_all(int fd, size_t max, bool reject_over,
                                 size_t *out_len);
 [[nodiscard]] int sh_tmpfile(const char *tmpdir, const char *prefix, char *path,

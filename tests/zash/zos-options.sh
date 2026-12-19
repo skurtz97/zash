@@ -1,5 +1,5 @@
-# The z/OS-motivated options and the time keyword, checked on any
-# platform: they only add environment variables or format output.
+# The options z/OS asked for that every build has, and the time keyword.
+# What jobnames and shareas do is in zos-spawn-options.sh.
 echo "-- time keyword"
 norm() { sed -e 's/[0-9][0-9]*/N/g'; }
 { time -p true; } 2>&1 | norm
@@ -16,25 +16,7 @@ g() { time -p :; }
 sleep 0 &
 { g; } 2>&1 | norm
 
-echo "-- set -o jobnames"
-env | grep '^_BPX_' || echo none
-set -o jobnames
-env | grep '^_BPX_JOBNAME'
-/usr/bin/env | grep '^_BPX_JOBNAME'
-_BPX_JOBNAME=MINE env | grep '^_BPX_JOBNAME'
-set +o jobnames
-env | grep -c '^_BPX_JOBNAME'
-
-echo "-- set -o shareas (foreground commands only)"
-set -o shareas
-env >out
-grep '^_BPX_SHAREAS' out
-env >all &
-wait
-grep -c '^_BPX_SHAREAS' all
-x=$(env | grep -c '^_BPX_SHAREAS'); echo "cmdsub/pipe: $x"
-_BPX_SHAREAS=NO env | grep '^_BPX_SHAREAS'
-set +o shareas
+echo "-- accepted everywhere, so that a profile can be shared"
 set -o | grep -E 'jobnames|shareas|msgid'
 
 echo "-- set -o msgid"

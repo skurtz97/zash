@@ -296,7 +296,8 @@ are fixed and each has a test that failed before the fix:
 Memory and undefined-behaviour bugs are rarely platform specific: a
 use-after-free Valgrind finds on Linux is the same bug on z/OS, where
 there is no Valgrind. The shell stays portable, with the z/OS-specific
-code in one small file. That is what makes the Linux tooling useful.
+builtins, decoders, and platform code separated and compiled out of the
+Linux build. That is what makes the Linux tooling useful.
 
 ## Status
 

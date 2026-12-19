@@ -3,6 +3,7 @@
 ```sh
 make check        # Linux: functional tests against ./zash
 make asan         # Linux: the same tests against an ASan + UBSan build
+make mvs-paths-linux-asan  # Linux: simulated-MVS build (tests/tools/mvs_sim.c) under ASan + UBSan
 make valgrind     # Linux: the same tests under Valgrind
 make zos-check    # z/OS: functional tests only (no sanitizers there)
 make zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
@@ -61,6 +62,7 @@ characters an ssh client sends (a bare z/OS pty has quit on `^V`), so a
 test sees what a user logged in with ssh sees. Where the platforms'
 terminals really differ (z/OS does not echo `^C` and `^Z`), the test has
 a `.zos.exp`. Write a test's checks with shell builtins, not `grep` or
-`sed`: under `runtest` on z/OS those read an ASCII file as EBCDIC. A
-test that only makes sense against the Linux catalog shim
-(`i-dscomplete`) stays in `linux/`.
+`sed`: under `runtest` on z/OS those read an ASCII file as EBCDIC. Tests
+that only make sense against the Linux MVS simulator (`linux/mvs-*` and
+`linux/i-dscomplete`) skip on plain Linux `./zash` and run under
+`make mvs-paths-linux-asan`.
