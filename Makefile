@@ -943,7 +943,7 @@ install: zashcheck zashfmt
 dist:
 	@ver=$$(sed -n 's/^#define ZASH_VERSION "\(.*\)"$$/\1/p' src/shell.h); \
 	mkdir -p build; \
-	git archive --format=tar.gz --prefix="zash-$$ver/" HEAD > "build/zash-$$ver.tar.gz"; \
+	git archive --format=tar.gz --prefix="zash-$$ver/" -o "build/zash-$$ver.tar.gz" HEAD; \
 	echo "build/zash-$$ver.tar.gz"
 
 rpm:
