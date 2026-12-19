@@ -338,7 +338,7 @@ int builtin_printf(int argc, char **argv) {
             return 2;
         }
     }
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     if (i >= argc) {
         sh_warn("printf: usage: printf [-v var] format [argument ...]");

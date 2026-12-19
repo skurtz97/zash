@@ -76,11 +76,33 @@ void __gcov_dump(void);
  */
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 
+/** @brief True if two NUL-terminated strings are equal. */
+static inline bool streq(const char *a, const char *b) {
+    return strcmp(a, b) == 0;
+}
+
+/**
+ * @brief True if `s` starts with string literal `lit`.
+ *
+ * Concatenating `""` around `lit` rejects non-literal pointers at compile time.
+ */
+#define STR_PREFIX(s, lit) (strncmp((s), "" lit "", sizeof(lit) - 1) == 0)
+
 /* ---- heap ------------------------------------------------------------ */
 
 [[nodiscard]] void *xmalloc(size_t n);
 [[nodiscard]] void *xrealloc(void *p, size_t n);
+[[nodiscard]] void *xarray_grow(void *p, size_t *cap, size_t need, size_t elem,
+                                size_t min_cap);
 [[nodiscard]] char *xstrdup(const char *s);
+
+/** @brief Ensure heap array `arr` (capacity `cap`) holds at least `need` items. */
+#define GROW_ARRAY(arr, cap, need, min_cap)                                    \
+    do {                                                                       \
+        if ((need) > (cap))                                                    \
+            (arr) = xarray_grow((arr), &(cap), (need), sizeof *(arr),          \
+                                (min_cap));                                    \
+    } while (0)
 
 /* ---- arenas ---------------------------------------------------------- */
 

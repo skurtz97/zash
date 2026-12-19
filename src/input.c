@@ -216,10 +216,7 @@ int input_fill(void) {
             char last = in->end > in->buf ? in->end[-1] : '\0';
             alias_ended_blank = last == ' ' || last == '\t';
             if (!alias_ended_blank) {
-                if (nspent == spent_cap) {
-                    spent_cap = spent_cap ? 2 * spent_cap : 8;
-                    spent = xrealloc(spent, spent_cap * sizeof *spent);
-                }
+                GROW_ARRAY(spent, spent_cap, nspent + 1, 8);
                 spent[nspent++] = in->alias;
             }
         }

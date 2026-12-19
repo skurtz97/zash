@@ -103,18 +103,28 @@ typedef struct word {
 } word;
 
 /**
+ * @brief Redirection operators: X(enum, spelling, default_fd).
+ *
+ * `enum redir_op` and `put_redirs()` in unparse.c are both made from this.
+ */
+#define REDIR_OPS(X)                                                           \
+    X(R_IN, "<", 0)                                                            \
+    X(R_OUT, ">", 1)                                                           \
+    X(R_CLOBBER, ">|", 1)                                                      \
+    X(R_APPEND, ">>", 1)                                                       \
+    X(R_RDWR, "<>", 0)                                                         \
+    X(R_DUPIN, "<&", 0)                                                        \
+    X(R_DUPOUT, ">&", 1)                                                       \
+    X(R_HERE, "<<", 0)                                                         \
+    X(R_HERESTR, "<<<", 0)
+
+/**
  * @brief Redirection operators.
  */
 typedef enum redir_op : uint8_t {
-    R_IN,      /**< <   */
-    R_OUT,     /**< >   */
-    R_CLOBBER, /**< >|  */
-    R_APPEND,  /**< >>  */
-    R_RDWR,    /**< <>  */
-    R_DUPIN,   /**< <&  */
-    R_DUPOUT,  /**< >&  */
-    R_HERE,    /**< << and <<- */
-    R_HERESTR, /**< <<< word */
+#define REDIR_ENUM(op, text, dflt) op,
+    REDIR_OPS(REDIR_ENUM)
+#undef REDIR_ENUM
 } redir_op;
 
 /**
@@ -174,23 +184,34 @@ typedef enum cond_kind : uint8_t {
 } cond_kind;
 
 /**
+ * @brief Binary operators of `[[ ]]`: X(enum, spelling).
+ *
+ * `enum cond_op`, `cond_binary_op()` in parser.c, and `put_cond()` in
+ * unparse.c are all made from this.
+ */
+#define COND_OPS(X)                                                            \
+    X(CO_MATCH, "==")                                                          \
+    X(CO_NOMATCH, "!=")                                                        \
+    X(CO_REGEX, "=~")                                                          \
+    X(CO_LESS, "<")                                                            \
+    X(CO_GREATER, ">")                                                         \
+    X(CO_EQ, "-eq")                                                            \
+    X(CO_NE, "-ne")                                                            \
+    X(CO_LT, "-lt")                                                            \
+    X(CO_LE, "-le")                                                            \
+    X(CO_GT, "-gt")                                                            \
+    X(CO_GE, "-ge")                                                            \
+    X(CO_NEWER, "-nt")                                                         \
+    X(CO_OLDER, "-ot")                                                         \
+    X(CO_SAMEFILE, "-ef")
+
+/**
  * @brief Binary operators of `[[ ]]`.
  */
 typedef enum cond_op : uint8_t {
-    CO_MATCH,    /**< `=`, `==`: a matches the pattern b */
-    CO_NOMATCH,  /**< `!=`: a does not match the pattern b */
-    CO_REGEX,    /**< `=~`: a matches the extended regular expression b */
-    CO_LESS,     /**< `<`: a sorts before b */
-    CO_GREATER,  /**< `>`: a sorts after b */
-    CO_EQ,       /**< `-eq` (operands are arithmetic expressions) */
-    CO_NE,       /**< `-ne` */
-    CO_LT,       /**< `-lt` */
-    CO_LE,       /**< `-le` */
-    CO_GT,       /**< `-gt` */
-    CO_GE,       /**< `-ge` */
-    CO_NEWER,    /**< `-nt` */
-    CO_OLDER,    /**< `-ot` */
-    CO_SAMEFILE, /**< `-ef` */
+#define COND_ENUM(op, text) op,
+    COND_OPS(COND_ENUM)
+#undef COND_ENUM
 } cond_op;
 
 /**

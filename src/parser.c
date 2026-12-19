@@ -40,31 +40,41 @@ typedef enum tok_kind : uint8_t {
 } tok_kind;
 
 /**
+ * @brief Reserved words: X(enum, spelling).
+ *
+ * `enum keyword` and `keyword_lookup()` are both made from this.
+ */
+#define KEYWORDS(X)                                                            \
+    X(KW_IF, "if")                                                             \
+    X(KW_THEN, "then")                                                         \
+    X(KW_ELSE, "else")                                                         \
+    X(KW_ELIF, "elif")                                                         \
+    X(KW_FI, "fi")                                                             \
+    X(KW_DO, "do")                                                             \
+    X(KW_DONE, "done")                                                         \
+    X(KW_CASE, "case")                                                         \
+    X(KW_ESAC, "esac")                                                         \
+    X(KW_WHILE, "while")                                                       \
+    X(KW_UNTIL, "until")                                                       \
+    X(KW_FOR, "for")                                                           \
+    X(KW_IN, "in")                                                             \
+    X(KW_LBRACE, "{")                                                          \
+    X(KW_RBRACE, "}")                                                          \
+    X(KW_BANG, "!")                                                            \
+    X(KW_FUNCTION, "function")                                                 \
+    X(KW_TIME, "time")                                                         \
+    X(KW_SELECT, "select")                                                     \
+    X(KW_DLBRACKET, "[[")                                                      \
+    X(KW_DRBRACKET, "]]")
+
+/**
  * @brief Reserved words.
  */
 typedef enum keyword : uint8_t {
     KW_NONE,
-    KW_IF,
-    KW_THEN,
-    KW_ELSE,
-    KW_ELIF,
-    KW_FI,
-    KW_DO,
-    KW_DONE,
-    KW_CASE,
-    KW_ESAC,
-    KW_WHILE,
-    KW_UNTIL,
-    KW_FOR,
-    KW_IN,
-    KW_LBRACE,
-    KW_RBRACE,
-    KW_BANG,
-    KW_FUNCTION,
-    KW_TIME,
-    KW_SELECT,
-    KW_DLBRACKET, /**< [[ */
-    KW_DRBRACKET, /**< ]] */
+#define KW_ENUM(kw, text) kw,
+    KEYWORDS(KW_ENUM)
+#undef KW_ENUM /* NOLINT(readability-trailing-comma) */
 } keyword;
 
 /**
@@ -108,6 +118,13 @@ static heredoc *here_head;
 /**
  * @brief Where the next pending here-document is linked.
  */
+/** @brief Append `item` to a singly-linked AST list via its tail pointer. */
+#define LIST_APPEND(tail, item)                                                \
+    do {                                                                       \
+        *(tail) = (item);                                                      \
+        (tail) = &(*(tail))->next;                                             \
+    } while (0)
+
 static heredoc **here_tail = &here_head;
 
 /**
@@ -257,8 +274,7 @@ static wpart *pb_add(pbuild *b, part_kind kind, bool q) {
     wpart *p = pnew(sizeof *p);
     p->kind = kind;
     p->quoted = q;
-    *b->tail = p;
-    b->tail = &p->next;
+    LIST_APPEND(b->tail, p);
     return p;
 }
 
@@ -1030,30 +1046,12 @@ static keyword keyword_lookup(const char *s) {
         const char *name;
         keyword kw;
     } table[] = {
-        {"if", KW_IF},
-        {"then", KW_THEN},
-        {"else", KW_ELSE},
-        {"elif", KW_ELIF},
-        {"fi", KW_FI},
-        {"do", KW_DO},
-        {"done", KW_DONE},
-        {"case", KW_CASE},
-        {"esac", KW_ESAC},
-        {"while", KW_WHILE},
-        {"until", KW_UNTIL},
-        {"for", KW_FOR},
-        {"in", KW_IN},
-        {"{", KW_LBRACE},
-        {"}", KW_RBRACE},
-        {"!", KW_BANG},
-        {"function", KW_FUNCTION},
-        {"time", KW_TIME},
-        {"select", KW_SELECT},
-        {"[[", KW_DLBRACKET},
-        {"]]", KW_DRBRACKET},
+#define KW_ROW(kw, text) {text, kw},
+        KEYWORDS(KW_ROW)
+#undef KW_ROW
     };
     for (size_t i = 0; i < ARRAY_LEN(table); i++) {
-        if (s[0] == table[i].name[0] && !strcmp(s, table[i].name))
+        if (s[0] == table[i].name[0] && streq(s, table[i].name))
             return table[i].kw;
     }
     return KW_NONE;
@@ -1498,8 +1496,7 @@ static void add_heredoc(redir *r, const word *delim, bool strip) {
     h->delim = sb_cstr(&sb);
     h->redir = r;
     h->strip = strip;
-    *here_tail = h;
-    here_tail = &h->next;
+    LIST_APPEND(here_tail, h);
 }
 
 /* ---- grammar --------------------------------------------------------- */
@@ -1549,8 +1546,7 @@ static void parse_redirs(node *n) {
             ;
         if (tok.t != T_REDIR)
             break;
-        *tail = parse_redir();
-        tail = &(*tail)->next;
+        LIST_APPEND(tail, parse_redir());
     }
 }
 
@@ -1600,8 +1596,7 @@ static node *parse_simple(void) {
     for (;;) {
         tok_kind t = peek();
         if (t == T_REDIR) {
-            *rtail = parse_redir();
-            rtail = &(*rtail)->next;
+            LIST_APPEND(rtail, parse_redir());
         } else if (t == T_WORD) {
             word *w = tok.word;
             assert(w != nullptr);
@@ -1615,13 +1610,11 @@ static node *parse_simple(void) {
                 continue;
             consume();
             if (!n->u.simple.args && w->assign_len) {
-                *atail = w;
-                atail = &w->next;
+                LIST_APPEND(atail, w);
                 continue;
             }
             bool first = !n->u.simple.args;
-            *wtail = w;
-            wtail = &w->next;
+            LIST_APPEND(wtail, w);
             if (first && !n->u.simple.assigns && !n->redirs && peek() == T_LP) {
                 /* name() compound-command */
                 if (!w->plain || !is_name(w->plain))
@@ -1701,8 +1694,7 @@ static node *parse_for(bool menu) {
         n->u.for_.has_in = true;
         word **tail = &n->u.for_.words;
         while (peek() == T_WORD) {
-            *tail = tok.word;
-            tail = &tok.word->next;
+            LIST_APPEND(tail, tok.word);
             consume();
         }
         if (tok.t != T_SEMI && tok.t != T_NL)
@@ -1740,8 +1732,7 @@ static node *parse_case(void) {
             next_token();
             if (tok.t != T_WORD)
                 unexpected();
-            *ptail = tok.word;
-            ptail = &tok.word->next;
+            LIST_APPEND(ptail, tok.word);
             if (peek() != T_PIPE)
                 break;
             consume();
@@ -1750,8 +1741,7 @@ static node *parse_case(void) {
             unexpected();
         consume();
         item->body = parse_clist();
-        *itail = item;
-        itail = &item->next;
+        LIST_APPEND(itail, item);
         if (peek() == T_DSEMI) {
             consume();
         } else if (peek() == T_SEMIAMP) {
@@ -1809,16 +1799,15 @@ static bool cond_binary_op(const char *s, cond_op *op) {
         const char *name;
         cond_op op;
     } ops[] = {
-        {"=", CO_MATCH},   {"==", CO_MATCH},  {"!=", CO_NOMATCH},
-        {"=~", CO_REGEX},  {"<", CO_LESS},    {">", CO_GREATER},
-        {"-eq", CO_EQ},    {"-ne", CO_NE},    {"-lt", CO_LT},
-        {"-le", CO_LE},    {"-gt", CO_GT},    {"-ge", CO_GE},
-        {"-nt", CO_NEWER}, {"-ot", CO_OLDER}, {"-ef", CO_SAMEFILE},
+        {"=", CO_MATCH},
+#define COND_ROW(op, text) {text, op},
+        COND_OPS(COND_ROW)
+#undef COND_ROW
     };
     if (!s)
         return false;
     for (size_t i = 0; i < ARRAY_LEN(ops); i++) {
-        if (!strcmp(s, ops[i].name)) {
+        if (streq(s, ops[i].name)) {
             *op = ops[i].op;
             return true;
         }
@@ -2241,7 +2230,7 @@ static node *parse_pipeline(void) {
          */
         node *t = new_node(N_TIME);
         if (peek() == T_WORD && tok.kw == KW_NONE && tok.bare &&
-            tok.word->plain && !strcmp(tok.word->plain, "-p")) {
+            tok.word->plain && streq(tok.word->plain, "-p")) {
             consume();
             t->u.time.posix = true;
             peek();
@@ -2273,8 +2262,7 @@ static node *parse_pipeline(void) {
                 unexpected();
             pipe_item *it = pnew(sizeof *it);
             it->n = parse_command_node();
-            *tail = it;
-            tail = &it->next;
+            LIST_APPEND(tail, it);
             count++;
         }
         n = new_node(N_PIPE);

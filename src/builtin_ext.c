@@ -47,7 +47,7 @@ int builtin_print(int argc, char **argv) {
     int i = 1;
     for (; i < argc && argv[i][0] == '-'; i++) {
         const char *a = argv[i];
-        if (!a[1] || !strcmp(a, "--")) {
+        if (!a[1] || streq(a, "--")) {
             i++;
             break;
         }
@@ -75,7 +75,7 @@ int builtin_print(int argc, char **argv) {
         }
         if (stop) { /* after -R only -n is still an option */
             i++;
-            while (i < argc && !strcmp(argv[i], "-n")) {
+            while (i < argc && streq(argv[i], "-n")) {
                 newline = false;
                 i++;
             }
@@ -258,20 +258,20 @@ int builtin_setvar(int argc, char **argv) {
  * @return 0, 1 for a bad name, 2 for a bad option.
  */
 int builtin_typeset(int argc, char **argv) {
-    unsigned on = !strcmp(argv[0], "integer") ? V_INTEGER : 0;
+    unsigned on = streq(argv[0], "integer") ? V_INTEGER : 0;
     unsigned off = 0;
     int width = -1;
     int base = -1;
     bool fn_mode =
-        !strcmp(argv[0], "autoload") || !strcmp(argv[0], "functions");
+        streq(argv[0], "autoload") || streq(argv[0], "functions");
     bool fn_names_only = false;
-    bool fn_autoload = !strcmp(argv[0], "autoload");
+    bool fn_autoload = streq(argv[0], "autoload");
     bool fn_trace = false;
     bool fn_clear_trace = false;
     int i = 1;
     for (; i < argc && (argv[i][0] == '-' || argv[i][0] == '+') && argv[i][1];
          i++) {
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             i++;
             break;
         }
@@ -539,7 +539,7 @@ int builtin_ulimit(int argc, char **argv) {
     const limit *l = nullptr;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             i++;
             break;
         }
@@ -596,7 +596,7 @@ int builtin_ulimit(int argc, char **argv) {
         return 1;
     }
     rlim_t v;
-    if (!strcmp(argv[i], "unlimited")) {
+    if (streq(argv[i], "unlimited")) {
         v = RLIM_INFINITY;
     } else {
         char *end;

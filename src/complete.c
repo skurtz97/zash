@@ -43,7 +43,7 @@
 typedef struct candidates {
     char **list;
     int count;
-    int cap;
+    size_t cap;
 } candidates;
 
 /**
@@ -53,10 +53,7 @@ typedef struct candidates {
  * @param tail Second piece.
  */
 static void add(candidates *c, const char *head, const char *tail) {
-    if (c->count == c->cap) {
-        c->cap = c->cap ? c->cap * 2 : 32;
-        c->list = xrealloc(c->list, (size_t)c->cap * sizeof *c->list);
-    }
+    GROW_ARRAY(c->list, c->cap, (size_t)c->count + 1, 32);
     size_t hl = strlen(head);
     size_t tl = strlen(tail);
     char *s = xmalloc(hl + tl + 2);
@@ -93,7 +90,7 @@ static void add_files(candidates *c, const char *dir, const char *shown,
         if (!has_prefix(name, prefix, plen))
             continue;
         if (name[0] == '.' &&
-            (plen == 0 || !strcmp(name, ".") || !strcmp(name, "..")))
+            (plen == 0 || streq(name, ".") || streq(name, "..")))
             continue;
         strbuf path;
         arena_marker mark = arena_mark(&scratch);
@@ -179,7 +176,7 @@ typedef struct csi_cache {
     char prefix[MVS_DSN_MAX + 1]; /**< user's uppercase pattern */
     char **names;                 /**< raw data set names returned by CSI */
     int count;
-    int cap;
+    size_t cap;
     bool truncated;
     bool valid;
     struct timespec ts;
@@ -206,10 +203,7 @@ static void cache_add(const char *name, char type, void *arg) {
     size_t n = strlen(name);
     if (n == 0 || n > MVS_DSN_MAX)
         return;
-    if (cc->count == cc->cap) {
-        cc->cap = cc->cap ? cc->cap * 2 : 64;
-        cc->names = xrealloc(cc->names, (size_t)cc->cap * sizeof *cc->names);
-    }
+    GROW_ARRAY(cc->names, cc->cap, (size_t)cc->count + 1, 64);
     char *copy = xmalloc(n + 1);
     memcpy(copy, name, n + 1);
     cc->names[cc->count++] = copy;
@@ -395,7 +389,7 @@ static void add_mvs_dsn(candidates *c, const char *p, const char *head,
     *dsn_out = true;
 
     char filter[MVS_DSN_MAX + 8];
-    if (plen >= 3 && !strcmp(p + plen - 3, ".**")) {
+    if (plen >= 3 && streq(p + plen - 3, ".**")) {
         snprintf(filter, sizeof filter, "%s", p);
     } else if (p[plen - 1] == '.') {
         if (plen + 2 <= MVS_DSN_MAX)
@@ -422,7 +416,7 @@ static void add_mvs_dsn(candidates *c, const char *p, const char *head,
     (void)clock_gettime(CLOCK_MONOTONIC, &now);
     bool hit = false;
     if (cache_fresh(&now)) {
-        if (!strcmp(filter, cat_cache.filter)) {
+        if (streq(filter, cat_cache.filter)) {
             hit = true;
             *truncated = cat_cache.truncated;
         } else if (!cat_cache.truncated && !x.wildcard &&
@@ -465,7 +459,7 @@ static bool add_mvs(candidates *c, const char *typed, bool *truncated,
         up[i] = (char)toupper((unsigned char)typed[i]);
     const char *p = up + 2;
     mvs_ctx x = {.c = c, .tail = ""};
-    if (!strncmp(p, "DD:", 3)) {
+    if (STR_PREFIX(p, "DD:")) {
         x.head = arena_strndup(&scratch, typed, 5);
         x.prefix = p + 3;
         x.plen = strlen(x.prefix);
@@ -511,18 +505,14 @@ static const char *const zoau_default_cmds[] = {
 
 static void compspec_set(const char *cmd, comp_action act, const char *words) {
     for (size_t i = 0; i < ncspecs; i++) {
-        if (!strcmp(cspecs[i].cmd, cmd)) {
+        if (streq(cspecs[i].cmd, cmd)) {
             free(cspecs[i].words);
             cspecs[i].action = act;
             cspecs[i].words = words ? xstrdup(words) : nullptr;
             return;
         }
     }
-    if (ncspecs == capcspecs) {
-        size_t ncap = capcspecs ? capcspecs * 2 : 32;
-        cspecs = xrealloc(cspecs, ncap * sizeof *cspecs);
-        capcspecs = ncap;
-    }
+    GROW_ARRAY(cspecs, capcspecs, ncspecs + 1, 32);
     cspecs[ncspecs++] = (compspec){
         .cmd = xstrdup(cmd),
         .action = act,
@@ -541,7 +531,7 @@ static void compspec_init(void) {
 static const compspec *compspec_find(const char *cmd) {
     compspec_init();
     for (size_t i = 0; i < ncspecs; i++) {
-        if (!strcmp(cspecs[i].cmd, cmd))
+        if (streq(cspecs[i].cmd, cmd))
             return &cspecs[i];
     }
     return nullptr;
@@ -550,7 +540,7 @@ static const compspec *compspec_find(const char *cmd) {
 static void compspec_remove(const char *cmd) {
     compspec_init();
     for (size_t i = 0; i < ncspecs; i++) {
-        if (!strcmp(cspecs[i].cmd, cmd)) {
+        if (streq(cspecs[i].cmd, cmd)) {
             free(cspecs[i].cmd);
             free(cspecs[i].words);
             cspecs[i] = cspecs[--ncspecs];
@@ -581,7 +571,7 @@ static const char *action_name(comp_action a) {
 /** @brief The action of that name, or CA_NONE. */
 static comp_action action_find(const char *name) {
     for (size_t i = 0; i < ARRAY_LEN(actions); i++) {
-        if ((SYS_MVS || !actions[i].mvs) && !strcmp(actions[i].name, name))
+        if ((SYS_MVS || !actions[i].mvs) && streq(actions[i].name, name))
             return actions[i].action;
     }
     return CA_NONE;
@@ -613,22 +603,22 @@ int builtin_complete(int argc, char **argv) {
     bool remove = false;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             i++;
             break;
         }
-        if (!strcmp(argv[i], "-p")) {
+        if (streq(argv[i], "-p")) {
             list = true;
-        } else if (!strcmp(argv[i], "-r")) {
+        } else if (streq(argv[i], "-r")) {
             remove = true;
-        } else if (!strcmp(argv[i], "-W")) {
+        } else if (streq(argv[i], "-W")) {
             if (++i >= argc) {
                 sh_warn("complete: -W requires an argument");
                 return 2;
             }
             act = CA_WORDLIST;
             words = argv[i];
-        } else if (!strcmp(argv[i], "-A")) {
+        } else if (streq(argv[i], "-A")) {
             if (++i >= argc) {
                 sh_warn("complete: -A requires an action");
                 return 2;
@@ -853,7 +843,7 @@ void complete_line(const char *line, size_t cursor, completion *out) {
               SYS_MVS && mvs_dsn ? cmp_mvs_dsn : sh_cmp_str);
         int k = 1; /* drop duplicates (a builtin that is also in PATH) */
         for (int i = 1; i < c.count; i++) {
-            if (strcmp(c.list[i], c.list[k - 1]))
+            if (!streq(c.list[i], c.list[k - 1]))
                 c.list[k++] = c.list[i];
             else
                 free(c.list[i]);

@@ -1006,7 +1006,7 @@ static bool is_decl_name(const word *w) {
     if (!w->plain)
         return false;
     for (size_t i = 0; i < ARRAY_LEN(names); i++) {
-        if (!strcmp(w->plain, names[i]))
+        if (streq(w->plain, names[i]))
             return true;
     }
     return false;
@@ -1031,7 +1031,7 @@ char **expand_words(const word *list, int *argc, bool command) {
     sb_init(&x.mask, &scratch);
     /* `command export v=$w` is a declaration too. */
     const word *name = command ? list : nullptr;
-    while (name && name->plain && !strcmp(name->plain, "command"))
+    while (name && name->plain && streq(name->plain, "command"))
         name = name->next;
     bool decl = name && is_decl_name(name);
     for (const word *w = list; w; w = w->next) {

@@ -643,11 +643,11 @@ static void print_trap(int sig) {
 int builtin_trap(int argc, char **argv) {
     bool print = false;
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "-p")) {
+    if (i < argc && streq(argv[i], "-p")) {
         print = true; /* "trap -p" prints, like "trap" alone */
         i++;
     }
-    if (i < argc && !strcmp(argv[i], "--")) {
+    if (i < argc && streq(argv[i], "--")) {
         i++;
     } else if (i < argc && argv[i][0] == '-' && argv[i][1]) {
         /* `trap -y`: an option error, which ends a script (special
@@ -673,7 +673,7 @@ int builtin_trap(int argc, char **argv) {
         return status;
     }
     const char *action = nullptr;
-    if (!strcmp(argv[i], "-"))
+    if (streq(argv[i], "-"))
         i++;
     else if (argv[i][strspn(argv[i], "0123456789")] || !argv[i][0])
         /* Only an unsigned decimal integer means "reset": `trap '0 ' USR1`
@@ -699,7 +699,7 @@ int builtin_trap(int argc, char **argv) {
 int builtin_kill(int argc, char **argv) {
     int sig = SIGTERM;
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "-l")) {
+    if (i < argc && streq(argv[i], "-l")) {
         if (i + 1 < argc) {
             long n;
             if (parse_long(argv[i + 1], &n)) {
@@ -722,17 +722,17 @@ int builtin_kill(int argc, char **argv) {
         out_putc(&out1, '\n');
         return 0;
     }
-    if (i < argc && !strcmp(argv[i], "-s")) {
+    if (i < argc && streq(argv[i], "-s")) {
         sig = i + 1 < argc ? signal_number(argv[i + 1]) : -1;
         i += 2;
-        if (i < argc && !strcmp(argv[i], "--"))
+        if (i < argc && streq(argv[i], "--"))
             i++;
-    } else if (i < argc && !strcmp(argv[i], "--")) {
+    } else if (i < argc && streq(argv[i], "--")) {
         i++;
     } else if (i < argc && argv[i][0] == '-' && argv[i][1]) {
         sig = signal_number(argv[i] + 1);
         i++;
-        if (i < argc && !strcmp(argv[i], "--"))
+        if (i < argc && streq(argv[i], "--"))
             i++;
     }
     if (sig < 0 || sig > MAXSIG) {

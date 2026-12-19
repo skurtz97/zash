@@ -138,7 +138,7 @@ bool option_set_letter(int letter, bool on) {
  */
 bool option_set_name(const char *name, bool on) {
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
-        if (!strcmp(option_table[i].name, name) &&
+        if (streq(option_table[i].name, name) &&
             (startup || !option_table[i].startup_only)) {
             *option_table[i].value = on;
             option_changed(option_table[i].value, on);
@@ -155,7 +155,7 @@ bool option_set_name(const char *name, bool on) {
  */
 int option_is_set(const char *name) {
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
-        if (!strcmp(option_table[i].name, name))
+        if (streq(option_table[i].name, name))
             return *option_table[i].value;
     }
     return -1;
@@ -205,12 +205,12 @@ int parse_set_options(int argc, char **argv, bool *set_params) {
     int i = 1;
     for (; i < argc; i++) {
         const char *a = argv[i];
-        if (!strcmp(a, "--")) {
+        if (streq(a, "--")) {
             i++;
             *set_params = true;
             break;
         }
-        if (!strcmp(a, "-")) {
+        if (streq(a, "-")) {
             if (!startup) {
                 opt.xtrace = false;
                 opt.verbose = false;
@@ -465,15 +465,15 @@ int main(int argc, char **argv) {
 
     /* Only as the first argument, so that it cannot be an operand. */
     if (argc > 1) {
-        if (!strcmp(argv[1], "--help")) {
+        if (streq(argv[1], "--help")) {
             usage_print(&out1, true, false);
             exit_shell(0);
         }
-        if (!strcmp(argv[1], "--usage")) {
+        if (streq(argv[1], "--usage")) {
             usage_print(&out1, false, true);
             exit_shell(0);
         }
-        if (!strcmp(argv[1], "--version")) {
+        if (streq(argv[1], "--version")) {
             out_printf(&out1, "zash %s\n", ZASH_VERSION);
             exit_shell(0);
         }

@@ -511,10 +511,7 @@ char **var_environ(void) {
         for (var *v = vtab[i]; v; v = v->next) {
             if ((v->flags & (V_EXPORT | V_UNSET)) != V_EXPORT)
                 continue;
-            if (n + 1 >= env_cap) {
-                env_cap = env_cap ? env_cap * 2 : 64;
-                env_cache = xrealloc(env_cache, env_cap * sizeof *env_cache);
-            }
+            GROW_ARRAY(env_cache, env_cap, n + 2, 64);
             env_cache[n++] = v->text;
         }
     }
@@ -581,8 +578,7 @@ void var_print_all(unsigned flag, const char *prefix) {
         for (var *v = vtab[i]; v; v = v->next) {
             if (flag ? !(v->flags & flag) : (v->flags & V_UNSET) != 0)
                 continue;
-            if (n == cap)
-                list = xrealloc(list, (cap *= 2) * sizeof *list);
+            GROW_ARRAY(list, cap, n + 1, 16);
             list[n++] = v;
         }
     }
@@ -616,7 +612,7 @@ static void ifs_changed(const char *value) {
         ifs_class[(unsigned char)*p] = space ? IFS_SPACE : IFS_HARD;
     }
     ifs_first = value[0];
-    ifs_default = strcmp(value, " \t\n") == 0;
+    ifs_default = streq(value, " \t\n");
 }
 
 /**
@@ -846,7 +842,7 @@ void var_init(char **envp) {
     bool setid = sys_setid();
     for (; envp && *envp; envp++) {
         size_t nlen = name_len(*envp);
-        if (setid && nlen == 5 && !strncmp(*envp, "FPATH", 5))
+        if (setid && nlen == sizeof "FPATH" - 1 && STR_PREFIX(*envp, "FPATH"))
             continue;
         if (nlen && (*envp)[nlen] == '=' && !var_find(*envp, nlen, false))
             var_link(*envp, nlen, V_EXPORT | V_NOFREE);

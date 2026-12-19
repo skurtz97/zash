@@ -44,7 +44,7 @@ static size_t alias_hash(const char *s) {
  */
 alias *alias_find(const char *name) {
     for (alias *a = atab[alias_hash(name)]; a; a = a->next) {
-        if (!strcmp(a->name, name))
+        if (streq(a->name, name))
             return a;
     }
     return nullptr;
@@ -92,7 +92,7 @@ void alias_set(const char *name, const char *value) {
 static bool alias_remove(const char *name) {
     for (alias **pa = &atab[alias_hash(name)]; *pa; pa = &(*pa)->next) {
         alias *a = *pa;
-        if (strcmp(a->name, name))
+        if (!streq(a->name, name))
             continue;
         *pa = a->next;
         alias_count--;
@@ -162,7 +162,7 @@ int builtin_alias(int argc, char **argv) {
             exported = true;
     }
     int i = st.idx;
-    if (tracked && i < argc && !strcmp(argv[i], "-")) {
+    if (tracked && i < argc && streq(argv[i], "-")) {
         /* `alias -t -`: re-resolve tracked aliases. */
         const char *path = var_get("PATH");
         for (size_t b = 0; b < ATAB_SIZE; b++) {
@@ -256,11 +256,11 @@ int builtin_unalias(int argc, char **argv) {
     bool all = false;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             i++;
             break;
         }
-        if (!strcmp(argv[i], "-a")) {
+        if (streq(argv[i], "-a")) {
             all = true;
         } else {
             sh_warn("unalias: %s: bad option", argv[i]);

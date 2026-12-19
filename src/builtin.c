@@ -59,7 +59,7 @@ static int b_false(int argc, char **argv) {
 static int b_echo(int argc, char **argv) {
     int i = 1;
     bool newline = true;
-    if (i < argc && !strcmp(argv[i], "-n")) {
+    if (i < argc && streq(argv[i], "-n")) {
         newline = false;
         i++;
     }
@@ -85,7 +85,7 @@ static int b_echo(int argc, char **argv) {
  */
 static long count_arg(int argc, char **argv, long dflt) {
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     if (i >= argc)
         return dflt;
@@ -162,7 +162,7 @@ static int b_continue(int argc, char **argv) {
  */
 static int b_eval(int argc, char **argv) {
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     if (i >= argc)
         return 0;
@@ -191,7 +191,7 @@ static int b_eval(int argc, char **argv) {
  */
 static int b_dot(int argc, char **argv) {
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     if (i >= argc)
         sh_error(".: file name required");
@@ -251,7 +251,7 @@ static int b_dot(int argc, char **argv) {
  */
 int builtin_exec(int argc, char **argv) {
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     if (i >= argc)
         return 0; /* redirections only: the caller makes them permanent
@@ -272,11 +272,11 @@ int builtin_exec(int argc, char **argv) {
 static int export_or_readonly(int argc, char **argv, unsigned flag) {
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             i++;
             break;
         }
-        if (!strcmp(argv[i], "-p"))
+        if (streq(argv[i], "-p"))
             continue;
         sh_error("%s: %s: bad option", argv[0], argv[i]);
     }
@@ -318,11 +318,11 @@ static int b_unset(int argc, char **argv) {
     int i = 1;
     bool functions = false;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "-f")) {
+        if (streq(argv[i], "-f")) {
             functions = true;
-        } else if (!strcmp(argv[i], "-v")) {
+        } else if (streq(argv[i], "-v")) {
             functions = false;
-        } else if (!strcmp(argv[i], "--")) {
+        } else if (streq(argv[i], "--")) {
             i++;
             break;
         } else {
@@ -354,10 +354,10 @@ static int b_local(int argc, char **argv) {
         sh_warn("local: not in a function");
         return 1;
     }
-    int first = argc > 1 && !strcmp(argv[1], "--") ? 2 : 1;
+    int first = argc > 1 && streq(argv[1], "--") ? 2 : 1;
     for (int i = first; i < argc; i++) {
         const char *arg = argv[i];
-        if (!strcmp(arg, "-")) {
+        if (streq(arg, "-")) {
             /* `local -`: the options are put back when the function
              * returns (dash, FreeBSD sh, bash). */
             if (func_local_opts && !func_local_opts->set) {
@@ -404,7 +404,7 @@ static int b_set(int argc, char **argv) {
  * @brief The `shift` builtin.
  */
 static int b_shift(int argc, char **argv) {
-    int ops = argc - 1 - (argc > 1 && !strcmp(argv[1], "--"));
+    int ops = argc - 1 - (argc > 1 && streq(argv[1], "--"));
     if (ops > 1)
         sh_error("shift: too many arguments");
     long n = count_arg(argc, argv, 1);
@@ -497,7 +497,7 @@ static int b_read(int argc, char **argv) {
     double timeout = -1;    /* seconds; negative: wait for ever */
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             i++;
             break;
         }
@@ -870,7 +870,7 @@ static int b_getopts(int argc, char **argv) {
         getopts_off = 0; /* the arguments changed under us: start afresh */
     if (getopts_off == 0) {
         bool is_option = arg && arg[0] == '-' && arg[1];
-        if (is_option && !strcmp(arg, "--")) {
+        if (is_option && streq(arg, "--")) {
             ind++;
             is_option = false;
         }
@@ -1141,7 +1141,7 @@ static int b_cd(int argc, char **argv) {
             sh_warn("cd: HOME not set");
             return fail;
         }
-        if (!strcmp(dest, "-")) {
+        if (streq(dest, "-")) {
             dest = var_get("OLDPWD");
             if (!dest) {
                 sh_warn("cd: OLDPWD not set");
@@ -1283,10 +1283,7 @@ static const char *dstack_get(size_t i) {
 
 /** @brief Put a copy of dir at dstack[at], moving the rest down. */
 static void dstack_insert(size_t at, const char *dir) {
-    if (dstack_n == dstack_cap) {
-        dstack_cap = dstack_cap ? dstack_cap * 2 : 8;
-        dstack = xrealloc(dstack, dstack_cap * sizeof *dstack);
-    }
+    GROW_ARRAY(dstack, dstack_cap, dstack_n + 1, 8);
     memmove(dstack + at + 1, dstack + at, (dstack_n - at) * sizeof *dstack);
     dstack[at] = xstrdup(dir);
     dstack_n++;
@@ -1370,12 +1367,12 @@ static int b_pushd(int argc, char **argv) {
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
         size_t idx;
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             end_opts = true;
             i++;
             break;
         }
-        if (!strcmp(argv[i], "-n")) {
+        if (streq(argv[i], "-n")) {
             no_cd = true;
             continue;
         }
@@ -1469,11 +1466,11 @@ static int b_popd(int argc, char **argv) {
     size_t idx = 0;
     bool have_idx = false;
     for (int i = 1; i < argc; i++) {
-        if (!end_opts && !strcmp(argv[i], "--")) {
+        if (!end_opts && streq(argv[i], "--")) {
             end_opts = true;
             continue;
         }
-        if (!end_opts && !strcmp(argv[i], "-n")) {
+        if (!end_opts && streq(argv[i], "-n")) {
             no_cd = true;
             continue;
         }
@@ -1517,7 +1514,7 @@ static int b_dirs(int argc, char **argv) {
     bool have_idx = false;
     size_t idx = 0;
     for (int i = 1; i < argc; i++) {
-        if (!end_opts && !strcmp(argv[i], "--")) {
+        if (!end_opts && streq(argv[i], "--")) {
             end_opts = true;
             continue;
         }
@@ -1738,7 +1735,7 @@ int builtin_command(int argc, char **argv) {
  */
 static int b_type(int argc, char **argv) {
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     int status = 0;
     for (; i < argc; i++)
@@ -1756,11 +1753,11 @@ static int b_bind(int argc, char **argv) {
     bool list = false;
     int status = 0;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-l") == 0) {
+        if (streq(argv[i], "-l")) {
             list = true;
             continue;
         }
-        if (strcmp(argv[i], "-m") == 0) {
+        if (streq(argv[i], "-m")) {
             sh_warn("bind: -m: macros are not supported");
             return 1;
         }
@@ -1782,7 +1779,7 @@ static int b_hash(int argc, char **argv) {
     }
     int status = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "-r")) {
+        if (streq(argv[i], "-r")) {
             hash_clear();
             continue;
         }
@@ -1879,11 +1876,11 @@ static bool parse_symbolic_umask(const char *s, mode_t *maskp) {
 static int b_umask(int argc, char **argv) {
     int i = 1;
     bool symbolic = false;
-    if (i < argc && !strcmp(argv[i], "-S")) {
+    if (i < argc && streq(argv[i], "-S")) {
         symbolic = true;
         i++;
     }
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     mode_t mask = umask(0);
     umask(mask);
@@ -1940,12 +1937,12 @@ static int b_times(int argc, char **argv) {
  */
 static int b_builtin(int argc, char **argv) {
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     if (i >= argc)
         return 0;
     for (size_t k = 0; k < nbuiltins; k++) {
-        if (!strcmp(builtins[k].name, argv[i]))
+        if (streq(builtins[k].name, argv[i]))
             return builtins[k].fn(argc - i, argv + i);
     }
     sh_warn("builtin: %s: not a shell builtin", argv[i]);

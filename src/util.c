@@ -60,6 +60,32 @@ void *xrealloc(void *p, size_t n) {
 }
 
 /**
+ * @brief Grow a heap array geometrically with overflow checks.
+ * @param p       Current buffer, or nullptr.
+ * @param cap     Current element capacity; updated on return.
+ * @param need    Minimum element count required.
+ * @param elem    Size of one element in bytes.
+ * @param min_cap Initial capacity when `*cap` is 0.
+ * @return The resized array. The shell exits if memory is exhausted.
+ */
+void *xarray_grow(void *p, size_t *cap, size_t need, size_t elem,
+                  size_t min_cap) {
+    if (need <= *cap)
+        return p;
+    size_t ncap = *cap ? *cap : (min_cap ? min_cap : 1);
+    while (ncap < need) {
+        if (zash_ckd_mul(&ncap, ncap, (size_t)2))
+            out_of_memory();
+    }
+    size_t bytes = 0;
+    if (zash_ckd_mul(&bytes, ncap, elem))
+        out_of_memory();
+    p = xrealloc(p, bytes);
+    *cap = ncap;
+    return p;
+}
+
+/**
  * @brief Copy a string to the heap.
  * @param s NUL-terminated string.
  * @return A copy the caller frees.
