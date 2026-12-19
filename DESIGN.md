@@ -691,11 +691,15 @@ Decisions and reasons:
   zoslib does) an EBCDIC reader would see ASCII. Tagged 1047, ASCII
   writers are converted on write and ASCII readers on read. Between two
   ASCII programs that costs two conversions per byte. `set +o pipetag`
-  avoids it when no EBCDIC program is involved. Binary data still
-  arrives intact, as under `/bin/sh`, even from a writer that turns
-  conversion off (gzip) into a reader that does not (coreutils `base64`,
-  `cat`); zopen bash's 819 pipes get `cat f.gz | base64` wrong.
-  `tests/zos/binary-pipe.sh` pins it.
+  avoids it when no EBCDIC program is involved.
+- Binary data through a pipe depends on who writes it. Into an ASCII
+  reader that leaves conversion on (coreutils `base64`), `gzip -c` and
+  IBM's `/bin/cat f.gz` arrive intact, which `tests/zos/binary-pipe.sh`
+  pins, but coreutils `cat f.gz` does not. `/bin/sh` behaves the same.
+  zopen bash's 819 pipes are the other way round: coreutils `cat` is
+  intact and `/bin/cat` is not. With `_TAG_REDIR_OUT=TXT` the pipe takes
+  the writer's CCSID and all three arrive intact in zash and `/bin/sh`
+  (measured on z/OS 3.1, 2026-12-19).
 - Sniffing. Single-byte CCSIDs only, so file offsets are unchanged
   and the `lseek()` that keeps a shared stdin correct still works.
   Standard input is never converted: its conversion state is shared
