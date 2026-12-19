@@ -1233,13 +1233,13 @@ terminal that is the default (`jobs.c`).
 9. zopencommunity GA and ongoing z/OS polish (in progress):
    - Done: cleared all `VERIFY` notes in `src/sys_zos.c`, added CSI
      prefix caching and inline truncation notices for MVS tab completion,
-     and verified 519/519 installed `zopencommunity` `.env` scripts
-     source cleanly under `zash`.
+     added `zashcheck` `ZSC104` for `alloc`/`free`/`unalloc` across
+     subshells and pipelines, and verified 519/519 installed
+     `zopencommunity` `.env` scripts source cleanly under `zash`.
    - Next: connect `zopencommunity/zashport` with SHA-256 checksums on
      releases and `.pax.Z` artifacts, record a baseline LE
      `RPTOPTS(ON) HEAPCHK(ON)` storage report, and add `zashcheck`
-     diagnostics for z/OS script portability (`alloc` across subshells,
-     tagged vs. untagged pipes).
+     diagnostics for z/OS tagged vs. untagged pipe pitfalls.
 10. Shell-native z/OS scripting integrations (done; never duplicating ZOAU):
     - **Scope boundary:** Anything that works well as an external command
       (dataset CRUD/listing, JCL submission, JES queries, operator commands)
@@ -1273,6 +1273,15 @@ terminal that is the default (`jobs.c`).
     it made zash neither small nor readable (goal 6), and its decoder was a
     second parser of untrusted input to keep safe (#140).  A script is
     always parsed from its text.
+13. RPM packaging for Linux and z/OS (in progress):
+    - Package `zash`, `zashcheck`, `zashfmt`, and their manual pages as a
+      single `zash` RPM from `packaging/rpm/zash.spec`, driven by
+      `make dist` and `make rpm`.
+    - Linux RPMs install under `/usr`, run `make check` during `%check`,
+      and register `/usr/bin/zash` in `/etc/shells`.
+    - z/OS RPMs follow the `zopencommunity` DNF5/RPM standard prefix
+      `/opt/pkg` (relocatable via `Prefix: /opt/pkg`), preserving USS file
+      tags and optional EBCDIC `cat1` manual pages.
 
 ## Open questions
 

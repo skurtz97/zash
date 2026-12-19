@@ -569,6 +569,11 @@ A `tso` builtin was on the roadmap and is declined: `tsocmd` runs a TSO/E
 command in under 0.02 s with no measurable CPU and keeps its return code,
 and `alloc`/`free` already cover what scripts need TSO for most.
 
+RPM packaging for both Linux (`/usr`) and z/OS (`/opt/pkg`, matching the
+`zopencommunity` DNF5/RPM standard) lives under
+[packaging/](packaging/README.md) and ships `zash`, `zashcheck`, `zashfmt`,
+and their manual pages in a single `zash` package.
+
 [DESIGN.md](DESIGN.md#roadmap) has the longer version, including why each
 item is where it is.
 
