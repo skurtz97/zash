@@ -49,6 +49,8 @@ export TSH
 here=$(cd "$(dirname "$0")" && pwd)
 TESTS=$here
 export TESTS
+ENV='' # keep host /etc/zashrc and ~/.zashrc out of tests
+export ENV
 if [ -z "${PTYDRIVE:-}" ]; then
     if [ -x "$here/../build/zos-tools/ptydrive" ]; then
         PTYDRIVE=$here/../build/zos-tools/ptydrive
