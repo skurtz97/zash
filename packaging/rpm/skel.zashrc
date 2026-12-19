@@ -1,0 +1,21 @@
+# ~/.zashrc - per-user interactive startup file for zash.
+#
+# When ENV is unset, interactive zash sources /etc/zashrc first and then
+# this file. Set ENV='' to disable both, or ENV=/path/to/file to replace them.
+
+# Custom prompt (supports \u, \h, \H, \w, \W, \$, \S, \n, \e, \\):
+# PS1='\u@\h:\w\$ '
+
+# History settings (override /etc/zashrc defaults):
+# HISTFILE="$HOME/.zash_history"
+# HISTSIZE=5000
+# HISTCONTROL=ignoreboth
+
+# Command run before each prompt:
+# PROMPT_COMMAND='...'
+
+# Programmable tab completion:
+# complete -W 'start stop restart status' service
+
+# User aliases and functions:
+# alias ll='ls -la'

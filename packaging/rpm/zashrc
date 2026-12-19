@@ -1,0 +1,31 @@
+# /etc/zashrc - system-wide interactive startup file for zash.
+#
+# Sourced by interactive zash sessions when ENV is unset.
+# Set ENV='' to skip /etc/zashrc and ~/.zashrc, or set ENV=/path/to/file
+# to source a different file instead.
+
+case $- in
+*i*) ;;
+*) return ;;
+esac
+
+# Set a readable prompt when PS1 is still the default bare '$ '.
+if [ -z "${PS1:-}" ] || [ "$PS1" = '$ ' ]; then
+    if [ -z "${NO_COLOR:-}" ]; then
+        case ${TERM:-} in
+        xterm* | *color* | tmux* | screen* | alacritty | foot* | ghostty* | wezterm* | linux | vt220)
+            PS1='\e[1;32m\u@\h\e[0m:\e[1;34m\w\e[0m\$ '
+            ;;
+        *)
+            PS1='\u@\h:\w\$ '
+            ;;
+        esac
+    else
+        PS1='\u@\h:\w\$ '
+    fi
+fi
+
+# Sensible history defaults when the user has not chosen their own.
+HISTFILE=${HISTFILE:-$HOME/.zash_history}
+HISTSIZE=${HISTSIZE:-1000}
+HISTCONTROL=${HISTCONTROL:-ignoreboth}

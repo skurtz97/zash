@@ -20,7 +20,9 @@ Files live under [packaging/rpm/](rpm/):
 | z/OS (zopencommunity DNF5/RPM) | `/opt/pkg` | `/opt/pkg/bin/zash{,check,fmt}` | `/opt/pkg/share/man/man1/*.1` (+ `cat1/*.1` when `groff` is installed) |
 
 On Linux, the package registers `/usr/bin/zash` in `/etc/shells` on install
-and removes it on full uninstall. On z/OS, the package is relocatable
+and removes it on full uninstall, and installs default interactive startup
+files at `/etc/zashrc` and `/etc/skel/.zashrc` (used when `ENV` is unset;
+`ENV=''` disables both). On z/OS, the package is relocatable
 (`Prefix: /opt/pkg`) and preserves the USS file tags applied by `make install`.
 
 ### Building locally

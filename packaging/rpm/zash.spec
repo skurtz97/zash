@@ -64,6 +64,10 @@ for p in zash zashbuiltins zashcheck zashfmt; do
         echo "%{_mandir}/cat1/$p.1" >> zos-man.files
     fi
 done
+%else
+mkdir -p %{buildroot}%{_sysconfdir}/skel
+install -m 0644 packaging/rpm/zashrc %{buildroot}%{_sysconfdir}/zashrc
+install -m 0644 packaging/rpm/skel.zashrc %{buildroot}%{_sysconfdir}/skel/.zashrc
 %endif
 
 %check
@@ -89,6 +93,8 @@ fi
 %files -f zos-man.files
 %else
 %files
+%config(noreplace) %{_sysconfdir}/zashrc
+%config(noreplace) %{_sysconfdir}/skel/.zashrc
 %{_mandir}/man1/zash.1*
 %{_mandir}/man1/zashbuiltins.1*
 %{_mandir}/man1/zashcheck.1*
