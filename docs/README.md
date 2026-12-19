@@ -7,6 +7,7 @@ and on what date, so a later reader can tell whether it still holds.
 | File | What it is |
 | --- | --- |
 | [investigation.md](investigation.md) | Probes behind the numbers in `bench/README.md` |
+| [tagging.md](tagging.md) | File tags and character sets on z/OS: what zash promises, and the test for each promise |
 | [mvs-redirection.md](mvs-redirection.md) | MVS data set and DD redirection, CSI completion |
 | [measuring-a-change.md](measuring-a-change.md) | How to tell whether a change made zash slower, and the 2026-12-11 run |
 | [security-tests.md](security-tests.md) | What the security tests cover, and what #129 removed |

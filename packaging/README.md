@@ -8,8 +8,8 @@ and their four manual pages (`zash(1)`, `zashbuiltins(1)`, `zashcheck(1)`,
 
 Files live under [packaging/rpm/](rpm/):
 
-- `zash.spec` — single RPM spec supporting both Linux and z/OS (`%ifos os390`).
-- `build.sh` — builds a clean source tarball from git and runs `rpmbuild`
+- `zash.spec` -- single RPM spec supporting both Linux and z/OS (`%ifos os390`).
+- `build.sh` -- builds a clean source tarball from git and runs `rpmbuild`
   into `build/rpm/` (removed by `make clean`).
 
 ### Install layout

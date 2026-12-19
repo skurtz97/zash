@@ -8,7 +8,7 @@
 [ "$(uname -s)" = OS/390 ] || exit 3
 command -v chtag >/dev/null 2>&1 || exit 3
 
-# 1. Redirections creating new files: untagged (the default) ...
+# 1. Redirections creating new files: the shell's default ...
 i=0
 while [ $i -lt 1000 ]; do
     echo line >u$i

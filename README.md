@@ -144,6 +144,7 @@ make                 # default release build: ./zash, ./zashcheck, ./zashfmt
 make zos             # z/OS release build: 64-bit ASCII ./zash
 make zos-check       # z/OS: functional tests only, no sanitizers
 make zos-heapcheck   # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
+make zos-storage     # z/OS: heap and stack use, from LE's storage report
 make zos-lint        # z/OS code paths compiled on Linux, against shims
 make mvs-paths-linux-asan  # Linux: the suite with the z/OS code paths
                            # compiled in, under ASan and UBSan
@@ -308,7 +309,12 @@ C23 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 On z/OS it builds 64-bit ASCII with Open XL, passes its suite (including
 the `zos/` group) plain and under both LE heap checkers, and debugs with
 `dbx`. `make zos-debug`, `zos-dbx`, `zos-heapcheck` and `zos-amblist` are the
-entry points. See [DESIGN.md](DESIGN.md#roadmap).
+entry points. `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
+the `ZOS_*` variables, and completion, redirection, globbing and file
+tests on data set and DD names all work there:
+`[ -e "//'SKURTZ.JCL(TEST)'" ]` and `[ -e //DD:SYSIN ]` answer as the PDS
+directory and the DD list say, where the IBM shell answers false. See
+[the z/OS layer](DESIGN.md#the-zos-layer).
 
 Both tables below measure **CPU time, in seconds**: user plus system
 time of the shell and of every child process it waited for, from
@@ -531,51 +537,34 @@ overflows into the common page data set (`ILR005E`). That is a system to
 clean up rather than a reason to skip the add: the add put 12 MB into the
 common area, which had 255 MB free.
 
-### Avoid double pipe conversion between ASCII tools
+### Binary data through pipes
 
-By default `zash` tags pipes IBM-1047 (EBCDIC) so that EBCDIC readers see
-EBCDIC. Between two ASCII programs (such as zopen utilities) that costs
-two conversions per byte: write through the tag to 1047, then read
-through it back to ASCII. `set +o pipetag` avoids both conversions when
-no EBCDIC tool is in the pipeline. The setting can go in `.profile` or a
-per-script `set +o pipetag` at the top.
+Text is converted only when the reader uses the other character set, so a
+pipeline of ASCII programs (zopen utilities) converts nothing. Binary data
+copied through a program of the other character set, such as
+`gzip -c x | /bin/cat >y`, is converted as if it were text: use the `cat`
+that matches (zopen's after `gzip`).
+
+### Data sets that are not IBM-1047
+
+A data set does not say what code set it is in. zash takes it to be
+IBM-1047 unless told otherwise:
 
 ```sh
-# Make pipes between ASCII tools pay zero conversion:
-set +o pipetag
+export ZASH_DSN_CODESET=IBM-037
 ```
+
+That holds for `<` and `>` on data sets, and for `/bin/cp` and `/bin/mv`
+of a text file to one. [docs/tagging.md](docs/tagging.md) has all the rules
+for tags and character sets.
 
 ## Roadmap
 
 Linux is feature-complete for the first release (see [Status](#status)).
-On z/OS, `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
-`ZOS_*` variables, MVS data set/PDS/PDSE/DD Tab completion, MVS/DD
-redirection, manual pages (`man/zash.1`, `man/zashbuiltins.1`), all
-`sys_zos.c` hardware checks, and the `_BPX_SHAREAS` benchmark sweep are
-complete, and so are `test` and `[[ ]]` on MVS names:
-`[ -e "//'SKURTZ.JCL(TEST)'" ]`, `[ -d "//'SKURTZ.JCL'" ]` and
-`[ -e //DD:SYSIN ]` answer as the catalog, the PDS directory and the
-DD list say (`-e` on a data set asks the catalog and opens nothing). In
-the IBM shell every such test is false.
-
-A `$( )` that calls a shell function no longer forks either: the
-function runs in the shell as a subshell would, and forks only when it
-does something that cannot be undone, such as running an external
-command. `bench/realistic/spool.sh`, which calls such a helper 256
-times, went from 0.194 s of CPU to 0.080 on z/OS
-([DESIGN.md](DESIGN.md#roadmap), item 7).
-
-A `tso` builtin was on the roadmap and is declined: `tsocmd` runs a TSO/E
-command in under 0.02 s with no measurable CPU and keeps its return code,
-and `alloc`/`free` already cover what scripts need TSO for most.
-
-RPM packaging for both Linux (`/usr`) and z/OS (`/opt/pkg`, matching the
-`zopencommunity` DNF5/RPM standard) lives under
-[packaging/](packaging/README.md) and ships `zash`, `zashcheck`, `zashfmt`,
-and their manual pages in a single `zash` package.
-
-[DESIGN.md](DESIGN.md#roadmap) has the longer version, including why each
-item is where it is.
+What is left is on z/OS: publishing the zopen port, building the RPM
+there, and `zashcheck` diagnostics for tagged and untagged pipes.
+[DESIGN.md](DESIGN.md#roadmap) has the detail and the open questions, and
+[what was declined](DESIGN.md#deferred-or-declined) and why.
 
 ## License
 

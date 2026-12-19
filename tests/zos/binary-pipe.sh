@@ -1,33 +1,43 @@
 # z/OS: binary data through the shell's own pipes.
 #
-# An ASCII zash tags its pipes IBM-1047 text (set -o pipetag, the default
-# in an ASCII build), where zoslib-linked programs tag theirs ISO8859-1.
-# The 819 <-> 1047 conversion is one-to-one, so the bytes arrive intact
-# when both ends convert or neither does.  The case that could break is
-# a writer that turns conversion off for its own descriptor (gzip does)
-# feeding a reader that leaves it on (coreutils base64 and cat do).
+# A pipe is ISO8859-1 text, or IBM-1047 when the program writing to it is
+# one of z/OS's own (sys_pipe_writer), so the writer's bytes go in as they
+# are.  IBM's cat and coreutils' cat are named in full, because which one
+# comes first in PATH decides what a line tests.  The late writers matter:
+# with a deferred tag, a reader already waiting set the tag instead.
 #
-# Verified on z/OS 3.1: every line below is also what /bin/sh produces.
-# zopen bash, whose pipes are tagged 819, gets `cat f.gz | base64` and
-# `gzip -c | cat` wrong.
+# A copy through a program in the other character set (gzip -c x |
+# /bin/cat) is converted as text.  See "File tags and automatic
+# conversion" in DESIGN.md.
 command -v gzip >/dev/null 2>&1 || exit 77
 command -v base64 >/dev/null 2>&1 || exit 77
+gcat=$(command -v gcat) || exit 77
+
+# Compare the bytes, not the text the tags would make of them.
+same() {
+    if _BPXK_AUTOCVT=OFF cmp -s "$1" "$2"; then echo "$3: same"; else echo "$3: different"; fi
+}
 
 printf 'hello\nworld\n' >plain
 gzip -c plain >ref.gz
+# A ">" tags it as text, and /bin/cat would convert it on that account.
+chtag -b ref.gz
 base64 <ref.gz >want
 
-# Writer off, ASCII reader on.
 gzip -c plain | base64 >got
-cmp -s want got && echo "gzip | base64: same"
-# ASCII writer on, ASCII reader on.
-cat ref.gz | base64 >got
-cmp -s want got && echo "cat | base64: same"
-# Writer off, ASCII reader on, into a file the shell tagged.
-gzip -c plain | cat >got.gz
-cmp -s ref.gz got.gz && echo "gzip | cat: same"
-# Writer off, EBCDIC reader.
-gzip -c plain | /bin/cat >got.gz
-cmp -s ref.gz got.gz && echo "gzip | /bin/cat: same"
-# Both ends binary-aware.
-cat ref.gz | gzip -dc
+same want got "gzip | base64"
+"$gcat" ref.gz | base64 >got
+same want got "gcat | base64"
+/bin/cat ref.gz | base64 >got
+same want got "/bin/cat | base64"
+gzip -c plain | "$gcat" >got.gz
+same ref.gz got.gz "gzip | gcat"
+"$gcat" ref.gz | gzip -dc >got
+same plain got "gcat | gzip -d"
+
+x=$(/bin/cat ref.gz | { sleep 1; base64; })
+[ "$x" = "$(cat want)" ] && echo "late reader: same"
+for i in 1 2 3 4 5; do
+    /bin/cat ref.gz | gzip -dc >got
+    same plain got "/bin/cat | gzip -d"
+done

@@ -1958,7 +1958,6 @@ const builtin builtins[] = {
     {"alloc", builtin_alloc, 0},
     {"free", builtin_free, BI_FORK},
     {"tag", builtin_tag, 0},
-    {"unalloc", builtin_unalloc, BI_FORK},
 #endif
     {".", b_dot, BI_SPECIAL},
     {":", b_true, BI_SPECIAL | BI_PURE | BI_WRITER},

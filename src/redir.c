@@ -169,28 +169,31 @@ static int open_file(const redir *r, const char *path) {
 }
 
 /**
- * @brief Apply file tagging and conversion control to a redirection's
- *        newly opened file (z/OS. See sys_redir_tag()).
+ * @brief The `_TAG_REDIR_*` setting that governs a redirection.
  *
  * `_TAG_REDIR_IN` governs `<` on descriptor 0, `_TAG_REDIR_OUT` output
  * to descriptor 1 and `_TAG_REDIR_ERR` output to descriptor 2, as in the
- * z/OS shell.  Output to other descriptors gets the build's default
- * treatment only.
- *
- * @param r  The redirection.
- * @param fd The descriptor it opened.
+ * z/OS shell.  Other descriptors get the default treatment only.
  */
-static void redir_tag(const redir *r, int fd) {
-    bool input = r->op == R_IN;
+static tag_mode redir_tag_mode(const redir *r) {
+    if (r->op == R_IN)
+        return r->fd == 0 ? tag_redir[TAG_IN] : TAG_UNSET;
+    if (r->fd == 1 || r->fd == 2)
+        return tag_redir[r->fd == 2 ? TAG_ERR : TAG_OUT];
+    return TAG_UNSET;
+}
+
+/**
+ * @brief Apply file tagging and conversion control to a redirection's
+ *        newly opened file (z/OS. See sys_redir_tag()).
+ * @param r    The redirection.
+ * @param path The file's name.
+ * @param fd   The descriptor it opened.
+ */
+static void redir_tag(const redir *r, const char *path, int fd) {
     bool created = r->op == R_OUT || r->op == R_CLOBBER || r->op == R_APPEND;
-    if (input) {
-        if (r->fd == 0)
-            sys_redir_tag(fd, TAG_IN, tag_redir[TAG_IN], false);
-        return;
-    }
-    tag_stream stream = r->fd == 2 ? TAG_ERR : TAG_OUT;
-    tag_mode mode = r->fd == 1 || r->fd == 2 ? tag_redir[stream] : TAG_UNSET;
-    sys_redir_tag(fd, stream, mode, created);
+    tag_stream stream = r->op == R_IN ? TAG_IN : r->fd == 2 ? TAG_ERR : TAG_OUT;
+    sys_redir_tag(fd, path, stream, redir_tag_mode(r), created);
 }
 
 /**
@@ -335,6 +338,8 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
      * `trap 'exit 1' INT; read x <fifo` must stop on ^C.  Any other
      * interruption (SIGCHLD, a trap that cannot run yet) retries.
      */
+    if (SYS_MVS && redir_tag_mode(r) == TAG_UNSET)
+        sys_fifo_tag(target);
     while ((*fdp = open_file(r, target)) < 0 && errno == EINTR) {
         if (trap_pending && trap_can_run()) {
             redir_interrupted = (int)trap_pending;
@@ -351,7 +356,7 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
     if (r->op != R_IN)
         read_sync_file(*fdp);
     if (SYS_MVS)
-        redir_tag(r, *fdp);
+        redir_tag(r, target, *fdp);
     return RK_FD;
 }
 

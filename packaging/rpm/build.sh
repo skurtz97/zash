@@ -47,7 +47,9 @@ mkdir -p "$topdir/BUILD" "$topdir/BUILDROOT" "$topdir/RPMS" "$topdir/SOURCES" \
     "$topdir/SPECS" "$topdir/SRPMS"
 
 tarball="$topdir/SOURCES/zash-$ver.tar.gz"
-git archive --format=tar.gz --prefix="zash-$ver/" "$rev" > "$tarball"
+# -o, not >: on z/OS a redirection tags the file as text and converts what
+# Git writes, and the tarball is no longer a gzip file.
+git archive --format=tar.gz --prefix="zash-$ver/" -o "$tarball" "$rev"
 cp packaging/rpm/zash.spec "$topdir/SPECS/zash.spec"
 
 set -- "$mode" \

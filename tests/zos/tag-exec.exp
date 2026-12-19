@@ -1,0 +1,9 @@
+-- _BPXK_AUTOCVT ON
+13 checks, 0 wrong
+-- _BPXK_AUTOCVT OFF
+9 checks, 0 wrong
+-- _BPXK_AUTOCVT ALL
+13 checks, 0 wrong
+-- _BPXK_AUTOCVT unset
+13 checks, 0 wrong
+[status 0]

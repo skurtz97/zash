@@ -140,8 +140,12 @@ if [ "$got" != "$sum" ]; then
     echo "run.sh: bundle corrupted in transit ($sum here, $got there)" >&2
     exit 1
 fi
+# Without an index, Git writes every file again.  With one it leaves a file
+# whose content has not changed as it is, even if .gitattributes now gives
+# it another encoding, and the kept checkout would differ from a new clone.
 head=$(zos "cd '$dir' && { [ -d src/.git ] || git init -q src; } && cd src &&
     git fetch -q ../zash.bundle '+$ref:$ref' &&
+    rm -f .git/index &&
     git checkout -q -f --detach '$ref' &&
     git clean -q -ffdx -e /build/conformance/ &&
     git rev-parse HEAD")

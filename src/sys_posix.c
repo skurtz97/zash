@@ -260,11 +260,57 @@ bool sys_has_tags(void) {
 /**
  * @brief No file tags here: nothing to do.
  */
-void sys_redir_tag(int fd, tag_stream stream, tag_mode mode, bool created) {
+void sys_redir_tag(int fd, const char *path, tag_stream stream, tag_mode mode,
+                   bool created) {
     (void)fd;
+    (void)path;
     (void)stream;
     (void)mode;
     (void)created;
+}
+
+/**
+ * @brief Is automatic conversion on?  There is none here.
+ */
+bool sys_autocvt_on(void) {
+    return false;
+}
+
+/**
+ * @brief No file tags here: nothing to do.
+ */
+void sys_fifo_tag(const char *path) {
+    (void)path;
+}
+
+/**
+ * @brief No data sets here: nothing to do.
+ */
+void sys_dsn_codeset(const char *value) {
+    (void)value;
+}
+
+/**
+ * @brief No data sets here: nothing to do.
+ */
+void sys_dsn_stdin(int fd) {
+    (void)fd;
+}
+
+/**
+ * @brief No data sets here, so no CCSID for them.
+ */
+int sys_dsn_ccsid(void) {
+    return 0;
+}
+
+/**
+ * @brief No file tags here: nothing to do.
+ */
+void sys_pipe_writer(int rd, int wr, const char *path) {
+    (void)rd;
+    (void)wr;
+    (void)path;
 }
 
 /**

@@ -26,6 +26,14 @@ extern const unsigned char mvs_e2a[256];
 /** @brief ISO8859-1 to IBM-1047, the inverse of #mvs_e2a. */
 extern const unsigned char mvs_a2e[256];
 
+/** @brief What mvs_guess_charset() makes of a block of untagged text. */
+typedef enum mvs_charset : uint8_t {
+    CHARSET_UNKNOWN, /**< binary, empty, or no telling */
+    CHARSET_ASCII,   /**< ISO8859-1 or UTF-8 */
+    CHARSET_EBCDIC,  /**< IBM-1047 */
+} mvs_charset;
+
+[[nodiscard]] mvs_charset mvs_guess_charset(const unsigned char *buf, size_t n);
 void mvs_from_ebcdic(char *s, size_t n);
 void mvs_to_ebcdic(char *s, size_t n);
 void mvs_name(const unsigned char *field, size_t n, char *dst);

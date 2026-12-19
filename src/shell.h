@@ -367,7 +367,7 @@ static inline bool stack_low(void) {
     X(jobnames, 0, "jobnames", false)   /* _BPX_JOBNAME per command (z/OS) */  \
     X(shareas, 0, "shareas", false)     /* commands share the address space */ \
     X(msgid, 0, "msgid", false)         /* message IDs on diagnostics */       \
-    X(pipetag, 0, "pipetag", false)     /* tag pipes IBM-1047 (z/OS) */        \
+    X(pipetag, 0, "pipetag", false)     /* tag pipes as text (z/OS) */         \
     X(notify, 'b', "notify", false)     /* accepted; reported at the prompt */ \
     X(trackall, 'h', "trackall", false) /* accepted; paths always hashed */    \
     X(ignoreeof, 0, "ignoreeof", false) /* ^D does not leave the shell */      \

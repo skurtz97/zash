@@ -6,7 +6,7 @@ cksum <data | cut -d' ' -f1 >sum1
 cat data | cat | cat | cksum | cut -d' ' -f1 >sum2
 cmp -s sum1 sum2 && echo "pipeline intact"
 big=$(cat data)
-printf '%s\n' "$big" | cksum | cut -d' ' -f1 >sum3
+printf '%s\n' "$big" | cat | cksum | cut -d' ' -f1 >sum3
 cmp -s sum1 sum3 && echo "command substitution intact"
 n=0; while read -r a b c; do n=$((n + c)); done <data; echo "sum: $n"
 printf '%s\n' "$big" | while read -r a b c; do :; done; echo "read loop: $a"

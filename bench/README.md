@@ -20,15 +20,15 @@ sh bench/run.sh ./zash /bin/sh bash zsh oksh
 sh bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
 ```
 
-A file that `git` has just written is tagged UTF-8 on z/OS, and IBM's sh
-reads that as garbage (`FSUM7332 syntax error`): a benchmark script
-added or re-checked-out needs its tag first, or run it with zash.
+Git tags the scripts it checks out ISO8859-1 on z/OS. One copied there
+some other way (`scp`) is untagged, and IBM's sh reads it as garbage
+(`FSUM7332 syntax error`): tag it first, or run it with zash.
 
 ```sh
 chtag -tc ISO8859-1 bench/startup.sh
 ```
 
-Three things about that line are not optional:
+Three things about the commands above are not optional:
 
 - IBM's `/bin` and `/usr/bin` come first in `PATH`, so the scripts get
   IBM's `awk` and `sed`. The rest of `PATH` stays after them: `run.sh`
@@ -61,8 +61,7 @@ another left behind. The shell's output is captured through a pipe, as
 a command substitution would capture it, and must match the first
 shell's or the cell reads `differs`. A pipe rather than a file because
 on z/OS a shell writing a file picks the file's character set itself
-(zash writes IBM-1047 and tags it, the `oksh` port writes untagged
-ASCII), and two right answers would compare unequal.
+(`/bin/sh` writes untagged IBM-1047, zash ISO8859-1 with a tag), and two right answers would compare unequal.
 
 Until 2026-12-06 the harness used the shell's `times` builtin. That
 reports `times()`, which counts in ticks of 1/100 s on both systems, and
@@ -217,7 +216,7 @@ other two modes Open XL spells, `-m32` (32-bit XPLINK) and `-m32n`
 ruled out by the assembler probe: no C run-time, and it starts in 0.8 ms
 at 31 bits *and* at 64 bits (see [Is it the address mode or the
 C runtime?](#is-it-the-address-mode-or-the-c-runtime)). zash's own
-storage is too small to matter: LE reports 50 KB of user heap, 94 KB of
+storage is too small to matter: LE reports 76 KB of user heap, 94 KB of
 library heap and 1 MB of stack for `zash -c :`, so a fork has almost
 nothing to copy.
 
@@ -647,16 +646,33 @@ assembler CSECT left to check, so the listing should show one member and
 ### What storage does the program actually use?
 
 This is the input to fork cost, and the reason a big shell forks more
-slowly than a small one:
+slowly than a small one. On z/OS:
 
 ```sh
-_CEE_RUNOPTS='RPTSTG(ON)' ./zash -c : 2>rpt.txt
-_CEE_RUNOPTS='RPTOPTS(ON)' ./zash -c : 2>opts.txt
+make zos-storage
 ```
 
-RPTSTG reports heap and stack use per enclave; RPTOPTS reports every
-run-time option, its value, and where it was set. Both go to the message
-file, stderr by default.
+`storage.sh` runs each workload under `RPTOPTS(ON)` and `RPTSTG(ON)`,
+prints a line for it, and keeps Language Environment's whole reports in
+`build/storage`: heap and stack use, and every run-time option with its
+value and where it was set.
+
+The baseline, in bytes, from z/OS 3.1 at `d88a18f` (2026-12-19). Two runs
+agreed in every figure, so a difference from this table is a change in
+zash, the compiler or the C run-time, not noise.
+
+| workload | user heap | library heap | stack | segments | gets | frees |
+| --- | --- | --- | --- | --- | --- | --- |
+| startup (`-c :`) | 77,600 | 96,608 | 1M | 0 | 77 | 4 |
+| `loop` | 81,984 | 96,608 | 1M | 0 | 400,084 | 400,006 |
+| `functions` | 86,272 | 97,760 | 1M | 0 | 120,226 | 120,143 |
+| `recurse` | 98,464 | 131,744 | 1M | 0 | 2,084 | 2,005 |
+| `strings` | 82,240 | 96,608 | 1M | 0 | 360,090 | 360,007 |
+| `heredoc` | 82,240 | 96,608 | 1M | 0 | 36,090 | 36,007 |
+| `readloop` | 84,352 | 97,184 | 1M | 0 | 320,107 | 320,020 |
+
+`HEAPCHK` is off here because it adds storage of its own;
+`make zos-leakcheck` is the run for it.
 
 ### Where is the shell spending CPU?
 

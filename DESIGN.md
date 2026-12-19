@@ -27,7 +27,7 @@ written but not yet verified on z/OS, it says so.
 13. [Builtins](#builtins)
 14. [The z/OS layer](#the-zos-layer)
     - [File tags and automatic conversion](#file-tags-and-automatic-conversion)
-    - [MVS names: completion and the catalog](#mvs-names-completion-and-the-catalog)
+    - [MVS names: completion, redirection, and the catalog](#mvs-names-completion-redirection-and-the-catalog)
     - [Per-command z/OS options](#per-command-zos-options)
     - [Checking z/OS code off z/OS](#checking-zos-code-off-zos)
 15. [HLASM](#hlasm)
@@ -210,7 +210,8 @@ more than `fork()` and avoids the copy, and now it rests on the copy
 alone: z/OS `fork()` on a small address space is as cheap as any other
 system's. The three rows zash used to lose on z/OS (`( : ) &`,
 `( cd / ) &`, `( cd / )`) were lost to the run-time load and are no
-longer losses, which is why the z/OS build is 64-bit.
+longer losses, which is why the z/OS build is 64-bit. It has no 2 GB
+address-space limit either.
 
 The start-up figure does not appear in `make bench`, which measures CPU
 and not wall time, but it is what a `#!` script or a `zash -c` pays.
@@ -303,6 +304,42 @@ deadlock.
 Pipes the shell creates are moved above descriptor 9, so they can never
 collide with, or be mistaken for, a descriptor the script names.
 
+### A function in `$( )`
+
+`$(function args)` used to fork. `bench/realistic/spool.sh` calls a
+`$(money ...)` helper 256 times; `ZASH_PROCSTAT=1` reported `forks=256`,
+about 150 us of CPU each on z/OS against ksh93's 5 us for a substitution
+it runs without a process. Now the function runs in the shell
+(`cmdsub_forkless()` in `exec.c`) and the same script reports `forks=0`:
+0.194 s of CPU to 0.080 on z/OS 3.1, 0.096 to 0.072 on Linux, and no
+other benchmark moved. The subshell is simulated:
+
+- Output collects in memory. A writer builtin's own redirection
+  (`printf ... >&2`) gets an output of its own (`run_writer()`).
+- Variables are captured by a scope, which records an assignment even
+  when a function's scope is inside it, unless an inner scope holds the
+  old value already (a `local`, a temporary assignment). `getopts`'
+  position, `$RANDOM`'s generator, `SECONDS` and `$_`, which the table
+  does not hold, are put back after it.
+- Options, the loop and function depth and, if `cd` ran, the working
+  directory (`cwd_save()`) are put back. `exit`, `set -e` and errors end
+  the substitution, not the shell. Signal traps wait until it is over.
+- What cannot be put back forks at that point (`forkless_need_fork()`):
+  an external command or pipeline (they write on descriptor 1, which is
+  not the memory buffer), a redirection of descriptor 1 on anything but a
+  writer builtin, a background job, a function definition, `unset -f`,
+  and the builtins flagged `BI_FORK` (`exec`, `trap`, job and alias
+  builtins, `ulimit`, `umask`, `pushd`, `popd`, `alloc`, `free`...). The
+  state at that moment is the subshell's, so the child carries on from
+  there, and the shell unwinds (`EXC_SUBFORK`) and reads the child's
+  output after what it has collected.
+- It is not used with an ERR or DEBUG trap set, which would run inside as
+  the shell's own, or under job control, where `set` would resync job
+  control to a subshell's view.
+
+`tests/zash/cmdsub-forkless.sh` checks each of these against the forked
+path, which it must match line for line.
+
 ### `_BPX_SHAREAS`
 
 zash does not invent a policy. `spawn()` reads the variable from the
@@ -318,6 +355,14 @@ The same holds for `STEPLIB` and `_BPX_SPAWN_SCRIPT`.
 zash applies no default of its own. `set -o shareas` is the opt-in: it
 adds `_BPX_SHAREAS=YES` for foreground commands only (see
 [Per-command z/OS options](#per-command-zos-options)).
+
+It stays opt-in. On an idle z/OS 3.1 LPAR with the 64-bit C run-time in
+the dynamic LPA, `_BPX_SHAREAS=NO`, `YES`, `REUSE` and `set -o shareas`
+read 0.63, 0.60, 0.60 and 0.64 s on 2000 external spawns, 0.80, 0.82,
+0.78 and 0.80 s on `pipeline`, and 0.19, 0.18, 0.18 and 0.19 s on
+`deploy`. That is 3 to 5% at best, on spawns alone, and not worth the
+surprises of a shared address space to someone who did not ask for one
+(`alloc` and `free` are the reason to ask).
 
 ### Accounting
 
@@ -600,21 +645,26 @@ walking, PDSE (`DSNTYPE(LIBRARY)`) directory reads via `fopen()`, and
 
 The z/OS shell's rules (z/OS UNIX Command Reference, `sh`, "Shell
 variables for automatic conversion") are followed, adding what an ASCII
-shell needs to work beside EBCDIC programs.
+shell needs to work beside EBCDIC programs. [docs/tagging.md](docs/tagging.md)
+is the contract: every promise by number, the test that holds it, and the
+limits.
 
 | Situation | Behaviour (ASCII build) |
 | --- | --- |
-| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | new or empty target: tagged IBM-1047 text, the shell's writes converted; target with data: tag left alone, writes still converted |
-| `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN`, untagged empty target on fd 1 / 2 | deferred tag, text flag on / off |
-| target already tagged, or has data, or is a device | left alone |
+| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | new or empty target: tagged as text in the first writer's CCSID, so ISO8859-1 for zash and other ASCII programs; later writers converted to it. Left empty: ISO8859-1. Untagged text: tag left alone, writes converted to what is there |
+| `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN` (either case), untagged empty target on fd 1 / 2 | deferred tag, text flag on / off |
+| target tagged as text, variable unset | tag kept, writes converted to it; UTF-8 and binary are left alone |
+| target with a tag or data, variable set; or a device | left alone |
 | `_TAG_REDIR_IN=TXT`, tagged input on fd 0 | `F_CONTROL_CVT` `SETCVTON` from the tag |
 | `_TAG_REDIR_IN=BIN` | `SETCVTOFF` |
+| `<` or `$(<file)`, variable unset | converted by the tag; untagged, by what the first 1024 bytes plainly are |
 | pipe, `_TAG_REDIR_OUT` set | deferred tag on the write end |
-| pipe, variable unset | tagged IBM-1047 text (`set +o pipetag` to stop) |
-| here-document temp file | tagged IBM-1047 text |
-| script, `.` file, profile, `ENV` tagged in the other CCSID | conversion on for the descriptor |
-| untagged script | first 512 bytes sniffed (0x15 vs 0x0A newlines) |
-| standard output or error inherited untagged, not a terminal | tagged IBM-1047 text, conversion on |
+| pipe, variable unset | tagged ISO8859-1 text, or IBM-1047 when the writer is one of z/OS's own programs (`sys_pipe_writer()`), conversion on at both ends (`set +o pipetag` to stop) |
+| FIFO, untagged | tagged ISO8859-1 text before it is opened |
+| here-document temp file | tagged ISO8859-1 text, conversion on |
+| script, `.` file, profile, `ENV` tagged in another CCSID | conversion on for the descriptor; UTF-8 is passed through |
+| untagged script | converted if the first 1024 bytes are IBM-1047 |
+| standard output or error inherited untagged, not a terminal, no tag pending | tagged IBM-1047 text, conversion on |
 | process start | autoconvert switched on if off |
 
 Decisions and reasons:
@@ -627,40 +677,58 @@ Decisions and reasons:
 - Pipeline stages. A prefix on a stage tags that stage's pipe end:
   `_TAG_REDIR_OUT=TXT a | b` tags `a`'s output, as documented for
   `/bin/sh`.
-- The tag follows the writer, where the tag is deferred. A deferred tag
-  (the `_TAG_REDIR_*` cases) takes the CCSID of the first program that
-  writes, so an EBCDIC tool behind `>` in an ASCII shell still produces a
-  correctly tagged IBM-1047 file.
-- The shell's own redirections write IBM-1047. In an ASCII build the file
-  a `>` creates, and an inherited standard output that is a file, are
-  tagged IBM-1047 and the shell's own writes are converted, so `echo x >f`
-  leaves the EBCDIC text `/bin/sh` would have left, and an ASCII reader
-  gets it back through the tag. That conversion is on the descriptor, so it
-  is the one thing a child could inherit that it does not want: a program
-  that writes binary turns conversion off for its own descriptor (gzip
-  does), and `tests/zos/tagging.sh` checks that an archive made through
-  zash is byte for byte the archive made without it.
-- What is left of a file is only touched when it is untagged: a target
-  that already has a tag, or is a device, keeps its own.
-- Pipes in ASCII builds are IBM-1047. If they were tagged 819 (as
-  zoslib does) an EBCDIC reader would see ASCII. Tagged 1047, ASCII
-  writers are converted on write and ASCII readers on read. Between two
-  ASCII programs that costs two conversions per byte. `set +o pipetag`
-  avoids it when no EBCDIC program is involved. Binary data still
-  arrives intact, as under `/bin/sh`, even from a writer that turns
-  conversion off (gzip) into a reader that does not (coreutils `base64`,
-  `cat`); zopen bash's 819 pipes get `cat f.gz | base64` wrong.
-  `tests/zos/binary-pipe.sh` pins it.
-- Sniffing. Single-byte CCSIDs only, so file offsets are unchanged
-  and the `lseek()` that keeps a shared stdin correct still works.
-  Standard input is never converted: its conversion state is shared
-  with the commands the shell runs. So EBCDIC text on an untagged
-  inherited stdin (a `/bin/sh` pipe, an untagged file) reaches `read` as
-  raw bytes, where a zoslib program tags it IBM-1047 and converts.
-  `tests/zos/untagged-stdin.sh` pins it.
+- The tag follows the writer. The first program to write a file settles
+  the CCSID, and the system knows what it is, so nothing is guessed: zash
+  and zopen programs leave ISO8859-1, an IBM program leaves IBM-1047 with
+  its bytes untouched.
+- A pipe cannot work that way. A reader already waiting settles a deferred
+  tag in the writer's place, so what the pipe carried depended on which
+  program was quicker. zash knows what it starts, and tags the pipe before
+  anyone uses it. A FIFO is tagged before the open, which waits: tagged
+  after it, 1 run in 30 gave the reader unconverted text.
+- 819 where zash is the writer: its own `>` output, here-documents, staged
+  data sets.
+- Conversion is switched on as well as the tag set. The tag alone converts
+  only for a program whose `_BPXK_AUTOCVT` is on, and leaves a second
+  writer's text unconverted in the others. `SETCVTON` with both CCSIDs 0
+  means "the program's, to or from the tag's", for whoever does the I/O.
+  Set at both ends of a pipe, all 30 orders of writers and readers tried
+  got text right with `_BPXK_AUTOCVT` on, off and unset; the tag alone, or
+  one end, did not. With `_TAG_REDIR_OUT` set zash does only what
+  `/bin/sh` documents, which is the tag.
+- The setting is on the open file, so it reaches the children that share
+  it and nobody else. A program that opens a new file by name converts
+  only if its own `_BPXK_AUTOCVT` is on: with it off, `/bin/cat f` after
+  `echo x >f` shows ASCII bytes. zopen's set-up turns it on.
+- Binary data reaches a reader of the writer's own character set, or one
+  that turns conversion off for itself, byte for byte
+  (`tests/zos/tag-binary.sh`). A copy through a program of the other
+  character set (`gzip -c x | /bin/cat >y`, `/bin/cat x.gz | gcat >y`) is
+  converted as text: nothing tells the system otherwise.
+  `_TAG_REDIR_OUT=BIN` does not help dependably, under `/bin/sh` either.
+- Data sets. IBM's `cp` and `mv` copy an ISO8859-1 file to a data set
+  without converting it. zash starts them with `-O u` and `_BPXK_AUTOCVT`
+  on (`dsn_copy_args()`), and with `_BPXK_PCCSID` when `ZASH_DSN_CODESET`
+  names another code set than IBM-1047. Adding an option to a command is
+  not something a shell does lightly; the other choice was ASCII in the
+  data set with status 0.
+- Guessing. Only an untagged file is examined, with `pread()`, and
+  `mvs_guess_charset()` reads every byte both ways: a reading with a
+  control character that text does not hold is ruled out. Binary data
+  fails both, and is left alone. A script is text whatever it holds, so
+  where that does not settle it the newlines do (0x15 or 0x0A).
+- IBM-1047 and ISO8859-1 are the only pair `SETCVTON` takes. Any other tag
+  needs `SETCVTALL`, which works before the first read or write. UTF-8 is
+  left out: `SETCVTALL` would reduce it to ISO8859-1.
+- Standard input the shell inherits is never converted: its conversion
+  state is shared with whoever opened it. So EBCDIC text on an untagged
+  inherited stdin (a `/bin/sh` pipe or `<`) reaches `read` as raw bytes,
+  where a zoslib program converts it. `tests/zos/untagged-stdin.sh` pins
+  it.
 
-Cost: one `fstat()`/`fcntl()` per redirection, here-document or script,
-never per byte in the shell. Linux compiles it all out. The kernel's
+Cost: one `fstat()` and one or two `fcntl()` per redirection,
+here-document or script, and a `pread()` for an untagged input file, never
+per byte in the shell. Linux compiles it all out. The kernel's
 conversion CPU is paid only where tag and program CCSID differ, as with
 `/bin/sh`. `bench/tagging.sh` measures it on z/OS against `/bin/sh` and
 bash.
@@ -736,11 +804,49 @@ entries). `mvsfmt.c` holds the portable big-endian decoders and runs
 under ASan/UBSan and libFuzzer on Linux.
 
 MVS data set and DD redirection (`<`, `>`, `>>`, `$(<//...)`) is
-implemented by staging through a `IBM-1047`-tagged temp file in
+implemented by staging through an ISO8859-1-tagged temp file in
 `$TMPDIR` and converting between ASCII and EBCDIC on `fopen("//...")`
 (see `docs/mvs-redirection.md`). Catalog search, PDS and PDSE (`DSNTYPE(LIBRARY)`) member listing,
 TIOT DD completion, `alloc`/`free`, and MVS/DD redirection are all
 verified on z/OS 3.1.
+
+#### File tests
+
+`test` and `[[ ]]` give `//'DSN'`, `//'DSN(MEM)'` and `//DD:NAME` their
+MVS meaning, which POSIX allows for a path with exactly two leading
+slashes. Only names that pass the same two-byte check and
+`sys_is_mvs_path()` as redirection take this path; every other operand is
+`stat()`ed, and off z/OS nothing changes.
+
+- `-e //'DSN'`: one exact IGGCSI00 search, about 1.1 ms. It opens
+  nothing: no allocation, no ENQ, no RACF READ and no HSM recall, as
+  `stat()` needs no read access to a UNIX file. It does not wait out the
+  150 ms that completion's generic searches are paced by.
+  `-e //DD:NAME` reads the TIOT.
+- `-f` (a sequential data set or a member), `-d` (a PDS or PDSE named
+  without a member) and `-e` on a member open the name with `"rb"` and
+  ask `fldata()`: 2.6 to 3.4 ms, 1 ms for a name the catalog lacks. That
+  needs READ access and recalls a migrated data set. A name that cannot
+  be opened is looked up in the catalog, so a VSAM cluster answers `-f`
+  and a GDG base `-d`.
+- `-r`, `-w` and `-s` (`sys_mvs_access()`) open the name too, `-w` for
+  update; `-s` then reads one byte. The remaining file tests are false,
+  as for a UNIX path that does not exist.
+- A bare `//DSN` is not given the TSO prefix: redirection and completion
+  do not guess the high-level qualifier either (`mvs_is_path()`), and the
+  three agree on which names are MVS names.
+
+`zashcheck` reports a file test on a literal MVS name, since the IBM
+shell answers it false. `tests/zos/dstest.sh` runs them on z/OS.
+
+#### Globs
+
+MVS names expand like pathnames (`mvs_glob()` in `expand.c`):
+`//\'HLQ.CAT.*\'` from the catalog, `//\'HLQ.PDS\(MEM*\)\'` from the PDS
+directory and `//DD:SYS*` from the TIOT. The `*` must be outside quotes,
+as in any glob. They use the same catalog, directory and TIOT code as
+completion, with its rule that the first qualifier must be given, and
+stop at 256 matches.
 
 ### Per-command z/OS options
 
@@ -755,6 +861,14 @@ verified on z/OS 3.1.
 
 A variable the user exported or put on the command is never overridden.
 
+**What belongs in the shell.** Anything that works as an external command
+(creating and listing data sets, submitting JCL, JES queries, operator
+commands) belongs to ZOAU (`dls`, `mls`, `dtouch`, `jsub`, `jls`,
+`opercmd`), and zash does not repeat it. zash has only what must live
+inside a shell: grammar (`[[ ]]`, globs, redirections), its own TIOT
+(`alloc`, `free`), its own open descriptors (`tag -u`), and variables
+that cost no process (`ZOS_*`).
+
 Builtins that exist only in z/OS builds (so that `free` does not hide
 procps elsewhere):
 
@@ -762,7 +876,10 @@ procps elsewhere):
 | --- | --- |
 | `tag [-p] file...` | show tags in `chtag -p` form without spawning `chtag` |
 | `tag -t\|-m -c codeset`, `tag -b`, `tag -r` | set text, mixed or binary tags, or remove them (`__chattr()`) |
-| `alloc keyword...`, `free keyword...` | BPXWDYN requests (`alloc 'dd(in)' "da('x.y')" shr`). The DD belongs to the shell's address space, so commands see it only when they share it (`set -o shareas`) |
+| `tag -q ...`, `tag -u fd` | `-q` answers with the exit status only; `-u` looks at an open descriptor (`fstat()`) |
+| `alloc keyword...`, `free keyword...` | BPXWDYN requests (`alloc 'dd(in)' "da('x.y')" shr`). `free ddname...` takes plain names too. The DD belongs to the shell's address space, so commands see it only when they share it (`set -o shareas`) |
+| `alloc -v var keyword...` | picks an unused DD name and assigns it to `var`; `free "$var"` gives it back |
+| `alloc -q dd`, `alloc -p dd` | is the DD allocated; print the data set or path behind it |
 
 ### Checking z/OS code off z/OS
 
@@ -781,11 +898,12 @@ possible is therefore made to run, or at least compile, on Linux:
   blocks, varying user data) and TIOT entries, and the completion code
   decodes them with the z/OS build's decoders.
   `tests/linux/i-dscomplete.sh` drives it through a pseudo-terminal.
-- `make fuzz`: libFuzzer with ASan/UBSan on the three decoders and the
-  filter-key checks.
+- `make fuzz`: libFuzzer with ASan/UBSan. Twenty-one targets, the three
+  decoders and the filter-key checks among them.
 
 What none of this covers: the real control blocks, the real IGGCSI00,
-the glue, the tagging system calls. Those are the `VERIFY` items.
+the glue, the tagging system calls. Those are tested only on z/OS, by
+`make zos-check`, which CI runs there on every push to `main`.
 
 ## HLASM
 
@@ -854,8 +972,8 @@ Rules:
   because `/bin/sleep` rejects a fractional interval and four tests of
   job ordering need one.
 - The `tests/zos/` suite runs on z/OS via `make zos-check` (using the
-  parallel C23 runner `tests/tools/runtest.c`), and what the suite still
-  misses is marked `VERIFY` in the source.
+  parallel C23 runner `tests/tools/runtest.c`), and what the suite
+  misses is marked `VERIFY` in the source. Nothing is at present.
 - Interactive tests drive the shell through a pseudo-terminal using the
   bundled C23 driver `tests/tools/ptydrive.c` (no Python dependency).
 - Under Valgrind only the outer shell of each test is instrumented. A
@@ -1022,6 +1140,10 @@ nothing measurable. Concretely:
   `IKJEFTSR`) would save that little and put an abend in a TSO service
   into the shell's own address space. `alloc` and `free` cover the
   dynamic allocation scripts used TSO for.
+- A bytecode compiler. `zashc` (#135) wrote `.zashc` files and was
+  removed after 0.8.0: it made zash neither small nor readable, and its
+  decoder was a second parser of untrusted input to keep safe (#140). A
+  script is always parsed from its text.
 - `MAIL` checking and FreeBSD's `-p` privileged mode. IBM's
   `/bin/sh` also takes the `-k`, `-K`, `-L` and `-t` letters, which zash
   does not: no script in the corpus uses them, and `-p` would have to
@@ -1136,171 +1258,29 @@ terminal that is the default (`jobs.c`).
 
 ## Roadmap
 
-1. Scripting core (done on Linux).
-2. Extensions, job control and the interactive layer (done on Linux,
-   tested there under ASan/UBSan, and the interactive tests need a
-   pseudo-terminal).
-3. First z/OS build (done): compiles 64-bit ASCII with Open XL, passes
-   `make zos-check` and `make zos-leakcheck`, and the benchmarks beat
-   every shell there except ksh88, which zash matches on external
-   commands (see the tables in README). Still open: the remaining
-   `VERIFY` notes in `sys_zos.c` and the benchmarks under `_BPX_SHAREAS=`
-   other than the default.
-4. `[[ ]]` (done), then whatever real z/OS scripts turn out to need.
-5. z/OS features: file tagging and auto-conversion, MVS data set/PDS/DD
-   completion, `time`, job names, message IDs, `ZOS_*`, `tag`,
-   `alloc`/`free`, and MVS/DD redirection (done and verified on z/OS).
-   A `tso` builtin is declined; see [Deferred or
-   declined](#deferred-or-declined).
-6. File tests on MVS names (done, and verified on z/OS 3.1 by
-   `tests/zos/dstest.sh`). `test` and `[[ ]]` give `//'DSN'`,
-   `//'DSN(MEM)'` and `//DD:NAME` their MVS meaning, which POSIX allows
-   for a path with exactly two leading slashes. Only names that pass the
-   same two-byte check and `sys_is_mvs_path()` as redirection take this
-   path; every other operand is `stat()`ed as before, and off z/OS
-   nothing changes.
-   - `-e //'DSN'`: one exact IGGCSI00 search, about 1.1 ms. It opens
-     nothing: no allocation, no ENQ, no RACF READ and no HSM recall, as
-     `stat()` needs no read access to a UNIX file. It does not wait out
-     the 150 ms that completion's generic searches are paced by.
-     `-e //DD:NAME` reads the TIOT.
-   - `-f` (a sequential data set or a member), `-d` (a PDS or PDSE named
-     without a member) and `-e` on a member open the name with `"rb"` and
-     ask `fldata()`: 2.6 to 3.4 ms, 1 ms for a name the catalog lacks.
-     That needs READ access and recalls a migrated data set.
-   - The other file tests (`-s`, `-r`, `-w`, ...) stay false, as for a
-     UNIX path that does not exist. `-s` and the access tests need an
-     open or a RACF check and are left until a script needs them.
-   - A bare `//DSN` is not given the TSO prefix: redirection and
-     completion do not guess the high-level qualifier either
-     (`mvs_is_path()`), and the three agree on which names are MVS names.
-   `zashcheck` reports a file test on a literal MVS name, since the IBM
-   shell answers it false.
-7. Tuning: profile on z/OS, and use HLASM where it is justified.
-   First finding, and the largest: Language Environment's 64-bit
-   start-up costs about 4 ms per `fork()` and 28 ms per program start.
-   The address mode is not the cause: a bare assembler program starts
-   in 0.8 ms at 64 bits. The cost cannot be tuned away through LE
-   options. See [the cost model](#the-cost-model).
-   Second finding, and done: a command substitution that runs a shell
-   function used to fork. `bench/realistic/spool.sh` calls a
-   `$(money ...)` helper 256 times; `ZASH_PROCSTAT=1` reported
-   `forks=256`, about 150 us of CPU each on z/OS against ksh93's 5 us
-   for a substitution it runs without a process. Now `$(function)` runs
-   in the shell (`cmdsub_forkless()` in `exec.c`), and the same script
-   reports `forks=0`: 0.194 s of CPU to 0.080 on z/OS 3.1, 0.096 to
-   0.072 on Linux, and no other benchmark moved. The subshell is
-   simulated:
-   - Output collects in memory. A writer builtin's own redirection
-     (`printf ... >&2`) gets an output of its own (`run_writer()`).
-   - Variables are captured by a scope, which now records an assignment
-     even when a function's scope is inside it, unless an inner scope
-     holds the old value already (a `local`, a temporary assignment).
-     `getopts`' position, `$RANDOM`'s generator, `SECONDS` and `$_`,
-     which the table does not hold, are put back after it.
-   - Options, the loop and function depth and, if `cd` ran, the working
-     directory (`cwd_save()`) are put back. `exit`, `set -e` and errors
-     end the substitution, not the shell. Signal traps wait until it is
-     over.
-   - What cannot be put back forks at that point
-     (`forkless_need_fork()`): an external command or pipeline (they
-     write on descriptor 1, which is not the memory buffer), a
-     redirection of descriptor 1 on anything but a writer builtin, a
-     background job, a function definition, `unset -f`, and the builtins
-     flagged `BI_FORK` (`exec`, `trap`, job and alias builtins, `ulimit`,
-     `umask`, `pushd`, `popd`, `alloc`, `free`...). The state at that
-     moment is the subshell's, so the child carries on from there, and
-     the shell unwinds (`EXC_SUBFORK`) and reads the child's output after
-     what it has collected.
-   - It is not used with an ERR or DEBUG trap set, which would run inside
-     as the shell's own, or under job control, where `set` would resync
-     job control to a subshell's view.
-   `tests/zash/cmdsub-forkless.sh` checks each of these against the
-   forked path, which it must match line for line.
-8. Security hardening and documentation (done; see
-   [SECURITY.md](SECURITY.md)):
-   - `FD_CLOEXEC` fallback in `sys_open()` on z/OS, `O_NOFOLLOW` +
-     `fstat()` ownership check in `hist_open()` (history and `fc`),
-     pipe descriptor cleanup on `fork()` failure in `forkless_need_fork()`,
-     1 MiB width/precision cap in `src/printf.c`, and clean signal/fd
-     isolation in `tests/tools/runtest.c`.
-   - Twenty-one `libFuzzer` targets under `fuzz/` covering the core shell
-     (parser, AST evaluator, expansion, arithmetic, pattern, printf, test,
-     `[[ ]]`, redirections, builtins, traps, jobs, options, interactive
-     prompts, completion, line editor, history, MVS decoders) plus
-     `zashfmt`/`zashcheck`, run under ASan+UBSan+LSan in CI via `make fuzz`,
-     alongside adversarial regression tests in `tests/zash/security.sh`.
-9. zopencommunity GA and ongoing z/OS polish (in progress):
-   - Done: cleared all `VERIFY` notes in `src/sys_zos.c`, added CSI
-     prefix caching and inline truncation notices for MVS tab completion,
-     added `zashcheck` `ZSC104` for `alloc`/`free`/`unalloc` across
-     subshells and pipelines, and verified 519/519 installed
-     `zopencommunity` `.env` scripts source cleanly under `zash`.
-   - Next: connect `zopencommunity/zashport` with SHA-256 checksums on
-     releases and `.pax.Z` artifacts, record a baseline LE
-     `RPTOPTS(ON) HEAPCHK(ON)` storage report, and add `zashcheck`
-     diagnostics for z/OS tagged vs. untagged pipe pitfalls.
-10. Shell-native z/OS scripting integrations (done; never duplicating ZOAU):
-    - **Scope boundary:** Anything that works well as an external command
-      (dataset CRUD/listing, JCL submission, JES queries, operator commands)
-      belongs to ZOAU (`dls`, `mls`, `dtouch`, `jsub`, `jls`, `opercmd`).
-      `zash` owns only what must live inside the shell: grammar (`[[ ]]`,
-      globs, redirections), the shell's own TIOT (`alloc`/`free`), the
-      shell's own open file descriptors (`tag -u`), and zero-fork variables
-      (`ZOS_*`).
-    - **Implemented:**
-      - MVS & DD globbing in `src/expand.c` (`//'HLQ.'*\'`, `//'PDS('MEM*')'`,
-        `//DD:SYS*`), capped at 256 matches and reusing `IGGCSI00`, the PDS
-        directory reader, and the TIOT walker.
-      - Extended MVS `test` / `[[ ]]` predicates (`-s`, `-r`, `-w`) in
-        `src/test.c` and `src/sys_zos.c`, keeping `-e //'DSN'` open-free.
-      - In-process DD helpers in `alloc`: `-v VAR` (auto-picks an unused
-        `ZASHxxxx` DD name into `VAR`), `-q DDNAME` (quiet TIOT existence
-        check), and `-p DDNAME` (print backing dataset/USS path via
-        `fldata()`).
-      - Quiet tag & open-FD tag predicates in `tag`: `-q` (exit 0/1 match)
-        and `-u FD` (inspect an open descriptor via `fstat()`).
-11. Safe C23 subset and semi-formal verification:
-    - Enforce `[[nodiscard]]` on fallible public APIs, explicit fixed
-      underlying types on enums, portable checked-arithmetic helpers
-      (`zash_ckd_add`/`zash_ckd_sub`/`zash_ckd_mul`), zero `atoi()`,
-      and `make tidy` as a hard CI gate.
-    - Bounded model checking (**CBMC**, `make cbmc`) harnesses under
-      `formal/` for the pure, `setjmp`-free decoders and core helpers
-      (`mvsfmt.c`, `util.c`) run in CI alongside the 21 `libFuzzer`
-      targets under `fuzz/`.
-12. The `.zashc` bytecode compiler (`zashc`, #135) was removed after 0.8.0:
-    it made zash neither small nor readable (goal 6), and its decoder was a
-    second parser of untrusted input to keep safe (#140).  A script is
-    always parsed from its text.
-13. RPM packaging for Linux and z/OS (in progress):
-    - Package `zash`, `zashcheck`, `zashfmt`, and their manual pages as a
-      single `zash` RPM from `packaging/rpm/zash.spec`, driven by
-      `make dist` and `make rpm`.
-    - Linux RPMs install under `/usr`, run `make check` during `%check`,
-      and register `/usr/bin/zash` in `/etc/shells`.
-    - z/OS RPMs follow the `zopencommunity` DNF5/RPM standard prefix
-      `/opt/pkg` (relocatable via `Prefix: /opt/pkg`), preserving USS file
-      tags and optional EBCDIC `cat1` manual pages.
+What is left to do. What is done is described in the sections above, and
+what was turned down is under
+[Deferred or declined](#deferred-or-declined).
+
+1. **The zopen port.** `zopencommunity/zashport` does not exist yet.
+   `buildenv` and the `cicd-*.groovy` files are written for it; it needs
+   the repository, and releases with `.pax.Z` artifacts and SHA-256
+   checksums.
+2. **The RPM on z/OS.** `packaging/rpm/` builds one `zash` package for
+   both systems, and CI builds and installs the Linux one. The z/OS half
+   (`/opt/pkg`, file tags kept, formatted `cat1` pages) follows
+   [zopen's RPM guide](https://zopen.community/Guides/RpmSetup) but has
+   never been built: on the z/OS 3.1 system used for testing `rpmbuild`
+   ends at once with `CEE3561S`, a function missing from the C++ run-time
+   (2026-12-18).
+3. **Pipe tags in `zashcheck`.** Diagnostics for scripts that depend on
+   whether a pipe is tagged.
+
+[docs/mvs-redirection.md](docs/mvs-redirection.md) lists what data set
+redirection does not do yet.
 
 ## Open questions
 
-- Should `set -o shareas` become the default once measured on z/OS?
-  **Decided: keep opt-in.** Measured on an idle z/OS 3.1 LPAR (load
-  `0.00`, 64-bit C run-time in dynamic LPA): `_BPX_SHAREAS=NO` vs
-  `YES` vs `REUSE` vs `set -o shareas` read `0.63 / 0.60 / 0.60 / 0.64 s`
-  on 2000 external spawns, `0.80 / 0.82 / 0.78 / 0.80 s` on `pipeline`,
-  and `0.19 / 0.18 / 0.18 / 0.19 s` on `deploy`. With the C run-time in
-  the LPA the CPU difference is ~3-5% on pure external spawns and
-  negligible on mixed workloads, so keeping `set -o shareas` opt-in avoids
-  shared-address-space surprises unless the user opts in (e.g. for
-  `alloc`/`free`).
-- Is `read` from a pipe worth optimising beyond one byte per `read()`?
-  **Decided: keep 1-byte reads on pipes.** Regular files are read in
-  blocks and the rest kept for the next `read` (see
-  [`read`'s read-ahead](#reads-read-ahead)), while buffering an
-  unseekable pipe would consume bytes past the delimiter and break POSIX
-  `read a; cat` on shared stdin.
 - Should an interactive shell predefine the Korn aliases (`history`,
   `r`)? At present nothing is predefined, so the alias table stays empty
   unless the user fills it.
@@ -1309,10 +1289,3 @@ terminal that is the default (`jobs.c`).
   in the LPA and 4.2 ms when it is not (see [the cost
   model](#the-cost-model)), so the gain comes from the run-time load,
   not from the plan.
-- Should the z/OS build be 64-bit? It is now the default and only build.
-  31-bit used to be the default to remove the 4 ms fork and the 28 ms
-  start-up; both turned out to be the 64-bit C run-time load, which the
-  LPA fixes ([README.md](README.md#recommendations)), and the widths
-  then measure the same. The 64-bit build has no 2 GB address-space
-  limit, and its AMODE 31 catalog/BPXWDYN thunk (`src/zos_os31.S`) is
-  verified on z/OS.

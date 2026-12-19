@@ -1,11 +1,23 @@
 -- default
-plain: build default
+t self T=on
+746578740a
+t IBM-1047 T=on
+a385a7a315
+t self T=on
+610a620a
+t IBM-1047 T=on
+82158115
+t self T=on
+- untagged T=off
+96958515a3a69615
 -- _TAG_REDIR_OUT
 t self T=on
 m self T=off
-after: build default
+t self T=on
 t IBM-037 T=on
 t IBM-1047
+t self T=on
+m self T=off
 -- _TAG_REDIR_ERR
 t T=on
 -- exported reaches a child shell
@@ -22,6 +34,9 @@ from-1047
 from-819
 from-819
 untagged-1047
+oneline
+[a]
+3
 -- binary output through a redirect
 stdout: same archive
 redirect: same archive

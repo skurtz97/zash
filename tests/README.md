@@ -32,6 +32,9 @@ Conventions:
 - On z/OS the scripts must be tagged ISO8859-1 (`.gitattributes` does
   this on checkout).
 
+The `zos/tag-*` tests hold the rules in `docs/tagging.md`, which is changed
+before they are. They share `tools/taglib.sh`.
+
 After changing behaviour on purpose, regenerate the affected group and
 read the diff before committing it: an `.exp` file is a claim about what
 is correct.

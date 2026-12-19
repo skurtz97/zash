@@ -4,8 +4,9 @@
  *
  * The first byte chooses the decoder; the rest is the buffer it gets:
  * a CSI work area, a PDS directory block, TIOT entries, a filter key,
- * the work area a fake IGGCSI00 returns, or a name field.  Built and
- * run by `make fuzz` (clang, ASan, UBSan).
+ * the work area a fake IGGCSI00 returns, a name field, or text whose
+ * character set is to be guessed.  Built and run by `make fuzz` (clang,
+ * ASan, UBSan).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,13 +64,36 @@ static void fuzz_search(const unsigned char *buf, size_t size,
     free(filter);
 }
 
+/**
+ * @brief Guess the character set of the bytes as they are, then of plain
+ *        text made from them, where the answer is known both ways round.
+ */
+static void guess_text(unsigned char *buf, size_t size) {
+    (void)mvs_guess_charset(buf, size);
+    if (!size)
+        return;
+    for (size_t i = 0; i < size; i++)
+        buf[i] = (unsigned char)(' ' + buf[i] % ('~' - ' ' + 1));
+    if (mvs_guess_charset(buf, size) != CHARSET_ASCII)
+        abort();
+    buf[size - 1] = '\n';
+    if (mvs_guess_charset(buf, size) != CHARSET_ASCII)
+        abort();
+    mvs_to_ebcdic((char *)buf, size);
+    if (mvs_guess_charset(buf, size) != CHARSET_EBCDIC)
+        abort();
+    /* One byte no text holds, and it is binary. */
+    buf[size / 2] = 0;
+    if (mvs_guess_charset(buf, size) != CHARSET_UNKNOWN)
+        abort();
+}
 /** @brief Fuzzer entry point. */
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size);
 
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     if (size < 1)
         return 0;
-    unsigned char which = data[0] % 6;
+    unsigned char which = data[0] % 7;
     data++;
     size--;
     /* An exact-size heap copy, so a read past the end is caught. */
@@ -124,6 +148,9 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
         mvs_to_ebcdic((char *)buf, size);
         break;
     }
+    case 6:
+        guess_text(buf, size);
+        break;
     }
     free(buf);
     return 0;

@@ -1,0 +1,46 @@
+allocate pds: 0
+-- _BPXK_AUTOCVT=ON
+cp: ad81bd
+cp -T: ad81bd
+mv: ad81bd
+cat | cp: ad81bd
+echo | cp: ad81bd
+here-document: ad81bd
+IBM-1047 file: ad81bd
+untagged IBM-1047 file: ad81bd
+redirection: ad81bd
+cp -B: 5b615d
+data set to data set: 5b615d
+binary file: 5b615d
+-- _BPXK_AUTOCVT=OFF
+cp: ad81bd
+cp -T: ad81bd
+mv: ad81bd
+echo | cp: ad81bd
+here-document: ad81bd
+IBM-1047 file: ad81bd
+untagged IBM-1047 file: ad81bd
+redirection: ad81bd
+cp -B: 5b615d
+data set to data set: 5b615d
+binary file: 5b615d
+-- IBM-037
+cp: ba81bb
+echo | cp: ba81bb
+here-document: ba81bb
+redirection: ba81bb
+read back: [a]
+cp: ba81bb
+echo | cp: ba81bb
+here-document: ba81bb
+redirection: ba81bb
+read back: [a]
+read as IBM-1047: not the same
+-- not EBCDIC
+cp: refused
+redirection: refused
+cp: refused
+redirection: refused
+cp: refused
+redirection: refused
+[status 0]

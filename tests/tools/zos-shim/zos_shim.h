@@ -45,6 +45,9 @@ struct f_cnvrt {
 #define SETCVTALL 4
 #define SETAUTOCVTALL 5
 
+/* <unistd.h> with _XPLATFORM_SOURCE */
+int pipe2(int[2], int);
+
 /* <sys/stat.h>: the tag lives in struct stat; Linux's has none, so the
  * shim's stat()/fstat() take a z/OS-shaped structure. */
 typedef unsigned short __ccsid_t;
@@ -55,6 +58,8 @@ struct file_tag {
     unsigned int ft_rsvflags : 14;
 };
 struct zos_stat {
+    dev_t st_dev;
+    ino_t st_ino;
     mode_t st_mode;
     off_t st_size;
     struct file_tag st_tag;
@@ -71,6 +76,7 @@ typedef struct {
     struct file_tag att_filetag;
 } attrib_t;
 int __chattr(char *, attrib_t *, int);
+int __fchattr(int, attrib_t *, int);
 
 /* <_Ccsid.h> */
 #define _CSNAME_LEN_MAX 16

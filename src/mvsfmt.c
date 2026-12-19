@@ -115,6 +115,70 @@ void mvs_to_ebcdic(char *s, size_t n) {
 #endif
 }
 
+/** @brief Is `c` a control character that ordinary text does not hold? */
+static bool text_stranger(unsigned char c) {
+    return (c < ' ' && c != '\t' && c != '\n' && c != '\f' && c != '\r') ||
+           c == CH_DEL;
+}
+
+/** @brief Is the block well-formed UTF-8?  A sequence cut off at the end is. */
+static bool utf8_ok(const unsigned char *buf, size_t n) {
+    unsigned more = 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = buf[i];
+        if (more) {
+            if ((c & 0xc0) != 0x80)
+                return false;
+            more--;
+        } else if (c >= 0xc2 && c <= 0xf4) {
+            more = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : 1;
+        } else if (c >= 0x80) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief Say which character set a block of untagged text is in.
+ *
+ * Each byte is read both ways, and a reading that yields a control
+ * character text does not hold is ruled out.  That settles nearly every
+ * file: an ASCII newline, blank or digit is a control character in
+ * IBM-1047, and an IBM-1047 newline is one in ASCII.  Binary data fails
+ * both readings.
+ *
+ * What passes both is a single unfinished line without blanks or digits.
+ * Seven-bit bytes are then ASCII, because every IBM-1047 letter is above
+ * 0x80.  Otherwise it is IBM-1047 if that makes it all seven-bit
+ * characters and it is not UTF-8 as it stands.
+ *
+ * @return CHARSET_UNKNOWN for an empty block, binary data, or no telling.
+ */
+mvs_charset mvs_guess_charset(const unsigned char *buf, size_t n) {
+    bool ascii = n > 0;
+    bool ebcdic = n > 0;
+    bool ascii7 = true;
+    bool ebcdic7 = true;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char e = mvs_e2a[buf[i]];
+        if (text_stranger(buf[i]))
+            ascii = false;
+        if (text_stranger(e) || (e >= 0x80 && e < 0xa0))
+            ebcdic = false;
+        if (buf[i] >= 0x80)
+            ascii7 = false;
+        if (e >= 0x80)
+            ebcdic7 = false;
+    }
+    if (ascii != ebcdic)
+        return ascii ? CHARSET_ASCII : CHARSET_EBCDIC;
+    if (!ascii)
+        return CHARSET_UNKNOWN;
+    if (ascii7)
+        return CHARSET_ASCII;
+    return ebcdic7 && !utf8_ok(buf, n) ? CHARSET_EBCDIC : CHARSET_UNKNOWN;
+}
 /** @brief EBCDIC blank, as MVS pads names. */
 static constexpr unsigned char EB_BLANK = 0x40;
 
