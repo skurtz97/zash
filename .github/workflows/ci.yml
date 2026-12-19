@@ -119,6 +119,11 @@ jobs:
           make rpm
           rpm -ivh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
           /usr/bin/zash -c 'echo "rpm:$((16#FF))"'
+          test -f /etc/zashrc
+          test -f /etc/skel/.zashrc
+          /usr/bin/zash -n /etc/zashrc
+          /usr/bin/zash -n /etc/skel/.zashrc
+          /usr/bin/zashcheck -t lint /etc/zashrc /etc/skel/.zashrc
           grep -qxF /usr/bin/zash /etc/shells
           rpm -e zash
           ! grep -qxF /usr/bin/zash /etc/shells
