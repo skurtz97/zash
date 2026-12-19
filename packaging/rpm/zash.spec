@@ -5,7 +5,7 @@
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
 # standard prefix) and preserves USS file tags set by `make install`.
 
-%{!?zash_version:%global zash_version 0.8.0}
+%{!?zash_version:%global zash_version 0.8.1}
 %{!?zash_release:%global zash_release 1}
 
 %ifos os390
@@ -107,5 +107,11 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Sat Dec 19 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.1-1
+- Release 0.8.1: parameter slicing/substitution/indirection, here-strings,
+  printf -v, history expansion, PROMPT_COMMAND, bracketed paste, ^X^E,
+  ASCII-first z/OS tagging, free builtin, platform isolation, clarity macros,
+  and default /etc/zashrc and /etc/skel/.zashrc for Linux RPMs
+
 * Fri Dec 18 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.0-1
 - Initial RPM packaging for Linux (/usr) and z/OS (/opt/pkg)
