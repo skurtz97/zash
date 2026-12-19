@@ -1,0 +1,12 @@
+-- set -o jobnames
+none
+_BPX_JOBNAME=ENV
+_BPX_JOBNAME=ENV
+_BPX_JOBNAME=MINE
+0
+-- set -o shareas (foreground commands only)
+_BPX_SHAREAS=YES
+0
+cmdsub/pipe: 0
+_BPX_SHAREAS=NO
+[status 0]

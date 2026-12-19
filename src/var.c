@@ -749,22 +749,6 @@ static const char *get_underscore(void) {
     return last_arg_ptr ? last_arg_ptr : (arg0 ? arg0 : "");
 }
 
-/**
- * @brief Give a variable a default value unless the environment supplied one.
- */
-/**
- * @brief Decode the value of a `_TAG_REDIR_*` variable.
- *
- * In either case, as /bin/sh takes it: zopen's set-up exports `txt`.
- */
-tag_mode tag_value(const char *v) {
-    if (v && !strcasecmp(v, "TXT"))
-        return TAG_TXT;
-    if (v && !strcasecmp(v, "BIN"))
-        return TAG_BIN;
-    return TAG_UNSET;
-}
-
 /** @brief `_TAG_REDIR_IN` hook: cache the setting for redir.c. */
 static void tag_in_changed(const char *v) {
     tag_redir[TAG_IN] = tag_value(v);
@@ -807,6 +791,9 @@ static const char *zos_info(sys_info_kind kind) {
 ZOS_INFO(ZOS_GETTER)
 #undef ZOS_GETTER
 
+/**
+ * @brief Give a variable a default value unless the environment supplied one.
+ */
 static void set_default(char *text) {
     size_t nlen = (size_t)(strchr(text, '=') - text);
     if (!var_find(text, nlen, false))

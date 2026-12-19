@@ -190,8 +190,7 @@ bool test_unary(char op, const char *arg) {
     default:
         break;
     }
-    /* Two bytes keep every other path off the MVS branch, as in redir.c. */
-    if (arg[0] == '/' && arg[1] == '/' && sys_is_mvs_path(arg))
+    if (MVS_PATH(arg))
         return mvs_unary(op, arg);
     switch (op) {
     case 'r':

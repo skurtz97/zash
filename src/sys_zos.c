@@ -224,13 +224,6 @@ static const unsigned char *ptr31(uintptr_t addr) {
 tag_mode tag_redir[3];
 
 /**
- * @brief Does this platform have file tags?  Yes.
- */
-bool sys_has_tags(void) {
-    return true;
-}
-
-/**
  * @brief Set a deferred tag: the CCSID is filled in by the system from
  *        the program that does the first write.
  * @param fd   An untagged file or pipe.

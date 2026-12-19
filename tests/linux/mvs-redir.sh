@@ -1,6 +1,7 @@
 # MVS data set and DD redirection via the Linux stand-in (ZASH_TEST_MVSDIR).
 # Exercises the full redir_push/redir_pop/plan_redirs/plan_finish lifecycle
 # under ASan and UBSan on Linux.
+[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: make mvs-paths-linux-asan
 mkdir -p mvs
 ZASH_TEST_MVSDIR="$PWD/mvs" "$TSH" <<'END'
 # 1. Builtin output (>) and external input (<)

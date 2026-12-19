@@ -1954,10 +1954,12 @@ static int b_builtin(int argc, char **argv) {
 
 const builtin builtins[] = {
 #if SYS_MVS
-    /* z/OS only: `free` in particular must not hide procps on Linux. */
+    /* builtin_zos.c.  `free` in particular must not hide procps on Linux. */
     {"alloc", builtin_alloc, 0},
     {"free", builtin_free, BI_FORK},
+    {"steplib", builtin_steplib, BI_FORK},
     {"tag", builtin_tag, 0},
+    {"withdd", builtin_withdd, BI_FORK},
 #endif
     {".", b_dot, BI_SPECIAL},
     {":", b_true, BI_SPECIAL | BI_PURE | BI_WRITER},
@@ -2001,7 +2003,6 @@ const builtin builtins[] = {
     {"set", b_set, BI_SPECIAL},
     {"setvar", builtin_setvar, 0},
     {"shift", b_shift, BI_SPECIAL},
-    {"steplib", builtin_steplib, BI_FORK},
     {"test", builtin_test, BI_PURE},
     {"times", b_times, BI_SPECIAL},
     {"trap", builtin_trap, BI_SPECIAL | BI_FORK},
@@ -2014,7 +2015,6 @@ const builtin builtins[] = {
     {"unset", b_unset, BI_SPECIAL},
     {"wait", builtin_wait, BI_FORK},
     {"whence", builtin_whence, BI_PURE | BI_WRITER},
-    {"withdd", builtin_withdd, BI_FORK},
 };
 
 /**

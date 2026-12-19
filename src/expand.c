@@ -261,7 +261,7 @@ static void glob_field(expansion *x, const char *s) {
     }
     int before = x->argc;
     const char *pstr = sb_cstr(&pat);
-    if (!mvs_glob(x, s, pstr))
+    if (!SYS_MVS || !mvs_glob(x, s, pstr))
         glob_expand(pstr, glob_add, x);
     if (x->argc == before)
         field_add(x, s);

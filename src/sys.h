@@ -83,14 +83,29 @@ const char *sys_strsignal(int sig);
 /**
  * @brief 1 when built for z/OS (file tags, MVS services), else 0.
  *
- * A compile-time constant, so that on other systems the calls guarded by
- * it are removed entirely.
+ * Code shared by both platforms puts what only z/OS has behind
+ * `if (SYS_MVS)`, not `#if`: the compiler checks it on Linux as well and
+ * then leaves it out.  The functions marked z/OS below are not linked into
+ * the Linux shell, so a call without the guard fails to link there.
+ *
+ * ZASH_LINT_MVS switches the z/OS code on for Linux test builds (`make
+ * zos-lint`, `make mvs-paths-linux-asan`).
  */
-#if defined(__MVS__) || defined(ZASH_LINT_MVS) /* lint: make zos-lint */
+#if defined(__MVS__) || defined(ZASH_LINT_MVS)
 #define SYS_MVS 1
 #else
 #define SYS_MVS 0
 #endif
+
+/**
+ * @brief Does a name belong to MVS: `//'DSN'` or `//DD:NAME`?
+ *
+ * Two bytes settle it for nearly every UNIX path.  A macro, because the
+ * constant has to reach the caller's `if` for what that guards to be left
+ * out of an unoptimised build too.
+ */
+#define MVS_PATH(p)                                                            \
+    (SYS_MVS && (p)[0] == '/' && (p)[1] == '/' && sys_is_mvs_path(p))
 
 /* ---- file tags and automatic conversion (z/OS) ------------------------ */
 
@@ -116,13 +131,6 @@ typedef enum tag_stream : uint8_t { TAG_IN, TAG_OUT, TAG_ERR } tag_stream;
 extern tag_mode tag_redir[3];
 
 tag_mode tag_value(const char *v);
-
-/**
- * @brief Does this platform have file tags at all?
- *
- * False on Linux, where the calls below do nothing and are never made.
- */
-bool sys_has_tags(void);
 
 void sys_redir_tag(int fd, const char *path, tag_stream stream, tag_mode mode,
                    bool created);
@@ -150,9 +158,6 @@ typedef struct sys_tag {
 
 /* ---- MVS services (z/OS) --------------------------------------------- */
 
-/**
- * @brief Facts about the system, for the ZOS_* variables and the prompt.
- */
 /**
  * @brief The z/OS facts a script can read, each as `$ZOS_<name>` and from
  *        sys_info(SI_<name>).

@@ -790,7 +790,7 @@ static char **env_put(char **envp, const char *text) {
  * unconverted when `_BPXK_AUTOCVT` was unset.  The variable is the only way
  * to hand the state on: no callable service carries it over an exec.
  */
-static char **exec_env(char **envp) {
+[[maybe_unused]] static char **exec_env(char **envp) {
     if (!sys_autocvt_on())
         return envp;
     for (char **e = envp; *e; e++) {
@@ -1166,25 +1166,6 @@ static void tag_prefix_end(const tag_mode saved[3], int in, int out) {
     memcpy(tag_redir, saved, sizeof tag_redir);
 }
 
-/** @brief Staged MVS output handles owned by a caller until the child exits. */
-typedef struct mvs_pending {
-    void **outs;
-    int n;
-} mvs_pending;
-
-/** @brief Commit or abort every handle in `m`. Returns false on commit error.
- */
-static bool mvs_pending_finish(mvs_pending *m, bool commit) {
-    bool ok = true;
-    for (int i = 0; i < m->n; i++) {
-        if (!sys_mvs_close_out(m->outs[i], commit))
-            ok = false;
-    }
-    m->outs = nullptr;
-    m->n = 0;
-    return ok;
-}
-
 /**
  * @brief Is this IBM's `cp` or `mv` copying text files to a data set?
  *
@@ -1223,6 +1204,7 @@ static bool copies_to_dsn(const simple_cmd *sc) {
     }
     return true;
 }
+
 /**
  * @brief Have `cp` and `mv` convert text they copy to a data set.
  *
@@ -1260,6 +1242,52 @@ static bool dsn_copy_args(simple_cmd *sc, char ***envp) {
 }
 
 /**
+ * @brief Start a background command that writes a data set, with a process
+ *        that waits for it and then writes the staged output.
+ *
+ * Pipeline stages and command substitutions need no such process: the shell
+ * waits for them and writes the data set itself, where `alloc` DDs live.
+ *
+ * @param plan  The command's plan. It is used up.
+ * @param async Receives the waiting process.
+ * @return 0, or the status if it could not be started.
+ */
+static int spawn_dsn_writer(simple_cmd *sc, char **envp, fdplan *plan,
+                            pid_t *async) {
+    pid_t wpid = fork_shell();
+    if (wpid != 0) {
+        plan_close(plan);
+        (void)plan_finish(plan, false);
+        if (wpid < 0)
+            return 126;
+        *async = wpid;
+        return 0;
+    }
+    int st = 0;
+    pid_t cpid = spawn_command(sc->cmd.path, sc->argv, envp, plan, &st);
+    plan_close(plan);
+    /* Drop inherited pipe ends, so that the other stages of a pipeline see
+     * end of file while this process waits. */
+    for (int fd = SYS_NFD; fd < 256; fd++) {
+        int fl = fcntl(fd, F_GETFD);
+        if (fl < 0 || !(fl & FD_CLOEXEC))
+            continue;
+        bool keep = false;
+        for (int k = 0; k < plan->outs.n && !keep; k++)
+            keep = sys_mvs_out_fd(plan->outs.v[k]) == fd;
+        if (!keep)
+            close(fd);
+    }
+    if (cpid < 0) {
+        (void)plan_finish(plan, false);
+        _exit(st);
+    }
+    st = wait_fg(cpid);
+    if (!plan_finish(plan, true) && st == 0)
+        st = 1;
+    _exit(st);
+}
+/**
  * @brief Run an external command.
  *
  * @param sc    The prepared command.
@@ -1274,14 +1302,14 @@ static bool dsn_copy_args(simple_cmd *sc, char ***envp) {
  * @return The exit status. 0 for an async launch.
  */
 static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
-                        pid_t *async, mvs_pending *mvs) {
+                        pid_t *async, mvs_outs *mvs) {
     const node *n = sc->n;
     char **envp =
         sc->nassign ? var_environ_with(sc->atext, sc->nassign) : var_environ();
-    if (opt.jobnames || opt.shareas)
+    if (SYS_MVS && (opt.jobnames || opt.shareas))
         envp = zos_environ(envp, sc->argv[0], !async && in < 0 && out < 0);
     bool to_dsn = SYS_MVS && copies_to_dsn(sc);
-    if (to_dsn && !dsn_copy_args(sc, &envp))
+    if (SYS_MVS && to_dsn && !dsn_copy_args(sc, &envp))
         return 2;
 
     fdplan plan;
@@ -1289,68 +1317,22 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
     tag_mode saved_tags[3];
     bool tags = SYS_MVS && sc->nassign && tag_prefix_begin(sc, saved_tags);
     bool planned = plan_redirs(&plan, n->redirs);
-    if (tags)
+    if (SYS_MVS && tags)
         tag_prefix_end(saved_tags, in, out);
     if (!planned) {
         plan_close(&plan);
         (void)plan_finish(&plan, false);
         return redir_fail_status();
     }
-    if (to_dsn && plan.map[0] > 0)
+    if (SYS_MVS && to_dsn && plan.map[0] > 0)
         sys_dsn_stdin(plan.map[0]);
-    if ((flags & EV_EXIT) && !async && !trap_after_last() && !plan.nmvs_outs) {
+    if ((flags & EV_EXIT) && !async && !trap_after_last() && !plan.outs.n) {
         /* Nothing comes after this command: become it. */
         plan_apply(&plan);
         exec_path(sc->cmd.path, sc->argv, envp);
     }
-    if (async && plan.nmvs_outs && !mvs) {
-        /*
-         * A background command (`&`) writing to an MVS target needs a waiter
-         * to commit the staged file after the child exits.  Pipeline stages
-         * and command substitutions pass `mvs` so the parent shell commits in
-         * its own address space with zero extra forks.
-         */
-        pid_t wpid = fork_shell();
-        if (wpid < 0) {
-            plan_close(&plan);
-            (void)plan_finish(&plan, false);
-            return 126;
-        }
-        if (wpid == 0) {
-            int st = 0;
-            pid_t cpid =
-                spawn_command(sc->cmd.path, sc->argv, envp, &plan, &st);
-            plan_close(&plan);
-            /* Drop inherited FD_CLOEXEC pipe ends so upstream/downstream
-             * pipeline stages see EOF while this waiter waits for cpid. */
-            for (int fd = SYS_NFD; fd < 256; fd++) {
-                int fl = fcntl(fd, F_GETFD);
-                if (fl < 0 || !(fl & FD_CLOEXEC))
-                    continue;
-                bool keep = false;
-                for (int k = 0; k < plan.nmvs_outs; k++) {
-                    if (sys_mvs_out_fd(plan.mvs_outs[k]) == fd) {
-                        keep = true;
-                        break;
-                    }
-                }
-                if (!keep)
-                    close(fd);
-            }
-            if (cpid < 0) {
-                (void)plan_finish(&plan, false);
-                _exit(st);
-            }
-            st = wait_fg(cpid);
-            if (!plan_finish(&plan, true) && st == 0)
-                st = 1;
-            _exit(st);
-        }
-        plan_close(&plan);
-        (void)plan_finish(&plan, false);
-        *async = wpid;
-        return 0;
-    }
+    if (SYS_MVS && async && plan.outs.n && !mvs)
+        return spawn_dsn_writer(sc, envp, &plan, async);
     /* Under job control a foreground command is a job of its own. */
     job *jb =
         !async && jc_active() && !job_launching ? job_begin(n, true) : nullptr;
@@ -1364,11 +1346,9 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
         return status;
     }
     if (async) {
-        if (mvs && plan.nmvs_outs) {
-            mvs->outs = plan.mvs_outs;
-            mvs->n = plan.nmvs_outs;
-            plan.mvs_outs = nullptr;
-            plan.nmvs_outs = 0;
+        if (mvs) {
+            *mvs = plan.outs;
+            plan.outs = (mvs_outs){};
         }
         *async = pid;
         return 0;
@@ -1913,7 +1893,7 @@ typedef struct stage {
     int status;
     bool deferred; /**< a pure builtin to run in the shell */
     simple_cmd sc;
-    mvs_pending mvs; /**< staged MVS outputs to commit in parent shell */
+    mvs_outs mvs; /**< data sets for the shell to write afterwards */
 } stage;
 
 /**
@@ -2100,8 +2080,7 @@ static int pipe_finish(stage *st, int nc, int total, job *jb) {
         }
     }
     for (int i = 0; i < nc; i++) {
-        if (st[i].mvs.n && !mvs_pending_finish(&st[i].mvs, true) &&
-            st[i].status == 0)
+        if (!mvs_outs_finish(&st[i].mvs, true) && st[i].status == 0)
             st[i].status = 1;
     }
     int status = st[nc - 1].status;
@@ -2490,7 +2469,7 @@ static int cmdsub_pipe(simple_cmd *sc, strbuf *sb) {
     }
     exc_catch(&jl);
     pid_t pid = 0;
-    mvs_pending mvs = {0};
+    mvs_outs mvs = {};
     if (SYS_MVS && sc->cmd.kind == C_EXTERNAL)
         sys_pipe_writer(p[0], p[1], sc->cmd.path);
     int status = sc->cmd.kind == C_EXTERNAL
@@ -2501,10 +2480,10 @@ static int cmdsub_pipe(simple_cmd *sc, strbuf *sb) {
     read_all(p[0], sb);
     if (pid > 0) {
         status = wait_fg(pid);
-        if (mvs.n && !mvs_pending_finish(&mvs, true) && status == 0)
+        if (!mvs_outs_finish(&mvs, true) && status == 0)
             status = 1;
     } else {
-        (void)mvs_pending_finish(&mvs, false);
+        (void)mvs_outs_finish(&mvs, false);
     }
     close(p[0]);
     return status;
@@ -2655,6 +2634,23 @@ static int cmdsub_forkless(simple_cmd *sc, strbuf *sb) {
 }
 
 /**
+ * @brief Open the file of `$(<file)`: text is converted as `<` converts it.
+ */
+static int open_input(const redir *r, const char *path) {
+    if (MVS_PATH(path))
+        return sys_mvs_open_in(path, var_get("TMPDIR"));
+    if (!SYS_MVS)
+        return sys_open(path, O_RDONLY, 0);
+    tag_mode mode = r->fd == 0 ? tag_redir[TAG_IN] : TAG_UNSET;
+    if (mode == TAG_UNSET)
+        sys_fifo_tag(path);
+    int fd = sys_open(path, O_RDONLY, 0);
+    if (fd >= 0)
+        sys_redir_tag(fd, path, TAG_IN, mode, false);
+    return fd;
+}
+
+/**
  * @brief Pick the cheapest way to run a command substitution and collect its
  * output.
  *
@@ -2674,21 +2670,7 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         r->op == R_IN) {
         /* $(<file): read the file ourselves (including MVS data sets/DDs). */
         const char *path = expand_string(r->target->parts, XS_TILDE);
-        int fd;
-        if (path[0] == '/' && path[1] == '/' && sys_is_mvs_path(path)) {
-            fd = sys_mvs_open_in(path, var_get("TMPDIR"));
-        } else {
-            if (SYS_MVS) {
-                tag_mode mode = r->fd == 0 ? tag_redir[TAG_IN] : TAG_UNSET;
-                if (mode == TAG_UNSET)
-                    sys_fifo_tag(path);
-                fd = sys_open(path, O_RDONLY, 0);
-                if (fd >= 0)
-                    sys_redir_tag(fd, path, TAG_IN, mode, false);
-            } else {
-                fd = sys_open(path, O_RDONLY, 0);
-            }
-        }
+        int fd = open_input(r, path);
         if (fd < 0) {
             sh_warn("cannot open %s: %s", path, strerror(errno));
             return 1;

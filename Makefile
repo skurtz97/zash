@@ -141,12 +141,17 @@ HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt
        src/parser.h src/shell.h src/sys.h src/var.h src/zvec.h
 COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
-         src/interact.c src/jobs.c src/main.c src/mvsfmt.c src/parser.c src/pattern.c \
+         src/interact.c src/jobs.c src/main.c src/parser.c src/pattern.c \
          src/printf.c src/redir.c src/test.c src/trap.c src/unparse.c \
          src/util.c src/var.c src/edit_builtin.c
+# What only z/OS has.  Linux links it for the test build alone, which has
+# tests/tools/mvs_sim.c in place of the MVS services.
+MVSSRC = src/builtin_zos.c src/mvsfmt.c
+ZOSSRC = $(COMMON) $(MVSSRC) src/sys_zos.c
+SIMSRC = $(COMMON) $(MVSSRC) src/sys_posix.c tests/tools/mvs_sim.c
 OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
        src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
-       src/interact.o src/jobs.o src/main.o src/mvsfmt.o src/parser.o src/pattern.o \
+       src/interact.o src/jobs.o src/main.o src/parser.o src/pattern.o \
        src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
        src/util.o src/var.o src/edit_builtin.o src/sys_$(SYS).o
 
@@ -166,7 +171,7 @@ all:
 # never wait for src/sys_posix.o.  On Linux the sources are newer than the
 # objects exactly when zash-posix has work, so the delegation below is a
 # no-op when everything is up to date.
-zash: $(COMMON) src/sys_$(SYS).c src/sys_zos.c $(HDRS)
+zash: $(ZOSSRC) src/sys_$(SYS).c $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos; \
 	else \
@@ -200,7 +205,7 @@ zashcheck-asan: $(CHECK_SRC) $(HDRS)
 # zashfmt: deterministic, lossless ASCII formatter for zash, POSIX, Korn and
 # similar shell scripts.  Pre-validates syntax with zash's parser.
 FMT_SRC = tools/zashfmt.c tools/tool_stubs.c src/parser.c src/util.c \
-          src/alias.c src/input.c src/mvsfmt.c
+          src/alias.c src/input.c
 
 zashfmt: $(FMT_SRC) $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
@@ -235,18 +240,18 @@ attach:
 # z/OS debug build: same sources, -O0 -g3, no inlining.
 zos-debug: zash-dbg
 
-zash-dbg: $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(HDRS)
+zash-dbg: $(ZOSSRC) src/zos_os31.dbg.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZDBGFLAGS) -march=$(ZARCH) -mzvector \
 	    -fzos-le-char-mode=ascii \
-	    -o $@ $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(LDLIBS)
+	    -o $@ $(ZOSSRC) src/zos_os31.dbg.o $(LDLIBS)
 
 # Release-Debug: the shipped optimisation level with the debug data a dump
 # needs to name the frame it died in.  Bigger than the release build and
 # slower to start, so it is a diagnostic build, not the one that ships.
-zash-rdbg: $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(HDRS)
+zash-rdbg: $(ZOSSRC) src/zos_os31.dbg.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZRELDBGFLAGS) -march=$(ZARCH) -mzvector \
 	    -fzos-le-char-mode=ascii \
-	    -o $@ $(COMMON) src/sys_zos.c src/zos_os31.dbg.o $(LDLIBS)
+	    -o $@ $(ZOSSRC) src/zos_os31.dbg.o $(LDLIBS)
 
 # One listing per build, beside its binary: every translation unit's compiler
 # listing concatenated in link order, then the HLASM thunk's own assembler
@@ -258,7 +263,7 @@ listings: zos-debug zash-rdbg
 	@for v in dbg rdbg; do \
 	  d=$(LISTDIR)/zash-$$v; mkdir -p $$d; \
 	  case $$v in dbg) F="$(ZDBGFLAGS)";; *) F="$(ZRELDBGFLAGS)";; esac; \
-	  for f in $(COMMON) src/sys_zos.c; do \
+	  for f in $(ZOSSRC); do \
 	    b=`basename $$f .c`; \
 	    $(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $$F -march=$(ZARCH) -mzvector \
 	        -fzos-le-char-mode=ascii \
@@ -424,12 +429,13 @@ src/zos_os31.dbg.o: src/zos_os31.S
 $(OBJS): $(HDRS)
 
 # Variant builds are one compile-and-link each: no second object tree.
-# The Linux build with the z/OS code paths switched on (SYS_MVS) over the
-# Linux platform layer, under ASan and UBSan: exercises the tagging hooks,
-# _TAG_REDIR_* handling and ZOS_* variables in everything but the calls.
-zash-mvslint: $(COMMON) src/sys_posix.c $(HDRS)
+# The Linux build with the z/OS code switched on (SYS_MVS) over simulated MVS
+# services, under ASan and UBSan.  No other Linux build has that code: it
+# exercises the z/OS builtins, data set redirection, completion and
+# globbing, the tagging hooks and the ZOS_* variables.
+zash-mvslint: $(SIMSRC) $(HDRS)
 	$(CC) $(CPPFLAGS) -DZASH_LINT_MVS $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
-	    $(COMMON) src/sys_posix.c $(LDLIBS)
+	    $(SIMSRC) $(LDLIBS)
 
 mvs-paths-linux-asan: zash-mvslint $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP='perf/startup' \
@@ -440,9 +446,9 @@ zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
 	    $(LDLIBS)
 
 # z/OS release build: 64-bit ASCII (zopen and interactive UNIX).
-zos: $(COMMON) src/sys_zos.c src/zos_os31.o $(HDRS)
+zos: $(ZOSSRC) src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -o zash \
-	    $(COMMON) src/sys_zos.c src/zos_os31.o $(LDLIBS)
+	    $(ZOSSRC) src/zos_os31.o $(LDLIBS)
 
 # On z/OS the input layer reads a script in the character set it is tagged
 # with (sys_input_cvt()), so the platform layer is linked as well.
@@ -451,9 +457,10 @@ zos-zashcheck: $(CHECK_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
 	    -o zashcheck $(CHECK_SRC) src/sys_zos.c src/zos_os31.o \
 	    $(LDLIBS)
 
-zos-zashfmt: $(FMT_SRC) src/sys_zos.c src/zos_os31.o $(HDRS)
+zos-zashfmt: $(FMT_SRC) src/mvsfmt.c src/sys_zos.c src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) -Isrc $(ZCFLAGS) \
-	    -o zashfmt $(FMT_SRC) src/sys_zos.c src/zos_os31.o $(LDLIBS)
+	    -o zashfmt $(FMT_SRC) src/mvsfmt.c src/sys_zos.c src/zos_os31.o \
+	    $(LDLIBS)
 
 # /bin/sleep on z/OS takes whole seconds -- "0.3" is an error -- and the
 # tests order background jobs with sub-second sleeps.  The z/OS test runs
@@ -664,7 +671,7 @@ zos-lint:
 	    -fsyntax-only src/sys_zos.c
 	@! grep -nE '^(ifeq|ifneq|ifdef|ifndef|else|endif)[[:space:](]|\$$\(shell[[:space:]]' Makefile || \
 	    { echo 'Makefile: GNU make only syntax, which z/OS make cannot parse' >&2; exit 1; }
-	for f in $(COMMON); do \
+	for f in $(COMMON) $(MVSSRC); do \
 	    $(CC) $(CPPFLAGS) $(CSTD) $(WARN) -DZASH_LINT_MVS -fsyntax-only $$f || exit 1; \
 	done
 
@@ -673,7 +680,8 @@ zos-lint:
 # weak stand-ins for the rest.  `make fuzz` builds them all and runs each
 # for FUZZTIME seconds.
 FUZZTIME = 60
-FUZZCC = $(CC) $(CPPFLAGS) $(CSTD) $(WARN) -g -O3 \
+# With the z/OS code, which parses names and work areas that others wrote.
+FUZZCC = $(CC) $(CPPFLAGS) -DZASH_LINT_MVS $(CSTD) $(WARN) -g -O3 \
          -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all
 FUZZ_STUBS = fuzz/stubs.c
 # Expansion and what it needs: the core several harnesses share.
@@ -708,12 +716,12 @@ fuzz-expand: $(FUZZ_EXPAND_SRC) $(FUZZ_STUBS) $(HDRS)
 FUZZ_ZASHFMT_SRC = fuzz/zashfmt.c tools/tool_stubs.c src/parser.c src/util.c \
                    src/alias.c src/input.c src/mvsfmt.c
 fuzz-zashfmt: $(FUZZ_ZASHFMT_SRC) tools/zashfmt.c $(HDRS)
-	$(FUZZCC) -Isrc -o $@ $(FUZZ_ZASHFMT_SRC)
+	$(FUZZCC) -UZASH_LINT_MVS -Isrc -o $@ $(FUZZ_ZASHFMT_SRC)
 
 FUZZ_ZASHCHECK_SRC = fuzz/zashcheck.c tools/tool_stubs.c src/parser.c \
                      src/util.c src/alias.c src/input.c src/mvsfmt.c
 fuzz-zashcheck: $(FUZZ_ZASHCHECK_SRC) tools/zashcheck.c $(HDRS)
-	$(FUZZCC) -Isrc -DZASH_CHECK -o $@ $(FUZZ_ZASHCHECK_SRC)
+	$(FUZZCC) -UZASH_LINT_MVS -Isrc -DZASH_CHECK -o $@ $(FUZZ_ZASHCHECK_SRC)
 
 FUZZ_TEST_SRC = fuzz/test.c src/test.c src/util.c
 fuzz-test: $(FUZZ_TEST_SRC) $(FUZZ_STUBS) $(HDRS)
@@ -813,6 +821,10 @@ compdb:
 	for f in $(COMMON) src/sys_$(SYS).c; do \
 	    [ "$$first" = 1 ] || printf ',\n'; first=0; \
 	    printf '{"directory":"%s","file":"%s","command":"%s %s %s -c %s"}' \
+	        "$$(pwd)" "$$f" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)" "$$f"; \
+	done; \
+	for f in $(MVSSRC); do \
+	    printf ',\n{"directory":"%s","file":"%s","command":"%s %s -DZASH_LINT_MVS %s -c %s"}' \
 	        "$$(pwd)" "$$f" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)" "$$f"; \
 	done; \
 	printf ',\n{"directory":"%s","file":"tools/tool_stubs.c","command":"%s %s -Isrc %s -c tools/tool_stubs.c"}' \
@@ -923,7 +935,7 @@ man:
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c
+	$(CLANG_TIDY) $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
