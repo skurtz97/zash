@@ -97,7 +97,7 @@ jobs:
     name: Linux RPM package
     runs-on: ubuntu-24.04
     container:
-      image: registry.fedoraproject.org/fedora:41
+      image: registry.fedoraproject.org/fedora:45
     steps:
       - name: Install RPM build tools
         run: dnf install -y rpm-build clang make git-core

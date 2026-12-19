@@ -42,7 +42,7 @@ make dist
 ### Building in a clean Fedora container (without installing host `rpm-build`)
 
 ```sh
-podman run --rm -v "$PWD:/src:Z" -w /src registry.fedoraproject.org/fedora:41 \
+podman run --rm -v "$PWD:/src:Z" -w /src registry.fedoraproject.org/fedora:45 \
     sh -c 'dnf install -y rpm-build rpmlint clang make git-core && make rpm'
 ```
 
