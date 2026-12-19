@@ -47,3 +47,11 @@ podman run --rm -v "$PWD:/src:Z" -w /src registry.fedoraproject.org/fedora:lates
 ```
 
 Artifacts land in `build/rpm/RPMS/` and `build/rpm/SRPMS/`.
+
+To install a locally built (unsigned) RPM on Fedora 45+ / RPM 6.0+:
+
+```sh
+sudo dnf install --nogpgcheck build/rpm/RPMS/*/zash-[0-9]*.rpm
+# or:
+sudo rpm -Uvh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
+```
