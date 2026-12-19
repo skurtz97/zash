@@ -1,0 +1,105 @@
+# RPM spec for zash (Linux and z/OS).
+#
+# Ships zash, zashcheck, zashfmt, and their manual pages as one package.
+# On Linux, installs under /usr and registers /usr/bin/zash in /etc/shells.
+# On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
+# standard prefix) and preserves USS file tags set by `make install`.
+
+%{!?zash_version:%global zash_version 0.8.0}
+%{!?zash_release:%global zash_release 1}
+
+%ifos os390
+%global is_zos 1
+%global _prefix /opt/pkg
+%global _bindir %{_prefix}/bin
+%global _mandir %{_prefix}/share/man
+%global debug_package %{nil}
+%else
+%global is_zos 0
+%global toolchain clang
+%endif
+
+Name:           zash
+Version:        %{zash_version}
+Release:        %{zash_release}%{?dist}
+Summary:        Fast POSIX and Korn shell for Linux and z/OS
+
+License:        MIT
+URL:            https://github.com/skurtz97/zash
+Source0:        %{name}-%{version}.tar.gz
+
+%if %{is_zos}
+Prefix:         %{_prefix}
+%else
+BuildRequires:  clang
+BuildRequires:  make
+Requires(post):   grep
+Requires(postun): sed
+%endif
+
+%description
+zash is a small, fast POSIX.1-2024 and Korn shell written in C23 for Linux
+and IBM z/OS. It includes the zashcheck portability/lint checker, the
+zashfmt formatter, and manual pages for all tools.
+
+%prep
+%autosetup -n %{name}-%{version}
+
+%build
+%if %{is_zos}
+make zos zos-zashcheck zos-zashfmt
+%else
+make %{?_smp_mflags} CC=clang CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic %{optflags}" LDFLAGS="%{?__global_ldflags}" zash zashcheck zashfmt
+%endif
+
+%install
+make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
+chmod 0755 %{buildroot}%{_bindir}/zash %{buildroot}%{_bindir}/zashcheck %{buildroot}%{_bindir}/zashfmt
+chmod 0644 %{buildroot}%{_mandir}/man1/zash.1 %{buildroot}%{_mandir}/man1/zashbuiltins.1 %{buildroot}%{_mandir}/man1/zashcheck.1 %{buildroot}%{_mandir}/man1/zashfmt.1
+%if %{is_zos}
+: > zos-man.files
+for p in zash zashbuiltins zashcheck zashfmt; do
+    echo "%{_mandir}/man1/$p.1" >> zos-man.files
+    if [ -f "%{buildroot}%{_mandir}/cat1/$p.1" ]; then
+        echo "%{_mandir}/cat1/$p.1" >> zos-man.files
+    fi
+done
+%endif
+
+%check
+%if %{is_zos}
+make zos-check
+%else
+ZASH_TEST_SKIP='perf/startup' make check CC=clang
+%endif
+
+%if !%{is_zos}
+%post
+if [ "$1" -eq 1 ] && [ -f /etc/shells ]; then
+    grep -qxF '%{_bindir}/zash' /etc/shells || echo '%{_bindir}/zash' >> /etc/shells
+fi
+
+%postun
+if [ "$1" -eq 0 ] && [ -f /etc/shells ]; then
+    sed -i '\!^%{_bindir}/zash$!d' /etc/shells
+fi
+%endif
+
+%if %{is_zos}
+%files -f zos-man.files
+%else
+%files
+%{_mandir}/man1/zash.1*
+%{_mandir}/man1/zashbuiltins.1*
+%{_mandir}/man1/zashcheck.1*
+%{_mandir}/man1/zashfmt.1*
+%endif
+%license LICENSE
+%doc README.md DESIGN.md
+%{_bindir}/zash
+%{_bindir}/zashcheck
+%{_bindir}/zashfmt
+
+%changelog
+* Fri Dec 18 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.0-1
+- Initial RPM packaging for Linux (/usr) and z/OS (/opt/pkg)
