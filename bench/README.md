@@ -20,15 +20,15 @@ sh bench/run.sh ./zash /bin/sh bash zsh oksh
 sh bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
 ```
 
-A file that `git` has just written is tagged UTF-8 on z/OS, and IBM's sh
-reads that as garbage (`FSUM7332 syntax error`): a benchmark script
-added or re-checked-out needs its tag first, or run it with zash.
+Git tags the scripts it checks out ISO8859-1 on z/OS. One copied there
+some other way (`scp`) is untagged, and IBM's sh reads it as garbage
+(`FSUM7332 syntax error`): tag it first, or run it with zash.
 
 ```sh
 chtag -tc ISO8859-1 bench/startup.sh
 ```
 
-Three things about that line are not optional:
+Three things about the commands above are not optional:
 
 - IBM's `/bin` and `/usr/bin` come first in `PATH`, so the scripts get
   IBM's `awk` and `sed`. The rest of `PATH` stays after them: `run.sh`

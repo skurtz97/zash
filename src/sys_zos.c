@@ -288,12 +288,9 @@ static void cvt_1047(int fd) {
  *   deferred tag: text flag on or off, CCSID that of the program that
  *   first writes to it.  A file that is already tagged is left alone.
  *
- * With the variable unset an EBCDIC build does nothing, exactly like
- * `/bin/sh`.  An ASCII build tags new output as deferred text, because
- * otherwise everything an ASCII shell or tool writes through `>` would
- * be untagged ISO8859-1 that EBCDIC tools misread.  (An EBCDIC tool
- * writing through the same redirection tags the file IBM-1047: the tag
- * follows the writer.)
+ * With the variable unset, a new or empty target is tagged IBM-1047 text
+ * and writes to it are converted, so it holds what `/bin/sh` would have
+ * written, whichever program writes first.
  *
  * The settings live on the open file, so they hold for a spawned child
  * as well as for a builtin (verified on z/OS 3.1 with `_BPXK_AUTOCVT=OFF`

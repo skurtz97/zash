@@ -66,9 +66,8 @@ first, `_BPXK_AUTOCVT=ON`, a writable `TMPDIR`). Also:
 
 - Unset `_BPX_SHAREAS` when the result is for the published table,
   which says it was measured that way.
-- Tag the scripts before running: `chtag -tc ISO8859-1` on
-  `bench/*.sh bench/realistic/*.sh`. A file `git` has just written is
-  tagged UTF-8 and IBM's sh cannot read it.
+- A script copied over with `scp` is untagged, and IBM's sh cannot read
+  it: `chtag -tc ISO8859-1` first. What Git checks out is tagged already.
 - Run it detached (`nohup sh -c '...' > out 2>&1 < /dev/null &`) and
   check on it with a fresh ssh. The whole run took 37 minutes on
   2026-12-11, almost all of it in the other shells: bash needs 108 s

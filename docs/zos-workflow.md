@@ -48,6 +48,14 @@ a Linux checkout with Zowe CLI 8 and ssh. Written 2026-12-12.
 - Anything longer than a minute runs detached with `nohup`, output to a
   file, and is checked with a later ssh. A dropped connection then
   costs nothing.
-- `git` tags files it writes as UTF-8; IBM's sh cannot read them.
-  `chtag -tc ISO8859-1` on shell scripts before running them with
-  anything but zash.
+- zopen's Git converts and tags what it checks out as `.gitattributes`
+  says, after a clone, a pull or `git worktree add` alike: ISO8859-1,
+  which IBM's sh reads under `_BPXK_AUTOCVT=ON`. No `chtag` is needed
+  (checked with Git 2.56.1, 2026-12-18). A file copied there with `scp`
+  arrives untagged and does need `chtag -tc ISO8859-1`.
+- The few files `.gitattributes` leaves in UTF-8 are tagged UTF-8, which
+  `_BPXK_AUTOCVT=ON` does not convert. `git config --global
+  core.utf8ccsid 819` before cloning, as zopen's porting guide has it,
+  tags them ISO8859-1 as well.
+- A change to a file's encoding in `.gitattributes` does not reach a
+  checkout that already has the file: `rm` it and `git checkout -- ` it.
