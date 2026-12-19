@@ -25,6 +25,9 @@ jobs:
       - name: Build (C23, warnings clean)
         run: make CC="$CC"
 
+      - name: Check that z/OS can check out every file
+        run: sh ci/check-attributes.sh
+
       - name: Lint z/OS code paths and POSIX Makefile
         run: make zos-lint CC="$CC"
 

@@ -19,7 +19,12 @@ On Linux:
 make check           # the test suite
 make asan            # the same under ASan, UBSan and LeakSanitizer
 make format tidy     # clang-format, clang-tidy
+sh ci/check-attributes.sh   # z/OS can check out every file
 ```
+
+Write text files in ASCII (`--` for a dash). Git on z/OS converts each one
+to the encoding `.gitattributes` gives it, ISO8859-1 unless the file is
+listed there, and one character that encoding lacks stops the checkout.
 
 On z/OS, build and test it as a zopen port:
 
