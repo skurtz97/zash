@@ -877,8 +877,8 @@ procps elsewhere):
 | `tag [-p] file...` | show tags in `chtag -p` form without spawning `chtag` |
 | `tag -t\|-m -c codeset`, `tag -b`, `tag -r` | set text, mixed or binary tags, or remove them (`__chattr()`) |
 | `tag -q ...`, `tag -u fd` | `-q` answers with the exit status only; `-u` looks at an open descriptor (`fstat()`) |
-| `alloc keyword...`, `free keyword...` | BPXWDYN requests (`alloc 'dd(in)' "da('x.y')" shr`). The DD belongs to the shell's address space, so commands see it only when they share it (`set -o shareas`) |
-| `alloc -v var keyword...` | picks an unused DD name and assigns it to `var`; `unalloc "$var"` gives it back |
+| `alloc keyword...`, `free keyword...` | BPXWDYN requests (`alloc 'dd(in)' "da('x.y')" shr`). `free ddname...` takes plain names too. The DD belongs to the shell's address space, so commands see it only when they share it (`set -o shareas`) |
+| `alloc -v var keyword...` | picks an unused DD name and assigns it to `var`; `free "$var"` gives it back |
 | `alloc -q dd`, `alloc -p dd` | is the DD allocated; print the data set or path behind it |
 
 ### Checking z/OS code off z/OS
