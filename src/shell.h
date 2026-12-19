@@ -92,7 +92,17 @@ static inline bool streq(const char *a, const char *b) {
 
 [[nodiscard]] void *xmalloc(size_t n);
 [[nodiscard]] void *xrealloc(void *p, size_t n);
+[[nodiscard]] void *xarray_grow(void *p, size_t *cap, size_t need, size_t elem,
+                                size_t min_cap);
 [[nodiscard]] char *xstrdup(const char *s);
+
+/** @brief Ensure heap array `arr` (capacity `cap`) holds at least `need` items. */
+#define GROW_ARRAY(arr, cap, need, min_cap)                                    \
+    do {                                                                       \
+        if ((need) > (cap))                                                    \
+            (arr) = xarray_grow((arr), &(cap), (need), sizeof *(arr),          \
+                                (min_cap));                                    \
+    } while (0)
 
 /* ---- arenas ---------------------------------------------------------- */
 

@@ -43,7 +43,7 @@
 typedef struct candidates {
     char **list;
     int count;
-    int cap;
+    size_t cap;
 } candidates;
 
 /**
@@ -53,10 +53,7 @@ typedef struct candidates {
  * @param tail Second piece.
  */
 static void add(candidates *c, const char *head, const char *tail) {
-    if (c->count == c->cap) {
-        c->cap = c->cap ? c->cap * 2 : 32;
-        c->list = xrealloc(c->list, (size_t)c->cap * sizeof *c->list);
-    }
+    GROW_ARRAY(c->list, c->cap, (size_t)c->count + 1, 32);
     size_t hl = strlen(head);
     size_t tl = strlen(tail);
     char *s = xmalloc(hl + tl + 2);
@@ -179,7 +176,7 @@ typedef struct csi_cache {
     char prefix[MVS_DSN_MAX + 1]; /**< user's uppercase pattern */
     char **names;                 /**< raw data set names returned by CSI */
     int count;
-    int cap;
+    size_t cap;
     bool truncated;
     bool valid;
     struct timespec ts;
@@ -206,10 +203,7 @@ static void cache_add(const char *name, char type, void *arg) {
     size_t n = strlen(name);
     if (n == 0 || n > MVS_DSN_MAX)
         return;
-    if (cc->count == cc->cap) {
-        cc->cap = cc->cap ? cc->cap * 2 : 64;
-        cc->names = xrealloc(cc->names, (size_t)cc->cap * sizeof *cc->names);
-    }
+    GROW_ARRAY(cc->names, cc->cap, (size_t)cc->count + 1, 64);
     char *copy = xmalloc(n + 1);
     memcpy(copy, name, n + 1);
     cc->names[cc->count++] = copy;
@@ -518,11 +512,7 @@ static void compspec_set(const char *cmd, comp_action act, const char *words) {
             return;
         }
     }
-    if (ncspecs == capcspecs) {
-        size_t ncap = capcspecs ? capcspecs * 2 : 32;
-        cspecs = xrealloc(cspecs, ncap * sizeof *cspecs);
-        capcspecs = ncap;
-    }
+    GROW_ARRAY(cspecs, capcspecs, ncspecs + 1, 32);
     cspecs[ncspecs++] = (compspec){
         .cmd = xstrdup(cmd),
         .action = act,

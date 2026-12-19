@@ -71,17 +71,7 @@ static unsigned targets = LACKS_BOTH;
 static void report(int line, unsigned lacks, const char *msg) {
     if (!(lacks & targets))
         return;
-    if (nfound == capfound) {
-        size_t next_cap = 64;
-        size_t bytes = 0;
-        if ((capfound && zash_ckd_mul(&next_cap, capfound, (size_t)2)) ||
-            zash_ckd_mul(&bytes, next_cap, sizeof *found)) {
-            out_printf(&out2, "zashcheck: out of memory\n");
-            exit_shell(2);
-        }
-        capfound = next_cap;
-        found = xrealloc(found, bytes);
-    }
+    GROW_ARRAY(found, capfound, nfound + 1, 32);
     found[nfound] = (finding){line, (unsigned)nfound, lacks, msg, false};
     nfound++;
 }

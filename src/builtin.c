@@ -1283,10 +1283,7 @@ static const char *dstack_get(size_t i) {
 
 /** @brief Put a copy of dir at dstack[at], moving the rest down. */
 static void dstack_insert(size_t at, const char *dir) {
-    if (dstack_n == dstack_cap) {
-        dstack_cap = dstack_cap ? dstack_cap * 2 : 8;
-        dstack = xrealloc(dstack, dstack_cap * sizeof *dstack);
-    }
+    GROW_ARRAY(dstack, dstack_cap, dstack_n + 1, 8);
     memmove(dstack + at + 1, dstack + at, (dstack_n - at) * sizeof *dstack);
     dstack[at] = xstrdup(dir);
     dstack_n++;

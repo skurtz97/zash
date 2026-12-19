@@ -74,7 +74,7 @@ typedef enum keyword : uint8_t {
     KW_NONE,
 #define KW_ENUM(kw, text) kw,
     KEYWORDS(KW_ENUM)
-#undef KW_ENUM
+#undef KW_ENUM /* NOLINT(readability-trailing-comma) */
 } keyword;
 
 /**
@@ -118,6 +118,13 @@ static heredoc *here_head;
 /**
  * @brief Where the next pending here-document is linked.
  */
+/** @brief Append `item` to a singly-linked AST list via its tail pointer. */
+#define LIST_APPEND(tail, item)                                                \
+    do {                                                                       \
+        *(tail) = (item);                                                      \
+        (tail) = &(*(tail))->next;                                             \
+    } while (0)
+
 static heredoc **here_tail = &here_head;
 
 /**
@@ -267,8 +274,7 @@ static wpart *pb_add(pbuild *b, part_kind kind, bool q) {
     wpart *p = pnew(sizeof *p);
     p->kind = kind;
     p->quoted = q;
-    *b->tail = p;
-    b->tail = &p->next;
+    LIST_APPEND(b->tail, p);
     return p;
 }
 
@@ -1490,8 +1496,7 @@ static void add_heredoc(redir *r, const word *delim, bool strip) {
     h->delim = sb_cstr(&sb);
     h->redir = r;
     h->strip = strip;
-    *here_tail = h;
-    here_tail = &h->next;
+    LIST_APPEND(here_tail, h);
 }
 
 /* ---- grammar --------------------------------------------------------- */
@@ -1541,8 +1546,7 @@ static void parse_redirs(node *n) {
             ;
         if (tok.t != T_REDIR)
             break;
-        *tail = parse_redir();
-        tail = &(*tail)->next;
+        LIST_APPEND(tail, parse_redir());
     }
 }
 
@@ -1592,8 +1596,7 @@ static node *parse_simple(void) {
     for (;;) {
         tok_kind t = peek();
         if (t == T_REDIR) {
-            *rtail = parse_redir();
-            rtail = &(*rtail)->next;
+            LIST_APPEND(rtail, parse_redir());
         } else if (t == T_WORD) {
             word *w = tok.word;
             assert(w != nullptr);
@@ -1607,13 +1610,11 @@ static node *parse_simple(void) {
                 continue;
             consume();
             if (!n->u.simple.args && w->assign_len) {
-                *atail = w;
-                atail = &w->next;
+                LIST_APPEND(atail, w);
                 continue;
             }
             bool first = !n->u.simple.args;
-            *wtail = w;
-            wtail = &w->next;
+            LIST_APPEND(wtail, w);
             if (first && !n->u.simple.assigns && !n->redirs && peek() == T_LP) {
                 /* name() compound-command */
                 if (!w->plain || !is_name(w->plain))
@@ -1693,8 +1694,7 @@ static node *parse_for(bool menu) {
         n->u.for_.has_in = true;
         word **tail = &n->u.for_.words;
         while (peek() == T_WORD) {
-            *tail = tok.word;
-            tail = &tok.word->next;
+            LIST_APPEND(tail, tok.word);
             consume();
         }
         if (tok.t != T_SEMI && tok.t != T_NL)
@@ -1732,8 +1732,7 @@ static node *parse_case(void) {
             next_token();
             if (tok.t != T_WORD)
                 unexpected();
-            *ptail = tok.word;
-            ptail = &tok.word->next;
+            LIST_APPEND(ptail, tok.word);
             if (peek() != T_PIPE)
                 break;
             consume();
@@ -1742,8 +1741,7 @@ static node *parse_case(void) {
             unexpected();
         consume();
         item->body = parse_clist();
-        *itail = item;
-        itail = &item->next;
+        LIST_APPEND(itail, item);
         if (peek() == T_DSEMI) {
             consume();
         } else if (peek() == T_SEMIAMP) {
@@ -2264,8 +2262,7 @@ static node *parse_pipeline(void) {
                 unexpected();
             pipe_item *it = pnew(sizeof *it);
             it->n = parse_command_node();
-            *tail = it;
-            tail = &it->next;
+            LIST_APPEND(tail, it);
             count++;
         }
         n = new_node(N_PIPE);

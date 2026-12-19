@@ -36,7 +36,7 @@ static constexpr size_t HIST_MAX_BYTES = (size_t)4 << 20;
 
 static char **hist;       /**< Entries, oldest first. */
 static int hist_n;        /**< Number of entries. */
-static int hist_cap;      /**< Allocated slots in `hist`. */
+static size_t hist_cap;   /**< Allocated slots in `hist`. */
 static int hist_base = 1; /**< Event number of hist[0]. */
 
 /**
@@ -132,10 +132,7 @@ void hist_add(const char *line, size_t len, bool append) {
         hist_n--;
         hist_base++;
     }
-    if (hist_n == hist_cap) {
-        hist_cap = hist_cap ? hist_cap * 2 : 64;
-        hist = xrealloc(hist, (size_t)hist_cap * sizeof *hist);
-    }
+    GROW_ARRAY(hist, hist_cap, (size_t)hist_n + 1, 64);
     char *e = xmalloc(len + 1);
     memcpy(e, line, len);
     e[len] = '\0';

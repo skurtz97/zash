@@ -195,12 +195,12 @@ static bool put_words(strbuf *sb, const word *w, bool first) {
  */
 static void put_redirs(strbuf *sb, const redir *r) {
     static const char *const ops[] = {
-#define REDIR_TEXT(op, text, dflt) [op] = text,
+#define REDIR_TEXT(op, text, dflt) [op] = (text),
         REDIR_OPS(REDIR_TEXT)
 #undef REDIR_TEXT
     };
     static const int dflts[] = {
-#define REDIR_DFLT(op, text, dflt) [op] = dflt,
+#define REDIR_DFLT(op, text, dflt) [op] = (dflt),
         REDIR_OPS(REDIR_DFLT)
 #undef REDIR_DFLT
     };
@@ -236,7 +236,7 @@ static void put_body(strbuf *sb, const node *n) {
  */
 static void put_cond(strbuf *sb, const cond *c) {
     static const char *const ops[] = {
-#define COND_TEXT(op, text) [op] = text,
+#define COND_TEXT(op, text) [op] = (text),
         COND_OPS(COND_TEXT)
 #undef COND_TEXT
     };
