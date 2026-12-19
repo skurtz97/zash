@@ -93,9 +93,33 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1
         run: make -j"$(nproc)" fuzz FUZZTIME=3 CC="$CC"
 
+  rpm:
+    name: Linux RPM package
+    runs-on: ubuntu-24.04
+    container:
+      image: registry.fedoraproject.org/fedora:41
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install RPM build tools
+        run: dnf install -y rpm-build clang make git-core
+
+      - name: Build and verify RPM
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make dist
+          make rpm
+          rpm -ivh build/rpm/RPMS/*/zash-[0-9]*.rpm
+          /usr/bin/zash -c 'echo "rpm:$((16#FF))"'
+          grep -qxF /usr/bin/zash /etc/shells
+          rpm -e zash
+          ! grep -qxF /usr/bin/zash /etc/shells
+
   mirror:
     name: Mirror to git.abendless.com
-    needs: [build-and-test, static-and-formal, sanitizers, fuzz]
+    needs: [build-and-test, static-and-formal, sanitizers, fuzz, rpm]
     # Every push to main and every tag.  It used to wait for the variable
     # MIRROR_SYNC as well, so while that was unset the mirror was skipped
     # on every push and fell behind without anything showing red.  Now a
