@@ -2674,16 +2674,20 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         r->op == R_IN) {
         /* $(<file): read the file ourselves (including MVS data sets/DDs). */
         const char *path = expand_string(r->target->parts, XS_TILDE);
-        tag_mode mode = r->fd == 0 ? tag_redir[TAG_IN] : TAG_UNSET;
         int fd;
         if (path[0] == '/' && path[1] == '/' && sys_is_mvs_path(path)) {
             fd = sys_mvs_open_in(path, var_get("TMPDIR"));
         } else {
-            if (SYS_MVS && mode == TAG_UNSET)
-                sys_fifo_tag(path);
-            fd = sys_open(path, O_RDONLY, 0);
-            if (SYS_MVS && fd >= 0)
-                sys_redir_tag(fd, path, TAG_IN, mode, false);
+            if (SYS_MVS) {
+                tag_mode mode = r->fd == 0 ? tag_redir[TAG_IN] : TAG_UNSET;
+                if (mode == TAG_UNSET)
+                    sys_fifo_tag(path);
+                fd = sys_open(path, O_RDONLY, 0);
+                if (fd >= 0)
+                    sys_redir_tag(fd, path, TAG_IN, mode, false);
+            } else {
+                fd = sys_open(path, O_RDONLY, 0);
+            }
         }
         if (fd < 0) {
             sh_warn("cannot open %s: %s", path, strerror(errno));
