@@ -867,7 +867,7 @@ static size_t first_diff_line(const char *a, size_t alen, const char *b,
 /** @brief Format one file (or stdin when @p path is nullptr or "-"). */
 [[nodiscard]] static int process_file(const char *path, const fmt_opts *opts,
                                       bool *any_diff) {
-    bool is_stdin = !path || strcmp(path, "-") == 0;
+    bool is_stdin = !path || streq(path, "-");
     const char *label = is_stdin ? "<stdin>" : path;
     int fd = STDIN_FILENO;
     if (!is_stdin) {
@@ -952,19 +952,19 @@ int main(int argc, char **argv) {
     fmt_opts opts = {.indent = 4};
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1] != '\0'; i++) {
-        if (strcmp(argv[i], "--") == 0) {
+        if (streq(argv[i], "--")) {
             i++;
             break;
         }
-        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+        if (streq(argv[i], "-h") || streq(argv[i], "--help")) {
             usage();
             return 0;
         }
-        if (strcmp(argv[i], "-V") == 0 || strcmp(argv[i], "--version") == 0) {
+        if (streq(argv[i], "-V") || streq(argv[i], "--version")) {
             printf("zashfmt %s\n", ZASH_VERSION);
             return 0;
         }
-        if (strcmp(argv[i], "-i") == 0) {
+        if (streq(argv[i], "-i")) {
             if (++i >= argc) {
                 usage();
                 return 2;
@@ -975,15 +975,15 @@ int main(int argc, char **argv) {
                 return 2;
             }
             opts.indent = (int)n;
-        } else if (strcmp(argv[i], "-ci") == 0) {
+        } else if (streq(argv[i], "-ci")) {
             opts.case_indent = true;
-        } else if (strcmp(argv[i], "-w") == 0) {
+        } else if (streq(argv[i], "-w")) {
             opts.write_files = true;
-        } else if (strcmp(argv[i], "-l") == 0) {
+        } else if (streq(argv[i], "-l")) {
             opts.list_diff = true;
-        } else if (strcmp(argv[i], "-d") == 0) {
+        } else if (streq(argv[i], "-d")) {
             opts.check_diff = true;
-        } else if (strcmp(argv[i], "-s") == 0) {
+        } else if (streq(argv[i], "-s")) {
             opts.skip_syntax = true;
         } else {
             fprintf(stderr, "zashfmt: unknown option: %s\n", argv[i]);

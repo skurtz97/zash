@@ -739,10 +739,10 @@ void job_end_bg(job *j) {
  * @return The job, or nullptr if there is no such job.
  */
 static job *job_find(const char *spec) {
-    if (!spec || !strcmp(spec, "%") || !strcmp(spec, "%%") ||
-        !strcmp(spec, "%+"))
+    if (!spec || streq(spec, "%") || streq(spec, "%%") ||
+        streq(spec, "%+"))
         return job_list;
-    if (!strcmp(spec, "%-"))
+    if (streq(spec, "%-"))
         return job_list ? job_list->next : nullptr;
     if (spec[0] != '%')
         return nullptr;
@@ -844,7 +844,7 @@ static int job_wait(job *j) {
  */
 int builtin_wait(int argc, char **argv) {
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     if (i >= argc) {
         for (job *j = job_list, *next; j; j = next) {
@@ -989,7 +989,7 @@ int builtin_fg(int argc, char **argv) {
         return 2;
     }
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     jobs_reap();
     job *j = job_find(i < argc ? argv[i] : nullptr);
@@ -1023,7 +1023,7 @@ int builtin_bg(int argc, char **argv) {
     }
     int status = 0;
     int i = 1;
-    if (i < argc && !strcmp(argv[i], "--"))
+    if (i < argc && streq(argv[i], "--"))
         i++;
     jobs_reap();
     do {

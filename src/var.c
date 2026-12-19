@@ -616,7 +616,7 @@ static void ifs_changed(const char *value) {
         ifs_class[(unsigned char)*p] = space ? IFS_SPACE : IFS_HARD;
     }
     ifs_first = value[0];
-    ifs_default = strcmp(value, " \t\n") == 0;
+    ifs_default = streq(value, " \t\n");
 }
 
 /**
@@ -846,7 +846,7 @@ void var_init(char **envp) {
     bool setid = sys_setid();
     for (; envp && *envp; envp++) {
         size_t nlen = name_len(*envp);
-        if (setid && nlen == 5 && !strncmp(*envp, "FPATH", 5))
+        if (setid && nlen == sizeof "FPATH" - 1 && STR_PREFIX(*envp, "FPATH"))
             continue;
         if (nlen && (*envp)[nlen] == '=' && !var_find(*envp, nlen, false))
             var_link(*envp, nlen, V_EXPORT | V_NOFREE);

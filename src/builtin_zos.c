@@ -192,7 +192,7 @@ typedef struct dd_probe {
 static void dd_probe_cb(const char *name, char type, void *arg) {
     (void)type;
     dd_probe *p = arg;
-    if (!strcmp(name, p->want))
+    if (streq(name, p->want))
         p->used = true;
 }
 
@@ -255,7 +255,7 @@ static int dynalloc(const char *verb, const char *extra_dd, int argc,
  * `alloc -p DDNAME` (print the backing data set or UNIX path).
  */
 int builtin_alloc(int argc, char **argv) {
-    if (argc >= 2 && (!strcmp(argv[1], "-q") || !strcmp(argv[1], "-p"))) {
+    if (argc >= 2 && (streq(argv[1], "-q") || streq(argv[1], "-p"))) {
         bool print = argv[1][1] == 'p';
         if (argc != 3) {
             sh_warn("usage: alloc %s ddname", argv[1]);
@@ -274,7 +274,7 @@ int builtin_alloc(int argc, char **argv) {
         out_printf(&out1, "%s\n", backing);
         return 0;
     }
-    if (argc >= 2 && !strcmp(argv[1], "-v")) {
+    if (argc >= 2 && streq(argv[1], "-v")) {
         if (argc < 4 || !is_name(argv[2])) {
             sh_warn("usage: alloc -v var keyword...");
             return 2;
@@ -367,7 +367,7 @@ int builtin_withdd(int argc, char **argv) {
     static constexpr int WITHDD_MAX = 16;
     int sep = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             sep = i;
             break;
         }
@@ -404,9 +404,9 @@ int builtin_withdd(int argc, char **argv) {
         }
 
         char req[256];
-        if (!strcmp(val, "dummy") || !strcmp(val, "DUMMY")) {
+        if (streq(val, "dummy") || streq(val, "DUMMY")) {
             snprintf(req, sizeof req, "alloc dd(%s) dummy", dds[nalloc]);
-        } else if (!strncmp(val, "path:", 5)) {
+        } else if (STR_PREFIX(val, "path:")) {
             snprintf(req, sizeof req, "alloc dd(%s) path('%s')", dds[nalloc],
                      val + 5);
         } else {
@@ -445,7 +445,7 @@ int builtin_withdd(int argc, char **argv) {
 
 /** @brief Check every colon-separated dataset in a STEPLIB string. */
 static int check_steplib_str(const char *val) {
-    if (!val || !*val || !strcmp(val, "NONE") || !strcmp(val, "none"))
+    if (!val || !*val || streq(val, "NONE") || streq(val, "none"))
         return 0;
     if (!sys_has_catalog())
         return 0;
@@ -487,9 +487,9 @@ int builtin_steplib(int argc, char **argv) {
         out_printf(&out1, "%s\n", cur ? cur : "(unset)");
         return 0;
     }
-    if (argc == 2 && !strcmp(argv[1], "-c"))
+    if (argc == 2 && streq(argv[1], "-c"))
         return check_steplib_str(var_get("STEPLIB"));
-    if (argc >= 4 && !strcmp(argv[2], "--")) {
+    if (argc >= 4 && streq(argv[2], "--")) {
         const char *val = argv[1];
         (void)check_steplib_str(val);
         varscope vs;

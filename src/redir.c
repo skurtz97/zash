@@ -309,7 +309,7 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
     }
     const char *target = expand_string(r->target->parts, XS_TILDE);
     if (r->op == R_DUPIN || r->op == R_DUPOUT) {
-        if (!strcmp(target, "-"))
+        if (streq(target, "-"))
             return RK_CLOSE;
         long n;
         if (!parse_long(target, &n) || n < 0 || n >= SYS_NFD) {
@@ -337,12 +337,12 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
         "/dev/stderr",
     };
     for (int k = 0; k < 3; k++) {
-        if (!strcmp(target, stdnames[k])) {
+        if (streq(target, stdnames[k])) {
             snprintf(devfd, sizeof devfd, "/dev/fd/%d", k);
             target = devfd;
         }
     }
-    if (p && !strncmp(target, "/dev/fd/", 8) && is_digit(target[8]) &&
+    if (p && STR_PREFIX(target, "/dev/fd/") && is_digit(target[8]) &&
         !target[9]) {
         int n = target[8] - '0';
         if (p->map[n] == FD_CLOSED) {
@@ -464,7 +464,7 @@ bool redir_push(const redir *list, redirsave *sv) {
     for (const redir *r = list; r && forkless_active(); r = r->next) {
         bool dup = r->op == R_DUPOUT || r->op == R_DUPIN;
         const char *src = dup && r->target ? r->target->plain : nullptr;
-        if (r->fd == 1 || (dup && (!src || !strcmp(src, "1"))))
+        if (r->fd == 1 || (dup && (!src || streq(src, "1"))))
             forkless_need_fork();
     }
     int max = count_redirs(list);

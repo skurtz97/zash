@@ -137,7 +137,7 @@ static void print_findings(const char *file) {
         for (size_t j = i; j > 0; j--) {
             if (found[j - 1].line != f->line)
                 break;
-            repeat |= !strcmp(found[j - 1].msg, f->msg);
+            repeat |= streq(found[j - 1].msg, f->msg);
         }
         if (repeat)
             continue;
@@ -226,7 +226,7 @@ static void collect_funcs(const node *n) {
 /** @brief Has the script defined a function of this name by `line`? */
 static bool is_func(const char *name, int line) {
     for (size_t i = 0; i < nfuncs; i++) {
-        if (funcs[i].line <= line && !strcmp(funcs[i].name, name))
+        if (funcs[i].line <= line && streq(funcs[i].name, name))
             return true;
     }
     return false;
@@ -410,7 +410,7 @@ static const char *const ibm_opts[] = {
 /** @brief Is `name` one of `n` names? */
 static bool in_list(const char *const *list, size_t n, const char *name) {
     for (size_t i = 0; i < n; i++) {
-        if (!strcmp(list[i], name))
+        if (streq(list[i], name))
             return true;
     }
     return false;
@@ -449,10 +449,10 @@ static bool mvs_file_test(const char *op, const word *operand) {
  */
 static void check_args(const char *name, const word *args, int line) {
     char buf[128];
-    if (!strcmp(name, "read")) {
+    if (streq(name, "read")) {
         for (const word *w = args; w; w = w->next) {
             const char *a = word_text(w, buf, sizeof buf);
-            if (!a || a[0] != '-' || !strcmp(a, "--"))
+            if (!a || a[0] != '-' || streq(a, "--"))
                 break;
             for (const char *p = a + 1; *p; p++) {
                 if (*p == 't')
@@ -468,31 +468,31 @@ static void check_args(const char *name, const word *args, int line) {
                 }
             }
         }
-    } else if (!strcmp(name, "cd")) {
+    } else if (streq(name, "cd")) {
         for (const word *w = args; w; w = w->next) {
             const char *a = word_text(w, buf, sizeof buf);
-            if (!a || a[0] != '-' || !a[1] || !strcmp(a, "--"))
+            if (!a || a[0] != '-' || !a[1] || streq(a, "--"))
                 break;
             if (strchr(a, 'e'))
                 report(line, LACKS_IBM, "cd -e");
         }
-    } else if (!strcmp(name, "printf")) {
+    } else if (streq(name, "printf")) {
         const char *a = word_text(args, buf, sizeof buf);
         if (a && a[0] == '-' && a[1] == 'v')
             report(line, LACKS_BOTH, "printf -v");
-    } else if (!strcmp(name, "trap")) {
+    } else if (streq(name, "trap")) {
         const char *a = word_text(args, buf, sizeof buf);
-        if (a && !strcmp(a, "-p"))
+        if (a && streq(a, "-p"))
             report(line, LACKS_IBM, "trap -p");
         for (const word *w = args ? args->next : nullptr; w; w = w->next) {
             a = word_text(w, buf, sizeof buf);
-            if (a && (!strcmp(a, "ERR") || !strcmp(a, "DEBUG")))
+            if (a && (streq(a, "ERR") || streq(a, "DEBUG")))
                 report(line, LACKS_POSIX, "an ERR or DEBUG trap");
         }
-    } else if (!strcmp(name, "set")) {
+    } else if (streq(name, "set")) {
         for (const word *w = args; w; w = w->next) {
             const char *a = word_text(w, buf, sizeof buf);
-            if (!a || (a[0] != '-' && a[0] != '+') || !strcmp(a, "--"))
+            if (!a || (a[0] != '-' && a[0] != '+') || streq(a, "--"))
                 break;
             if (!strchr(a, 'o'))
                 continue;
@@ -503,29 +503,29 @@ static void check_args(const char *name, const word *args, int line) {
             if (opt_name)
                 check_set_option(opt_name, line);
         }
-    } else if (!strcmp(name, "echo")) {
+    } else if (streq(name, "echo")) {
         const char *a = word_text(args, buf, sizeof buf);
         if (a && a[0] == '-' && a[1] && strspn(a + 1, "neE") == strlen(a + 1))
             report(line, LACKS_BOTH, "echo with an option; printf is portable");
-    } else if (!strcmp(name, "test") || !strcmp(name, "[")) {
+    } else if (streq(name, "test") || streq(name, "[")) {
         int n = 0;
         const word *mid = nullptr;
         for (const word *w = args; w; w = w->next) {
             const char *a = word_text(w, buf, sizeof buf);
-            if (a && !strcmp(a, "=="))
+            if (a && streq(a, "=="))
                 report(line, LACKS_BOTH, "== in test; = is portable");
-            if (a && strcmp(a, "-a") && mvs_file_test(a, w->next))
+            if (a && !streq(a, "-a") && mvs_file_test(a, w->next))
                 report(line, LACKS_BOTH, "a file test on an MVS name");
             if (++n == 2)
                 mid = w;
-            if (!w->next && !strcmp(name, "[") && a && !strcmp(a, "]"))
+            if (!w->next && streq(name, "[") && a && streq(a, "]"))
                 n--;
         }
         const char *op =
             n == 3 && mid ? word_text(mid, buf, sizeof buf) : nullptr;
-        if (op && (!strcmp(op, "<") || !strcmp(op, ">")))
+        if (op && (streq(op, "<") || streq(op, ">")))
             report(line, LACKS_IBM, "< or > in test");
-    } else if (!strcmp(name, "alias")) {
+    } else if (streq(name, "alias")) {
         const char *a = word_text(args, buf, sizeof buf);
         if (a && a[0] == '-' && strchr(a, 't'))
             report(line, LACKS_POSIX, "alias -t");
@@ -688,8 +688,8 @@ static bool is_int_literal(const char *s) {
 
 /** @brief Is @p op a numeric test operator? */
 static bool is_numeric_test_op(const char *op) {
-    return !strcmp(op, "-eq") || !strcmp(op, "-ne") || !strcmp(op, "-lt") ||
-           !strcmp(op, "-le") || !strcmp(op, "-gt") || !strcmp(op, "-ge");
+    return streq(op, "-eq") || streq(op, "-ne") || streq(op, "-lt") ||
+           streq(op, "-le") || streq(op, "-gt") || streq(op, "-ge");
 }
 
 /** @brief Are two AST words structurally identical? */
@@ -737,7 +737,7 @@ static bool cmdsub_calls(const word *w, const char *target) {
             continue;
         char buf[32];
         const char *cmd = word_text(p->u.cmd->u.simple.args, buf, sizeof buf);
-        if (cmd && !strcmp(cmd, target))
+        if (cmd && streq(cmd, target))
             return true;
     }
     return false;
@@ -790,7 +790,7 @@ static bool node_is_cmd(const node *n, const char *target) {
         return false;
     char buf[32];
     const char *name = word_text(n->u.simple.args, buf, sizeof buf);
-    return name && !strcmp(name, target);
+    return name && streq(name, target);
 }
 
 /** @brief Does @p n (a `while` condition) invoke `read`? */
@@ -846,7 +846,7 @@ static bool is_useless_cat(const node *n) {
     const word *w = n->u.simple.args;
     char buf[64];
     const char *name = word_text(w, buf, sizeof buf);
-    if (!name || strcmp(name, "cat") != 0)
+    if (!name || !streq(name, "cat"))
         return false;
     const word *arg = w ? w->next : nullptr;
     if (!arg || arg->next)
@@ -859,7 +859,7 @@ static bool is_useless_cat(const node *n) {
  * (ZSC101/106/113/114/121/122/123/126/127). */
 static void lint_test(const char *name, const word *args, int line) {
     char buf[64];
-    bool bracket = !strcmp(name, "[");
+    bool bracket = streq(name, "[");
     /* ZSC126: single literal operand `[ false ]` / `[ true ]` is always true.
      */
     if (args) {
@@ -867,7 +867,7 @@ static void lint_test(const char *name, const word *args, int line) {
         bool single = !second || (bracket && !second->next);
         if (single && is_pure_literal(args)) {
             const char *t = word_text(args, buf, sizeof buf);
-            if (!bracket || !t || strcmp(t, "]") != 0)
+            if (!bracket || !t || !streq(t, "]"))
                 report(line, LACKS_LINT,
                        "ZSC126: single literal operand in [ ... ] is always "
                        "true (even [ false ])");
@@ -886,7 +886,7 @@ static void lint_test(const char *name, const word *args, int line) {
         const char *op = word_text(a, buf, sizeof buf);
         if (!op)
             continue;
-        if ((!strcmp(op, "-n") || !strcmp(op, "-z")) && a->next) {
+        if ((streq(op, "-n") || streq(op, "-z")) && a->next) {
             const word *v = a->next;
             if (!(bracket && !v->next)) {
                 if (is_pure_literal(v))
@@ -899,7 +899,7 @@ static void lint_test(const char *name, const word *args, int line) {
                            "expansion is always true/false");
             }
         }
-        if (prev && a->next && (!strcmp(op, "-a") || !strcmp(op, "-o"))) {
+        if (prev && a->next && (streq(op, "-a") || streq(op, "-o"))) {
             const word *rhs = a->next;
             if (!(bracket && !rhs->next))
                 report(line, LACKS_LINT,
@@ -907,7 +907,7 @@ static void lint_test(const char *name, const word *args, int line) {
                        "[ ... ] && [ ... ] or ||");
         }
         bool is_str_cmp =
-            !strcmp(op, "=") || !strcmp(op, "==") || !strcmp(op, "!=");
+            streq(op, "=") || streq(op, "==") || streq(op, "!=");
         bool is_num_cmp = is_numeric_test_op(op);
         if (prev && a->next && (is_str_cmp || is_num_cmp)) {
             const word *rhs = a->next;
@@ -944,19 +944,19 @@ static void lint_rm(const word *args, int line) {
     for (const word *a = args; a; a = a->next) {
         const char *s = word_text(a, buf, sizeof buf);
         if (!end_opts && s && s[0] == '-' && s[1]) {
-            if (!strcmp(s, "--")) {
+            if (streq(s, "--")) {
                 end_opts = true;
                 continue;
             }
             if (strchr(s + 1, 'r') || strchr(s + 1, 'R') ||
-                !strcmp(s, "--recursive"))
+                streq(s, "--recursive"))
                 recursive = true;
             continue;
         }
         end_opts = true;
         if (!recursive)
             continue;
-        if (s && (!strcmp(s, "/") || !strcmp(s, "/*"))) {
+        if (s && (streq(s, "/") || streq(s, "/*"))) {
             report(line, LACKS_LINT, "ZSC136: destructive rm -rf on / or /*");
             continue;
         }
@@ -988,7 +988,7 @@ static void lint_simple(const node *n, const char *name, const word *args,
                    "argument boundaries");
         char abuf[256];
         const char *at = word_text(as, abuf, sizeof abuf);
-        if (at && !strncmp(at, "STEPLIB=", 8) && strstr(at + 8, "//'"))
+        if (at && STR_PREFIX(at, "STEPLIB=") && strstr(at + 8, "//'"))
             report(line, LACKS_LINT,
                    "ZSC153: STEPLIB uses bare colon-separated dataset names, "
                    "not //'DSN'");
@@ -1004,7 +1004,7 @@ static void lint_simple(const node *n, const char *name, const word *args,
         if (r->op == R_DUPOUT && r->fd == 2) {
             char tbuf[16];
             const char *t = word_text(r->target, tbuf, sizeof tbuf);
-            if (t && !strcmp(t, "1"))
+            if (t && streq(t, "1"))
                 saw_2_to_1 = true;
         }
         if (r->op == R_OUT || r->op == R_CLOBBER || r->op == R_APPEND) {
@@ -1014,23 +1014,23 @@ static void lint_simple(const node *n, const char *name, const word *args,
                 report(line, LACKS_LINT,
                        "ZSC129: 2>&1 before >file redirects stderr to the old "
                        "stdout; put >file before 2>&1");
-            if (!outp || strcmp(outp, "/dev/null") != 0)
+            if (!outp || !streq(outp, "/dev/null"))
                 has_out_file = true;
             if ((r->op == R_OUT || r->op == R_CLOBBER) && outp &&
-                strcmp(outp, "/dev/null") != 0) {
+                !streq(outp, "/dev/null")) {
                 bool same = false;
                 for (const redir *ri = n->redirs; ri && !same; ri = ri->next) {
                     if (ri->op != R_IN)
                         continue;
                     char ibuf[256];
                     const char *inp = word_text(ri->target, ibuf, sizeof ibuf);
-                    if (inp && !strcmp(inp, outp))
+                    if (inp && streq(inp, outp))
                         same = true;
                 }
                 for (const word *a = args; a && !same; a = a->next) {
                     char abuf[256];
                     const char *ap = word_text(a, abuf, sizeof abuf);
-                    if (ap && !strcmp(ap, outp))
+                    if (ap && streq(ap, outp))
                         same = true;
                 }
                 if (same)
@@ -1044,15 +1044,15 @@ static void lint_simple(const node *n, const char *name, const word *args,
     if (!name)
         return;
 
-    bool is_test = !strcmp(name, "[") || !strcmp(name, "test");
-    bool is_decl = !strcmp(name, "export") || !strcmp(name, "local") ||
-                   !strcmp(name, "readonly") || !strcmp(name, "typeset");
+    bool is_test = streq(name, "[") || streq(name, "test");
+    bool is_decl = streq(name, "export") || streq(name, "local") ||
+                   streq(name, "readonly") || streq(name, "typeset");
 
     if (is_test)
         lint_test(name, args, line);
 
     /* ZSC102: cd without checking exit status. */
-    if (!strcmp(name, "cd") && !status_checked)
+    if (streq(name, "cd") && !status_checked)
         report(line, LACKS_LINT,
                "ZSC102: cd without error check; use 'cd ... || exit' or "
                "'cd ... || return'");
@@ -1070,18 +1070,18 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC141: local used outside a function. */
-    if (!strcmp(name, "local") && walk_func_depth == 0)
+    if (streq(name, "local") && walk_func_depth == 0)
         report(line, LACKS_LINT,
                "ZSC141: 'local' is only valid inside a function");
 
     /* ZSC142: break/continue outside a loop. */
-    if ((!strcmp(name, "break") || !strcmp(name, "continue")) &&
+    if ((streq(name, "break") || streq(name, "continue")) &&
         walk_loop_depth == 0)
         report(line, LACKS_LINT,
                "ZSC142: break/continue is only valid inside a loop");
 
     /* ZSC143: exit/return with non-numeric or out-of-range literal status. */
-    if ((!strcmp(name, "exit") || !strcmp(name, "return")) && args) {
+    if ((streq(name, "exit") || streq(name, "return")) && args) {
         char ebuf[32];
         const char *es = word_text(args, ebuf, sizeof ebuf);
         if (es) {
@@ -1098,25 +1098,25 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC104: z/OS alloc/free inside a subshell or pipeline. */
-    if (subshell_depth > 0 && (!strcmp(name, "alloc") || !strcmp(name, "free")))
+    if (subshell_depth > 0 && (streq(name, "alloc") || streq(name, "free")))
         report(line, LACKS_LINT,
                "ZSC104: alloc/free inside a subshell or pipeline will not "
                "affect the parent shell's TIOT");
 
     /* ZSC133: sudo with shell output redirection. */
-    if (!strcmp(name, "sudo") && has_out_file)
+    if (streq(name, "sudo") && has_out_file)
         report(line, LACKS_LINT,
                "ZSC133: sudo does not affect redirects; pipe to 'sudo tee' "
                "instead");
 
     /* ZSC134: ssh/ffmpeg inside a while-read loop consumes stdin. */
     if (walk_read_depth > 0 && !has_in_redir &&
-        (!strcmp(name, "ssh") || !strcmp(name, "ffmpeg"))) {
+        (streq(name, "ssh") || streq(name, "ffmpeg"))) {
         bool has_n = false;
         char sbuf[32];
         for (const word *a = args; a; a = a->next) {
             const char *s = word_text(a, sbuf, sizeof sbuf);
-            if (s && (!strcmp(s, "-n") || !strcmp(s, "-nostdin"))) {
+            if (s && (streq(s, "-n") || streq(s, "-nostdin"))) {
                 has_n = true;
                 break;
             }
@@ -1128,11 +1128,11 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC116: trap with expanded (double-quoted) action string. */
-    if (!strcmp(name, "trap") && args && args->next) {
+    if (streq(name, "trap") && args && args->next) {
         char tbuf[16];
         const char *first = word_text(args, tbuf, sizeof tbuf);
-        if (!(first && (!strcmp(first, "-") || !strcmp(first, "-p") ||
-                        !strcmp(first, "-l"))) &&
+        if (!(first && (streq(first, "-") || streq(first, "-p") ||
+                        streq(first, "-l"))) &&
             has_any_expansion(args))
             report(line, LACKS_LINT,
                    "ZSC116: trap action expands now when set, not when "
@@ -1140,13 +1140,13 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC120: printf format string contains an expansion. */
-    if (!strcmp(name, "printf") && args) {
+    if (streq(name, "printf") && args) {
         const word *fmt = args;
         char pbuf[32];
         const char *s = word_text(fmt, pbuf, sizeof pbuf);
-        if (s && !strcmp(s, "-v") && fmt->next)
+        if (s && streq(s, "-v") && fmt->next)
             fmt = fmt->next->next;
-        else if (s && !strcmp(s, "--"))
+        else if (s && streq(s, "--"))
             fmt = fmt->next;
         if (fmt && has_any_expansion(fmt))
             report(line, LACKS_LINT,
@@ -1155,7 +1155,7 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC140: echo -n / echo -e are unportable; use printf. */
-    if (!strcmp(name, "echo") && args) {
+    if (streq(name, "echo") && args) {
         char ebuf[16];
         const char *optstr = word_text(args, ebuf, sizeof ebuf);
         if (optstr && optstr[0] == '-' && optstr[1] &&
@@ -1166,17 +1166,17 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC135 / ZSC136: destructive rm -rf checks. */
-    if (!strcmp(name, "rm"))
+    if (streq(name, "rm"))
         lint_rm(args, line);
 
     /* ZSC137: unanchored glob with rm/mv/cp/chmod/chown. */
-    if (!strcmp(name, "rm") || !strcmp(name, "mv") || !strcmp(name, "cp") ||
-        !strcmp(name, "chmod") || !strcmp(name, "chown")) {
+    if (streq(name, "rm") || streq(name, "mv") || streq(name, "cp") ||
+        streq(name, "chmod") || streq(name, "chown")) {
         bool saw_dd = false;
         char gbuf[16];
         for (const word *a = args; a; a = a->next) {
             const char *s = word_text(a, gbuf, sizeof gbuf);
-            if (s && !strcmp(s, "--")) {
+            if (s && streq(s, "--")) {
                 saw_dd = true;
                 break;
             }
@@ -1191,13 +1191,13 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC147: unquoted glob after find -name/-iname/-path. */
-    if (!strcmp(name, "find")) {
+    if (streq(name, "find")) {
         char fbuf[32];
         for (const word *a = args; a && a->next; a = a->next) {
             const char *s = word_text(a, fbuf, sizeof fbuf);
             if (s &&
-                (!strcmp(s, "-name") || !strcmp(s, "-iname") ||
-                 !strcmp(s, "-path") || !strcmp(s, "-wholename")) &&
+                (streq(s, "-name") || streq(s, "-iname") ||
+                 streq(s, "-path") || streq(s, "-wholename")) &&
                 has_unquoted_glob(a->next)) {
                 report(line, LACKS_LINT,
                        "ZSC147: quote the pattern after find -name/-path so "
@@ -1208,14 +1208,14 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC150: sed -i is non-POSIX and unavailable on z/OS. */
-    if (!strcmp(name, "sed")) {
+    if (streq(name, "sed")) {
         char sbuf[32];
         for (const word *a = args; a; a = a->next) {
             const char *s = word_text(a, sbuf, sizeof sbuf);
-            if (!s || s[0] != '-' || !strcmp(s, "--"))
+            if (!s || s[0] != '-' || streq(s, "--"))
                 break;
-            if (!strcmp(s, "-i") || !strncmp(s, "-i", 2) ||
-                !strcmp(s, "--in-place")) {
+            if (STR_PREFIX(s, "-i") ||
+                streq(s, "--in-place")) {
                 report(line, LACKS_LINT,
                        "ZSC150: sed -i is non-POSIX and unavailable on z/OS "
                        "(write to a temp file and mv)");
@@ -1231,7 +1231,7 @@ static void lint_simple(const node *n, const char *name, const word *args,
         char zbuf[256];
         for (const word *a = args; a; a = a->next) {
             const char *s = word_text(a, zbuf, sizeof zbuf);
-            if (!rep_slash && s && !strncmp(s, "//'", 3)) {
+            if (!rep_slash && s && STR_PREFIX(s, "//'")) {
                 report(line, LACKS_LINT,
                        "ZSC151: ZOAU commands expect bare dataset names "
                        "(e.g. SYS1.PARMLIB), not //'DSN'");
@@ -1288,13 +1288,13 @@ static void lint_simple(const node *n, const char *name, const word *args,
     }
 
     /* ZSC112: read without -r mangles backslashes. */
-    if (!strcmp(name, "read")) {
+    if (streq(name, "read")) {
         bool has_r = false;
         char buf[64];
         for (const word *a = args; a; a = a->next) {
             const char *optstr = word_text(a, buf, sizeof buf);
             if (!optstr || optstr[0] != '-' || !optstr[1] ||
-                !strcmp(optstr, "--"))
+                streq(optstr, "--"))
                 break;
             if (strchr(optstr + 1, 'r')) {
                 has_r = true;
@@ -1319,7 +1319,7 @@ static void walk_simple(const node *n) {
     char buf[64];
     const char *name = word_text(w, buf, sizeof buf);
     /* `command typeset` is as unportable as `typeset`. */
-    while (name && !strcmp(name, "command") && w->next) {
+    while (name && streq(name, "command") && w->next) {
         const char *next = word_text(w->next, buf, sizeof buf);
         if (!next || next[0] == '-')
             break;
@@ -1334,7 +1334,7 @@ static void walk_simple(const node *n) {
     snprintf(copy, sizeof copy, "%s", name);
     lint_simple(n, copy, w->next, line);
     for (size_t i = 0; i < ARRAY_LEN(unportable); i++) {
-        if (!strcmp(unportable[i].name, copy)) {
+        if (streq(unportable[i].name, copy)) {
             report(line, unportable[i].lacks, unportable[i].msg);
             return;
         }
@@ -1427,7 +1427,7 @@ static bool is_uncond_exit(const node *n) {
         return false;
     char buf[16];
     const char *name = word_text(n->u.simple.args, buf, sizeof buf);
-    return name && (!strcmp(name, "exit") || !strcmp(name, "return"));
+    return name && (streq(name, "exit") || streq(name, "return"));
 }
 
 /**
@@ -1468,7 +1468,7 @@ static void walk(const node *n) {
                     char wbuf[16];
                     const char *wa =
                         word_text(nx->u.simple.args->next, wbuf, sizeof wbuf);
-                    if (wa && !strcmp(wa, "-l")) {
+                    if (wa && streq(wa, "-l")) {
                         if (node_is_cmd(st, "grep"))
                             report(st->lineno, LACKS_LINT,
                                    "ZSC132: consider 'grep -c' instead of "
@@ -1580,7 +1580,7 @@ static void walk(const node *n) {
             }
         }
         for (size_t fi = 0; fi < nfor_vars; fi++) {
-            if (n->u.for_.var && !strcmp(for_vars[fi], n->u.for_.var)) {
+            if (n->u.for_.var && streq(for_vars[fi], n->u.for_.var)) {
                 report(line, LACKS_LINT,
                        "ZSC144: nested for loop reuses outer loop variable");
                 break;
@@ -1652,7 +1652,7 @@ static void walk(const node *n) {
  *         cannot be read or does not parse.
  */
 [[nodiscard]] static int check_file(const char *path) {
-    bool is_stdin = !strcmp(path, "-");
+    bool is_stdin = streq(path, "-");
     int fd = is_stdin ? 0 : open(path, O_RDONLY);
     if (fd < 0) {
         out_printf(&out2, "zashcheck: %s: %s\n", path, strerror(errno));
@@ -1729,11 +1729,11 @@ int main(int argc, char **argv) {
     bool add_lint = false;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             i++;
             break;
         }
-        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
+        if (streq(argv[i], "--help") || streq(argv[i], "-h")) {
             usage(&out1);
             out_puts(&out1,
                      "Report what in a shell script POSIX sh (posix) or the "
@@ -1743,22 +1743,22 @@ int main(int argc, char **argv) {
             flush_all();
             return 0;
         }
-        if (!strcmp(argv[i], "-W") || !strcmp(argv[i], "--lint")) {
+        if (streq(argv[i], "-W") || streq(argv[i], "--lint")) {
             add_lint = true;
             continue;
         }
         const char *t = nullptr;
-        if (!strcmp(argv[i], "-t") && i + 1 < argc)
+        if (streq(argv[i], "-t") && i + 1 < argc)
             t = argv[++i];
-        else if (!strncmp(argv[i], "-t", 2) && argv[i][2])
+        else if (STR_PREFIX(argv[i], "-t") && argv[i][2])
             t = argv[i] + 2;
-        if (t && !strcmp(t, "posix")) {
+        if (t && streq(t, "posix")) {
             targets = LACKS_POSIX;
-        } else if (t && !strcmp(t, "ibm")) {
+        } else if (t && streq(t, "ibm")) {
             targets = LACKS_IBM;
-        } else if (t && !strcmp(t, "all")) {
+        } else if (t && streq(t, "all")) {
             targets = LACKS_BOTH;
-        } else if (t && !strcmp(t, "lint")) {
+        } else if (t && streq(t, "lint")) {
             targets = LACKS_LINT;
         } else {
             usage(&out2);

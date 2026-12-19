@@ -103,7 +103,7 @@ static void ob_flush(void);
  */
 bool edit_usable(void) {
     const char *term = var_get("TERM");
-    if (!term || !*term || !strcmp(term, "dumb") || !strcmp(term, "emacs"))
+    if (!term || !*term || streq(term, "dumb") || streq(term, "emacs"))
         return false;
     return isatty(0) && isatty(2);
 }
@@ -553,7 +553,7 @@ int edit_bind(const char *spec) {
     size_t nact = sizeof bind_actions / sizeof bind_actions[0];
     int key = -1;
     for (size_t i = 0; i < nact; i++)
-        if (strcmp(eq + 1, bind_actions[i].name) == 0) {
+        if (streq(eq + 1, bind_actions[i].name)) {
             key = bind_actions[i].key;
             break;
         }

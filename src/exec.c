@@ -125,7 +125,7 @@ static cmdent *cmd_lookup(const char *name, bool create) {
         h = h * 33 + (unsigned char)*p;
     cmdent **bucket = &ctab[h % CTAB_SIZE];
     for (cmdent *e = *bucket; e; e = e->next) {
-        if (e->hash == h && !strcmp(e->name, name))
+        if (e->hash == h && streq(e->name, name))
             return e;
     }
     if (!create)
@@ -794,7 +794,7 @@ static char **env_put(char **envp, const char *text) {
     if (!sys_autocvt_on())
         return envp;
     for (char **e = envp; *e; e++) {
-        if (!strncmp(*e, "_BPXK_AUTOCVT=", 14))
+        if (STR_PREFIX(*e, "_BPXK_AUTOCVT="))
             return envp;
     }
     return env_put(envp, "_BPXK_AUTOCVT=ON");
@@ -1041,11 +1041,11 @@ static void simple_prep(node *n, simple_cmd *sc) {
         /* "command [-p] name ...": look `name` up afresh, minus functions. */
         int i = 1;
         bool defpath = false;
-        if (i < sc->argc && !strcmp(sc->argv[i], "-p")) {
+        if (i < sc->argc && streq(sc->argv[i], "-p")) {
             defpath = true;
             i++;
         }
-        if (i < sc->argc && !strcmp(sc->argv[i], "--"))
+        if (i < sc->argc && streq(sc->argv[i], "--"))
             i++;
         if (i >= sc->argc || sc->argv[i][0] == '-') {
             path_override = nullptr;
@@ -1141,7 +1141,7 @@ static bool tag_prefix_begin(const simple_cmd *sc, tag_mode saved[3]) {
     memcpy(saved, tag_redir, sizeof tag_redir);
     for (int i = 0; i < sc->nassign; i++) {
         const char *a = sc->atext[i];
-        if (strncmp(a, "_TAG_REDIR_", 11))
+        if (!STR_PREFIX(a, "_TAG_REDIR_"))
             continue;
         for (int k = 0; k < 3; k++) {
             size_t n = strlen(name[k]);
@@ -1175,15 +1175,15 @@ static void tag_prefix_end(const tag_mode saved[3], int in, int out) {
  */
 static bool copies_to_dsn(const simple_cmd *sc) {
     const char *path = sc->cmd.path;
-    if (strcmp(path, "/bin/cp") != 0 && strcmp(path, "/bin/mv") != 0 &&
-        strcmp(path, "/usr/bin/cp") != 0 && strcmp(path, "/usr/bin/mv") != 0)
+    if (!streq(path, "/bin/cp") && !streq(path, "/bin/mv") &&
+        !streq(path, "/usr/bin/cp") && !streq(path, "/usr/bin/mv"))
         return false;
     int last = sc->argc - 1;
-    if (last < 2 || strncmp(sc->argv[last], "//", 2) != 0)
+    if (last < 2 || !STR_PREFIX(sc->argv[last], "//"))
         return false;
     for (int i = 1; i < last; i++) {
         const char *a = sc->argv[i];
-        if (!strncmp(a, "//", 2))
+        if (STR_PREFIX(a, "//"))
             return false;
         if (a[0] != '-')
             continue;
@@ -1195,11 +1195,11 @@ static bool copies_to_dsn(const simple_cmd *sc) {
         /* The rest take a value: what follows, or the next argument. */
         const char *value = a[1] ? a + 1 : sc->argv[++i];
         if (*a == 'F' &&
-            (!strncmp(value, "bin", 3) || !strncmp(value, "rec", 3)))
+            (STR_PREFIX(value, "bin") || STR_PREFIX(value, "rec")))
             return false;
     }
     for (int i = 0; i < sc->nassign; i++) {
-        if (!strncmp(sc->atext[i], "_BPXK_AUTOCVT=", 14))
+        if (STR_PREFIX(sc->atext[i], "_BPXK_AUTOCVT="))
             return false;
     }
     return true;
@@ -1517,7 +1517,7 @@ static int run_writer(simple_cmd *sc, bool special) {
  *        `exec >file` and `exec -- >file` both are.
  */
 static bool exec_keeps_redirs(const simple_cmd *sc) {
-    return sc->argc <= 1 || (sc->argc == 2 && !strcmp(sc->argv[1], "--"));
+    return sc->argc <= 1 || (sc->argc == 2 && streq(sc->argv[1], "--"));
 }
 
 /**

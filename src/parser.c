@@ -1053,7 +1053,7 @@ static keyword keyword_lookup(const char *s) {
         {"]]", KW_DRBRACKET},
     };
     for (size_t i = 0; i < ARRAY_LEN(table); i++) {
-        if (s[0] == table[i].name[0] && !strcmp(s, table[i].name))
+        if (s[0] == table[i].name[0] && streq(s, table[i].name))
             return table[i].kw;
     }
     return KW_NONE;
@@ -1818,7 +1818,7 @@ static bool cond_binary_op(const char *s, cond_op *op) {
     if (!s)
         return false;
     for (size_t i = 0; i < ARRAY_LEN(ops); i++) {
-        if (!strcmp(s, ops[i].name)) {
+        if (streq(s, ops[i].name)) {
             *op = ops[i].op;
             return true;
         }
@@ -2241,7 +2241,7 @@ static node *parse_pipeline(void) {
          */
         node *t = new_node(N_TIME);
         if (peek() == T_WORD && tok.kw == KW_NONE && tok.bare &&
-            tok.word->plain && !strcmp(tok.word->plain, "-p")) {
+            tok.word->plain && streq(tok.word->plain, "-p")) {
             consume();
             t->u.time.posix = true;
             peek();

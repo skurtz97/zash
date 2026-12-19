@@ -270,9 +270,9 @@ bool test_files(const char *a, char op, const char *b) {
 static bool eval_binary(test_state *t, const char *a, binop op, const char *b) {
     switch (op) {
     case OP_SEQ:
-        return strcmp(a, b) == 0;
+        return streq(a, b);
     case OP_SNE:
-        return strcmp(a, b) != 0;
+        return !streq(a, b);
     case OP_SLT:
         return strcmp(a, b) < 0;
     case OP_SGT:
@@ -329,10 +329,10 @@ static bool parse_primary(test_state *t) {
         t->pos += 3;
         return eval_binary(t, a, op, b);
     }
-    if (!strcmp(a, "(") && remaining(t) >= 3) {
+    if (streq(a, "(") && remaining(t) >= 3) {
         t->pos++;
         bool v = parse_or(t);
-        if (remaining(t) == 0 || strcmp(t->argv[t->pos], ")")) {
+        if (remaining(t) == 0 || !streq(t->argv[t->pos], ")")) {
             sh_warn("test: missing )");
             t->error = true;
             return false;
@@ -352,7 +352,7 @@ static bool parse_primary(test_state *t) {
  * @brief Parse `! expr`.
  */
 static bool parse_not(test_state *t) {
-    if (remaining(t) >= 2 && !strcmp(t->argv[t->pos], "!") && !binary_next(t)) {
+    if (remaining(t) >= 2 && streq(t->argv[t->pos], "!") && !binary_next(t)) {
         t->pos++;
         return !parse_not(t);
     }
@@ -364,7 +364,7 @@ static bool parse_not(test_state *t) {
  */
 static bool parse_and(test_state *t) {
     bool v = parse_not(t);
-    while (remaining(t) > 0 && !strcmp(t->argv[t->pos], "-a")) {
+    while (remaining(t) > 0 && streq(t->argv[t->pos], "-a")) {
         t->pos++;
         bool rhs = parse_not(t);
         v = v && rhs;
@@ -377,7 +377,7 @@ static bool parse_and(test_state *t) {
  */
 static bool parse_or(test_state *t) {
     bool v = parse_and(t);
-    while (remaining(t) > 0 && !strcmp(t->argv[t->pos], "-o")) {
+    while (remaining(t) > 0 && streq(t->argv[t->pos], "-o")) {
         t->pos++;
         bool rhs = parse_and(t);
         v = v || rhs;
@@ -389,7 +389,7 @@ static bool parse_or(test_state *t) {
  * @brief Evaluate the POSIX two-argument `test` rule.
  */
 static bool eval_2(test_state *t, const char *a, const char *b) {
-    if (!strcmp(a, "!"))
+    if (streq(a, "!"))
         return *b == '\0';
     if (is_unary_op(a))
         return test_unary(a[1], b);
@@ -405,13 +405,13 @@ static bool eval_3(test_state *t, const char *a, const char *b, const char *c) {
     binop op = binop_of(b);
     if (op != OP_NONE)
         return eval_binary(t, a, op, c);
-    if (strcmp(a, "!") == 0)
+    if (streq(a, "!"))
         return !eval_2(t, b, c);
-    if (strcmp(a, "(") == 0 && strcmp(c, ")") == 0)
+    if (streq(a, "(") && streq(c, ")"))
         return *b != '\0';
-    if (strcmp(b, "-a") == 0)
+    if (streq(b, "-a"))
         return (*a != '\0') && (*c != '\0');
-    if (strcmp(b, "-o") == 0)
+    if (streq(b, "-o"))
         return (*a != '\0') || (*c != '\0');
     sh_warn("test: %s: unexpected operator", b);
     t->error = true;
@@ -428,8 +428,8 @@ static bool eval_3(test_state *t, const char *a, const char *b, const char *c) {
  * @return 0 if the expression is true, 1 if false, 2 on a syntax error.
  */
 int builtin_test(int argc, char **argv) {
-    if (!strcmp(argv[0], "[")) {
-        if (argc < 2 || strcmp(argv[argc - 1], "]")) {
+    if (streq(argv[0], "[")) {
+        if (argc < 2 || !streq(argv[argc - 1], "]")) {
             sh_warn("[: missing ]");
             return 2;
         }
@@ -446,10 +446,10 @@ int builtin_test(int argc, char **argv) {
         v = eval_2(&t, argv[1], argv[2]);
     } else if (n == 3) {
         v = eval_3(&t, argv[1], argv[2], argv[3]);
-    } else if (n == 4 && strcmp(argv[1], "!") == 0) {
+    } else if (n == 4 && streq(argv[1], "!")) {
         v = !eval_3(&t, argv[2], argv[3], argv[4]);
-    } else if (n == 4 && strcmp(argv[1], "(") == 0 &&
-               strcmp(argv[4], ")") == 0) {
+    } else if (n == 4 && streq(argv[1], "(") &&
+               streq(argv[4], ")")) {
         v = eval_2(&t, argv[2], argv[3]);
     } else {
         v = parse_or(&t);

@@ -496,7 +496,7 @@ int builtin_fc(int argc, char **argv) {
         long num;
         if (parse_long(argv[i], &num))
             break; /* a negative number is an operand */
-        if (!strcmp(argv[i], "--")) {
+        if (streq(argv[i], "--")) {
             i++;
             break;
         }
@@ -531,7 +531,7 @@ int builtin_fc(int argc, char **argv) {
     if (!list)
         hist_drop_last();
     int newest = list ? hist_n - 2 : hist_n - 1;
-    if (editor && !strcmp(editor, "-"))
+    if (editor && streq(editor, "-"))
         subst = true;
     if (subst) {
         const char *old_new =

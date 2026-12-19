@@ -501,7 +501,7 @@ void sys_redir_tag(int fd, const char *path, tag_stream stream, tag_mode mode,
  */
 void sys_fifo_tag(const char *path) {
     struct stat st;
-    if (!opt.pipetag || !strncmp(path, "/dev/", 5) || stat(path, &st) < 0 ||
+    if (!opt.pipetag || STR_PREFIX(path, "/dev/") || stat(path, &st) < 0 ||
         !S_ISFIFO(st.st_mode) || st.st_tag.ft_ccsid)
         return;
     attrib_t attr;
@@ -677,7 +677,7 @@ int sys_tag_set(const char *path, const char *codeset, int text) {
     if (!codeset) {
         attr.att_filetag.ft_ccsid = 0;
         attr.att_filetag.ft_txtflag = 0;
-    } else if (!strcmp(codeset, "BINARY")) {
+    } else if (streq(codeset, "BINARY")) {
         attr.att_filetag.ft_ccsid = CCSID_BINARY;
         attr.att_filetag.ft_txtflag = 0;
     } else if (*codeset) {
@@ -694,7 +694,7 @@ int sys_tag_set(const char *path, const char *codeset, int text) {
         }
         attr.att_filetag.ft_ccsid = (unsigned short)n;
     }
-    if (text >= 0 && codeset && strcmp(codeset, "BINARY"))
+    if (text >= 0 && codeset && !streq(codeset, "BINARY"))
         attr.att_filetag.ft_txtflag = text != 0;
     return __chattr((char *)path, &attr, sizeof attr);
 }
