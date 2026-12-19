@@ -25,6 +25,8 @@
 #   make attach           lldb -p $(PID)
 #   make install          copy ./zash into $(DESTDIR)$(BINDIR), the
 #                         manual pages into $(DESTDIR)$(MANDIR)/man1
+#   make dist             source tarball build/zash-<version>.tar.gz
+#   make rpm              build source and binary RPMs under build/rpm/
 #   make man              check that the mdoc manual pages render (groff)
 #   make clean            remove what the targets above write
 #
@@ -938,6 +940,15 @@ install: zashcheck zashfmt
 	    fi; \
 	fi
 
+dist:
+	@ver=$$(sed -n 's/^#define ZASH_VERSION "\(.*\)"$$/\1/p' src/shell.h); \
+	mkdir -p build; \
+	git archive --format=tar.gz --prefix="zash-$$ver/" HEAD > "build/zash-$$ver.tar.gz"; \
+	echo "build/zash-$$ver.tar.gz"
+
+rpm:
+	sh packaging/rpm/build.sh
+
 # Everything a build writes is under build/, docs/, cov/, tests/out/,
 # fuzz/corpus/, named zash*, or a .o/.txt in the tree root, so clean
 # deletes by those patterns instead of naming targets: a new variant or a
@@ -950,7 +961,7 @@ clean:
 	rm -f zash* fuzz-* compile_commands.json
 
 .PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb format tidy \
-        doc docs spec man other-docs coverage install clean \
+        doc docs spec man other-docs coverage install dist rpm clean \
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
