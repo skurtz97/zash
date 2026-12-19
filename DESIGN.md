@@ -1058,8 +1058,9 @@ can only notice either kind if it was testing the quirk.
   the file gives a non-root shell (`setcap`) count as the same kind of
   privilege and are given up the same way; the kernel's secure-execution
   flag alone (an SELinux or AppArmor transition) does not. Started
-  set-ID, with or without `-p`, the shell reads no profile or `ENV`
-  file, takes `PS4` and `FPATH` from no environment, and ignores the
+  set-ID, with or without `-p`, the shell reads no profile, `ENV`,
+  `/etc/zashrc`, or `~/.zashrc` file, takes `PS4` and `FPATH` from no
+  environment, and ignores the
   Linux test hooks (`ZASH_TEST_MVSDIR`, `ZASH_TEST_CATALOG`).
   `tests/zos/racf-setid.sh` checks all of it on z/OS, and
   `tests/linux/setcap.sh` (with `ZASH_TEST_SUDO=1`) the capabilities.

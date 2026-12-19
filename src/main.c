@@ -353,14 +353,14 @@ static void source_file(const char *path) {
 }
 
 /**
- * @brief A login shell reads /etc/profile and ~/.profile.
+ * @brief Source `sys_file` and then `HOME`/`dot_name` if present.
  */
-static void read_profiles(void) {
-    source_file("/etc/profile");
+static void read_rc_pair(const char *sys_file, const char *dot_name) {
+    source_file(sys_file);
     const char *home = var_get("HOME");
-    if (home) {
+    if (home && *home) {
         char path[PATH_MAX];
-        int n = snprintf(path, sizeof path, "%s/.profile", home);
+        int n = snprintf(path, sizeof path, "%s/%s", home, dot_name);
         if (n > 0 && (size_t)n < sizeof path) /* truncated: another file */
             source_file(path);
     }
@@ -520,15 +520,18 @@ int main(int argc, char **argv) {
      * covers ENV below.
      */
     if (opt_login && !sys_setid())
-        read_profiles();
+        read_rc_pair("/etc/profile", ".profile");
     /*
      * POSIX: ENV is parameter-expanded, and is not used when the real
      * and effective user or group IDs differ (a set-ID shell must not
-     * run a file the invoking user chose).
+     * run a file the invoking user chose).  When ENV is unset, fall back
+     * to /etc/zashrc and ~/.zashrc; ENV='' disables both.
      */
     if (opt.interactive && !sys_setid()) {
         const char *env = var_get("ENV");
-        if (env && *env) {
+        if (!env) {
+            read_rc_pair("/etc/zashrc", ".zashrc");
+        } else if (*env) {
             arena_marker mark = arena_mark(&scratch);
             const char *path = expand_quietly(env, false);
             if (*path)

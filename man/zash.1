@@ -255,9 +255,16 @@ The positional parameters, starting with
 .It Pa /etc/profile , ~/.profile
 Read, in that order, by a login shell.
 .It Pa $ENV
-Read by an interactive shell that is not a login shell.
+Read by an interactive shell.
 The value is expanded first, as a parameter expansion, and the file is
 not read when the effective and the real user IDs differ.
+Setting
+.Ev ENV
+to the empty string disables startup files.
+.It Pa /etc/zashrc , ~/.zashrc
+Read, in that order, by an interactive shell when
+.Ev ENV
+is unset (and the shell was not started set-ID).
 .El
 .Sh SPECIAL PARAMETERS
 .Bl -tag -width Ds
@@ -737,7 +744,11 @@ Read by a login shell.
 .It Pa ~/.profile
 Read by a login shell.
 .It Pa $ENV
-Read by an interactive non-login shell.
+Read by an interactive shell.
+.It Pa /etc/zashrc , ~/.zashrc
+Read by an interactive shell when
+.Ev ENV
+is unset.
 .It Pa $HISTFILE
 Interactive history.
 .El

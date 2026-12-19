@@ -1,0 +1,12 @@
+-- ENV unset sources ~/.zashrc
+zashrc read
+$ echo "v=$ZASHRC_VAR"
+v=from_zashrc
+-- ENV='' skips ~/.zashrc
+$ echo "v=${ZASHRC_VAR:-none}"
+v=none
+-- ENV=file overrides ~/.zashrc
+other read
+$ echo "z=${ZASHRC_VAR:-none} o=$OTHER_VAR"
+z=none o=from_env
+[status 0]
