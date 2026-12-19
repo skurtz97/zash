@@ -308,7 +308,12 @@ C23 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 On z/OS it builds 64-bit ASCII with Open XL, passes its suite (including
 the `zos/` group) plain and under both LE heap checkers, and debugs with
 `dbx`. `make zos-debug`, `zos-dbx`, `zos-heapcheck` and `zos-amblist` are the
-entry points. See [DESIGN.md](DESIGN.md#roadmap).
+entry points. `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
+the `ZOS_*` variables, and completion, redirection, globbing and file
+tests on data set and DD names all work there:
+`[ -e "//'SKURTZ.JCL(TEST)'" ]` and `[ -e //DD:SYSIN ]` answer as the PDS
+directory and the DD list say, where the IBM shell answers false. See
+[the z/OS layer](DESIGN.md#the-zos-layer).
 
 Both tables below measure **CPU time, in seconds**: user plus system
 time of the shell and of every child process it waited for, from
@@ -548,34 +553,11 @@ set +o pipetag
 ## Roadmap
 
 Linux is feature-complete for the first release (see [Status](#status)).
-On z/OS, `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
-`ZOS_*` variables, MVS data set/PDS/PDSE/DD Tab completion, MVS/DD
-redirection, manual pages (`man/zash.1`, `man/zashbuiltins.1`), all
-`sys_zos.c` hardware checks, and the `_BPX_SHAREAS` benchmark sweep are
-complete, and so are `test` and `[[ ]]` on MVS names:
-`[ -e "//'SKURTZ.JCL(TEST)'" ]`, `[ -d "//'SKURTZ.JCL'" ]` and
-`[ -e //DD:SYSIN ]` answer as the catalog, the PDS directory and the
-DD list say (`-e` on a data set asks the catalog and opens nothing). In
-the IBM shell every such test is false.
-
-A `$( )` that calls a shell function no longer forks either: the
-function runs in the shell as a subshell would, and forks only when it
-does something that cannot be undone, such as running an external
-command. `bench/realistic/spool.sh`, which calls such a helper 256
-times, went from 0.194 s of CPU to 0.080 on z/OS
-([DESIGN.md](DESIGN.md#roadmap), item 7).
-
-A `tso` builtin was on the roadmap and is declined: `tsocmd` runs a TSO/E
-command in under 0.02 s with no measurable CPU and keeps its return code,
-and `alloc`/`free` already cover what scripts need TSO for most.
-
-RPM packaging for both Linux (`/usr`) and z/OS (`/opt/pkg`, matching the
-`zopencommunity` DNF5/RPM standard) lives under
-[packaging/](packaging/README.md) and ships `zash`, `zashcheck`, `zashfmt`,
-and their manual pages in a single `zash` package.
-
-[DESIGN.md](DESIGN.md#roadmap) has the longer version, including why each
-item is where it is.
+What is left is on z/OS: publishing the zopen port, building the RPM
+there, `zashcheck` diagnostics for tagged and untagged pipes, and a
+recorded storage baseline. [DESIGN.md](DESIGN.md#roadmap) has the detail
+and the open questions, and
+[what was declined](DESIGN.md#deferred-or-declined) and why.
 
 ## License
 

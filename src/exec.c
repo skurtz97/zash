@@ -2462,8 +2462,8 @@ static bool forkless_ok(void) {
  * @brief Run `$(function ...)` in the shell itself, as ksh93 does.
  *
  * A fork costs about 150 us of CPU on z/OS for the 5 us a short helper
- * function needs (DESIGN.md, roadmap item 7).  The subshell is simulated:
- * output collects in memory, variables in a capturing scope, and the
+ * function needs (DESIGN.md, "A function in $( )").  The subshell is
+ * simulated: output collects in memory, variables in a capturing scope, and the
  * options, working directory, `getopts` position, `$RANDOM`, `SECONDS`
  * and `$_` are put back at the end.  `exit` and errors end the
  * substitution, not the shell.  What cannot be put back forks
