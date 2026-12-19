@@ -10,9 +10,14 @@ after-paste
 $ echo one^Jecho two
 one
 two
+$ cat <<'EOF'^Ja^J^Jb^JEOF
+a
+
+b
+$ false
 $ foo
-$ echo edited-foo
-edited-foo
+$ echo edited-foo-status=$?
+edited-foo-status=1
 $ set -o vi
 SHELL: set -o vi: the line editor has emacs keys only
 $ exit

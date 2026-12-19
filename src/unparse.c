@@ -24,10 +24,12 @@ static void put_node(strbuf *sb, const node *n);
  * @param len    Its length.
  * @param quoted Whether the literal was quoted in the source.
  */
-static void put_lit(strbuf *sb, const char *s, size_t len, bool quoted) {
+static void put_lit(strbuf *sb, const char *s, size_t len, bool quoted,
+                    char extra) {
     bool need = quoted && !len;
     for (size_t i = 0; i < len && quoted && !need; i++)
-        need = strchr(" \t\n;&|<>()$`\\\"'*?[#~=%", s[i]) != nullptr;
+        need = strchr(" \t\n;&|<>()$`\\\"'*?[#~=%}", s[i]) != nullptr ||
+               (extra && s[i] == extra);
     if (!need) {
         sb_put(sb, s, len);
         return;
@@ -42,6 +44,7 @@ static void put_lit(strbuf *sb, const char *s, size_t len, bool quoted) {
     sb_putc(sb, '\'');
 }
 
+static void put_parts_ex(strbuf *sb, const wpart *p, bool raw, char extra);
 static void put_parts(strbuf *sb, const wpart *p, bool raw);
 
 /**
@@ -101,7 +104,7 @@ static void put_param(strbuf *sb, const param *pm, bool dq) {
         }
     } else if (pm->op >= PS_REPL) {
         sb_puts(sb, ops[pm->op]);
-        put_parts(sb, pm->arg, false);
+        put_parts_ex(sb, pm->arg, false, '/');
         if (pm->arg2) {
             sb_putc(sb, '/');
             if (dq)
@@ -129,14 +132,14 @@ static void put_param(strbuf *sb, const param *pm, bool dq) {
  * @param raw The parts are an arithmetic expression: literal text is
  *            written as is (it was never shell-quoted).
  */
-static void put_parts(strbuf *sb, const wpart *p, bool raw) {
+static void put_parts_ex(strbuf *sb, const wpart *p, bool raw, char extra) {
     for (; p; p = p->next) {
         switch (p->kind) {
         case P_LIT:
             if (raw)
                 sb_put(sb, p->u.lit.s, p->u.lit.len);
             else
-                put_lit(sb, p->u.lit.s, p->u.lit.len, p->quoted);
+                put_lit(sb, p->u.lit.s, p->u.lit.len, p->quoted, extra);
             break;
         case P_PARAM:
             if (p->quoted && !raw)
@@ -158,6 +161,10 @@ static void put_parts(strbuf *sb, const wpart *p, bool raw) {
             break;
         }
     }
+}
+
+static void put_parts(strbuf *sb, const wpart *p, bool raw) {
+    put_parts_ex(sb, p, raw, 0);
 }
 
 /**

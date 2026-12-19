@@ -1175,6 +1175,13 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
         sb_put(&sb, val, at);
         sb_puts(&sb, t->rep);
     } else {
+        if (n == 0) {
+            if (!lit && pat_match(pat, val, val)) {
+                *lenp = strlen(t->rep);
+                return t->rep;
+            }
+            return val;
+        }
         /* A pattern that starts with an ordinary character can only match
          * where that character is. */
         bool lead = !strchr("*?[\\@!+", pat[0]);
@@ -1223,8 +1230,8 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
  * A negative offset counts from the end; one outside the value gives
  * nothing. A negative length is where to stop, counted from the end.
  */
-static void substr_bounds(const param *pm, size_t n, size_t *from,
-                          size_t *count) {
+static void substr_bounds(const param *pm, size_t n, bool allow_neg_len,
+                          size_t *from, size_t *count) {
     intmax_t len = (intmax_t)n;
     intmax_t off = arith_eval(expand_string(pm->arg, 0));
     if (off < 0)
@@ -1237,6 +1244,8 @@ static void substr_bounds(const param *pm, size_t n, size_t *from,
     if (pm->arg2) {
         intmax_t l = arith_eval(expand_string(pm->arg2, 0));
         if (l < 0) {
+            if (!allow_neg_len)
+                sh_error("%s: substring expression < 0", pm->name);
             end = len + l;
             if (end < off)
                 sh_error("%s: substring expression < 0", pm->name);
@@ -1377,10 +1386,11 @@ static NOINLINE void expand_param_more(expansion *x, const param *pm,
         int n = shellparam.n + 1;
         char **list = arena_alloc(&scratch, (size_t)n * sizeof *list);
         list[0] = (char *)arg0;
-        memcpy(list + 1, shellparam.p, (size_t)shellparam.n * sizeof *list);
+        if (shellparam.n)
+            memcpy(list + 1, shellparam.p, (size_t)shellparam.n * sizeof *list);
         size_t from;
         size_t count;
-        substr_bounds(pm, (size_t)n, &from, &count);
+        substr_bounds(pm, (size_t)n, false, &from, &count);
         expand_list(x, pm->special, quoted, list + from, (int)count, nullptr);
         return;
     }
@@ -1393,7 +1403,7 @@ static NOINLINE void expand_param_more(expansion *x, const param *pm,
     size_t len;
     if (pm->op == PS_SUBSTR) {
         size_t from;
-        substr_bounds(pm, strlen(val), &from, &len);
+        substr_bounds(pm, strlen(val), true, &from, &len);
         val += from;
     } else {
         xform t = xform_of(pm);

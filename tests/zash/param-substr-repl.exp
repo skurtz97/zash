@@ -19,4 +19,10 @@ nounset=2
 no-bg=2
 none||
 bang=set
+aXbXc|abc|aY/c
+X|X|
+cdef|cd
+empty-at:
+neg-at=2
+aXb a}b aXb a}b a/b X
 [status 0]

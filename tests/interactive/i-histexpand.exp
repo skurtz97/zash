@@ -24,8 +24,12 @@ $ echo \!\!
 !!
 $ echo !nosuch
 SHELL: !nosuch: event not found
+$ echo !:foo
+SHELL: f: bad word specifier
 $ ^zzz^y
 SHELL: ^zzz: substitution failed
+$ ^noend
+SHELL: ^noend: substitution failed
 $  echo hidden
 hidden
 $ set +H
@@ -41,5 +45,10 @@ $ fc -l
 7	echo \!\!
 8	set +H
 9	echo !!
+$ exit
+$ echo hi
+hi
+$ echo !!
+!!
 $ exit
 [status 0]

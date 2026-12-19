@@ -13,3 +13,7 @@ readonly r=1; (printf -v r 2) 2>/dev/null; echo "readonly=$?"
 f() { local l; printf -v l '%d' 42; echo "l=$l"; }; f; echo "after=[${l-unset}]"
 printf -v n '%d' notnum 2>/dev/null; echo "conv=$? n=[$n]"
 printf -v c 'a\cb'; printf 'c=[%s]\n' "$c"
+# Pure subshell / cmdsub (no redirections on printf) must still fail on readonly and bad integer.
+(printf -v r 2); echo "pure-ro=$? r=$r"
+y=$(printf -v r 2); echo "pure-cmdsub=$? r=$r"
+typeset -i iv=0; (printf -v iv '1/0'); echo "pure-int=$? iv=$iv"
