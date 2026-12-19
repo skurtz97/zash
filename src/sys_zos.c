@@ -358,6 +358,72 @@ static void input_tag(int fd, tag_mode mode) {
     }
 }
 
+/** @brief Tag an open file ISO8859-1 text, at once. */
+static void tag_latin1(int fd, bool pending) {
+    attrib_t attr;
+    memset(&attr, 0, sizeof attr);
+    attr.att_filetagchg = 1;
+    attr.att_filetag.ft_ccsid = CCSID_LATIN1;
+    attr.att_filetag.ft_txtflag = 1;
+    attr.att_filetag.ft_deferred = pending;
+    (void)__fchattr(fd, &attr, sizeof attr);
+}
+
+/**
+ * @brief Have the first writer tag a new or empty file, and ISO8859-1 stand
+ *        if nobody writes.
+ *
+ * A deferred tag alone is lost if the file is closed empty, and what a
+ * zopen program wrote to it later was ASCII without a tag.  The order
+ * matters: set after the deferred tag, ISO8859-1 gives way to it at the
+ * first write; set before, it stays, and an EBCDIC program's output is
+ * converted to it.  The deferred flag on the file's own tag says that
+ * nobody has written, which tag_settle() needs to know.  (All measured on
+ * z/OS 3.1.)
+ */
+static void tag_first_writer(int fd, bool regular) {
+    tag_deferred(fd, true);
+    cvt_on(fd, 0, 0);
+    if (regular)
+        tag_latin1(fd, true);
+}
+
+/**
+ * @brief Open a file a second time that nobody has written to.
+ *
+ * As in `cmd >f 2>>f`.  A deferred tag belongs to the open file, not to the
+ * file: each of the two would tag `f` at its own first write, whatever the
+ * other had put there, and an EBCDIC and an ASCII program left both in one
+ * file.  So where the other descriptor is the shell's, both lose the
+ * deferred tag and the file is ISO8859-1.  Where another process has it,
+ * the first writer still decides, which is right for programs of one
+ * character set.
+ *
+ * @param fd The new descriptor.
+ * @param st What fstat() says of it.
+ */
+static void tag_settle(int fd, const struct stat *st) {
+    static constexpr int SEARCH = 256; /* more than the shell ever holds */
+    static const struct file_tag latin1 = {.ft_ccsid = CCSID_LATIN1,
+                                           .ft_txtflag = 1};
+    bool shared = false;
+    for (int i = 0; i < SEARCH; i++) {
+        struct stat o;
+        if (i == fd || fstat(i, &o) < 0 || o.st_ino != st->st_ino ||
+            o.st_dev != st->st_dev)
+            continue;
+        struct file_tag t = latin1;
+        fcntl(i, F_SETTAG, &t);
+        cvt_on(i, 0, CCSID_LATIN1);
+        shared = true;
+    }
+    if (!shared) {
+        tag_first_writer(fd, true);
+        return;
+    }
+    tag_latin1(fd, false);
+    cvt_on(fd, 0, CCSID_LATIN1);
+}
 /**
  * @brief Apply tagging or conversion control to a file a redirection has
  *        just opened.
@@ -412,12 +478,13 @@ void sys_redir_tag(int fd, const char *path, tag_stream stream, tag_mode mode,
             tag_deferred(fd, mode == TAG_TXT);
         return;
     }
-    if (ccsid) {
+    if (ccsid && st.st_tag.ft_deferred && S_ISREG(st.st_mode) && !data) {
+        tag_settle(fd, &st);
+    } else if (ccsid) {
         if (st.st_tag.ft_txtflag && ccsid != CCSID_UTF8)
             cvt_on(fd, 0, ccsid);
     } else if (!data) {
-        tag_deferred(fd, true);
-        cvt_on(fd, 0, 0);
+        tag_first_writer(fd, S_ISREG(st.st_mode));
     } else {
         /* `fd` may not be readable. */
         int rd = path ? sys_open(path, O_RDONLY, 0) : -1;

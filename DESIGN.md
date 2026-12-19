@@ -651,7 +651,7 @@ limits.
 
 | Situation | Behaviour (ASCII build) |
 | --- | --- |
-| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | new or empty target: tagged as text in the first writer's CCSID, so ISO8859-1 for zash and other ASCII programs; later writers converted to it. Untagged text: tag left alone, writes converted to what is there |
+| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | new or empty target: tagged as text in the first writer's CCSID, so ISO8859-1 for zash and other ASCII programs; later writers converted to it. Left empty: ISO8859-1. Untagged text: tag left alone, writes converted to what is there |
 | `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN` (either case), untagged empty target on fd 1 / 2 | deferred tag, text flag on / off |
 | target tagged as text, variable unset | tag kept, writes converted to it; UTF-8 and binary are left alone |
 | target with a tag or data, variable set; or a device | left alone |

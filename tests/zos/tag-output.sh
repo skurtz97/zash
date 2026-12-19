@@ -1,5 +1,5 @@
 # z/OS: what a redirection writes, and how the file is tagged.
-# docs/tagging.md, rules O1 to O7.
+# docs/tagging.md, rules O1 to O8.
 . "$TESTS/tools/taglib.sh"
 each_mode
 
@@ -45,6 +45,34 @@ for a in builtin zopen ibm; do
     done
 done
 
+# O2, the file opened twice before anybody has written: ISO8859-1, and
+# everything is converted to it, whichever descriptor is written first.
+for a in builtin zopen ibm; do
+    for b in builtin zopen ibm; do
+        rm -f f; { put $a; put $b >&2; } >f 2>>f
+        is "O2 twice, $a then $b" "$A$A" "$(raw f)"
+        rm -f f; { put $a >&2; put $b; } >>f 2>>f
+        is "O2 twice, $a on 2 then $b" "$A$A" "$(raw f)"
+    done
+done
+for w in builtin zopen ibm; do
+    rm -f f; put $w >f 2>f; is "O2 $w >f 2>f" $A "$(raw f)"
+    rm -f f; exec 5>f 6>>f; put $w >&6; put ibm >&5; exec 5>&- 6>&-
+    is "O2 $w exec twice" $A "$(raw f)"
+    is "O2 $w exec twice, tag" "t ISO8859-1" "$(tagof f)"
+    # In processes of their own, two of a kind agree on the first one's.
+    rm -f f
+    (sleep 1; put $w) >f & (sleep 1; put $w) >>f & wait
+    o=$(own $w)
+    case $(raw f) in
+    "$o" | "$o$o" | "$A$A") got=ok ;;
+    *) got=$(raw f) ;;
+    esac
+    is "O2 $w twice, two processes" ok "$got"
+done
+# What a program has written already is not changed by a second open.
+rm -f f; { put ibm; put builtin 2>>f >&2; } >f
+is "O2 second open after a write" "$E$E" "$(raw f)"
 # O3: a text tag is kept, and everything is converted to it.
 for w in $writers; do
     for t in "ISO8859-1 $oct_a $A" "IBM-1047 $oct_e $E" "IBM-037 $oct_037 ba81bb15"; do
@@ -92,4 +120,15 @@ before=$(/bin/ls -lE /dev/null)
 put builtin >/dev/null
 put ibm >>/dev/null
 is "O7 /dev/null" "$before" "$(/bin/ls -lE /dev/null)"
+
+# O8: a file created and left empty is ISO8859-1.  Untagged, what zopen's
+# bash wrote to it later was ASCII that nothing said was ASCII.
+rm -f f; : >f; is "O8 : >f" "t ISO8859-1" "$(tagof f)"
+rm -f f; : <>f; is "O8 : <>f" "t ISO8859-1" "$(tagof f)"
+rm -f f; /bin/true >f; is "O8 ibm, no output" "t ISO8859-1" "$(tagof f)"
+"$bash" -c "echo '[a]' >f"; is "O8 then bash" '[a]' "$(<f)"
+# With conversion off /bin/sh writes EBCDIC whatever the tag says.
+if [ $TAG_CVT != OFF ]; then
+    rm -f f; : >f; /bin/sh -c "echo '[a]' >f"; is "O8 then /bin/sh" '[a]' "$(<f)"
+fi
 summary

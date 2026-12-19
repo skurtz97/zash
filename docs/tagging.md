@@ -26,12 +26,13 @@ The numbers are the ones the tests print.
 | | Target of `>`, `>>`, `>\|`, `<>`, `2>`, `exec` | Result |
 | --- | --- | --- |
 | O1 | new or empty, untagged | tagged as text in the first writer's CCSID: 819 for zash and zopen programs, 1047 for z/OS's own |
-| O2 | the same, more than one writer | later writers are converted to the first one's |
+| O2 | the same, more than one writer | later writers are converted to the first one's; to 819 if the shell has the file open twice before anybody writes (`>f 2>>f`) |
 | O3 | tagged as text | keeps its tag, also when `>` empties it; what is written is converted to it |
 | O4 | untagged text | stays untagged; what is added is converted to what is there, ASCII or EBCDIC |
 | O5 | binary, tagged so or plainly so | bytes as written |
 | O6 | tagged UTF-8 | bytes as written, see "UTF-8" |
 | O7 | a device | left alone |
+| O8 | created, and nobody wrote to it | tagged 819, as zopen's bash leaves it, so that whoever writes to it later gets it right |
 
 ### Input: `tests/zos/tag-input.sh`
 
@@ -154,6 +155,8 @@ These are known, and tests hold the ones that can be held.
   puts that right.
 - `gcat x.gz >f`, where `f` exists and is tagged IBM-1047, is converted
   (O3). Remove `f` first.
+- After `: >f`, `f` is tagged 819, and `/bin/cat x.gz >>f` is converted
+  (O3, O8). zopen's bash does the same.
 - zoslib converts an untagged standard input for itself, also when it is
   binary.
 - A program outside zash that writes EBCDIC to a FIFO with conversion off

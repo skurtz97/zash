@@ -58,6 +58,8 @@ struct file_tag {
     unsigned int ft_rsvflags : 14;
 };
 struct zos_stat {
+    dev_t st_dev;
+    ino_t st_ino;
     mode_t st_mode;
     off_t st_size;
     struct file_tag st_tag;
@@ -74,6 +76,7 @@ typedef struct {
     struct file_tag att_filetag;
 } attrib_t;
 int __chattr(char *, attrib_t *, int);
+int __fchattr(int, attrib_t *, int);
 
 /* <_Ccsid.h> */
 #define _CSNAME_LEN_MAX 16
