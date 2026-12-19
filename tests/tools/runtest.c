@@ -496,6 +496,7 @@ int main(int argc, char **argv) {
 
     setenv("TSH", shell, 1);
     setenv("TESTS", tests_dir, 1);
+    setenv("ENV", "", 1); /* keep host /etc/zashrc and ~/.zashrc out of tests */
 
     /* Export PTYDRIVE to compiled C ptydrive next to runtest, else ptydrive.py.
      */
