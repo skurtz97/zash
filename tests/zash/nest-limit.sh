@@ -2,9 +2,12 @@
 # After the error, the count is back where it was.  The shells get a 64 MB
 # stack where the system allows it, so that the count, not the stack check,
 # is what stops them (a sanitizer build's frames are large enough to reach
-# the stack check first).  z/OS refuses to set the limit; its stack is LE's,
-# which is large enough by default.
+# the stack check first).  Each nested `.` also holds its file's descriptor
+# open, so the descriptor limit must be above the nesting limit too.
+# z/OS refuses to set the stack limit; its stack is LE's, which is large
+# enough by default.
 ulimit -s 65536 2>/dev/null
+ulimit -n 4096 2>/dev/null
 
 "$TSH" -c '
     f() { [ "$1" -gt 0 ] && f $(($1 - 1)); return 0; }

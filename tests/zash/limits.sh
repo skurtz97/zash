@@ -1,5 +1,8 @@
 # Runaway recursion ends in an error, not a crash.  The limit is on stack
 # actually used, so only the outcome is checked, not a depth.
+# A nested `.` holds its file's descriptor open, so give the shell enough
+# descriptors that the nesting check, not EMFILE, stops it where allowed.
+ulimit -n 4096 2>/dev/null
 $TSH -c 'f() { f; }; f; echo no' 2>&1 | grep -c 'nested too deeply'
 $TSH -c 'f() { f; }; f; echo no' 2>/dev/null; echo "function: $?"
 $TSH -c 'x="eval \"\$x\""; eval "$x"; echo no' 2>&1 | grep -c 'nested too deeply'
