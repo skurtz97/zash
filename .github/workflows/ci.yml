@@ -111,7 +111,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           make dist
           make rpm
-          rpm -ivh build/rpm/RPMS/*/zash-[0-9]*.rpm
+          rpm -ivh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
           /usr/bin/zash -c 'echo "rpm:$((16#FF))"'
           grep -qxF /usr/bin/zash /etc/shells
           rpm -e zash
