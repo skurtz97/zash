@@ -99,12 +99,12 @@ jobs:
     container:
       image: registry.fedoraproject.org/fedora:41
     steps:
+      - name: Install RPM build tools
+        run: dnf install -y rpm-build clang make git-core
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
-      - name: Install RPM build tools
-        run: dnf install -y rpm-build clang make git-core
 
       - name: Build and verify RPM
         run: |
