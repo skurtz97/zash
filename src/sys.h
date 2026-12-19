@@ -124,7 +124,14 @@ tag_mode tag_value(const char *v);
  */
 bool sys_has_tags(void);
 
-void sys_redir_tag(int fd, tag_stream stream, tag_mode mode, bool created);
+void sys_redir_tag(int fd, const char *path, tag_stream stream, tag_mode mode,
+                   bool created);
+void sys_fifo_tag(const char *path);
+bool sys_autocvt_on(void);
+void sys_pipe_writer(int rd, int wr, const char *path);
+void sys_dsn_codeset(const char *value);
+int sys_dsn_ccsid(void);
+void sys_dsn_stdin(int fd);
 void sys_tmp_tag(int fd);
 void sys_input_cvt(int fd);
 

@@ -1,7 +1,12 @@
 gzip | base64: same
-cat | base64: same
-gzip | cat: same
-gzip | /bin/cat: same
-hello
-world
+gcat | base64: same
+/bin/cat | base64: same
+gzip | gcat: same
+gcat | gzip -d: same
+late reader: same
+/bin/cat | gzip -d: same
+/bin/cat | gzip -d: same
+/bin/cat | gzip -d: same
+/bin/cat | gzip -d: same
+/bin/cat | gzip -d: same
 [status 0]

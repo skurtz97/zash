@@ -645,21 +645,26 @@ walking, PDSE (`DSNTYPE(LIBRARY)`) directory reads via `fopen()`, and
 
 The z/OS shell's rules (z/OS UNIX Command Reference, `sh`, "Shell
 variables for automatic conversion") are followed, adding what an ASCII
-shell needs to work beside EBCDIC programs.
+shell needs to work beside EBCDIC programs. [docs/tagging.md](docs/tagging.md)
+is the contract: every promise by number, the test that holds it, and the
+limits.
 
 | Situation | Behaviour (ASCII build) |
 | --- | --- |
-| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | new or empty target: tagged IBM-1047 text, the shell's writes converted; target with data: tag left alone, writes still converted |
+| `>`, `>\|`, `>>` creating or truncating an untagged file, variable unset | new or empty target: tagged as text in the first writer's CCSID, so ISO8859-1 for zash and other ASCII programs; later writers converted to it. Untagged text: tag left alone, writes converted to what is there |
 | `_TAG_REDIR_OUT` / `_ERR` = `TXT` or `BIN` (either case), untagged empty target on fd 1 / 2 | deferred tag, text flag on / off |
-| target already tagged, or has data, or is a device | left alone |
+| target tagged as text, variable unset | tag kept, writes converted to it; UTF-8 and binary are left alone |
+| target with a tag or data, variable set; or a device | left alone |
 | `_TAG_REDIR_IN=TXT`, tagged input on fd 0 | `F_CONTROL_CVT` `SETCVTON` from the tag |
 | `_TAG_REDIR_IN=BIN` | `SETCVTOFF` |
+| `<` or `$(<file)`, variable unset | converted by the tag; untagged, by what the first 1024 bytes plainly are |
 | pipe, `_TAG_REDIR_OUT` set | deferred tag on the write end |
-| pipe, variable unset | tagged IBM-1047 text (`set +o pipetag` to stop) |
-| here-document temp file | tagged IBM-1047 text |
-| script, `.` file, profile, `ENV` tagged in the other CCSID | conversion on for the descriptor |
-| untagged script | first 512 bytes sniffed (0x15 vs 0x0A newlines) |
-| standard output or error inherited untagged, not a terminal | tagged IBM-1047 text, conversion on |
+| pipe, variable unset | tagged ISO8859-1 text, or IBM-1047 when the writer is one of z/OS's own programs (`sys_pipe_writer()`), conversion on at both ends (`set +o pipetag` to stop) |
+| FIFO, untagged | tagged ISO8859-1 text before it is opened |
+| here-document temp file | tagged ISO8859-1 text, conversion on |
+| script, `.` file, profile, `ENV` tagged in another CCSID | conversion on for the descriptor; UTF-8 is passed through |
+| untagged script | converted if the first 1024 bytes are IBM-1047 |
+| standard output or error inherited untagged, not a terminal, no tag pending | tagged IBM-1047 text, conversion on |
 | process start | autoconvert switched on if off |
 
 Decisions and reasons:
@@ -672,44 +677,58 @@ Decisions and reasons:
 - Pipeline stages. A prefix on a stage tags that stage's pipe end:
   `_TAG_REDIR_OUT=TXT a | b` tags `a`'s output, as documented for
   `/bin/sh`.
-- The tag follows the writer, where the tag is deferred. A deferred tag
-  (the `_TAG_REDIR_*` cases) takes the CCSID of the first program that
-  writes, so an EBCDIC tool behind `>` in an ASCII shell still produces a
-  correctly tagged IBM-1047 file.
-- The shell's own redirections write IBM-1047. In an ASCII build the file
-  a `>` creates, and an inherited standard output that is a file, are
-  tagged IBM-1047 and the shell's own writes are converted, so `echo x >f`
-  leaves the EBCDIC text `/bin/sh` would have left, and an ASCII reader
-  gets it back through the tag. That conversion is on the descriptor, so it
-  is the one thing a child could inherit that it does not want: a program
-  that writes binary turns conversion off for its own descriptor (gzip
-  does), and `tests/zos/tagging.sh` checks that an archive made through
-  zash is byte for byte the archive made without it.
-- What is left of a file is only touched when it is untagged: a target
-  that already has a tag, or is a device, keeps its own.
-- Pipes in ASCII builds are IBM-1047. If they were tagged 819 (as
-  zoslib does) an EBCDIC reader would see ASCII. Tagged 1047, ASCII
-  writers are converted on write and ASCII readers on read. Between two
-  ASCII programs that costs two conversions per byte. `set +o pipetag`
-  avoids it when no EBCDIC program is involved.
-- Binary data through a pipe depends on who writes it. Into an ASCII
-  reader that leaves conversion on (coreutils `base64`), `gzip -c` and
-  IBM's `/bin/cat f.gz` arrive intact, which `tests/zos/binary-pipe.sh`
-  pins, but coreutils `cat f.gz` does not. `/bin/sh` behaves the same.
-  zopen bash's 819 pipes are the other way round: coreutils `cat` is
-  intact and `/bin/cat` is not. With `_TAG_REDIR_OUT=TXT` the pipe takes
-  the writer's CCSID and all three arrive intact in zash and `/bin/sh`
-  (measured on z/OS 3.1, 2026-12-19).
-- Sniffing. Single-byte CCSIDs only, so file offsets are unchanged
-  and the `lseek()` that keeps a shared stdin correct still works.
-  Standard input is never converted: its conversion state is shared
-  with the commands the shell runs. So EBCDIC text on an untagged
-  inherited stdin (a `/bin/sh` pipe, an untagged file) reaches `read` as
-  raw bytes, where a zoslib program tags it IBM-1047 and converts.
-  `tests/zos/untagged-stdin.sh` pins it.
+- The tag follows the writer. The first program to write a file settles
+  the CCSID, and the system knows what it is, so nothing is guessed: zash
+  and zopen programs leave ISO8859-1, an IBM program leaves IBM-1047 with
+  its bytes untouched.
+- A pipe cannot work that way. A reader already waiting settles a deferred
+  tag in the writer's place, so what the pipe carried depended on which
+  program was quicker. zash knows what it starts, and tags the pipe before
+  anyone uses it. A FIFO is tagged before the open, which waits: tagged
+  after it, 1 run in 30 gave the reader unconverted text.
+- 819 where zash is the writer: its own `>` output, here-documents, staged
+  data sets.
+- Conversion is switched on as well as the tag set. The tag alone converts
+  only for a program whose `_BPXK_AUTOCVT` is on, and leaves a second
+  writer's text unconverted in the others. `SETCVTON` with both CCSIDs 0
+  means "the program's, to or from the tag's", for whoever does the I/O.
+  Set at both ends of a pipe, all 30 orders of writers and readers tried
+  got text right with `_BPXK_AUTOCVT` on, off and unset; the tag alone, or
+  one end, did not. With `_TAG_REDIR_OUT` set zash does only what
+  `/bin/sh` documents, which is the tag.
+- The setting is on the open file, so it reaches the children that share
+  it and nobody else. A program that opens a new file by name converts
+  only if its own `_BPXK_AUTOCVT` is on: with it off, `/bin/cat f` after
+  `echo x >f` shows ASCII bytes. zopen's set-up turns it on.
+- Binary data reaches a reader of the writer's own character set, or one
+  that turns conversion off for itself, byte for byte
+  (`tests/zos/tag-binary.sh`). A copy through a program of the other
+  character set (`gzip -c x | /bin/cat >y`, `/bin/cat x.gz | gcat >y`) is
+  converted as text: nothing tells the system otherwise.
+  `_TAG_REDIR_OUT=BIN` does not help dependably, under `/bin/sh` either.
+- Data sets. IBM's `cp` and `mv` copy an ISO8859-1 file to a data set
+  without converting it. zash starts them with `-O u` and `_BPXK_AUTOCVT`
+  on (`dsn_copy_args()`), and with `_BPXK_PCCSID` when `ZASH_DSN_CODESET`
+  names another code set than IBM-1047. Adding an option to a command is
+  not something a shell does lightly; the other choice was ASCII in the
+  data set with status 0.
+- Guessing. Only an untagged file is examined, with `pread()`, and
+  `mvs_guess_charset()` reads every byte both ways: a reading with a
+  control character that text does not hold is ruled out. Binary data
+  fails both, and is left alone. A script is text whatever it holds, so
+  where that does not settle it the newlines do (0x15 or 0x0A).
+- IBM-1047 and ISO8859-1 are the only pair `SETCVTON` takes. Any other tag
+  needs `SETCVTALL`, which works before the first read or write. UTF-8 is
+  left out: `SETCVTALL` would reduce it to ISO8859-1.
+- Standard input the shell inherits is never converted: its conversion
+  state is shared with whoever opened it. So EBCDIC text on an untagged
+  inherited stdin (a `/bin/sh` pipe or `<`) reaches `read` as raw bytes,
+  where a zoslib program converts it. `tests/zos/untagged-stdin.sh` pins
+  it.
 
-Cost: one `fstat()`/`fcntl()` per redirection, here-document or script,
-never per byte in the shell. Linux compiles it all out. The kernel's
+Cost: one `fstat()` and one or two `fcntl()` per redirection,
+here-document or script, and a `pread()` for an untagged input file, never
+per byte in the shell. Linux compiles it all out. The kernel's
 conversion CPU is paid only where tag and program CCSID differ, as with
 `/bin/sh`. `bench/tagging.sh` measures it on z/OS against `/bin/sh` and
 bash.
@@ -785,7 +804,7 @@ entries). `mvsfmt.c` holds the portable big-endian decoders and runs
 under ASan/UBSan and libFuzzer on Linux.
 
 MVS data set and DD redirection (`<`, `>`, `>>`, `$(<//...)`) is
-implemented by staging through a `IBM-1047`-tagged temp file in
+implemented by staging through an ISO8859-1-tagged temp file in
 `$TMPDIR` and converting between ASCII and EBCDIC on `fopen("//...")`
 (see `docs/mvs-redirection.md`). Catalog search, PDS and PDSE (`DSNTYPE(LIBRARY)`) member listing,
 TIOT DD completion, `alloc`/`free`, and MVS/DD redirection are all

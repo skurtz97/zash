@@ -45,6 +45,9 @@ struct f_cnvrt {
 #define SETCVTALL 4
 #define SETAUTOCVTALL 5
 
+/* <unistd.h> with _XPLATFORM_SOURCE */
+int pipe2(int[2], int);
+
 /* <sys/stat.h>: the tag lives in struct stat; Linux's has none, so the
  * shim's stat()/fstat() take a z/OS-shaped structure. */
 typedef unsigned short __ccsid_t;

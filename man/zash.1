@@ -217,8 +217,9 @@ Run a foreground command in the shell's address space.
 z/OS only; see
 .Sx Z/OS .
 .It Ar pipetag
-Carry the pipeline tag of the caller into a command it runs.
-z/OS only.
+Tag pipes as text, and convert for programs that use another character
+set.
+On by default; z/OS only.
 .It Ar msgid
 Keep message identifiers produced by the system.
 z/OS only.
@@ -642,8 +643,29 @@ An interactive shell turns job control on; a script must ask for it.
 .Sh Z/OS
 On z/OS
 .Nm
-builds 64-bit ASCII (ISO8859-1) and tags redirected files and pipes
-IBM-1047 so EBCDIC utilities read them directly.
+builds 64-bit ASCII (ISO8859-1).
+It tags the files it creates with the character set of the program that
+first writes to them, and converts text it redirects or pipes,
+so ASCII and EBCDIC utilities read each other's text.
+Binary data copied through a utility of the other character set is
+converted as if it were text; use one that matches.
+The rules are in
+.Pa docs/tagging.md .
+.Pp
+Text in data sets is taken to be IBM-1047.
+Set
+.Ev ZASH_DSN_CODESET
+to another single-byte EBCDIC code set, such as
+.Ql IBM-037 ,
+for redirections, and for
+.Pa /bin/cp
+and
+.Pa /bin/mv
+of a text file to a data set, which
+.Nm
+starts with
+.Fl O Cm u .
+.Pp
 Redirections accept the MVS data set and DD forms
 .Pa //'DSN' ,
 .Pa //'PDS(MEM)' ,

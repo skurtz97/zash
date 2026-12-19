@@ -11,11 +11,15 @@
  * z/OS) builds it there, and the tests under `tests/zos` exercise it on
  * the machine.
  */
+#ifdef __MVS__
+#define _XPLATFORM_SOURCE /* pipe2(), O_CLOEXEC */
+#endif
 #include <_Ccsid.h>
 #include <_Nascii.h>
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <iconv.h>
 #include <setjmp.h>
 #include <spawn.h>
 #include <stddef.h>
@@ -32,6 +36,7 @@
 #include <signal.h>
 
 #include "charset.h"
+#include "mvsfmt.h"
 #include "sys.h"
 #include "zvec.h"
 
@@ -195,8 +200,11 @@ bool sys_spawn_gives_tty(void) {
 
 /* ---- helpers ---------------------------------------------------------- */
 
-/** @brief CCSID of this program's own text: 819 if built ASCII, else 1047. */
-static constexpr int PROGRAM_CCSID = 819;
+/** @brief ISO8859-1: zash's own text. */
+static constexpr int CCSID_LATIN1 = 819;
+/** @brief IBM-1047: the text of z/OS's own programs. */
+static constexpr int CCSID_EBCDIC = 1047;
+static constexpr int CCSID_UTF8 = 1208;
 /** @brief CCSID that marks a file as binary. */
 static constexpr int CCSID_BINARY = 65535;
 
@@ -249,27 +257,105 @@ static void tag_text(int fd, int ccsid) {
 }
 
 /**
- * @brief Convert this process's I/O on `fd` between its own CCSID and
- *        IBM-1047.
+ * @brief Switch conversion on for a descriptor.
  *
- * Automatic conversion for a descriptor is decided when it is opened, from
- * the tag then in force.  A pipe, a here-document file the shell tags
- * after creating it, and a standard stream inherited untagged all miss
- * that, so an ASCII zash would write ASCII bytes where EBCDIC readers
- * (and EBCDIC writers on the same file) expect IBM-1047.  The first z/OS
- * run of the suite showed exactly that: `echo x | wc -l` counted 0 lines.
+ * Automatic conversion is decided when a descriptor is opened, from the
+ * tag then in force and the program's `_BPXK_AUTOCVT`.  A pipe, a file the
+ * shell tags after creating it, and a standard stream inherited untagged
+ * all miss that.  The setting made here is on the open file, so a child
+ * that shares it converts too, even with `_BPXK_AUTOCVT=OFF`.
  *
- * pccsid 0 means "the CCSID of the program doing the I/O", so the setting
- * is harmless if it is shared with a child through the open file: an
- * EBCDIC child converts 1047 to 1047 (verified on z/OS 3.1).
+ * SETCVTON knows only IBM-1047 and ISO8859-1 and refuses any other pair;
+ * SETCVTALL converts whatever Unicode services can, and must come before
+ * the first read or write (C Runtime Library Reference, fcntl()).
+ *
+ * @param fd     The descriptor.
+ * @param pccsid Program CCSID.  0: that of whichever program does the I/O,
+ *               so the setting is right for an EBCDIC child as well.
+ * @param fccsid File CCSID.  0: the tag's, once it has one.
  */
-static void cvt_1047(int fd) {
+static void cvt_on(int fd, int pccsid, int fccsid) {
     struct f_cnvrt cv;
     memset(&cv, 0, sizeof cv);
-    cv.cvtcmd = SETCVTON;
-    cv.pccsid = 0;
-    cv.fccsid = 1047;
+    bool pair = !fccsid || fccsid == CCSID_LATIN1 || fccsid == CCSID_EBCDIC;
+    cv.cvtcmd = pair ? SETCVTON : SETCVTALL;
+    cv.pccsid = (short)pccsid;
+    cv.fccsid = (short)fccsid;
     fcntl(fd, F_CONTROL_CVT, &cv);
+}
+
+/** @brief Switch conversion off for a descriptor: its bytes as they are. */
+static void cvt_off(int fd) {
+    struct f_cnvrt cv;
+    memset(&cv, 0, sizeof cv);
+    cv.cvtcmd = SETCVTOFF;
+    fcntl(fd, F_CONTROL_CVT, &cv);
+}
+
+/**
+ * @brief Is the tag still waiting for the first writer?
+ *
+ * A deferred tag reads as CCSID 0, like no tag at all, but with the text
+ * flag on.  (The deferred flag itself goes when conversion is switched on.)
+ */
+static bool tag_pending(const struct stat *st) {
+    return st->st_tag.ft_ccsid == 0 &&
+           (st->st_tag.ft_deferred || st->st_tag.ft_txtflag);
+}
+
+/**
+ * @brief Look at the start of an untagged file.
+ *
+ * @param script It holds commands, so it is text whatever else is in it:
+ *               where the characters do not settle it, the newlines do.
+ * @return CCSID_EBCDIC, CCSID_LATIN1, or 0 if there is no telling.
+ */
+static int sniff_ccsid(int fd, bool script) {
+    unsigned char buf[1024];
+    ssize_t n = pread(fd, buf, sizeof buf, 0);
+    if (n <= 0)
+        return 0;
+    switch (mvs_guess_charset(buf, (size_t)n)) {
+    case CHARSET_ASCII:
+        return CCSID_LATIN1;
+    case CHARSET_EBCDIC:
+        return CCSID_EBCDIC;
+    case CHARSET_UNKNOWN:
+        break;
+    }
+    if (!script)
+        return 0;
+    bool nl_e = false;
+    bool nl_a = false;
+    zvec_has_pair(buf, (size_t)n, 0x15, 0x0a, &nl_e, &nl_a);
+    if (nl_e == nl_a)
+        return 0;
+    return nl_e ? CCSID_EBCDIC : CCSID_LATIN1;
+}
+
+/** @brief Conversion for a file just opened for input.  See sys_redir_tag(). */
+static void input_tag(int fd, tag_mode mode) {
+    struct stat st;
+    if (fstat(fd, &st) < 0)
+        return;
+    int ccsid = st.st_tag.ft_ccsid;
+    switch (mode) {
+    case TAG_BIN:
+        cvt_off(fd);
+        return;
+    case TAG_TXT:
+        if (ccsid && ccsid != CCSID_BINARY && ccsid != CCSID_UTF8)
+            cvt_on(fd, 0, ccsid);
+        return;
+    case TAG_UNSET:
+        if (!ccsid && S_ISREG(st.st_mode) && !tag_pending(&st))
+            ccsid = sniff_ccsid(fd, false);
+        else if (!st.st_tag.ft_txtflag || ccsid == CCSID_UTF8)
+            return;
+        if (ccsid)
+            cvt_on(fd, 0, ccsid);
+        return;
+    }
 }
 
 /**
@@ -282,143 +368,180 @@ static void cvt_1047(int fd) {
  *
  * - **Input, TXT:** the file is treated as text in its tagged CCSID
  *   (conversion is switched on for the descriptor).  No effect on an
- *   untagged file.
+ *   untagged file, or on UTF-8, whose bytes zash passes through.
  * - **Input, BIN:** conversion is switched off for the descriptor.
  * - **Output or error, TXT or BIN:** an untagged, empty target gets a
  *   deferred tag: text flag on or off, CCSID that of the program that
  *   first writes to it.  A file that is already tagged is left alone.
  *
- * With the variable unset, a new or empty target is tagged IBM-1047 text
- * and writes to it are converted, so it holds what `/bin/sh` would have
- * written, whichever program writes first.
+ * With the variable unset:
+ *
+ * - **Input:** text is converted by its tag, untagged text by what it plainly
+ *   is.  UTF-8 and binary data are not touched.
+ * - **Output or error:** a new or empty target gets the deferred text tag,
+ *   so zash and other ASCII programs leave ISO8859-1 and an EBCDIC program
+ *   leaves IBM-1047, its bytes as it wrote them.  Conversion is on, so a
+ *   second program in the other character set adds to the same text.
+ *   A text file that is tagged keeps its tag, and what is written is
+ *   converted to it; what is added to untagged text is converted to what
+ *   that plainly is.  UTF-8 and binary files are not touched.
  *
  * The settings live on the open file, so they hold for a spawned child
  * as well as for a builtin (verified on z/OS 3.1 with `_BPXK_AUTOCVT=OFF`
  * writers and EBCDIC children).
  *
  * @param fd      The descriptor just opened.
+ * @param path    The name it was opened by, or nullptr.
  * @param stream  Which standard stream it will become.
  * @param mode    Value of that stream's `_TAG_REDIR_*` variable.
  * @param created The redirection creates or truncates (`>`, `>|`, `>>`).
  */
-void sys_redir_tag(int fd, tag_stream stream, tag_mode mode, bool created) {
+void sys_redir_tag(int fd, const char *path, tag_stream stream, tag_mode mode,
+                   bool created) {
     struct stat st;
     if (stream == TAG_IN) {
-        if (mode == TAG_UNSET || fstat(fd, &st) < 0)
-            return;
-        struct f_cnvrt cv;
-        memset(&cv, 0, sizeof cv);
-        if (mode == TAG_BIN) {
-            cv.cvtcmd = SETCVTOFF;
-        } else {
-            if (st.st_tag.ft_ccsid == 0 || st.st_tag.ft_ccsid == CCSID_BINARY)
-                return;
-            cv.cvtcmd = SETCVTON;
-            cv.fccsid = (short)st.st_tag.ft_ccsid;
-        }
-        fcntl(fd, F_CONTROL_CVT, &cv);
+        input_tag(fd, mode);
         return;
     }
-    if (mode == TAG_UNSET) {
-        /*
-         * No _TAG_REDIR_* setting: the file holds IBM-1047 text, as under
-         * /bin/sh.  A deferred tag would go to whichever program writes
-         * first, and a later writer in the other character set (zash and an
-         * EBCDIC tool in one `{ ...; } >f`) would then put unconverted
-         * bytes into it.  Untagged data already in the file is taken to be
-         * EBCDIC too.
-         */
-        if (fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0 ||
-            (!S_ISREG(st.st_mode) && !S_ISFIFO(st.st_mode)))
-            return;
-        if (S_ISFIFO(st.st_mode) || st.st_size == 0)
-            tag_text(fd, 1047);
-        cvt_1047(fd);
+    if (fstat(fd, &st) < 0 || (!S_ISREG(st.st_mode) && !S_ISFIFO(st.st_mode)))
+        return; /* a device: leave it alone */
+    int ccsid = st.st_tag.ft_ccsid;
+    bool data = S_ISREG(st.st_mode) && st.st_size != 0;
+    if (mode != TAG_UNSET) {
+        if (!ccsid && created && !data)
+            tag_deferred(fd, mode == TAG_TXT);
         return;
     }
-    if (!created || fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0)
+    if (ccsid) {
+        if (st.st_tag.ft_txtflag && ccsid != CCSID_UTF8)
+            cvt_on(fd, 0, ccsid);
+    } else if (!data) {
+        tag_deferred(fd, true);
+        cvt_on(fd, 0, 0);
+    } else {
+        /* `fd` may not be readable. */
+        int rd = path ? sys_open(path, O_RDONLY, 0) : -1;
+        ccsid = rd < 0 ? CCSID_EBCDIC : sniff_ccsid(rd, false);
+        if (rd >= 0)
+            close(rd);
+        if (ccsid)
+            cvt_on(fd, 0, ccsid);
+    }
+}
+
+/**
+ * @brief Tag a FIFO as ISO8859-1 text, as a pipe is, if it has no tag.
+ *
+ * Before it is opened, because that waits for the other end: a reader that
+ * reaches its read() before the writer has tagged the FIFO gets the first
+ * bytes unconverted (one time in 30, measured on z/OS 3.1).  One that
+ * belongs to somebody else cannot be tagged, and is used as it is.
+ *
+ * Costs a stat() for each redirection that is not to a device.
+ */
+void sys_fifo_tag(const char *path) {
+    struct stat st;
+    if (!opt.pipetag || !strncmp(path, "/dev/", 5) || stat(path, &st) < 0 ||
+        !S_ISFIFO(st.st_mode) || st.st_tag.ft_ccsid)
         return;
-    if (S_ISREG(st.st_mode) ? st.st_size != 0 : !S_ISFIFO(st.st_mode))
-        return; /* existing untagged data, or a device: leave it alone */
-    tag_deferred(fd, mode == TAG_TXT);
+    attrib_t attr;
+    memset(&attr, 0, sizeof attr);
+    attr.att_filetagchg = 1;
+    attr.att_filetag.ft_ccsid = CCSID_LATIN1;
+    attr.att_filetag.ft_txtflag = 1;
+    (void)__chattr((char *)path, &attr, sizeof attr);
+}
+
+/**
+ * @brief Is automatic conversion on for this process?
+ *
+ * sys_init() switches it on where neither the system nor `_BPXK_AUTOCVT`
+ * has.
+ */
+bool sys_autocvt_on(void) {
+    return __ae_autoconvert_state(_CVTSTATE_QUERY) == _CVTSTATE_ON;
+}
+
+/** @brief Tag a pipe as text in `ccsid`, and convert at both ends. */
+static void pipe_text(int rd, int wr, int ccsid) {
+    tag_text(wr, ccsid);
+    cvt_on(wr, 0, ccsid);
+    cvt_on(rd, 0, ccsid);
 }
 
 /**
  * @brief Tag a pipe the shell has just created.
  *
- * - `_TAG_REDIR_OUT` set: the pipe gets a deferred tag in that mode, so
- *   the output of each command writing to a pipeline is tagged with the
- *   writer's CCSID (documented `/bin/sh` behaviour).
- * - Otherwise, in an ASCII build with `set -o pipetag` (the default
- *   there): the pipe is tagged IBM-1047 text.  ASCII programs, zash
- *   included, then have their writes converted to EBCDIC and their reads
- *   converted back, and EBCDIC programs see EBCDIC.  Without this an
- *   EBCDIC reader would get the ASCII bytes of an ASCII writer.
- *   `set +o pipetag` turns it off, for pipelines that carry binary data
- *   from an EBCDIC program to an ASCII one.
- * - EBCDIC build, variable unset: nothing, as `/bin/sh`.
+ * - `_TAG_REDIR_OUT` set: the pipe gets a deferred tag in that mode
+ *   (documented `/bin/sh` behaviour).
+ * - Otherwise, with `set -o pipetag` (the default): ISO8859-1 text, with
+ *   conversion on at both ends, so that every program reads and writes its
+ *   own character set whatever its `_BPXK_AUTOCVT`.  See
+ *   sys_pipe_writer() for the exception.
+ *
+ * Not a deferred tag: a reader already waiting when the first write comes
+ * settles the CCSID in the writer's place (measured on z/OS 3.1), so what
+ * the pipe carried would depend on which program was quicker.
  *
  * @param fd Both ends of the pipe.
  */
 static void pipe_tag(int fd[2]) {
     if (tag_redir[TAG_OUT] != TAG_UNSET)
         tag_deferred(fd[1], tag_redir[TAG_OUT] == TAG_TXT);
-    else if (opt.pipetag) {
-        tag_text(fd[1], 1047);
-        cvt_1047(fd[0]); /* $( ) and `read` get EBCDIC writers' text */
-        cvt_1047(fd[1]); /* builtins write ASCII */
+    else if (opt.pipetag)
+        pipe_text(fd[0], fd[1], CCSID_LATIN1);
+}
+
+/**
+ * @brief A program is about to be started with a new pipe as its output.
+ *
+ * One of z/OS's own writes IBM-1047.  Its pipe is tagged so, and the bytes
+ * then go in as they are: text is converted for an ASCII reader all the
+ * same, and binary data is not for one that turns conversion off
+ * (`/bin/cat x.gz | gzip -d`).  Called before either end has been used.
+ *
+ * @param rd   Read end.
+ * @param wr   Write end.
+ * @param path The program's path.
+ */
+void sys_pipe_writer(int rd, int wr, const char *path) {
+    static const char *const dirs[] = {"/bin/", "/usr/bin/", "/usr/sbin/"};
+    if (tag_redir[TAG_OUT] != TAG_UNSET || !opt.pipetag || !path)
+        return;
+    for (size_t i = 0; i < sizeof dirs / sizeof *dirs; i++) {
+        if (!strncmp(path, dirs[i], strlen(dirs[i]))) {
+            pipe_text(rd, wr, CCSID_EBCDIC);
+            return;
+        }
     }
 }
 
 /**
- * @brief Tag a temporary file that will carry a here-document.
+ * @brief Tag a temporary file the shell is about to write.
  *
- * The file is tagged IBM-1047 text, and the shell's own writes and reads
- * are converted, so the text is EBCDIC on disk and any reader gets its
- * own character set.
+ * It carries a here-document, a staged MVS data set or a command line to
+ * edit.  zash writes it, so it is ISO8859-1, and conversion is on for the
+ * EBCDIC programs that share the descriptor.
  */
 void sys_tmp_tag(int fd) {
-    tag_text(fd, 1047);
-    cvt_1047(fd);
-}
-
-/**
- * @brief Guess the character set of untagged text from its first block.
- *
- * A newline is 0x15 in EBCDIC and 0x0A in ASCII, and neither code is
- * common in the other character set's text.
- *
- * @return 1047, 819, or 0 if there is no telling.
- */
-static int sniff_ccsid(int fd) {
-    unsigned char buf[512];
-    ssize_t n = pread(fd, buf, sizeof buf, 0);
-    if (n <= 0)
-        return 0;
-    bool nl_e = false;
-    bool nl_a = false;
-    zvec_has_pair(buf, (size_t)n, 0x15, 0x0a, &nl_e, &nl_a);
-    if (nl_e && !nl_a)
-        return 1047;
-    if (nl_a && !nl_e)
-        return 819;
-    return 0;
+    tag_text(fd, CCSID_LATIN1);
+    cvt_on(fd, 0, CCSID_LATIN1);
 }
 
 /**
  * @brief Make a script (or `.` file, profile, `ENV` file) readable
  *        whatever character set it is in.
  *
- * - Tagged as text in a CCSID other than the program's: conversion is
- *   switched on for the descriptor.
- * - Untagged regular file: the first block is examined. If it is plainly
- *   in the other character set (an IBM-1047 script under an ASCII build,
- *   or an ISO8859-1 script under an EBCDIC build) it is converted.
+ * - Tagged as text in another CCSID: conversion is switched on for the
+ *   descriptor.  UTF-8 is the exception.  ASCII characters are the same in
+ *   it, and the rest reach the commands as the bytes they are, where a
+ *   conversion to ISO8859-1 would lose characters.
+ * - Untagged regular file: the first block is examined, and converted if it
+ *   is IBM-1047.
  * - Otherwise the bytes are read as they are.
  *
- * One fstat() per script, plus one pread() for an untagged one.  Both
- * conversions are single-byte, so file offsets are unchanged and the
- * shell's lseek() on a shared stdin stays correct (verified on z/OS 3.1).
+ * One fstat() per script, plus one pread() for an untagged one.  Between
+ * single-byte character sets file offsets are unchanged.
  */
 void sys_input_cvt(int fd) {
     struct stat st;
@@ -428,15 +551,11 @@ void sys_input_cvt(int fd) {
     if (ccsid == CCSID_BINARY || (ccsid && !st.st_tag.ft_txtflag))
         return;
     if (!ccsid && S_ISREG(st.st_mode))
-        ccsid = sniff_ccsid(fd);
-    if (!ccsid || ccsid == PROGRAM_CCSID)
-        return;
-    struct f_cnvrt cv;
-    memset(&cv, 0, sizeof cv);
-    cv.cvtcmd = SETCVTON;
-    cv.pccsid = PROGRAM_CCSID;
-    cv.fccsid = (short)ccsid;
-    fcntl(fd, F_CONTROL_CVT, &cv);
+        ccsid = sniff_ccsid(fd, true);
+    if (ccsid == CCSID_UTF8)
+        cvt_off(fd); /* _BPXK_AUTOCVT=ALL switched it on at the open */
+    else if (ccsid && ccsid != CCSID_LATIN1)
+        cvt_on(fd, CCSID_LATIN1, ccsid);
 }
 
 /** @brief Populate `tag` from `st->st_tag`. */
@@ -1040,6 +1159,125 @@ quit:
     return rc;
 }
 
+/* ---- the code set of data sets ---------------------------------------- */
+
+/**
+ * @brief `ZASH_DSN_CODESET`: what the text in data sets is encoded in.
+ *
+ * A data set has no file tag, so this cannot be found out.  Unset means
+ * IBM-1047, through the tables in mvsfmt.c.
+ */
+static struct {
+    char name[_CSNAME_LEN_MAX + 1]; /**< as given; "" when unset */
+    int ccsid;                      /**< 0 until loaded, -1 if unusable */
+    unsigned char from[256];        /**< to ISO8859-1 */
+    unsigned char to[256];          /**< from ISO8859-1 */
+} dsn_code;
+
+/**
+ * @brief The variable has changed.  The tables are built at the next use.
+ */
+void sys_dsn_codeset(const char *value) {
+    dsn_code.ccsid = 0;
+    int n =
+        snprintf(dsn_code.name, sizeof dsn_code.name, "%s", value ? value : "");
+    if (n >= (int)sizeof dsn_code.name)
+        dsn_code.ccsid = -1;
+}
+
+/** @brief Fill a table by converting each byte by itself. */
+static bool dsn_table(unsigned char tbl[256], const char *to, const char *from,
+                      unsigned char sub) {
+    iconv_t cd = iconv_open(to, from);
+    if (cd == (iconv_t)-1)
+        return false;
+    for (unsigned i = 0; i < 256; i++) {
+        char in = (char)i;
+        char out[8];
+        char *ip = &in;
+        char *op = out;
+        size_t il = 1;
+        size_t ol = sizeof out;
+        bool ok = iconv(cd, &ip, &il, &op, &ol) != (size_t)-1 && op - out == 1;
+        tbl[i] = ok ? (unsigned char)out[0] : sub;
+        (void)iconv(cd, nullptr, nullptr, nullptr, nullptr);
+    }
+    iconv_close(cd);
+    return true;
+}
+
+/**
+ * @brief The CCSID of data set text.
+ * @return 0 if `ZASH_DSN_CODESET` is unset, -1 (with a message) if it does
+ *         not name a single-byte EBCDIC code set.
+ */
+int sys_dsn_ccsid(void) {
+    if (!dsn_code.name[0] || dsn_code.ccsid > 0)
+        return dsn_code.ccsid;
+    char name[_CSNAME_LEN_MAX + 1];
+    memcpy(name, dsn_code.name, sizeof name);
+    char *end;
+    long n = strtol(name, &end, 10);
+    if (*end)
+        n = __toCcsid(name);
+    bool ok = dsn_code.ccsid == 0 && n > 0 && n < CCSID_BINARY &&
+              __toCSName((__ccsid_t)n, name) == 0 &&
+              dsn_table(dsn_code.from, "ISO8859-1", name, 0x1a) &&
+              dsn_table(dsn_code.to, name, "ISO8859-1", 0x3f) &&
+              dsn_code.to['A'] == 0xc1 && dsn_code.to['0'] == 0xf0;
+    if (!ok) {
+        sh_warn("ZASH_DSN_CODESET: %s: not a single-byte EBCDIC code set",
+                dsn_code.name);
+        return -1;
+    }
+    /* The C library ends a record at X'15' whatever the code set. */
+    dsn_code.to['\n'] = 0x15;
+    dsn_code.from[0x15] = '\n';
+    dsn_code.ccsid = (int)n;
+    return dsn_code.ccsid;
+}
+
+/**
+ * @brief Have a pipe or here-document read in the code set of data sets.
+ *
+ * It was set up with SETCVTON, which knows only IBM-1047 and ISO8859-1 and
+ * so does nothing for a program running with another CCSID.
+ *
+ * @param fd The standard input of a program about to be started.
+ */
+void sys_dsn_stdin(int fd) {
+    struct stat st;
+    if (dsn_code.ccsid <= 0 || fstat(fd, &st) < 0)
+        return;
+    int ccsid = st.st_tag.ft_ccsid;
+    if (!ccsid || ccsid == CCSID_BINARY || !st.st_tag.ft_txtflag)
+        return;
+    struct f_cnvrt cv;
+    memset(&cv, 0, sizeof cv);
+    cv.cvtcmd = SETCVTALL;
+    cv.pccsid = (short)dsn_code.ccsid;
+    cv.fccsid = (short)ccsid;
+    fcntl(fd, F_CONTROL_CVT, &cv);
+}
+/** @brief Convert data set text to the program's character set, in place. */
+static void dsn_decode(char *s, size_t n) {
+    if (dsn_code.ccsid <= 0) {
+        mvs_from_ebcdic(s, n);
+        return;
+    }
+    for (size_t i = 0; i < n; i++)
+        s[i] = (char)dsn_code.from[(unsigned char)s[i]];
+}
+
+/** @brief Convert the program's text to that of data sets, in place. */
+static void dsn_encode(char *s, size_t n) {
+    if (dsn_code.ccsid <= 0) {
+        mvs_to_ebcdic(s, n);
+        return;
+    }
+    for (size_t i = 0; i < n; i++)
+        s[i] = (char)dsn_code.to[(unsigned char)s[i]];
+}
 /* ---- MVS data set and DD redirection ---------------------------------- */
 
 /** @brief State for a staged MVS output redirection, committed on close. */
@@ -1238,7 +1476,7 @@ static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir) {
     for (;;) {
         size_t n = fread(rec, 1, cap, f);
         if (n > 0) {
-            mvs_from_ebcdic(rec, n);
+            dsn_decode(rec, n);
             if (rec[n - 1] != '\n')
                 rec[n++] = '\n';
             if (!write_all(fd, rec, n)) {
@@ -1301,12 +1539,16 @@ static bool mvs_stream_info(FILE *f, bool *is_vsam, size_t *maxrec) {
  * @brief Materialize an MVS data set or DD into a readable POSIX descriptor.
  *
  * Small inputs (<= 512 bytes) go through a pipe with no temp file; larger
- * ones spill to an unlinked, IBM-1047-tagged staging file.  VSAM clusters
+ * ones spill to an unlinked, tagged staging file.  VSAM clusters
  * are read in record mode (`rb,type=record`) so each record becomes one
  * newline-terminated line.  The data set is closed before returning so its
  * SHR ENQ is never held across a command.
  */
 int sys_mvs_open_in(const char *path, const char *tmpdir) {
+    if (sys_dsn_ccsid() < 0) {
+        errno = EINVAL;
+        return -1;
+    }
     FILE *f = fopen(path, "r");
     if (!f) {
         /* Fallback for VSAM clusters that only open in record mode. */
@@ -1337,7 +1579,7 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
         return -1;
     }
     if (raw_ebcdic)
-        mvs_from_ebcdic(buf, n);
+        dsn_decode(buf, n);
     if (feof(f) && n <= 512) {
         fclose(f);
         int p[2];
@@ -1370,7 +1612,7 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
         }
         if (n) {
             if (raw_ebcdic)
-                mvs_from_ebcdic(buf, n);
+                dsn_decode(buf, n);
             if (!write_all(fd, buf, n))
                 ok = false;
         }
@@ -1398,7 +1640,7 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
 int sys_mvs_open_out(const char *path, bool append, bool noclobber,
                      const char *tmpdir, void **out) {
     *out = nullptr;
-    if (!mvs_path_plausible(path)) {
+    if (sys_dsn_ccsid() < 0 || !mvs_path_plausible(path)) {
         errno = EINVAL;
         return -1;
     }
@@ -1471,7 +1713,7 @@ static void mvs_amrc_detail(char *buf, size_t sz) {
  */
 static bool mvs_write_one_record(FILE *f, char *line, size_t len,
                                  const char *path) {
-    mvs_to_ebcdic(line, len);
+    dsn_encode(line, len);
     if (fwrite(line, 1, len, f) != len) {
         int e = errno;
         char detail[64];
@@ -1601,7 +1843,7 @@ bool sys_mvs_close_out(void *out, bool commit) {
             if (r == 0)
                 break;
             if (raw_ebcdic)
-                mvs_to_ebcdic(buf, (size_t)r);
+                dsn_encode(buf, (size_t)r);
             if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) {
                 int e = errno;
                 sh_warn("cannot write %s: %s", h->path, strerror(e ? e : EIO));
@@ -1621,15 +1863,8 @@ quit:
     return ok;
 }
 
-/* z/OS 3.1 does not expose O_CLOEXEC or F_DUPFD_CLOEXEC under our feature
- * macros, so the fcntl(FD_CLOEXEC) fallbacks below are the active path. */
-
-/**
- * @brief Mark a descriptor close-on-exec.
- */
-static int set_cloexec(int fd) {
-    return fcntl(fd, F_SETFD, FD_CLOEXEC);
-}
+/* z/OS has pipe2() and O_CLOEXEC under _XPLATFORM_SOURCE, but no
+ * F_DUPFD_CLOEXEC, so a duplicate still takes a second fcntl(). */
 
 int sys_dupfd(int fd, int min);
 
@@ -1637,13 +1872,11 @@ int sys_dupfd(int fd, int min);
  * @brief Create a pipe with both ends above descriptor 9. See sys_posix.c.
  */
 int sys_pipe(int fd[2]) {
-    if (pipe(fd) < 0)
+    if (pipe2(fd, O_CLOEXEC) < 0)
         return -1;
     for (int i = 0; i < 2; i++) {
-        if (fd[i] >= SYS_NFD) {
-            set_cloexec(fd[i]);
+        if (fd[i] >= SYS_NFD)
             continue;
-        }
         int high = sys_dupfd(fd[i], SYS_NFD);
         if (high < 0) {
             int errnum;
@@ -1670,23 +1903,16 @@ int sys_dupfd(int fd, int min) {
 #else
     int copy = fcntl(fd, F_DUPFD, min);
     if (copy >= 0)
-        set_cloexec(copy);
+        (void)fcntl(copy, F_SETFD, FD_CLOEXEC);
     return copy;
 #endif
 }
 
 /**
- * @brief open(), close-on-exec where the system has O_CLOEXEC.
+ * @brief open() with close-on-exec.
  */
 int sys_open(const char *path, int flags, mode_t mode) {
-#ifdef O_CLOEXEC
     return open(path, flags | O_CLOEXEC, mode);
-#else
-    int fd = open(path, flags, mode);
-    if (fd >= 0)
-        (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
-    return fd;
-#endif
 }
 
 /* ---- privileges ------------------------------------------------------- */
@@ -1733,17 +1959,19 @@ unsigned sys_init(void) {
      * runs will write EBCDIC into it).  Convert to it, and tag it if
      * nothing has been written yet, so that LE's AUTOTAG does not tag
      * it ISO8859-1 on the shell's first write and mislabel what the
-     * tools write after.
+     * tools write after.  One whose tag is waiting for its first writer was
+     * set up by the shell that started this one, and is left to it.
      */
     for (int fd = 1; fd <= 2; fd++) {
         struct stat st;
-        if (isatty(fd) || fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0)
+        if (isatty(fd) || fstat(fd, &st) < 0 || st.st_tag.ft_ccsid != 0 ||
+            tag_pending(&st))
             continue;
         if (!S_ISREG(st.st_mode) && !S_ISFIFO(st.st_mode))
             continue;
         if (S_ISFIFO(st.st_mode) || st.st_size == 0)
-            tag_text(fd, 1047);
-        cvt_1047(fd);
+            tag_text(fd, CCSID_EBCDIC);
+        cvt_on(fd, 0, CCSID_EBCDIC);
     }
     for (int i = 0; i < SYS_NFD; i++) {
         if (fcntl(i, F_GETFD) != -1)

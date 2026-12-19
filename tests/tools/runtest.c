@@ -712,7 +712,7 @@ int main(int argc, char **argv) {
             /*
              * Tag the transcript IBM-1047 text before anything writes it,
              * which is what zash and /bin/sh make of a standard stream
-             * that arrives untagged (cvt_1047() in sys_zos.c): every
+             * that arrives untagged (sys_init() in sys_zos.c): every
              * writer then lands EBCDIC, and reading it back here converts
              * it. Left untagged, the first writer decided, and a pty test
              * whose only writer is ptydrive left it untagged, so the
@@ -842,6 +842,12 @@ int main(int argc, char **argv) {
             snprintf(got_path, sizeof got_path, "%s/got%d", g_work, s);
             int gfd = open(got_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
             if (gfd >= 0) {
+#ifdef __MVS__
+                /* Untagged, zopen's diff guesses, and takes ASCII with one
+                 * other byte in it for EBCDIC. */
+                struct file_tag tag = {.ft_ccsid = 819, .ft_txtflag = 1};
+                (void)fcntl(gfd, F_SETTAG, &tag);
+#endif
                 int wrc = write_all(gfd, got.data, got.len);
                 close(gfd);
                 if (wrc == 0)

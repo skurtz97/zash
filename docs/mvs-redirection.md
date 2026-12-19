@@ -104,7 +104,7 @@ On z/OS UNIX:
    `PIPE_BUF`), it writes the bytes into `sys_pipe(p)`, closes `p[1]` and
    `FILE *`, and returns `p[0]` -- zero temp files.
 3. **Temp-file path**: for larger data sets, it spills to an unlinked temp file
-   in `$TMPDIR` (fallback `/tmp`), tagged IBM-1047 text via `sys_tmp_tag()`,
+   in `$TMPDIR` (fallback `/tmp`), tagged ISO8859-1 text via `sys_tmp_tag()`,
    closes `FILE *`, rewinds to offset 0, and returns the fd.
 4. **ENQ benefit**: `fclose(f)` runs *before* the command starts, so the MVS
    `SHR` ENQ is never held across a stalled pipeline or suspended job.
@@ -113,7 +113,7 @@ On z/OS UNIX:
 
 1. `sys_mvs_open_out()` checks basic syntax, enforces `set -C` (`noclobber`)
    by probing `fopen(path, "r")` when `>` (not `>|`) is used, creates an
-   unlinked IBM-1047-tagged temp file `tfd`, returns a duplicate `wfd` for the
+   unlinked ISO8859-1-tagged temp file `tfd`, returns a duplicate `wfd` for the
    command to write to, and keeps `tfd` + target path in an opaque handle.
 2. The command (builtin, compound command, or `spawn()`ed child) writes freely
    to `wfd` as a normal POSIX descriptor.
@@ -179,7 +179,7 @@ design:
 
 ### 3.3 Character set conversion
 
-- The staging file is tagged `IBM-1047` text via `sys_tmp_tag()`, so both
+- The staging file is tagged `ISO8859-1` text via `sys_tmp_tag()`, so both
   EBCDIC utilities (`/bin/cat`, `/bin/sed`) and ASCII utilities (`zash`
   builtins, zopen tools) read and write it in their own character set
   with no conversion step in between.
@@ -187,7 +187,9 @@ design:
   `fopen("//'DSN'", "r")` and `fopen("//'DSN'", "w")` still speak raw
   IBM-1047 with `0x15` as the record delimiter. `sys_mvs_open_in()` therefore
   converts with `mvs_from_ebcdic()` after `fread()`, and `sys_mvs_close_out()`
-  converts with `mvs_to_ebcdic()` before `fwrite()`.
+  converts with `mvs_to_ebcdic()` before `fwrite()`. With `ZASH_DSN_CODESET`
+  set, tables built with `iconv()` for that code set take their place
+  ([tagging.md](tagging.md), "Data sets").
 
 ### 3.4 Serialization (`ENQ` / `SPFEDIT`) and PDS safety
 

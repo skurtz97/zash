@@ -537,19 +537,26 @@ overflows into the common page data set (`ILR005E`). That is a system to
 clean up rather than a reason to skip the add: the add put 12 MB into the
 common area, which had 255 MB free.
 
-### Avoid double pipe conversion between ASCII tools
+### Binary data through pipes
 
-By default `zash` tags pipes IBM-1047 (EBCDIC) so that EBCDIC readers see
-EBCDIC. Between two ASCII programs (such as zopen utilities) that costs
-two conversions per byte: write through the tag to 1047, then read
-through it back to ASCII. `set +o pipetag` avoids both conversions when
-no EBCDIC tool is in the pipeline. The setting can go in `.profile` or a
-per-script `set +o pipetag` at the top.
+Text is converted only when the reader uses the other character set, so a
+pipeline of ASCII programs (zopen utilities) converts nothing. Binary data
+copied through a program of the other character set, such as
+`gzip -c x | /bin/cat >y`, is converted as if it were text: use the `cat`
+that matches (zopen's after `gzip`).
+
+### Data sets that are not IBM-1047
+
+A data set does not say what code set it is in. zash takes it to be
+IBM-1047 unless told otherwise:
 
 ```sh
-# Make pipes between ASCII tools pay zero conversion:
-set +o pipetag
+export ZASH_DSN_CODESET=IBM-037
 ```
+
+That holds for `<` and `>` on data sets, and for `/bin/cp` and `/bin/mv`
+of a text file to one. [docs/tagging.md](docs/tagging.md) has all the rules
+for tags and character sets.
 
 ## Roadmap
 

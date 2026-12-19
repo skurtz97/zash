@@ -61,8 +61,7 @@ another left behind. The shell's output is captured through a pipe, as
 a command substitution would capture it, and must match the first
 shell's or the cell reads `differs`. A pipe rather than a file because
 on z/OS a shell writing a file picks the file's character set itself
-(zash writes IBM-1047 and tags it, the `oksh` port writes untagged
-ASCII), and two right answers would compare unequal.
+(`/bin/sh` writes untagged IBM-1047, zash ISO8859-1 with a tag), and two right answers would compare unequal.
 
 Until 2026-12-06 the harness used the shell's `times` builtin. That
 reports `times()`, which counts in ticks of 1/100 s on both systems, and

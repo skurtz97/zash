@@ -924,6 +924,7 @@ void var_init(char **envp) {
         watch("_TAG_REDIR_IN", tag_in_changed);
         watch("_TAG_REDIR_OUT", tag_out_changed);
         watch("_TAG_REDIR_ERR", tag_err_changed);
+        watch("ZASH_DSN_CODESET", sys_dsn_codeset);
     }
 }
 

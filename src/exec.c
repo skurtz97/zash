@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -762,6 +763,43 @@ static int exec_error(const char *name, int errnum) {
     return missing ? 127 : 126;
 }
 
+/** @brief An environment with `text` (`NAME=value`) in place of any NAME. */
+static char **env_put(char **envp, const char *text) {
+    size_t nlen = (size_t)(strchr(text, '=') - text) + 1;
+    size_t n = 0;
+    while (envp[n])
+        n++;
+    char **env = arena_alloc(&scratch, (n + 2) * sizeof *env);
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (strncmp(envp[i], text, nlen) != 0)
+            env[k++] = envp[i];
+    }
+    size_t len = strlen(text) + 1;
+    env[k] = arena_alloc(&scratch, len);
+    memcpy(env[k++], text, len);
+    env[k] = nullptr;
+    return env;
+}
+
+/**
+ * @brief The environment for a program that replaces the shell.
+ *
+ * A spawned program inherits the shell's conversion state, and one started
+ * with exec does not, so the last command of a script read its files
+ * unconverted when `_BPXK_AUTOCVT` was unset.  The variable is the only way
+ * to hand the state on: no callable service carries it over an exec.
+ */
+static char **exec_env(char **envp) {
+    if (!sys_autocvt_on())
+        return envp;
+    for (char **e = envp; *e; e++) {
+        if (!strncmp(*e, "_BPXK_AUTOCVT=", 14))
+            return envp;
+    }
+    return env_put(envp, "_BPXK_AUTOCVT=ON");
+}
+
 /**
  * @brief Replace the shell with a program.  Does not return.
  */
@@ -777,6 +815,8 @@ static int exec_error(const char *name, int errnum) {
     trap_reset_exec(); /* not trap_reset_child: see below, a failed exec runs
                         * the EXIT trap */
     COVERAGE_FLUSH();
+    if (SYS_MVS)
+        envp = exec_env(envp);
     execve(path, argv, envp);
     if (errno == ENOEXEC) {
         char **nv = script_argv(path, argv);
@@ -840,6 +880,8 @@ int shell_exec_try(char **argv, char **envp) {
     flush_all();
     read_sync();
     COVERAGE_FLUSH();
+    if (SYS_MVS)
+        envp = exec_env(envp);
     execve(path, argv, envp);
     if (errno == ENOEXEC) {
         char **nv = script_argv(path, argv);
@@ -1118,9 +1160,9 @@ static bool tag_prefix_begin(const simple_cmd *sc, tag_mode saved[3]) {
  */
 static void tag_prefix_end(const tag_mode saved[3], int in, int out) {
     if (out >= 0 && tag_redir[TAG_OUT] != saved[TAG_OUT])
-        sys_redir_tag(out, TAG_OUT, tag_redir[TAG_OUT], true);
+        sys_redir_tag(out, nullptr, TAG_OUT, tag_redir[TAG_OUT], true);
     if (in >= 0 && tag_redir[TAG_IN] != saved[TAG_IN])
-        sys_redir_tag(in, TAG_IN, tag_redir[TAG_IN], false);
+        sys_redir_tag(in, nullptr, TAG_IN, tag_redir[TAG_IN], false);
     memcpy(tag_redir, saved, sizeof tag_redir);
 }
 
@@ -1144,6 +1186,80 @@ static bool mvs_pending_finish(mvs_pending *m, bool commit) {
 }
 
 /**
+ * @brief Is this IBM's `cp` or `mv` copying text files to a data set?
+ *
+ * Not when the command says itself how to treat the data (`-O`, `-B`,
+ * `-X`, a binary `-F`, or `_BPXK_AUTOCVT` given on the command), and not
+ * from one data set to another, whose bytes are right as they are.
+ */
+static bool copies_to_dsn(const simple_cmd *sc) {
+    const char *path = sc->cmd.path;
+    if (strcmp(path, "/bin/cp") != 0 && strcmp(path, "/bin/mv") != 0 &&
+        strcmp(path, "/usr/bin/cp") != 0 && strcmp(path, "/usr/bin/mv") != 0)
+        return false;
+    int last = sc->argc - 1;
+    if (last < 2 || strncmp(sc->argv[last], "//", 2) != 0)
+        return false;
+    for (int i = 1; i < last; i++) {
+        const char *a = sc->argv[i];
+        if (!strncmp(a, "//", 2))
+            return false;
+        if (a[0] != '-')
+            continue;
+        a += 1 + strcspn(a + 1, "BFOPSWX");
+        if (!*a)
+            continue;
+        if (strchr("BOX", *a))
+            return false;
+        /* The rest take a value: what follows, or the next argument. */
+        const char *value = a[1] ? a + 1 : sc->argv[++i];
+        if (*a == 'F' &&
+            (!strncmp(value, "bin", 3) || !strncmp(value, "rec", 3)))
+            return false;
+    }
+    for (int i = 0; i < sc->nassign; i++) {
+        if (!strncmp(sc->atext[i], "_BPXK_AUTOCVT=", 14))
+            return false;
+    }
+    return true;
+}
+/**
+ * @brief Have `cp` and `mv` convert text they copy to a data set.
+ *
+ * They read the source with conversion off (z/OS UNIX Command Reference,
+ * cp, table 8), so an ISO8859-1 file, which is what zash and zopen
+ * programs write, would put ASCII in the data set.  `-O u` lets them
+ * convert by the source's tag, if `_BPXK_AUTOCVT` is on.  They convert to
+ * their own CCSID, IBM-1047 unless `_BPXK_PCCSID` says otherwise.
+ * Untagged and binary files are copied as they are.
+ *
+ * @return false if `ZASH_DSN_CODESET` is unusable (a message was printed).
+ */
+static bool dsn_copy_args(simple_cmd *sc, char ***envp) {
+    static char opt_o[] = "-O";
+    static char opt_u[] = "u";
+    int ccsid = sys_dsn_ccsid();
+    if (ccsid < 0)
+        return false;
+    size_t n = (size_t)sc->argc;
+    char **argv = arena_alloc(&scratch, (n + 3) * sizeof *argv);
+    argv[0] = sc->argv[0];
+    argv[1] = opt_o;
+    argv[2] = opt_u;
+    memcpy(argv + 3, sc->argv + 1, n * sizeof *argv); /* and the nullptr */
+    sc->argv = argv;
+    sc->argc += 2;
+    if (!ccsid) {
+        *envp = env_put(*envp, "_BPXK_AUTOCVT=ON");
+        return true;
+    }
+    char pccsid[32];
+    snprintf(pccsid, sizeof pccsid, "_BPXK_PCCSID=%d", ccsid);
+    *envp = env_put(env_put(*envp, "_BPXK_AUTOCVT=ALL"), pccsid);
+    return true;
+}
+
+/**
  * @brief Run an external command.
  *
  * @param sc    The prepared command.
@@ -1164,6 +1280,9 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
         sc->nassign ? var_environ_with(sc->atext, sc->nassign) : var_environ();
     if (opt.jobnames || opt.shareas)
         envp = zos_environ(envp, sc->argv[0], !async && in < 0 && out < 0);
+    bool to_dsn = SYS_MVS && copies_to_dsn(sc);
+    if (to_dsn && !dsn_copy_args(sc, &envp))
+        return 2;
 
     fdplan plan;
     plan_init(&plan, in, out);
@@ -1177,6 +1296,8 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
         (void)plan_finish(&plan, false);
         return redir_fail_status();
     }
+    if (to_dsn && plan.map[0] > 0)
+        sys_dsn_stdin(plan.map[0]);
     if ((flags & EV_EXIT) && !async && !trap_after_last() && !plan.nmvs_outs) {
         /* Nothing comes after this command: become it. */
         plan_apply(&plan);
@@ -1865,6 +1986,8 @@ static void launch_stage(stage *st, int nc, int i, node *c) {
         }
         prepped = true;
         if (s->sc.argc && s->sc.cmd.kind == C_EXTERNAL) {
+            if (SYS_MVS && s->out >= 0 && i + 1 < nc)
+                sys_pipe_writer(st[i + 1].in, s->out, s->sc.cmd.path);
             s->status =
                 run_external(&s->sc, 0, s->in, s->out, &s->pid, &s->mvs);
             close_stage(s);
@@ -2368,6 +2491,8 @@ static int cmdsub_pipe(simple_cmd *sc, strbuf *sb) {
     exc_catch(&jl);
     pid_t pid = 0;
     mvs_pending mvs = {0};
+    if (SYS_MVS && sc->cmd.kind == C_EXTERNAL)
+        sys_pipe_writer(p[0], p[1], sc->cmd.path);
     int status = sc->cmd.kind == C_EXTERNAL
                      ? run_external(sc, 0, -1, p[1], &pid, &mvs)
                      : report_notfound(sc, -1, p[1]);
@@ -2549,9 +2674,17 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         r->op == R_IN) {
         /* $(<file): read the file ourselves (including MVS data sets/DDs). */
         const char *path = expand_string(r->target->parts, XS_TILDE);
-        int fd = (path[0] == '/' && path[1] == '/' && sys_is_mvs_path(path))
-                     ? sys_mvs_open_in(path, var_get("TMPDIR"))
-                     : sys_open(path, O_RDONLY, 0);
+        tag_mode mode = r->fd == 0 ? tag_redir[TAG_IN] : TAG_UNSET;
+        int fd;
+        if (path[0] == '/' && path[1] == '/' && sys_is_mvs_path(path)) {
+            fd = sys_mvs_open_in(path, var_get("TMPDIR"));
+        } else {
+            if (SYS_MVS && mode == TAG_UNSET)
+                sys_fifo_tag(path);
+            fd = sys_open(path, O_RDONLY, 0);
+            if (SYS_MVS && fd >= 0)
+                sys_redir_tag(fd, path, TAG_IN, mode, false);
+        }
         if (fd < 0) {
             sh_warn("cannot open %s: %s", path, strerror(errno));
             return 1;
