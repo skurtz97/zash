@@ -40,31 +40,41 @@ typedef enum tok_kind : uint8_t {
 } tok_kind;
 
 /**
+ * @brief Reserved words: X(enum, spelling).
+ *
+ * `enum keyword` and `keyword_lookup()` are both made from this.
+ */
+#define KEYWORDS(X)                                                            \
+    X(KW_IF, "if")                                                             \
+    X(KW_THEN, "then")                                                         \
+    X(KW_ELSE, "else")                                                         \
+    X(KW_ELIF, "elif")                                                         \
+    X(KW_FI, "fi")                                                             \
+    X(KW_DO, "do")                                                             \
+    X(KW_DONE, "done")                                                         \
+    X(KW_CASE, "case")                                                         \
+    X(KW_ESAC, "esac")                                                         \
+    X(KW_WHILE, "while")                                                       \
+    X(KW_UNTIL, "until")                                                       \
+    X(KW_FOR, "for")                                                           \
+    X(KW_IN, "in")                                                             \
+    X(KW_LBRACE, "{")                                                          \
+    X(KW_RBRACE, "}")                                                          \
+    X(KW_BANG, "!")                                                            \
+    X(KW_FUNCTION, "function")                                                 \
+    X(KW_TIME, "time")                                                         \
+    X(KW_SELECT, "select")                                                     \
+    X(KW_DLBRACKET, "[[")                                                      \
+    X(KW_DRBRACKET, "]]")
+
+/**
  * @brief Reserved words.
  */
 typedef enum keyword : uint8_t {
     KW_NONE,
-    KW_IF,
-    KW_THEN,
-    KW_ELSE,
-    KW_ELIF,
-    KW_FI,
-    KW_DO,
-    KW_DONE,
-    KW_CASE,
-    KW_ESAC,
-    KW_WHILE,
-    KW_UNTIL,
-    KW_FOR,
-    KW_IN,
-    KW_LBRACE,
-    KW_RBRACE,
-    KW_BANG,
-    KW_FUNCTION,
-    KW_TIME,
-    KW_SELECT,
-    KW_DLBRACKET, /**< [[ */
-    KW_DRBRACKET, /**< ]] */
+#define KW_ENUM(kw, text) kw,
+    KEYWORDS(KW_ENUM)
+#undef KW_ENUM
 } keyword;
 
 /**
@@ -1030,27 +1040,9 @@ static keyword keyword_lookup(const char *s) {
         const char *name;
         keyword kw;
     } table[] = {
-        {"if", KW_IF},
-        {"then", KW_THEN},
-        {"else", KW_ELSE},
-        {"elif", KW_ELIF},
-        {"fi", KW_FI},
-        {"do", KW_DO},
-        {"done", KW_DONE},
-        {"case", KW_CASE},
-        {"esac", KW_ESAC},
-        {"while", KW_WHILE},
-        {"until", KW_UNTIL},
-        {"for", KW_FOR},
-        {"in", KW_IN},
-        {"{", KW_LBRACE},
-        {"}", KW_RBRACE},
-        {"!", KW_BANG},
-        {"function", KW_FUNCTION},
-        {"time", KW_TIME},
-        {"select", KW_SELECT},
-        {"[[", KW_DLBRACKET},
-        {"]]", KW_DRBRACKET},
+#define KW_ROW(kw, text) {text, kw},
+        KEYWORDS(KW_ROW)
+#undef KW_ROW
     };
     for (size_t i = 0; i < ARRAY_LEN(table); i++) {
         if (s[0] == table[i].name[0] && streq(s, table[i].name))
@@ -1809,11 +1801,10 @@ static bool cond_binary_op(const char *s, cond_op *op) {
         const char *name;
         cond_op op;
     } ops[] = {
-        {"=", CO_MATCH},   {"==", CO_MATCH},  {"!=", CO_NOMATCH},
-        {"=~", CO_REGEX},  {"<", CO_LESS},    {">", CO_GREATER},
-        {"-eq", CO_EQ},    {"-ne", CO_NE},    {"-lt", CO_LT},
-        {"-le", CO_LE},    {"-gt", CO_GT},    {"-ge", CO_GE},
-        {"-nt", CO_NEWER}, {"-ot", CO_OLDER}, {"-ef", CO_SAMEFILE},
+        {"=", CO_MATCH},
+#define COND_ROW(op, text) {text, op},
+        COND_OPS(COND_ROW)
+#undef COND_ROW
     };
     if (!s)
         return false;

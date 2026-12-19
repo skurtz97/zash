@@ -550,7 +550,7 @@ int edit_bind(const char *spec) {
                 spec);
         return -1;
     }
-    size_t nact = sizeof bind_actions / sizeof bind_actions[0];
+    size_t nact = ARRAY_LEN(bind_actions);
     int key = -1;
     for (size_t i = 0; i < nact; i++)
         if (streq(eq + 1, bind_actions[i].name)) {
@@ -578,7 +578,7 @@ int edit_bind(const char *spec) {
 }
 
 void edit_bind_list(void) {
-    for (size_t i = 0; i < sizeof bind_actions / sizeof bind_actions[0]; i++)
+    for (size_t i = 0; i < ARRAY_LEN(bind_actions); i++)
         out_printf(&out1, "%s\n", bind_actions[i].name);
 }
 

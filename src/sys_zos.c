@@ -89,7 +89,7 @@ const char *sys_strsignal(int sig) {
         {SIGPOLL, "I/O possible"},
         {SIGSYS, "Bad system call"},
     };
-    for (size_t i = 0; i < sizeof table / sizeof table[0]; i++) {
+    for (size_t i = 0; i < ARRAY_LEN(table); i++) {
         if (table[i].sig == sig)
             return table[i].text;
     }
@@ -107,7 +107,7 @@ pid_t sys_spawn(const spawn_req *rq) {
     int fd_map[SYS_NFD + 16];
     int dups[SYS_NFD];
     int ndups = 0;
-    const int map_max = (int)(sizeof fd_map / sizeof fd_map[0]);
+    const int map_max = (int)ARRAY_LEN(fd_map);
     int fd_count = 1; /* 0 would mean "inherit everything" */
     struct inheritance inh = {0};
 
@@ -568,7 +568,7 @@ void sys_pipe_writer(int rd, int wr, const char *path) {
     static const char *const dirs[] = {"/bin/", "/usr/bin/", "/usr/sbin/"};
     if (tag_redir[TAG_OUT] != TAG_UNSET || !opt.pipetag || !path)
         return;
-    for (size_t i = 0; i < sizeof dirs / sizeof *dirs; i++) {
+    for (size_t i = 0; i < ARRAY_LEN(dirs); i++) {
         if (!strncmp(path, dirs[i], strlen(dirs[i]))) {
             pipe_text(rd, wr, CCSID_EBCDIC);
             return;
@@ -973,7 +973,7 @@ static void os31_trap(int sig) {
  */
 static int os31_call_guarded(os31_blk *b, bool *abended) {
     static const int sigs[] = {SIGABND, SIGSEGV, SIGILL, SIGFPE, SIGBUS};
-    static constexpr int NSIG_OS31 = (int)(sizeof sigs / sizeof sigs[0]);
+    static constexpr int NSIG_OS31 = (int)ARRAY_LEN(sigs);
     struct sigaction sa = {.sa_handler = os31_trap}, old[NSIG_OS31];
     sigemptyset(&sa.sa_mask);
     for (int i = 0; i < NSIG_OS31; i++)

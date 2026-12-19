@@ -195,18 +195,19 @@ static bool put_words(strbuf *sb, const word *w, bool first) {
  */
 static void put_redirs(strbuf *sb, const redir *r) {
     static const char *const ops[] = {
-        [R_IN] = "<",      [R_OUT] = ">",   [R_CLOBBER] = ">|",
-        [R_APPEND] = ">>", [R_RDWR] = "<>", [R_DUPIN] = "<&",
-        [R_DUPOUT] = ">&", [R_HERE] = "<<", [R_HERESTR] = "<<<",
+#define REDIR_TEXT(op, text, dflt) [op] = text,
+        REDIR_OPS(REDIR_TEXT)
+#undef REDIR_TEXT
+    };
+    static const int dflts[] = {
+#define REDIR_DFLT(op, text, dflt) [op] = dflt,
+        REDIR_OPS(REDIR_DFLT)
+#undef REDIR_DFLT
     };
     for (; r; r = r->next) {
         char buf[INT_BUFSZ];
-        int dflt = (r->op == R_IN || r->op == R_RDWR || r->op == R_DUPIN ||
-                    r->op == R_HERE || r->op == R_HERESTR)
-                       ? 0
-                       : 1;
         sb_putc(sb, ' ');
-        if (r->fd != dflt)
+        if (r->fd != dflts[r->op])
             sb_puts(sb, fmt_int(r->fd, buf));
         sb_puts(sb, ops[r->op]);
         if (r->op == R_HERE)
@@ -235,11 +236,9 @@ static void put_body(strbuf *sb, const node *n) {
  */
 static void put_cond(strbuf *sb, const cond *c) {
     static const char *const ops[] = {
-        [CO_MATCH] = "==",  [CO_NOMATCH] = "!=",   [CO_REGEX] = "=~",
-        [CO_LESS] = "<",    [CO_GREATER] = ">",    [CO_EQ] = "-eq",
-        [CO_NE] = "-ne",    [CO_LT] = "-lt",       [CO_LE] = "-le",
-        [CO_GT] = "-gt",    [CO_GE] = "-ge",       [CO_NEWER] = "-nt",
-        [CO_OLDER] = "-ot", [CO_SAMEFILE] = "-ef",
+#define COND_TEXT(op, text) [op] = text,
+        COND_OPS(COND_TEXT)
+#undef COND_TEXT
     };
     switch (c->kind) {
     case CN_AND:
