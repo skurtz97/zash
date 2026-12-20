@@ -87,8 +87,8 @@ show on the POSIX test corpus.
 
 ## Non-goals
 
-- bash or ksh93 extensions: arrays, process substitution, brace
-  expansion, coprocesses. (Here-strings, `<<<`, and the most used
+- bash or ksh93 extensions: arrays, brace expansion, coprocesses.
+  (Here-strings, `<<<`, and the most used
   parameter expansions, `${v:off:len}`, `${v/pat/rep}` and `${!v}`, are
   implemented, and `zashcheck` reports them as not portable to
   `/bin/sh`.)
@@ -565,7 +565,9 @@ for tags and character sets.
 Linux is feature-complete for the first release (see [Status](#status)).
 What is left is on z/OS: publishing the zopen port, building the RPM
 there, and `zashcheck` diagnostics for tagged and untagged pipes. On both
-systems, `zashfmt` has to leave a quoted string inside `$( )` alone.
+systems, `zashfmt` has to leave a quoted string inside `$( )` alone, and
+process substitution is to be added if it can be done without the fork
+that makes it slow elsewhere.
 [DESIGN.md](DESIGN.md#roadmap) has the detail and the open questions, and
 [what was declined](DESIGN.md#deferred-or-declined) and why.
 

@@ -1291,6 +1291,27 @@ what was turned down is under
 
    The same string outside of `$( )` is left alone. Found with the awk
    program in `tools/codegen/ipcs.sh` (2026-12-20).
+5. **Process substitution, `<(list)` and `>(list)`, if it can be fast.**
+   The usual way forks a subshell for each one, and on z/OS a `fork()`
+   costs much more than a `spawn()`. It is only worth having with a plan
+   like the one for `$( )` ([what each construct
+   costs](#what-each-construct-costs)), the cheapest that fits:
+
+   - No process. Where `$(list)` runs in the shell, `<(list)` can too:
+     the output is gathered in memory and handed over as a here-document
+     is, in a pipe up to `PIPE_BUF` and in a temporary file above it.
+     `<(cat file)` and `<(<file)` can be the file itself.
+   - One `spawn()` for each external command, writing into a pipe whose
+     other end the reader gets as `/dev/fd/N`.
+   - `fork()` only for what `$( )` still forks for.
+
+   To settle before writing any of it: output without an end, which
+   cannot be gathered first (`head -1 <(f)`); a reader that stops early;
+   when the shell waits for the list, and where its status goes; which tag
+   the pipe gets, as the reader can be an EBCDIC program; and whether
+   z/OS programs can open `/dev/fd/N` on an inherited pipe. Then measure
+   it against `$( )` and a temporary file, and against bash, and drop it
+   if it does not win.
 
 [docs/mvs-redirection.md](docs/mvs-redirection.md) lists what data set
 redirection does not do yet.
