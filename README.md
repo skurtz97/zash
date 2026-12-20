@@ -564,7 +564,8 @@ for tags and character sets.
 
 Linux is feature-complete for the first release (see [Status](#status)).
 What is left is on z/OS: publishing the zopen port, building the RPM
-there, and `zashcheck` diagnostics for tagged and untagged pipes.
+there, and `zashcheck` diagnostics for tagged and untagged pipes. On both
+systems, `zashfmt` has to leave a quoted string inside `$( )` alone.
 [DESIGN.md](DESIGN.md#roadmap) has the detail and the open questions, and
 [what was declined](DESIGN.md#deferred-or-declined) and why.
 

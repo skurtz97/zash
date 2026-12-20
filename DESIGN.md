@@ -1280,6 +1280,17 @@ what was turned down is under
    (2026-12-18).
 3. **Pipe tags in `zashcheck`.** Diagnostics for scripts that depend on
    whether a pipe is tagged.
+4. **Quoted strings in `$( )` under `zashfmt`.** It takes the indentation
+   off the lines of a quoted string that spans lines inside a command
+   substitution, so the formatted script can print something else:
+
+   ```sh
+   x=$(printf '%s' '
+       one')
+   ```
+
+   The same string outside of `$( )` is left alone. Found with the awk
+   program in `tools/codegen/ipcs.sh` (2026-12-20).
 
 [docs/mvs-redirection.md](docs/mvs-redirection.md) lists what data set
 redirection does not do yet.
