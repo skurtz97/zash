@@ -39,6 +39,8 @@
 #   make zos-check        z/OS: the functional test suite (64-bit ASCII)
 #   make zos-heapcheck    z/OS: the same tests twice, under LE HEAPCHK
 #                         and then under LE HEAPZONES
+#   make zos-stackcheck   z/OS: the same tests under HEAPCHK once more,
+#                         in a build with a canary on every frame
 #   make zos-leakcheck    z/OS: the same tests, LE leak reports into build/leaks
 #   make zos-storage      z/OS: heap and stack use, from LE's storage report
 #   make zos-lint         compile the z/OS code paths on Linux, shim headers
@@ -620,12 +622,36 @@ ZHEAPCHK   = HEAPCHK(ON) HEAPPOOLS(OFF) HEAPPOOLS64(OFF) STORAGE(FE,DE,NONE)
 ZHEAPZONES = HEAPZONES(32,ABEND,32,ABEND)
 zos-heapcheck: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
                $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+	@mkdir -p $(DUMPDIR) && rm -f $(DUMPDIR)/CEEDUMP.*
 	@echo '== pass 1: $(ZHEAPCHK)'
-	_CEE_RUNOPTS='$(ZHEAPCHK)' \
+	_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP),$(ZHEAPCHK)' \
+	    _CEE_DMPTARG="$$(pwd)/$(DUMPDIR)" \
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 	@echo '== pass 2: $(ZHEAPZONES)'
-	_CEE_RUNOPTS='$(ZHEAPZONES)' \
+	_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP),$(ZHEAPZONES)' \
+	    _CEE_DMPTARG="$$(pwd)/$(DUMPDIR)" \
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
+
+# STACKPROTECT, which IBM recommends against stack overlays (Open XL
+# spells it -fstack-protector-all), puts a canary above every frame's
+# locals and checks it at the return: a smashed return address ends the
+# process where it happened, instead of surfacing later as heap damage.
+# The check build runs the suite once under the canaries and the full
+# HEAPCHK pass together: canaries for the stack, the heap walk for the
+# heap.  HEAPZONES stays out (IBM advises against combining it with
+# HEAPCHK) and the pools are off, as in pass 1 of zos-heapcheck.
+#
+#   make zos-stackcheck
+zash-spc: $(ZOSSRC) src/zos_os31.o $(HDRS)
+	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fstack-protector-all \
+	    -o $@ $(ZOSSRC) src/zos_os31.o $(LDLIBS)
+
+zos-stackcheck: zash-spc $(ZTOOLS)/sleep $(ZTOOLS)/csi \
+                $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+	@mkdir -p $(DUMPDIR) && rm -f $(DUMPDIR)/CEEDUMP.*
+	_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP),$(ZHEAPCHK)' \
+	    _CEE_DMPTARG="$$(pwd)/$(DUMPDIR)" \
+	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash-spc
 
 # LE's other checker: no per-call heap walk, but a report at normal
 # termination naming every allocation still live at exit.  Each process
@@ -689,11 +715,11 @@ FUZZ_CORE = src/expand.c src/parser.c src/pattern.c src/arith.c src/var.c \
             src/alias.c src/input.c src/mvsfmt.c src/util.c
 
 FUZZ_MVSFMT_SRC = fuzz/mvsfmt.c src/mvsfmt.c
-fuzz-mvsfmt: $(FUZZ_MVSFMT_SRC) src/mvsfmt.h src/charset.h $(HDRS)
+fuzz-mvsfmt: $(FUZZ_MVSFMT_SRC) $(HDRS)
 	$(FUZZCC) -o $@ $(FUZZ_MVSFMT_SRC)
 
 FUZZ_PATTERN_SRC = fuzz/pattern.c src/pattern.c
-fuzz-pattern: $(FUZZ_PATTERN_SRC) src/expand.h src/shell.h src/zvec.h $(HDRS)
+fuzz-pattern: $(FUZZ_PATTERN_SRC) $(HDRS)
 	$(FUZZCC) -o $@ $(FUZZ_PATTERN_SRC)
 
 FUZZ_PARSER_SRC = fuzz/parser.c src/parser.c src/unparse.c src/alias.c \
@@ -983,7 +1009,7 @@ clean:
 
 .PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb format tidy \
         doc docs spec man other-docs coverage install dist rpm clean \
-        zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-storage zos-debug \
+        zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-stackcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
         zos-dump-live
