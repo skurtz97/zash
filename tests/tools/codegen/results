@@ -1,0 +1,9 @@
+workload startup
+figure 2.10 2.05 start_ms
+figure 0 4096 heap_bytes
+call 0 1
+workload crash
+figure 0.120 0.114 cpu_s
+call 0 1
+call -208 20
+call -240 20

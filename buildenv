@@ -31,7 +31,10 @@ export ZOPEN_CONFIGURE="skip"
 # dependency, LDLIBS alone would link zoslib's startup code without its headers.
 export ZOPEN_MAKE_MINIMAL="1"
 export ZOPEN_CHECK="make"
-export ZOPEN_CHECK_OPTS="check"
+# The tests log in, and a login is to be an ordinary one: with this variable
+# set, zopen-config, which /etc/profile may source, looks for compilers and
+# Python, and takes longer than interactive/i-startup waits.
+export ZOPEN_CHECK_OPTS="check ZOPEN_IN_ZOPEN_BUILD="
 # Without these the check runs as a background job: POSIX shells ignore SIGINT
 # in async children, so tests that send themselves INT fail.
 export ZOPEN_CHECK_TIMEOUT="0"
