@@ -145,6 +145,7 @@ make zos             # z/OS release build: 64-bit ASCII ./zash
 make zos-check       # z/OS: functional tests only, no sanitizers
 make zos-heapcheck   # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 make zos-storage     # z/OS: heap and stack use, from LE's storage report
+make zos-codegen     # z/OS: the generated code and why it is so (docs/codegen.md)
 make zos-lint        # z/OS code paths compiled on Linux, against shims
 make mvs-paths-linux-asan  # Linux: the suite with the z/OS code paths
                            # compiled in, under ASan and UBSan
