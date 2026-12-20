@@ -55,6 +55,14 @@
 #   make listing          z/OS: formatted Open XL listing for sys_zos.c, in build/listing/
 #   make zos-thunkcheck   z/OS: dbx proof of the SAVSTACK/save-chain contract
 #   make world            z/OS: every build, each with its listing (see below)
+#   make zos-codegen      z/OS: what the compiler made of zash, in build/codegen
+#                         for build/zos-tools/codegen to show (docs/codegen.md)
+#   make zos-codegen-opt  z/OS: what it did not optimise, and why
+#   make zos-codegen-diff z/OS: which code changed since commit OLD=rev
+#   make zos-codegen-bench z/OS: that, with the benchmarks of both and the
+#                         functions they enter (OLD=rev)
+#   make zos-codegen-dump z/OS: the source line a crash was at (DUMP=CEEDUMP
+#                         file or system dump data set)
 
 CC       = clang
 CSTD     = -std=c23
@@ -134,6 +142,13 @@ ZLISTFMT = ibm-clang-listing-formatter
 # LISTLOAD|LISTIDR|LISTOBJ, see mvs-diagnosis-tools-and-aids for the syntax
 AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 
+
+# The shell that runs the scripts under tools/codegen.  SCRIPTSH=sh will do
+# where zash is not installed yet.
+SCRIPTSH = zash
+# `make zos-codegen-diff OLD=rev`: the commit to compare with.
+OLD =
+CODEGENDIR = build/codegen
 
 LDLIBS =
 
@@ -574,6 +589,45 @@ $(ZTOOLS)/codegen-asan: $(CODEGEN_SRC) $(HDRS)
 	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
 	    $(CODEGEN_SRC) $(LDLIBS)
 
+zos-codegen: $(ZTOOLS)/codegen
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	@./$(ZTOOLS)/codegen top $(CODEGENDIR)/now
+
+zos-codegen-opt: $(ZTOOLS)/codegen
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	@./$(ZTOOLS)/codegen opt $(CODEGENDIR)/now
+
+zos-codegen-diff: $(ZTOOLS)/codegen
+	@if [ -z "$(OLD)" ]; then echo 'usage: make zos-codegen-diff OLD=rev' >&2; exit 2; fi
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	$(SCRIPTSH) tools/codegen/build.sh -r $(OLD) $(CODEGENDIR)/old
+	@./$(ZTOOLS)/codegen diff $(CODEGENDIR)/old $(CODEGENDIR)/now
+
+# The dump has to be of this source, built with the release flags: codegen
+# compares the code in it with the listing, and stops if they differ.
+zos-codegen-dump: $(ZTOOLS)/codegen
+	@if [ -z "$(DUMP)" ]; then echo 'usage: make zos-codegen-dump DUMP=file|dataset' >&2; exit 2; fi
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	@if [ -f "$(DUMP)" ] || echo "$(DUMP)" | grep / >/dev/null; then \
+	    ./$(ZTOOLS)/codegen dump $(CODEGENDIR)/now "$(DUMP)"; \
+	else \
+	    $(SCRIPTSH) tools/codegen/ipcs.sh "$(DUMP)" > $(CODEGENDIR)/ipcs.txt && \
+	    ./$(ZTOOLS)/codegen dump $(CODEGENDIR)/now $(CODEGENDIR)/ipcs.txt; \
+	fi
+
+# The same comparison, with what bench/ measures of the two builds and the
+# functions each workload enters.  Takes a few minutes; nothing else
+# should be running.
+zos-codegen-bench: $(ZTOOLS)/codegen $(ZTOOLS)/cpu $(ZTOOLS)/now
+	@if [ -z "$(OLD)" ]; then echo 'usage: make zos-codegen-bench OLD=rev' >&2; exit 2; fi
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	$(SCRIPTSH) tools/codegen/build.sh -r $(OLD) $(CODEGENDIR)/old
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/calls calls
+	SCRIPTSH=$(SCRIPTSH) $(SCRIPTSH) tools/codegen/bench.sh $(CODEGENDIR)/old \
+	    $(CODEGENDIR)/now $(CODEGENDIR)/calls $(CODEGENDIR)/bench
+	@./$(ZTOOLS)/codegen bench $(CODEGENDIR)/calls $(CODEGENDIR)/old \
+	    $(CODEGENDIR)/now $(CODEGENDIR)/bench/results
+
 # build and both its test passes instead.
 check:
 	@if uname -s | grep OS/390 >/dev/null; then \
@@ -867,7 +921,7 @@ compdb:
 	printf '\n]\n'; } > compile_commands.json
 
 format:
-	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c
+	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c tools/codegen/*.c
 
 # Line coverage of the test suite, with GCC and gcov.  One compile command;
 # the counters land in cov/.  Prints a per-file summary; `gcov` leaves the
@@ -1017,4 +1071,5 @@ clean:
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
+        zos-codegen zos-codegen-opt zos-codegen-diff zos-codegen-dump zos-codegen-bench \
         zos-dump-live
