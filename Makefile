@@ -552,13 +552,35 @@ $(ZTOOLS)/fdstat: tests/tools/fdstat.c
 	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/fdstat.c; \
 	fi
 
+# codegen (tools/codegen.c) shows what the compiler made of zash: it reads
+# the listings, optimisation records and AMBLIST map of a z/OS build.  The
+# builds are made on z/OS, below; the tool also reads a copy of one here.
+CODEGEN_SRC = tools/codegen.c tools/tool_stubs.c src/parser.c src/util.c \
+              src/alias.c src/input.c src/mvsfmt.c
+
+$(ZTOOLS)/codegen: $(CODEGEN_SRC) $(HDRS)
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(MAKE) src/zos_os31.o && \
+	    $(ZCC) $(ZCPPFLAGS) -Isrc $(ZCFLAGS) -o $@ $(CODEGEN_SRC) \
+	        src/sys_zos.c src/zos_os31.o $(LDLIBS); \
+	else \
+	    $(CC) $(CPPFLAGS) -Isrc $(CFLAGS) $(LDFLAGS) -o $@ \
+	        $(CODEGEN_SRC) $(LDLIBS); \
+	fi
+
+$(ZTOOLS)/codegen-asan: $(CODEGEN_SRC) $(HDRS)
+	@mkdir -p $(ZTOOLS)
+	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
+	    $(CODEGEN_SRC) $(LDLIBS)
+
 # build and both its test passes instead.
 check:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos-check; \
 	else \
 	    $(MAKE) zash zashcheck zashfmt $(ZTOOLS)/now $(ZTOOLS)/runtest \
-	        $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat && \
+	        $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat $(ZTOOLS)/codegen && \
 	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
 
@@ -653,9 +675,10 @@ zos-leakcheck: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
 zos-storage: zos
 	sh bench/storage.sh ./zash build/storage
 
-asan: zash-asan zashcheck-asan zashfmt-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+asan: zash-asan zashcheck-asan zashfmt-asan $(ZTOOLS)/codegen-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP='perf/startup' \
 	    ZASHCHECK=$$(pwd)/zashcheck-asan ZASHFMT=$$(pwd)/zashfmt-asan \
+	    CODEGEN=$$(pwd)/$(ZTOOLS)/codegen-asan \
 	    ./$(ZTOOLS)/runtest ./zash-asan
 
 # Valgrind emulates posix_spawn() with fork+exec and so cannot hand an exec
@@ -809,7 +832,7 @@ valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 
 # z/OS: 64-bit ASCII release build + companion tools.
 zos-check: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
-           $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+           $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat $(ZTOOLS)/codegen
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
 bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn $(ZTOOLS)/cpu
@@ -830,6 +853,8 @@ compdb:
 	printf ',\n{"directory":"%s","file":"tools/tool_stubs.c","command":"%s %s -Isrc %s -c tools/tool_stubs.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashfmt.c","command":"%s %s -Isrc %s -c tools/zashfmt.c"}' \
+	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
+	printf ',\n{"directory":"%s","file":"tools/codegen.c","command":"%s %s -Isrc %s -c tools/codegen.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zashcheck.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
@@ -935,7 +960,7 @@ man:
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c
+	$(CLANG_TIDY) $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c tools/codegen.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
