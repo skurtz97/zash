@@ -29,12 +29,20 @@
 #endif
 
 /**
- * @brief Checked integer arithmetic (C23 `<stdckdint.h>` semantics without
- *        requiring a C23 libc header).  Returns true on overflow.
+ * @brief Checked integer arithmetic: C23 `<stdckdint.h>` on Linux, with
+ *        compiler-builtin fallback on z/OS and under CBMC.  Returns true
+ *        on overflow.
  */
-#define zash_ckd_add(res, a, b) __builtin_add_overflow((a), (b), (res))
-#define zash_ckd_sub(res, a, b) __builtin_sub_overflow((a), (b), (res))
-#define zash_ckd_mul(res, a, b) __builtin_mul_overflow((a), (b), (res))
+#if !defined(__MVS__) && !defined(ZASH_LINT_MVS) && !defined(__CPROVER__) &&   \
+    __has_include(<stdckdint.h>)
+#include <stdckdint.h>
+#else
+/* NOLINTBEGIN(readability-identifier-naming) */
+#define ckd_add(res, a, b) __builtin_add_overflow((a), (b), (res))
+#define ckd_sub(res, a, b) __builtin_sub_overflow((a), (b), (res))
+#define ckd_mul(res, a, b) __builtin_mul_overflow((a), (b), (res))
+/* NOLINTEND(readability-identifier-naming) */
+#endif
 
 /**
  * @brief Keep a function out of line (a cold path that would otherwise
@@ -96,12 +104,13 @@ static inline bool streq(const char *a, const char *b) {
                                 size_t min_cap);
 [[nodiscard]] char *xstrdup(const char *s);
 
-/** @brief Ensure heap array `arr` (capacity `cap`) holds at least `need` items. */
+/** @brief Ensure heap array `arr` (capacity `cap`) holds at least `need` items.
+ */
 #define GROW_ARRAY(arr, cap, need, min_cap)                                    \
     do {                                                                       \
         if ((need) > (cap))                                                    \
-            (arr) = xarray_grow((arr), &(cap), (need), sizeof *(arr),          \
-                                (min_cap));                                    \
+            (arr) =                                                            \
+                xarray_grow((arr), &(cap), (need), sizeof *(arr), (min_cap));  \
     } while (0)
 
 /* ---- arenas ---------------------------------------------------------- */

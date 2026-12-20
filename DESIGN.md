@@ -71,11 +71,11 @@ creation and character encoding.
   `[[fallthrough]]`, `static_assert`, `alignas`, `constexpr`, `nullptr`,
   fixed-underlying-type enums (`enum name : uint8_t`), `<stdbool.h>`,
   designated initialisers, compound literals, flexible array members,
-  `static` array parameters. Standard-library additions newer than both
-  systems' libcs (`<stdbit.h>`, `<stdckdint.h>`) are not included
-  directly; checked integer arithmetic (`zash_ckd_add`, `zash_ckd_sub`,
-  `zash_ckd_mul`) is provided in `src/shell.h` via
-  `__builtin_*_overflow`, which both Clang and IBM Open XL support.
+  `static` array parameters. Standard-library `<stdbit.h>` is not
+  included directly; checked integer arithmetic (`ckd_add`, `ckd_sub`,
+  `ckd_mul`) uses `<stdckdint.h>` on Linux via
+  `__has_include(<stdckdint.h>)` and falls back to
+  `__builtin_*_overflow` in `src/shell.h` on z/OS and under CBMC.
 - Three attributes are used directly, as standard attributes:
   `[[noreturn]]` and `[[nodiscard]]` on declarations and
   `[[fallthrough]]` in a `switch`. Every fallible function in a public

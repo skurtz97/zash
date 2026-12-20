@@ -783,7 +783,8 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
 
         scan_line(&st, trim, tlen, skip_first_clos, case_arm_opened);
 
-        /* Don't turn an unterminated literal trailing `\` at EOF into `\\\n`. */
+        /* Don't turn an unterminated literal trailing `\` at EOF into `\\\n`.
+         */
         if (has_nl || !st.cont)
             sb_putc(&out, '\n');
 
@@ -815,7 +816,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     size_t plen = strlen(path);
     static const char suffix[] = ".zashfmt.XXXXXX";
     size_t tlen;
-    if (zash_ckd_add(&tlen, plen, sizeof suffix)) {
+    if (ckd_add(&tlen, plen, sizeof suffix)) {
         errno = ENAMETOOLONG;
         return false;
     }

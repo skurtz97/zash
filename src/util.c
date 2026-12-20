@@ -74,11 +74,11 @@ void *xarray_grow(void *p, size_t *cap, size_t need, size_t elem,
         return p;
     size_t ncap = *cap ? *cap : (min_cap ? min_cap : 1);
     while (ncap < need) {
-        if (zash_ckd_mul(&ncap, ncap, (size_t)2))
+        if (ckd_mul(&ncap, ncap, (size_t)2))
             out_of_memory();
     }
     size_t bytes = 0;
-    if (zash_ckd_mul(&bytes, ncap, elem))
+    if (ckd_mul(&bytes, ncap, elem))
         out_of_memory();
     p = xrealloc(p, bytes);
     *cap = ncap;
@@ -356,12 +356,12 @@ void arena_unref(arena *a) {
  */
 void sb_reserve(strbuf *b, size_t extra) {
     size_t need;
-    if (zash_ckd_add(&need, b->len, extra) || zash_ckd_add(&need, need, 1))
+    if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, 1))
         out_of_memory();
     if (need <= b->cap)
         return;
     size_t cap = 32;
-    if (b->cap && zash_ckd_mul(&cap, b->cap, 2))
+    if (b->cap && ckd_mul(&cap, b->cap, 2))
         cap = need;
     if (cap < need)
         cap = need;
@@ -1083,7 +1083,7 @@ char *read_fd_all(int fd, size_t max, bool reject_over, size_t *out_len) {
                 return nullptr;
             }
             size_t next;
-            if (zash_ckd_mul(&next, cap, 2) || next > limit)
+            if (ckd_mul(&next, cap, 2) || next > limit)
                 next = limit;
             cap = next;
             buf = xrealloc(buf, cap);

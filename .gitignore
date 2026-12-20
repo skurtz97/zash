@@ -20,3 +20,6 @@ __pycache__/
 /.zoslib_hooks/
 # Scratch notes; anything worth keeping is rewritten in docs/ (docs/README.md)
 /notes/
+# Agent customizations for this checkout: local-only, not part of the tree
+AGENTS.md
+.agents/
