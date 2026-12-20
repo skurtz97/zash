@@ -1,7 +1,7 @@
 /**
  * @file cbmc_util.c
  * @brief CBMC bounded model checking harness for checked arithmetic and
- *        core pure helpers (fmt_int, is_name, name_len, zash_ckd_*).
+ *        core pure helpers (fmt_int, is_name, name_len, ckd_*).
  */
 #include "cbmc_compat.h"
 
@@ -57,15 +57,15 @@ static void check_checked_math(void) {
     size_t b = nondet_size_t();
     size_t res = 0;
 
-    if (!zash_ckd_add(&res, a, b))
+    if (!ckd_add(&res, a, b))
         __CPROVER_assert(res >= a && res >= b, "ckd_add did not wrap");
-    if (!zash_ckd_sub(&res, a, b))
+    if (!ckd_sub(&res, a, b))
         __CPROVER_assert(a >= b && res <= a, "ckd_sub did not underflow");
     /* Compare against widened product (avoids SAT-hard symbolic division). */
     uint16_t x = (uint16_t)a;
     uint16_t y = (uint16_t)b;
     uint16_t prod = 0;
-    if (!zash_ckd_mul(&prod, x, y))
+    if (!ckd_mul(&prod, x, y))
         __CPROVER_assert((uint32_t)prod == (uint32_t)x * (uint32_t)y,
                          "ckd_mul exact without wrap");
 }
