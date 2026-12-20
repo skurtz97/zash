@@ -802,11 +802,16 @@ FUZZ_REDIR_SRC = fuzz/redir.c $(FUZZ_CORE)
 fuzz-redir: $(FUZZ_REDIR_SRC) src/redir.c $(FUZZ_STUBS) $(HDRS)
 	$(FUZZCC) -o $@ $(FUZZ_REDIR_SRC) $(FUZZ_STUBS)
 
+FUZZ_CODEGEN_SRC = fuzz/codegen.c tools/tool_stubs.c src/parser.c src/util.c \
+                   src/alias.c src/input.c src/mvsfmt.c
+fuzz-codegen: $(FUZZ_CODEGEN_SRC) tools/codegen.c $(HDRS)
+	$(FUZZCC) -UZASH_LINT_MVS -Isrc -o $@ $(FUZZ_CODEGEN_SRC)
+
 FUZZ_TARGETS = fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf \
                fuzz-expand fuzz-zashfmt fuzz-zashcheck fuzz-test fuzz-cond \
                fuzz-interact fuzz-complete fuzz-edit fuzz-builtins \
                fuzz-history fuzz-read fuzz-trap fuzz-exec fuzz-opts fuzz-jobs \
-               fuzz-redir
+               fuzz-redir fuzz-codegen
 
 # Each target gets inputs of up to 512 bytes unless listed in the case.
 fuzz: $(FUZZ_TARGETS)
@@ -816,6 +821,7 @@ fuzz: $(FUZZ_TARGETS)
 	    pattern|printf) len=256 ;; \
 	    complete) len=1024 ;; \
 	    mvsfmt|parser|zashfmt|zashcheck) len=4096 ;; \
+	    codegen) len=65536 ;; \
 	    esac; \
 	    mkdir -p fuzz/corpus/$$n || exit 1; \
 	    ./$$t -max_total_time=$(FUZZTIME) -max_len=$$len fuzz/corpus/$$n || exit 1; \
