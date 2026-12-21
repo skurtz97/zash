@@ -47,7 +47,7 @@ Required compiler warning flags:
 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wpedantic -Werror
 ```
 
-Every compile command in the Makefile carries `-Werror`, test helpers and tools included: a warning stops the build on both platforms.
+Every compile command in the Makefile carries `-Werror`, and so does every one in the `build.ninja` made from it, test helpers and tools included: a warning stops the build on both platforms.
 
 Optimised code is compiled with `-O3`, never `-O2`. The sanitizer builds (`-O1`) and the debug and coverage builds (`-O0`) stay low so that their reports name the frames and lines of the source.
 
@@ -293,6 +293,8 @@ Makefiles must conform strictly to standard POSIX make specifications. They must
 Prohibited non-standard constructs:
 * Do not use GNU extensions such as `:=`, `?=`, `ifeq`, `endif`, or `$(shell ...)`.
 * Do not use pattern rules (such as `%.o: %.c`).
+
+`tools/mk2ninja.c` (`make ninja`) reads the same subset and nothing more, so a construct it rejects does not belong in the Makefile.
 
 Use standard inference rules:
 

@@ -19,6 +19,8 @@
 #   make bench            compare against other shells
 #   make fuzz             build every libFuzzer target, run each FUZZTIME s (60)
 #   make compdb           write compile_commands.json for clangd
+#   make ninja            write build.ninja: then `ninja`, `ninja check`, any
+#                         target here, built by Ninja
 #   make format           clang-format the sources
 #   make tidy             clang-tidy the sources (runs compdb first)
 #   make debug            ./zash-debug under lldb (ARGS='-c "echo hi"')
@@ -874,9 +876,26 @@ compdb:
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashfmt.c","command":"%s %s -Isrc %s -c tools/zashfmt.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
+	printf ',\n{"directory":"%s","file":"tools/mk2ninja.c","command":"%s %s %s -c tools/mk2ninja.c"}' \
+	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zashcheck.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf '\n]\n'; } > build/compile_commands.json
+
+# build.ninja, converted from this file by a C program.  It needs nothing but
+# a compiler, so somebody without make can build and run it by hand.  To set
+# a macro, as with make, run it that way: build/mk2ninja CC=clang-21.
+ninja: build/mk2ninja
+	./build/mk2ninja
+
+build/mk2ninja: tools/mk2ninja.c
+	@mkdir -p build
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) \
+	        -fzos-le-char-mode=ascii -o $@ tools/mk2ninja.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tools/mk2ninja.c; \
+	fi
 
 format:
 	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c
@@ -978,7 +997,8 @@ man:
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) -p build $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c
+	$(CLANG_TIDY) -p build $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c \
+	    tools/mk2ninja.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
@@ -1022,10 +1042,10 @@ rpm:
 clean:
 	rm -rf build cov tests/out fuzz/corpus
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
-	rm -f zash* fuzz-* compile_commands.json
+	rm -f zash* fuzz-* compile_commands.json build.ninja .ninja_*
 
 .PHONY: zash-posix zashcheck-posix zashfmt-posix debug attach listings \
-        fuzz cbmc zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb format tidy \
+        fuzz cbmc zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb ninja format tidy \
         doc docs spec man other-docs coverage install dist rpm clean \
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-stackcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \

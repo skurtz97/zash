@@ -132,6 +132,7 @@ make asan            # build zash-asan (ASan + UBSan) and run the tests
 make valgrind        # run the tests under Valgrind
 make bench           # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
 make compdb          # write compile_commands.json for clangd
+make ninja           # write build.ninja: then ninja, ninja check, ninja asan ...
 make format tidy     # clang-format, clang-tidy
 make install         # copy ./zash and man pages into $(DESTDIR)$(PREFIX)
 make man             # check man/zash.1 and man/zashbuiltins.1 with groff -mdoc
@@ -163,6 +164,12 @@ compile one file, `src/unity.c`, which includes the other sources
 ([DESIGN.md](DESIGN.md#source-layout) has the two exceptions). The only places that re-enter
 `make` are the switchovers on z/OS (`all`, `check`) and the LaTeX pass
 inside `doc`.
+
+With [Ninja](https://ninja-build.org/), run `make ninja` once. It compiles
+`tools/mk2ninja.c`, which converts the Makefile into `build.ninja` with
+every target in it, and Ninja converts it again when the Makefile changes.
+Macros are fixed at that point: to set one, run the converter by hand, as in
+`build/mk2ninja CC=clang-21`.
 
 `make doc` needs Doxygen, and for the PDF a working `pdflatex` with the
 packages Doxygen's LaTeX output uses (the Fedora list is a comment above
