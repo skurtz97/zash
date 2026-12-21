@@ -5,7 +5,7 @@
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
 # standard prefix) and preserves USS file tags set by `make install`.
 
-%{!?zash_version:%global zash_version 0.8.1}
+%{!?zash_version:%global zash_version 0.8.2}
 %{!?zash_release:%global zash_release 1}
 
 %ifos os390
@@ -107,6 +107,11 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Sun Dec 20 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.2-1
+- Release 0.8.2: unity build at -O3 with internal linkage, faster start-up
+  with a long HISTFILE, an LE-conforming AMODE 31 stub on z/OS, make ninja,
+  and make listing for the release build's assembly as HLASM
+
 * Sat Dec 19 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.1-1
 - Release 0.8.1: parameter slicing/substitution/indirection, here-strings,
   printf -v, history expansion, PROMPT_COMMAND, bracketed paste, ^X^E,

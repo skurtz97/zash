@@ -812,8 +812,8 @@ FUZZ_BUILTINS_SRC = fuzz/builtins.c src/builtin_ext.c src/arith.c src/var.c \
 fuzz-builtins: $(FUZZ_BUILTINS_SRC) $(FUZZ_STUBS) $(HDRS)
 	$(FUZZCC) -o $@ $(FUZZ_BUILTINS_SRC) $(FUZZ_STUBS)
 
-FUZZ_HISTORY_SRC = fuzz/history.c src/history.c src/util.c
-fuzz-history: $(FUZZ_HISTORY_SRC) $(FUZZ_STUBS) $(HDRS)
+FUZZ_HISTORY_SRC = fuzz/history.c src/util.c
+fuzz-history: $(FUZZ_HISTORY_SRC) src/history.c $(FUZZ_STUBS) $(HDRS)
 	$(FUZZCC) -o $@ $(FUZZ_HISTORY_SRC) $(FUZZ_STUBS)
 
 FUZZ_READ_SRC = fuzz/read.c src/printf.c src/var.c src/alias.c src/util.c
@@ -853,7 +853,7 @@ fuzz: $(FUZZ_TARGETS)
 	    n=$${t#fuzz-}; len=512; \
 	    case $$n in \
 	    pattern|printf) len=256 ;; \
-	    complete) len=1024 ;; \
+	    complete|history) len=1024 ;; \
 	    mvsfmt|parser|zashfmt|zashcheck) len=4096 ;; \
 	    esac; \
 	    mkdir -p fuzz/corpus/$$n || exit 1; \
