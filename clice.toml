@@ -1,0 +1,7 @@
+#:schema https://docs.clice.io/clice-config.schema.json
+
+precompiled_dir = "${workspace}/.clice/precompiled"
+cache_dir = "${workspace}/.clice/cache"
+
+
+
