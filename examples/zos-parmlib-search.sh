@@ -20,7 +20,8 @@ for spec in "$@"; do
         printf 'skip (not found): %s\n' "$spec" >&2
         continue
     fi
-    if grep -n -F -- "$keyword" "$path" | sed "s|^|${spec}:|"; then
+    if matches=$(grep -n -F -- "$keyword" < "$path"); then
+        printf '%s\n' "$matches" | sed "s|^|${spec}:|"
         found=1
     fi
 done

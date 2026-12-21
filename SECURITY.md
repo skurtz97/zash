@@ -21,9 +21,10 @@ defenses are implemented and verified in the codebase:
 
 ### Privilege and Startup Isolation
 - **Set-ID protection (`src/main.c`, `src/sys_zos.c`, `src/sys_posix.c`):**
-  On startup, `sys_setid()` detects `getuid() != geteuid()` or
-  `getgid() != getegid()`. When running set-id, zash ignores `ENV` and
-  profile files, and drops Linux capabilities (`sys_drop_caps()`).
+  On startup, `sys_setid()` detects a real/effective user or group ID
+  mismatch, and Linux file capabilities. When running set-id, zash ignores
+  `ENV` and profile files and drops Linux capabilities (`sys_drop_caps()`).
+  Unless `-p` was given, it also drops the effective IDs to the real ones.
 - **No elevated installation:** zash is designed to run as an unprivileged
   user binary. It must **not** be installed setuid, APF-authorized (`AC=1`),
   or Program-Controlled (`extattr +p`) unless explicitly audited for that
@@ -107,10 +108,11 @@ defenses are implemented and verified in the codebase:
 - **z/OS:** Native `ibm-clang -m64` build, `make check` (including
   `tests/zos/`), and Language Environment heap checking (`RPTOPTS(ON)
   HEAPCHK(ON)` via `make zos-heapcheck`).
-- **Fuzzing:** `libFuzzer` targets under ASan + UBSan for the parser,
-  expansion, arithmetic, patterns, `printf` formats and the MVS name
-  decoders (`fuzz/`, `make fuzz`), smoke-run in CI. Before a release,
-  every parser of untrusted input that changed has been fuzzed or
-  reviewed ([STANDARDS.md](STANDARDS.md) 4.3).
-- **Proofs:** `make prove` (ESBMC) proves small functions free of undefined
-  behaviour for every input up to a size, before every release (4.4).
+- **Fuzzing:** 21 `libFuzzer` targets under ASan + UBSan (plus LSan in CI)
+  for parsers, expansion, arithmetic, patterns, builtins, interactive
+  input, history, jobs and the MVS name decoders (`fuzz/`, `make fuzz`),
+  smoke-run in CI. Before a release, every parser of untrusted input that
+  changed has been fuzzed or reviewed ([STANDARDS.md](STANDARDS.md) 4.3).
+- **Proofs:** `make prove` runs 39 proofs with ESBMC and Bitwuzla
+  (`formal/run.sh`), proving small functions free of undefined behaviour
+  for every input up to a size, before every release (4.4).

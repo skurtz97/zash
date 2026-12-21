@@ -14,10 +14,10 @@ dsn=$1
 dd=ZINDD
 
 cleanup() {
-    free "dd=$dd" 2>/dev/null || true
+    free "$dd" 2>/dev/null || true
 }
 trap 'cleanup' EXIT
 
-alloc "dd=$dd" "dsn=$dsn" shr
+alloc "dd($dd)" "da('$dsn')" shr
 wc -l < "//DD:$dd"
-head -n 20 "//DD:$dd"
+head -n 20 < "//DD:$dd"

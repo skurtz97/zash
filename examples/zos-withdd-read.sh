@@ -16,4 +16,8 @@ printf 'System=%s Sysplex=%s Clone=%s LPAR=%s\n' \
     "${ZOS_SYSNAME:-?}" "${ZOS_SYSPLEX:-?}" \
     "${ZOS_SYSCLONE:-?}" "${ZOS_LPARNAME:-?}"
 
-withdd "ZIN=${dsn}:shr" -- head -n 10 //DD:ZIN
+read_member() {
+    head -n 10 < //DD:ZIN
+}
+
+withdd "ZIN=${dsn}:shr" -- read_member

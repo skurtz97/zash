@@ -44,7 +44,7 @@ Three things about the commands above are not optional:
 - `TMPDIR` on a writable filesystem. That is where the work directory
   goes.
 
-A full run takes about a minute and is best run detached
+A full run is best run detached
 (`nohup ... > bench.txt 2>&1 < /dev/null &`); otherwise an interrupted
 `ssh` session takes the run with it.
 
@@ -573,7 +573,7 @@ builds for.
 The same sources build at either width with the same compiler:
 
 ```sh
-ibm-clang ... -O2 -m64 -fzos-le-char-mode=ascii -o zash $(COMMON) src/sys_zos.c
+ibm-clang ... -O3 -m64 -fzos-le-char-mode=ascii -o zash $(COMMON) src/sys_zos.c
 ```
 
 (`-m32` is 32-bit XPLINK, `-m32n` is 32-bit non-XPLINK, `-m64` is 64-bit

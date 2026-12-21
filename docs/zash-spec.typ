@@ -28,13 +28,17 @@
   "[",
   "alias",
   "alloc",
+  "autoload",
   "bg",
   "bind",
   "break",
+  "builtin",
   "cd",
   "chdir",
   "command",
+  "complete",
   "continue",
+  "dirs",
   "echo",
   "eval",
   "exec",
@@ -42,6 +46,7 @@
   "export",
   "false",
   "fc",
+  "functions",
   "fg",
   "free",
   "getopts",
@@ -51,8 +56,10 @@
   "kill",
   "let",
   "local",
+  "popd",
   "print",
   "printf",
+  "pushd",
   "pwd",
   "read",
   "readonly",
@@ -60,6 +67,7 @@
   "set",
   "setvar",
   "shift",
+  "steplib",
   "tag",
   "test",
   "times",
@@ -73,6 +81,7 @@
   "unset",
   "wait",
   "whence",
+  "withdd",
   // utilities the text names
   "cat",
   "cmp",
@@ -234,7 +243,7 @@
     #text(size: 11pt)[Draft 1]
     #v(4pt)
     #text(size: 10pt, fill: luma(80))[
-      Describes zash at commit #raw("b4d7dc3") with the audit fixes applied
+      Describes zash at commit #raw("0febde2")
     ]
     #v(4pt)
     #text(size: 10pt, fill: luma(80))[#(
@@ -297,11 +306,10 @@ file holds but not what a script means (see @zos).
   @lexical.
 - #sem($e$) is the meaning of the phrase $e$: the value of an arithmetic
   expression, or the list of fields a word expands to.
-- A _byte_ is an octet of the input. zash is built for ASCII or for
-  IBM-1047 (EBCDIC); every character named in this document by its glyph
-  (such as `$` or newline) stands for that character's code in the
-  build's character set. No rule depends on the numeric value of a code
-  unless it says so.
+- A _byte_ is an octet of the input. zash is built for ASCII; every
+  character named in this document by its glyph (such as `$` or newline)
+  stands for that character's ASCII code. No rule depends on the numeric
+  value of a code unless it says so.
 - Numbered rules are normative. _Note_ blocks are not.
 - *Open* blocks mark questions this draft has not decided. Each must be
   answered by reading the implementation or by a test before the rule
@@ -352,11 +360,11 @@ _operator_, a _word_, an `IO_NUMBER` or `NEWLINE`.
 
   ```
   control:      &   &&   (   )   ;   ;;   |   ||   NEWLINE
-  redirection:  <   >   >|   >>   <>   <&   >&   <<   <<-
+  redirection:  <   >   >|   >>   <>   <&   >&   <<   <<-   <<<
   ```
 
-  The longest operator that matches the input is taken. There is no `;&`,
-  `;;&`, `|&`, `&>` or `<<<`.
+  `;&` is also a control operator. The longest operator that matches the
+  input is taken. There is no `;;&`, `|&` or `&>`.
 ]
 
 #rule("LEX")[
@@ -396,7 +404,7 @@ expansion have used it (@expansion); nothing is encoded in the text.
   quoted. A single quote cannot occur inside.
 ]
 
-#rule("LEX", tests: ("posix/quoting", "posix/param-word"))[
+#rule("LEX", tests: ("posix/quoting", "posix/edge"))[
   *Double quotes.* Inside `"..."` every byte is quoted. `$` and backquote
   keep their meaning. A backslash keeps its meaning only before `$`,
   backquote, `"`, `\` and newline; elsewhere it is literal. Inside
@@ -419,7 +427,7 @@ expansion have used it (@expansion); nothing is encoded in the text.
     [`\\` `\'` `\"` `\?`], [the character itself],
     [`\`_ooo_], [the byte with octal value _ooo_ (one to three digits)],
     [`\x`_hh_], [the byte with hexadecimal value _hh_ (one or two digits)],
-    [`\c`_X_], [control-_X_, in ASCII builds only],
+    [`\c`_X_], [control-_X_],
     [any other escape], [kept as written, backslash included],
   )
 
@@ -479,7 +487,7 @@ expansion have used it (@expansion); nothing is encoded in the text.
   from the delimiter line before the comparison.
 ]
 
-#rule("LEX", tests: ("posix/heredoc-cmdsub", "zash/heredoc-fuzz"))[
+#rule("LEX", tests: ("posix/heredoc-edge", "zash/audit-fixes"))[
   A command substitution has its own here-document queue. A here-document
   started inside `$(...)` is read inside it, and one started outside is
   not satisfied by lines inside it. A `$(...)` that appears in a
@@ -507,7 +515,7 @@ expansion have used it (@expansion); nothing is encoded in the text.
   alias substitution.
 ]
 
-#rule("ALI", tests: ("posix/alias-cycle",))[
+#rule("ALI", tests: ("posix/alias-recursion",))[
   *Cycles.* While substituting, each alias may be used at most once in one
   chain of substitutions: a chain starts at a command word and continues
   only through values that end in a blank or that consist of a single
@@ -558,7 +566,7 @@ case_clause    = 'case' WORD linebreak 'in' linebreak
                  { case_item } 'esac' ;
 case_item      = [ '(' ] pattern { '|' pattern } ')'
                  ( compound_list | linebreak )
-                 ( ';;' linebreak | (* before esac *) ) ;
+                 ( ';;' linebreak | ';&' linebreak | (* before esac *) ) ;
 pattern        = WORD ;
 if_clause      = 'if' compound_list 'then' compound_list
                  { 'elif' compound_list 'then' compound_list }
@@ -577,7 +585,8 @@ simple_command = prefix [ WORD { WORD | redirection } ]
 prefix         = ( ASSIGNMENT_WORD | redirection )
                  { ASSIGNMENT_WORD | redirection } ;
 redirection    = [ IO_NUMBER ] redir_op WORD ;
-redir_op       = '<' | '>' | '>|' | '>>' | '<>' | '<&' | '>&' | '<<' | '<<-' ;
+redir_op       = '<' | '>' | '>|' | '>>' | '<>' | '<&' | '>&' | '<<' | '<<-'
+               | '<<<' ;
 
 compound_list  = linebreak list [ separator ] ;
 separator_op   = '&' | ';' ;
@@ -592,8 +601,8 @@ newline_list   = NEWLINE { NEWLINE } ;
 #rule("GRM", tests: ("posix/syntax",))[
   The grammar above is that of POSIX XCU 2.10 with these changes:
   `time` and `!` prefixes on a pipeline, the `function` form of a
-  function definition, `arith_command`, `cond_command` and `select` in
-  place of `for`. A program
+  function definition, `arith_command`, `cond_command`, `select` in
+  place of `for`, `;&` in a `case`, and here-strings. A program
   that the grammar does not derive is a syntax error (@errors).
 ]
 
@@ -603,16 +612,18 @@ newline_list   = NEWLINE { NEWLINE } ;
   argument.
 ]
 
-#rule("GRM", tests: ("zash/function-kw",), key: "funcform")[
-  `function NAME body` and `NAME() body` define the same thing: a
-  function whose body is the compound command with its redirections. The
-  two forms are identical. _Difference: ksh gives the `function` form
-  local traps and `$0`; zash does not._
+#rule("GRM", tests: ("zash/function-kw", "zash/ksh88-compat"), key: "funcform")[
+  Both forms define a function whose body is the compound command with
+  its redirections. The `function` form has ksh's local `$0`, options and
+  EXIT/ERR traps; the `NAME()` form shares the caller's. A function-local
+  EXIT trap runs on return.
 ]
 
 #rule("GRM", tests: ("posix/case-edge",))[
   In a `case_clause`, the last `case_item` may omit `;;` before `esac`.
-  There is no fall-through operator.
+  `;&` runs the following item's body without testing its pattern, and
+  continues through later items until a `;;` or `esac` (POSIX.1-2024).
+  There is no `;;&` operator.
 ]
 
 #rule("GRM")[
@@ -637,7 +648,7 @@ newline_list   = NEWLINE { NEWLINE } ;
   + run the list.
 
   The menu is written again before every prompt, not once per loop.
-  _Difference: no other shell in scope has `select`._
+  _Extension: POSIX does not require `select`._
 ]
 
 #rule("GRM", tests: ("zash/arith-ext", "posix/subshell-edge"), key: "dparen")[
@@ -715,12 +726,13 @@ $pi_1$ from $Q^*$ to $B^*$ applied to every resulting field.
 
 == Tilde expansion
 
-#rule("EXP", tests: ("posix/misc", "posix/param-word"))[
+#rule("EXP", tests: ("posix/misc", "posix/tilde"))[
   An unquoted `~` at the start of a word, followed by the characters up to
   the first unquoted `/` (or the end of the word), is a tilde-prefix.
-  `~` alone is replaced by `$HOME`; `~name` by the home directory of user
-  _name_. If the user does not exist the prefix is left unchanged. The
-  result is quoted (it is not split or globbed).
+  `~` alone is replaced by `$HOME`, `~+` by `$PWD`, and `~-` by `$OLDPWD`;
+  `~name` is replaced by the home directory of user _name_. If the user
+  does not exist the prefix is left unchanged. The result is quoted (it is
+  not split or globbed).
 ]
 
 #rule("EXP", tests: ("posix/misc",))[
@@ -728,7 +740,7 @@ $pi_1$ from $Q^*$ to $B^*$ applied to every resulting field.
   unquoted `:` in the value.
 ]
 
-#rule("EXP", tests: ("posix/param-word",))[
+#rule("EXP", tests: ("posix/expansion-edges",))[
   The word in `${x-word}`, `${x=word}`, `${x?word}` and `${x+word}` (and
   their `:` forms) undergoes tilde expansion when it is not within
   double quotes.
@@ -772,7 +784,7 @@ $pi_1$ from $Q^*$ to $B^*$ applied to every resulting field.
   `${#*}` and `${#@}` are the number of positional parameters.
 ]
 
-#rule("EXP", tests: ("posix/params", "zash/trim-long", "zash/trim-all"),
+#rule("EXP", tests: ("posix/params", "posix/trim-literal", "zash/trim-all"),
     key: "trim")[
   *Trimming.* For a pattern $p$ (the word, expanded, with its quoted bytes
   literal):
@@ -793,10 +805,9 @@ $pi_1$ from $Q^*$ to $B^*$ applied to every resulting field.
 ]
 
 #note[
-  zash computes a trim in one pass for patterns of up to 63 elements and
-  tries each length otherwise. Both methods must give the shortest or
-  longest match this rule defines. That proof is the first theorem
-  planned for the Lean model.
+  zash tries each length, with a fast path for a pattern made of `*` and
+  a literal. Both methods must give the shortest or longest match this
+  rule defines. That proof is the first theorem planned for the Lean model.
 ]
 
 #rule("EXP", tests: ("zash/ash-differences",))[
@@ -888,8 +899,39 @@ are _IFS delimiters_.
   as it is.
 ]
 
-#rule("EXP", tests: ("posix/glob",))[
-  With `set -f`, pathname expansion is not performed.
+#rule("EXP", tests: ("posix/glob", "zash/ksh88-compat"))[
+  With `set -f`, pathname expansion is not performed. With `set -o
+  markdirs`, a matched directory gets a trailing `/`.
+]
+
+== Substrings, replacement and indirection
+
+#rule("EXP", tests: ("zash/param-substr-repl",), key: "substr")[
+  *Substring.* `${x:off}` takes the value of _x_ from byte offset _off_;
+  `${x:off:len}` takes at most _len_ bytes. Offsets and lengths are
+  arithmetic expressions. A negative offset counts from the end; a
+  negative length is an end position counted from the end. An offset
+  outside the value gives nothing, and an end before the offset is an
+  error. `${@:off:len}` and `${*:off:len}` slice the list `$0 $1 ...`
+  instead, with no negative length. _Extension: bash and ksh93._
+]
+
+#rule("EXP", tests: ("zash/param-substr-repl",), key: "replace")[
+  *Replacement.* `${x/p/r}` replaces the longest match of pattern _p_ at
+  the first position where it matches; `${x//p/r}` replaces every match,
+  left to right. `${x/#p/r}` matches only at the start and `${x/%p/r}` only
+  at the end. An omitted _r_ deletes the match. On `${@...}` and `${*...}`
+  the replacement applies to each positional parameter before the usual
+  joining rules. _Extension: bash and ksh93._
+]
+
+#rule("EXP", tests: ("zash/param-substr-repl",), key: "indirect")[
+  *Indirection.* `${!x}` expands the parameter named by the value of _x_,
+  which may be a variable name, a decimal position or a special parameter.
+  An empty or unset value names an unset parameter; any other invalid name
+  is an error. Operators follow the indirect expansion, as in
+  `${!x:-default}`. `${!?}`, `${!-w}`, `${!=w}` and `${!+w}` keep POSIX's
+  reading as `$!` with an operator. _Extension: bash and ksh93._
 ]
 
 #pagebreak()
@@ -912,17 +954,16 @@ are _IFS delimiters_.
   first byte is `!` or `^`, it matches one byte that is not in the set. A
   `]` in the first position (immediately after any negation) is a literal
   member. `a-b` is a range: all bytes whose code is between those of $a$
-  and $b$ inclusive, _in the build's character set_. `[:class:]` adds the
-  bytes of a character class: `alnum alpha blank cntrl digit graph lower
-  print punct space upper xdigit`. _Difference: `^` as negation is not
-  POSIX._
+  and $b$ inclusive. `[:class:]` adds the bytes of a character class:
+  `alnum alpha blank cntrl digit graph lower print punct space upper
+  xdigit`. `[.c.]` is the collating element _c_, and `[=c=]` its
+  equivalence class; both contain only _c_ here. _Difference: `^` as
+  negation is not POSIX._
 ]
 
 #rule("PAT", tests: ("posix/collate.ascii",), key: "byteorder")[
-  Ranges and the collating order of pathname expansion use byte codes,
-  not the locale. In an EBCDIC build `[a-z]` therefore contains more than
-  the 26 lower-case letters; scripts that must be portable use
-  `[[:lower:]]`.
+  Ranges and the collating order of pathname expansion use ASCII byte
+  codes, not the locale.
 ]
 
 #rule("PAT", key: "match")[
@@ -934,6 +975,14 @@ are _IFS delimiters_.
     "match"(e p', c s') & <==> e "matches" c and "match"(p', s')
   $
   where $e$ is `?`, a bracket expression or a literal byte.
+]
+
+#rule("PAT", tests: ("zash/extglob",), key: "extglob")[
+  *Extended groups.* `?(p|q)` matches zero or one alternative, `*(p|q)`
+  zero or more, `+(p|q)` one or more, `@(p|q)` exactly one, and `!(p|q)`
+  any string that is not one of the alternatives. Groups nest, and quoted
+  `|` and `)` bytes are literal. An unbalanced `*(` is an ordinary `*`
+  followed by a literal `(`. _Extension: ksh88 extended patterns._
 ]
 
 #pagebreak()
@@ -957,7 +1006,8 @@ equ      = rel  { ( '==' | '!=' ) rel } ;
 rel      = shift { ( '<' | '<=' | '>' | '>=' ) shift } ;
 shift    = add  { ( '<<' | '>>' ) add } ;
 add      = mul  { ( '+' | '-' ) mul } ;
-mul      = unary { ( '*' | '/' | '%' ) unary } ;
+mul      = power { ( '*' | '/' | '%' ) power } ;
+power    = unary [ '**' power ] ;
 unary    = ( '+' | '-' | '!' | '~' ) unary
          | ( '++' | '--' ) LVALUE
          | postfix ;
@@ -999,7 +1049,7 @@ Blanks and newlines between tokens are ignored.
 #rule("ARI", tests: ("zash/arith-ext", "zash/ash-differences"), key: "arivars")[
   *Variables.* A `NAME` in an expression stands for the value of that
   variable: 0 if it is unset or empty; otherwise the value is itself
-  evaluated as an arithmetic expression. Such nested evaluation may go 16
+  evaluated as an arithmetic expression. Such nested evaluation may go 1024
   levels deep; exceeding this depth is an error ("expression recursion
   too deep").
 ]
@@ -1023,6 +1073,13 @@ Blanks and newlines between tokens are ignored.
   no digits at all, a digit not in the base, or a number that does not fit
   in 64 bits is an error. POSIX requires none of this; `16#ff` is the form
   scripts use.
+]
+
+#rule("ARI", tests: ("zash/deep-arith", "zash/arith-compiled"), key: "power")[
+  _Extension._ `x ** y` is exponentiation. It groups to the right and its
+  result wraps like multiplication. A negative exponent gives 1 for a base
+  of 1, 1 or -1 for a base of -1 according to whether the exponent is even
+  or odd, and 0 for every other base. `0 ** 0` is 1.
 ]
 
 #pagebreak()
@@ -1143,7 +1200,7 @@ Blanks and newlines between tokens are ignored.
   The status of each is that of _list_.
 ]
 
-#rule("CMD", tests: ("posix/control", "posix/for-set"))[
+#rule("CMD", tests: ("posix/control", "posix/for-params"))[
   `for x in w1 ... wn; do body; done` expands the words (with field
   splitting and pathname expansion) once, then for each resulting field
   assigns it to _x_ and runs _body_. Without `in`, the fields are the
@@ -1156,8 +1213,9 @@ Blanks and newlines between tokens are ignored.
 #rule("CMD", tests: ("posix/case-edge",))[
   `case w in ...` expands _w_ once (without splitting or globbing) and
   runs the body of the first item with a matching pattern (expanded
-  likewise; @patterns). Status: that of the body run, or 0 if none
-  matched.
+  likewise; @patterns). After `;;` it stops; after `;&` it runs the next
+  item's body without testing that item's pattern. Status: that of the
+  last body run, or 0 if none matched.
 ]
 
 #rule("CMD", tests: ("posix/control",))[
@@ -1181,7 +1239,8 @@ Blanks and newlines between tokens are ignored.
 #rule("CMD", tests: ("posix/functions", "posix/func-edge"))[
   Defining a function stores its body; running the definition has
   status 0. Calling it runs the body with the positional parameters set to the
-  call's arguments, and restores them afterwards. `$0` is unchanged.
+  call's arguments, and restores them afterwards. `NAME()` leaves `$0`
+  unchanged; the `function NAME` form sets it to _NAME_ during the call.
 ]
 
 #rule("CMD", tests: ("posix/func-edge", "zash/ash-differences"), key: "return")[
@@ -1257,8 +1316,9 @@ subshells.
 
 #rule("RED", tests: ("posix/redir", "posix/redir-edge"))[
   Redirections are performed left to right. The descriptor _n_ is the
-  `IO_NUMBER` if given, otherwise 0 for `<`, `<>`, `<&`, `<<`, `<<-` and 1
-  for the others. The target word is expanded as one field (@expansion).
+  `IO_NUMBER` if given, otherwise 0 for `<`, `<>`, `<&`, `<<`, `<<-`, `<<<`
+  and 1 for the others. The target word is expanded as one field
+  (@expansion).
 
   #table(
     columns: 2,
@@ -1279,6 +1339,10 @@ subshells.
     [`n<<d`, `n<<-d`],
     [open the here-document body for reading on
       descriptor _n_],
+    [`n<<<w`],
+    [open the expansion of _w_, followed by a newline, for reading on
+      descriptor _n_; no splitting or pathname expansion],
+
   )
 ]
 
@@ -1323,6 +1387,10 @@ subshells.
   expansion; assigning to it sets the seed. `SECONDS` yields the whole
   seconds since the shell started, or since it was last assigned plus the
   assigned value. Unsetting either removes the special behaviour.
+  `LINENO`, `FUNC_LINENO`, `PPID`, `ERRNO` and `$_` are also computed when
+  read: the input line, the line from the current function's definition,
+  the parent process ID, the current C `errno`, and the previous command's
+  last argument.
 ]
 
 #rule("ENV")[
@@ -1332,12 +1400,15 @@ subshells.
 ]
 
 #rule("ENV", tests: ("zash/options",))[
-  The options are those of `set`: `-a -b -C -e -f -h -m -n -u -v -x`, and
-  by name `allexport errexit ignoreeof monitor noclobber noexec noglob
-  nolog notify nounset pipefail trackall verbose vi emacs xtrace`.
-  `notify`, `trackall` and `nolog` are accepted and have no effect. The
-  z/OS build adds `jobnames`, `shareas`, `msgid` and `pipetag`
-  (@zos).
+  The options are those of `set`: `-a -b -C -e -E -f -h -H -m -n -p -u
+  -v -V -x`, and by name `allexport bgnice emacs errexit gmacs histexpand
+  ignoreeof markdirs monitor noclobber noexec noglob nolog notify nounset
+  pipefail privileged trackall verbose vi viraw xtrace`. `notify`,
+  `trackall`, `nolog`, `vi`, `bgnice`, `gmacs` and `viraw` are accepted
+  and have no effect. `markdirs` appends `/` to globbed directories;
+  `privileged` keeps set-ID privileges; `histexpand` enables interactive
+  history expansion. The z/OS build adds `jobnames`, `shareas`, `msgid`
+  and `pipetag` (@zos).
 ]
 
 #pagebreak()
@@ -1406,7 +1477,7 @@ subshells.
   action ignores the signal.
 ]
 
-#rule("SIG", tests: ("posix/trap-input",))[
+#rule("SIG", tests: ("posix/trap-raise",))[
   A trap that becomes due while the shell is reading a command runs before
   that command and does not disturb the command being read.
 ]
@@ -1423,6 +1494,13 @@ subshells.
   end of input or a fatal error.
 ]
 
+#rule("SIG", status: "zash", tests: ("zash/ksh88-compat", "zash/eval-cache"))[
+  The `DEBUG` trap runs after each command, without changing `$?` and
+  without recursively triggering itself. In a `function NAME` definition,
+  EXIT and ERR traps start unset and are local to the call; the caller's
+  are restored on return.
+]
+
 #pagebreak()
 
 = z/OS <zos>
@@ -1431,10 +1509,9 @@ These rules hold only for the z/OS builds. They affect only character
 encoding and process creation, not script semantics.
 
 #rule("ENV", status: "z/OS")[
-  The build is ASCII (ISO8859-1) or EBCDIC (IBM-1047), fixed at compile
-  time. Script text is interpreted in the build's character set. An
-  untagged script whose first block looks like the other character set
-  is converted when it is read.
+  The build is ASCII (ISO8859-1). Script text is interpreted as ASCII.
+  An untagged script whose first block looks like IBM-1047 (EBCDIC) is
+  converted when it is read.
 ]
 
 #rule("ENV", status: "z/OS")[
@@ -1454,15 +1531,21 @@ encoding and process creation, not script semantics.
   stroke: 0.4pt + luma(180),
   [*rule*], [*difference*],
   [#rref("stdin")], [standard input is never read ahead of the running command],
-  [#rref("dsq")], [`$'...'` escapes, `\c`_X_ in ASCII builds only],
+  [#rref("dsq")], [`$'...'` escape set],
   [#rref("reserved")], [`function`, `time`, `[[`, `]]` are reserved],
-  [#rref("funcform")], [`function` form has no ksh-style local traps or `$0`],
+  [#rref("funcform")],
+  [`function` form has ksh-style local traps, options and `$0`],
   [#rref("dparen")], [heuristic choice between `((` and `( (`],
   [#rref("bracket")], [`[^...]` negates],
   [#rref("byteorder")], [ranges and sorting by byte code, not locale],
+  [#rref("substr")], [byte and positional-parameter slices],
+  [#rref("replace")], [pattern replacement in parameters],
+  [#rref("indirect")], [indirect parameter expansion],
+  [#rref("extglob")], [ksh88 extended pattern groups],
   [#rref("arincr")], [`++`, `--` and `,`],
+  [#rref("power")], [`**` exponentiation],
   [#rref("arivars")],
-  [variable values evaluated as expressions, 16 levels deep],
+  [variable values evaluated as expressions, 1024 levels deep],
 
   [#rref("laststage")], [last pipeline stage in the current shell],
   [#rref("return")], [`return 300` gives 44],

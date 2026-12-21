@@ -90,7 +90,8 @@ unset.
 
 ### `_TAG_REDIR_*`: `tests/zos/tag-vars.sh`
 
-With one of these set, zash does what `/bin/sh` documents and no more.
+With `_TAG_REDIR_IN`, `_TAG_REDIR_OUT` or `_TAG_REDIR_ERR` set, zash does
+what `/bin/sh` documents and no more.
 
 | | |
 | --- | --- |

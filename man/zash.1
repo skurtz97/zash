@@ -8,24 +8,24 @@
 .Nd a small, fast POSIX shell for z/OS UNIX
 .Sh SYNOPSIS
 .Nm
-.Op Fl Ns + Ns Ar CeVabefhilmnuvx
+.Op Fl Ns + Ns Ar CEHVabefhilmnpuvx
 .Op Fl Ns + Ns Ar o Ar option
 .Op Ar script Op Ar arg ...
 .br
 .Nm
-.Op Fl Ns + Ns Ar CeVabefhilmnuvx
+.Op Fl Ns + Ns Ar CEHVabefhilmnpuvx
 .Op Fl Ns + Ns Ar o Ar option
 .Fl c Ar command Op Ar name Op Ar arg ...
 .br
 .Nm
-.Op Fl Ns + Ns Ar CeVabefhilmnuvx
+.Op Fl Ns + Ns Ar CEHVabefhilmnpuvx
 .Op Fl Ns + Ns Ar o Ar option
 .Fl s Op Ar arg ...
 .Sh DESCRIPTION
 .Nm
 is a POSIX shell for z/OS UNIX System Services.
-It started as a port of the small ash family and grew the command
-language and interactive features a
+It follows the small ash family and adds the command language and
+interactive features a
 .Bx
 user of
 .Pa /bin/sh
@@ -77,7 +77,10 @@ and
 .It Fl a , Fl o Ar allexport
 Export every variable that is assigned.
 .It Fl b , Fl o Ar notify
-Report the completion of background jobs as soon as they end.
+Accepted for compatibility; job completion is reported at the prompt.
+.It Fl c Ar command
+Read commands from
+.Ar command .
 .It Fl C , Fl o Ar noclobber
 A redirection with
 .Ql >
@@ -140,7 +143,7 @@ a closing double quote or the end of the line.
 The expanded line is shown before it runs.
 On by default in an interactive shell.
 .It Fl h , Fl o Ar trackall
-Remember the location of commands as they are first run.
+Accepted for compatibility; command locations are always remembered.
 .It Fl i , Fl o Ar interactive
 Force interactive mode.
 Only meaningful on the command line.
@@ -172,6 +175,10 @@ from no environment.
 .It Fl s , Fl o Ar stdin
 Read commands from standard input.
 Only meaningful on the command line.
+.It Fl S
+Accepted on z/OS when BPX1SPN invokes the shell for
+.Ev _BPX_SPAWN_SCRIPT=YES ;
+it has no other effect.
 .It Fl u , Fl o Ar nounset
 Report an error when an expansion names an unset variable.
 .It Fl v , Fl o Ar verbose
@@ -211,7 +218,10 @@ These long options have no letter:
 The status of a pipeline is that of its last stage that failed, not of
 its last stage.
 .It Ar jobnames
-Use the job name rather than the command text in messages about jobs.
+Set
+.Ev _BPX_JOBNAME
+to the command's name for a command that gets its own address space.
+z/OS only; an explicit setting is kept.
 .It Ar shareas
 Run a foreground command in the shell's address space.
 z/OS only; see
@@ -221,15 +231,29 @@ Tag pipes as text, and convert for programs that use another character
 set.
 On by default; z/OS only.
 .It Ar msgid
-Keep message identifiers produced by the system.
-z/OS only.
+Prefix zash diagnostics with a
+.Li ZSH
+message identifier.
 .It Ar ignoreeof
 An end of file at an interactive prompt does not end the shell; say
 .Ic exit .
 After 50 in a row, as from a terminal that has hung up, the shell exits
 anyway.
 .It Ar nolog
-Opening an interactive shell does not list the history it read.
+Accepted for compatibility; startup does not list the history it read.
+.It Ar gmacs
+Accepted for compatibility.
+By itself it does not enable the line editor; use
+.Ar emacs
+or
+.Ar vi
+for the emacs key bindings.
+.It Ar viraw
+Accepted for compatibility; it has no effect.
+.It Ar markdirs
+Append a slash to directories produced by pathname expansion.
+.It Ar bgnice
+Accepted for compatibility; it has no effect.
 .El
 .Sh OPERANDS
 .Bl -tag -width Ds
@@ -257,10 +281,12 @@ Read, in that order, by a login shell.
 .It Pa $ENV
 Read by an interactive shell.
 The value is expanded first, as a parameter expansion, and the file is
-not read when the effective and the real user IDs differ.
+not read when the effective and real user or group IDs differ.
 Setting
 .Ev ENV
-to the empty string disables startup files.
+to the empty string disables the
+.Ev ENV
+file and the zashrc fallbacks.
 .It Pa /etc/zashrc , ~/.zashrc
 Read, in that order, by an interactive shell when
 .Ev ENV
@@ -288,6 +314,8 @@ The name the shell was invoked with, or the
 operand.
 .It Va $1 ...
 The positional parameters.
+.It Va $_
+The last argument of the previous simple command.
 .El
 .Sh SHELL VARIABLES
 .Bl -tag -width Ds
@@ -295,14 +323,29 @@ The positional parameters.
 Directories
 .Ic cd
 searches before the current one.
+.It Ev COLUMNS , Ev LINES
+Terminal width and height when the terminal does not supply them;
+defaults 80 and 24.
 .It Ev ENV
 See
 .Sx STARTUP FILES .
+.It Ev EDITOR , Ev VISUAL
+Editors for
+.Ql ^X^E :
+.Ev VISUAL
+first, then
+.Ev EDITOR ,
+then
+.Ev FCEDIT .
+.It Ev ERRNO
+The current C library error number.
 .It Ev FCEDIT
 The editor
 .Ic fc
 uses; default
 .Ic ed .
+.It Ev FPATH
+Directories searched for a function marked for autoloading.
 .It Ev FUNC_LINENO
 Like
 .Ev LINENO ,
@@ -327,7 +370,10 @@ or
 a command typed with a leading blank is not recorded in the history.
 A repeat of the previous command is never recorded.
 .It Ev HISTSIZE
-How many history entries are kept.
+How many history entries are kept; default 500.
+Only the newest entries of a longer
+.Ev HISTFILE
+are loaded; a file over 4 MiB is read from its tail.
 .It Ev HOME , Ev PATH , Ev PWD , Ev OLDPWD , Ev PPID
 As POSIX defines them.
 .It Ev IFS
@@ -342,15 +388,19 @@ text it is the line of the
 and in a trap action the line the signal interrupted.
 .It Ev OPTARG , Ev OPTIND
 Set by
-.Ic getopts .
+.Ic getopts ;
+.Ev OPTIND
+starts at 1.
 .It Ev PROMPT_COMMAND
 Commands run before each primary prompt, as in bash.
 .Li $?
 is kept for the prompt and the next command.
 .It Ev PS1
-The interactive prompt.
+The interactive prompt; default
+.Ql "$ ".
 .It Ev PS2
-The continuation prompt.
+The continuation prompt; default
+.Ql "> ".
 .It Ev PS3
 The
 .Ic select
@@ -369,13 +419,34 @@ and
 .Ic select .
 .It Ev SECONDS
 Seconds since the shell started.
-Assigning to it resets the count.
+Assigning a number makes the count start from that value.
+.It Ev TERM
+The line editor is disabled when this is unset,
+.Ql dumb
+or
+.Ql emacs .
+.It Ev TMOUT
+Seconds before a
+.Ic read
+from a terminal times out when
+.Fl t
+was not given.
+.It Ev TMPDIR
+Directory for temporary files; default
+.Pa /tmp .
+.It Ev USER , Ev LOGNAME
+The user name for the prompt's
+.Ql \e u ,
+.Ev USER
+first.
+.It Ev ZASH_PROCSTAT
+When set, print the shell's spawn and fork counts at exit.
 .El
 .Pp
 In
 .Ev PS1
-to
-.Ev PS4
+and
+.Ev PS2
 these escapes are replaced:
 .Bl -tag -width Ds -compact
 .It Li \e\e
@@ -415,6 +486,10 @@ and
 .Ev PS2
 are then expanded as a double-quoted word, so they may hold a parameter
 or a command substitution.
+.Ev PS4
+is expanded the same way when tracing, but without the prompt escapes.
+.Ev PS3
+is used literally.
 .Sh QUOTING AND EXPANSION
 .Ss Quoting
 A backslash quotes one character.
@@ -540,11 +615,20 @@ match file names unless
 .Fl f
 is set.
 .Ss Tilde expansion
-.Ql ~
+.Ql ~ ,
+.Ql ~user ,
+.Ql ~+
 and
-.Ql ~user
-expand to home directories, as a whole word or after an unquoted
-.Ql = .
+.Ql ~-
+expand to home directories,
+.Ev PWD
+and
+.Ev OLDPWD ,
+as a whole word or after an unquoted
+.Ql =
+or
+.Ql \&:
+in an assignment.
 .Ss Aliases
 An alias is substituted for the command word of a simple command only,
 after its definition has been read.
@@ -593,6 +677,8 @@ Iteration over words.
 Loop on a condition.
 .It Ic case Ar word Ic in Ar pattern ) Ar list Ns Ic ;; ... Ic esac
 Pattern matching.
+.Ql ;&
+falls through to the next clause.
 .It Ic select Ar name Op Ic in Ar words ; Ic do ... ; Ic done
 A numbered menu on standard error, with the answer in
 .Ev REPLY .
@@ -612,7 +698,14 @@ A conditional expression with
 .Ql <
 .Ql >
 .Ql =~ ,
-and pattern matching.
+pattern matching, the file tests, and
+.Fl o Ar option
+and
+.Fl v Ar name .
+.It Ic time Op Fl p Ar pipeline
+Report real, user and system time for a command or pipeline.
+.Fl p
+uses the POSIX report format.
 .It Li (( Ar expression Li ))
 Arithmetic; true when the value is not zero.
 .El
@@ -690,9 +783,9 @@ know the same names:
 .Fl e
 is true of a cataloged data set, an allocated DD and an existing member,
 .Fl f
-of a sequential data set or a member, and
+of a sequential data set, a member or a VSAM data set, and
 .Fl d
-of a PDS or PDSE named without a member.
+of a PDS, PDSE or GDG base named without a member or generation.
 .Fl e
 on a name without a member asks the catalog or the DD list and opens
 nothing; the other tests open the data set, which needs READ access and

@@ -6,7 +6,7 @@ work for:
 1. **CSI Tab completion** (Catalog Address Space safety and `ls`-style paging),
 2. **MVS data set and DD redirection** (`< "//'DSN'"`, `> "//'DSN(MEM)'"`,
    `>> "//'DSN'"`, `< //DD:NAME`, `> //DD:NAME`), and
-3. **Future dynamic-allocation (`BPXWDYN` / SVC 99) integration**.
+3. **Dynamic allocation for data sets created by redirection (`BPXWDYN` / SVC 99)**.
 
 Everything here respects zash's primary constraint: **zero measurable cost on
 the normal UNIX shell hot path**, where zash beats `/bin/sh`, `bash`, and
@@ -76,8 +76,9 @@ On z/OS UNIX:
 
 - `open(2)` only opens z/OS UNIX filesystem paths (zFS/HFS/`/dev/...`). It does
   not understand `//'DSN'`, `//'DSN(MEM)'`, or `//DD:NAME`.
-- Only the XL C/C++ stdio library `fopen(3)` understands MVS paths, and the
-  resulting `FILE *` has **no** POSIX file descriptor (`fileno(f) == -1`).
+- Only the XL C/C++ stdio library `fopen(3)` understands MVS paths. Its
+  `FILE *` cannot be passed to `spawn()` as the command's descriptor (and for
+  sequential data sets `fileno(f) == -1`).
 - Shell redirections must produce a real POSIX `int fd` that can be `dup2()`'d
   onto descriptors `0..9` and passed in `spawn()`'s `fd_map` to any external
   UNIX utility (`cat`, `grep`, `wc`, `sed`, `awk`), builtin (`read`, `echo`,
@@ -87,19 +88,22 @@ On z/OS UNIX:
 
 - In `src/redir.c` (`resolve()`), normal UNIX paths execute only:
   ```c
-  if (target[0] == '/' && target[1] == '/' && sys_is_mvs_path(target))
+  if (MVS_PATH(target))
   ```
-  Every relative path and every normal `/...` path fails this check on byte 0
-  or byte 1 with zero function calls and zero allocations.
-- `redirsave.mvs_outs` and `fdplan.mvs_outs` are `nullptr` / `0` for all UNIX
-  redirections; `redir_pop()`, `plan_finish()`, and `run_external()` check
-  `nmvs_outs` in one branch.
+  On z/OS the macro checks the two leading bytes before calling
+  `sys_is_mvs_path()`. Every relative path and every normal `/...` path fails
+  on byte 0 or byte 1 with zero function calls and zero allocations.
+- `redirsave.outs` and `fdplan.outs` are empty (`v == nullptr`, `n == 0`) for
+  all UNIX redirections; `redir_pop()`, `plan_finish()`, and `run_external()`
+  check `outs.n` in one branch.
 
 ### Staged descriptor bridge (implemented)
 
 #### Input (`< "//'DSN'"`, `< "//'DSN(MEM)'"`, `< //DD:NAME`)
 
-1. `sys_mvs_open_in()` opens `fopen(path, "r")`.
+1. `sys_mvs_open_in()` opens `fopen(path, "r")`. A VSAM cluster that needs
+   record mode is reopened with `rb,type=record`, and each record becomes one
+   newline-terminated line.
 2. **Pipe fast path**: if the entire data set is <= 512 bytes (guaranteed <=
    `PIPE_BUF`), it writes the bytes into `sys_pipe(p)`, closes `p[1]` and
    `FILE *`, and returns `p[0]` -- zero temp files.
@@ -126,12 +130,13 @@ On z/OS UNIX:
      `pipe_finish()` / `cmdsub_collect()` commit in the shell's own address
      space (where `alloc` DDs live) with **zero extra forks**.
    - **Background commands (`&`)**: `run_external()` forks a small waiter
-     (`fork_shell()`) ONLY when `async && plan.nmvs_outs && !mvs`, so the
+     (`fork_shell()`) ONLY when `async && plan.outs.n && !mvs`, so the
      waiter commits after the background child exits.
    - On commit, `tfd` is rewound and streamed into `fopen(path, "a")` (for
      `>>`) or `fopen(path, "w,recfm=*")` (for `>` / `>|`, preserving existing
      RECFM/LRECL/BLKSIZE on DASD, falling back to `"w"` for new data sets or
-     DDs).
+     DDs). VSAM KSDS/AIX output falls back to record mode, with each
+     newline-delimited line written as one record.
    - On redirection failure (`redir_push` fail path or `spawn` failure),
      `commit = false` discards the staging file without touching the data set.
 
@@ -218,5 +223,5 @@ design:
   because `exec` replaces the shell's descriptor for the remainder of the
   process lifetime; supporting it would require an `atexit` / `shell_exit`
   commit hook.
-- Relative GDG names (`//'HLQ.GDG(+1)'`), VSAM clusters (`type=record`), and
-  tape data sets are not yet tested.
+- Relative GDG names (`//'HLQ.GDG(+1)'`) and tape data sets are not yet
+  tested. VSAM record mode is tested only against the Linux simulator.
