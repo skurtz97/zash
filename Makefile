@@ -125,7 +125,7 @@ LLDB = lldb
 DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer 
 # dbx is what z/OS has; lldb and gdb are not there.  (`NAME = value` is
 # make syntax, as everywhere else in this file; z/OS make rejects `?=`.)
-# It loads dbx64.dll from /usr/lib.  zopen sets a LIBPATH without that
+# It loads dbx64.dll from /usr/lib.  A session can have a LIBPATH without that
 # directory, and dbx then ends with "CEE3501S The module dbx64.dll was not
 # found", so put it back.
 DBX = LIBPATH=/usr/lib:$$LIBPATH /bin/dbx

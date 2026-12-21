@@ -57,7 +57,8 @@ CONTROLINTERVALSIZE(4096)) DATA(NAME('$ddir.D'))" </dev/null 2>&1) || {
 }
 trap cleanup EXIT
 
-# dbx64.dll is in /usr/lib, which zopen's LIBPATH leaves out.
+# dbx64.dll is in /usr/lib, which LIBPATH need not have: `ssh host command`
+# reads no profile, only ~/.ssh/environment.
 export LIBPATH="/usr/lib:${LIBPATH:-}" _DBX_GCOREDDIRSTR="DSN($name)"
 
 # Without `quit`, at the end of its input, dbx is killed and IPCS keeps the
