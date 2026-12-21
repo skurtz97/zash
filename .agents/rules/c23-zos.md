@@ -4,7 +4,7 @@ globs: "*.c, *.h"
 description: "C23, IBM Open XL 2.2, memory-safety, formatting, and z/OS dual-encoding/tagging rules."
 ---
 
-# C23 & z/OS Engineering Rules (digest of STANDARDS.md §§1–5)
+# C23 & z/OS Engineering Rules (digest of STANDARDS.md sections 1-5)
 
 ## Language & Compiler Floor
 - Pure C23 (`-std=c23`) targeting IBM Open XL C/C++ 2.2 (Clang 21.1.1) + z/OS LE headers; classic `xlc` is forbidden.
@@ -19,11 +19,11 @@ description: "C23, IBM Open XL 2.2, memory-safety, formatting, and z/OS dual-enc
 - Symmetrical typedefs: `typedef struct name { ... } name;` and `typedef enum name : uint8_t { ... } name;`; reference bare `name` (never `struct name`). Prevent typedef/identifier collisions.
 - `snake_case` for types/functions/vars/members/local constants; `UPPER_CASE` for macros, enum constants, header guards, and MVS-constant `constexpr`.
 - `.clang-format`: 4 spaces, 80 cols, attached braces, no single-line functions/`if`, `SortIncludes: false`.
-- Doxygen `/** @brief ... */` on definitions only (do not duplicate on header prototypes). Comment the *why*, offsets, and invariants—not the syntax.
+- Doxygen `/** @brief ... */` on definitions only (do not duplicate on header prototypes). Comment the *why*, offsets, and invariants--not the syntax.
 
 ## Memory Safety & z/OS Platform
 - Zero UB; banned: `strcpy`, `strcat`, `sprintf`, `vsprintf`, `gets`.
 - Prefer stack/fixed buffers and chunked bump arenas over scattered `malloc`/`free`. Bound recursion. New/changed parsers of untrusted input require a `libFuzzer` target (10 min ASan+UBSan before release) or a separate written review.
-- Dual encoding: no `0x80`–`0xFF` control markers; use `<ctype.h>` (EBCDIC letters are non-contiguous); use character literals `'a'`, not ASCII hex.
+- Dual encoding: no `0x80`-`0xFF` control markers; use `<ctype.h>` (EBCDIC letters are non-contiguous); use character literals `'a'`, not ASCII hex.
 - File tagging: tag files the program creates ISO8859-1 (CCSID 819) via `setccsid()`/`__fchattr()` double-guarded with `#ifdef __MVS__` and `#if (__CHARSET_LIB == 1)` (zash uses deferred tags per `docs/tagging.md`). **Never retag or reconvert inherited stdio or terminals.**
 - MVS control blocks: read via `memcpy` into locals (never raw casts); big-endian decode; state `alignas` and pin every read field/size with `static_assert(offsetof(...))` / `sizeof` / `alignof`. No `#pragma pack` in shared headers.
