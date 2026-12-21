@@ -945,6 +945,7 @@ bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn $(ZTOOLS)/cpu
 	sh bench/startup.sh $$(pwd)/zash
 
 compdb:
+	@mkdir -p build
 	@{ printf '[\n'; first=1; \
 	for f in $(COMMON) src/sys_$(SYS).c; do \
 	    [ "$$first" = 1 ] || printf ',\n'; first=0; \
