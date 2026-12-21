@@ -178,7 +178,7 @@ Code that decodes bytes the shell did not write itself is where memory-safety bu
 * The release notes say, for each such parser that changed, which of the two it had.
 
 ### 4.4 Proofs
-The proofs in `formal/` (ESBMC, `make prove`) hold for every release. They are not run for each merge: `.github/workflows/release.yml` runs them on the release's pull request (branch `release/X`) and on its tag, and a release is not published until they pass.
+The proofs in `formal/` (ESBMC, `make prove`) hold for every release. They are not run for each merge: `.github/workflows/release.yml` runs them on the release's pull request (branch `release/X`) and on its tag, and a release is not published until they pass. They need an ESBMC built with the Bitwuzla solver (`-DENABLE_BITWUZLA=ON`; the release binaries have it): with Z3 alone some run out of time.
 
 * A proof counts only if it can fail. Mark what it has to get to with `REACH()`, and before merging a new one plant the bug it is there to catch and see it caught.
 * A change that breaks a proof fixes the code or, with the reason in the commit, the proof. It does not lower what is proved to make it pass.
