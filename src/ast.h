@@ -86,10 +86,10 @@ typedef struct param {
     bool indirect; /**< `${!x}`: the value names the parameter to use */
     bool rare;     /**< indirect, or an operator from PS_SUBSTR on: one test
                     *   keeps them off the common path */
-    char special; /**< PT_SPECIAL: one of @ * # ? - $ ! */
-    int pos;      /**< PT_POS */
-    wpart *arg;   /**< the word, pattern or offset */
-    wpart *arg2;  /**< the replacement or length, or nullptr */
+    char special;  /**< PT_SPECIAL: one of @ * # ? - $ ! */
+    int pos;       /**< PT_POS */
+    wpart *arg;    /**< the word, pattern or offset */
+    wpart *arg2;   /**< the replacement or length, or nullptr */
 } param;
 
 /**

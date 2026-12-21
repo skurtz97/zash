@@ -1060,7 +1060,7 @@ static keyword keyword_lookup(const char *s) {
 /**
  * @brief Is `s` a reserved word of the shell language?
  */
-bool parser_is_keyword(const char *s) {
+UNITY_STATIC bool parser_is_keyword(const char *s) {
     return keyword_lookup(s) != KW_NONE;
 }
 
@@ -1798,10 +1798,9 @@ static bool cond_binary_op(const char *s, cond_op *op) {
     static const struct {
         const char *name;
         cond_op op;
-    } ops[] = {
-        {"=", CO_MATCH},
+    } ops[] = {{"=", CO_MATCH},
 #define COND_ROW(op, text) {text, op},
-        COND_OPS(COND_ROW)
+               COND_OPS(COND_ROW)
 #undef COND_ROW
     };
     if (!s)
@@ -2418,7 +2417,7 @@ static node *parse_substring(const char *s, size_t len) {
  * @param len Length of `s`.
  * @return The parts, ready for expand_string().
  */
-wpart *parse_text_parts(arena *a, const char *s, size_t len) {
+UNITY_STATIC wpart *parse_text_parts(arena *a, const char *s, size_t len) {
     arena *saved_pa = pa;
     pbuild b;
     pa = a;
@@ -2454,7 +2453,7 @@ static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
  * @brief Save the parser's state and reset it.
  * @param state A buffer of PARSER_STATE_SIZE bytes, suitably aligned.
  */
-void parser_save(void *state) {
+UNITY_STATIC void parser_save(void *state) {
     parser_state *ps = state;
     *ps = (parser_state){
         pa, tok, tok_pushed, here_head, here_tail, in_cond, alias_ended_blank,
@@ -2467,7 +2466,7 @@ void parser_save(void *state) {
 /**
  * @brief Put back the state saved by parser_save().
  */
-void parser_restore(const void *state) {
+UNITY_STATIC void parser_restore(const void *state) {
     const parser_state *ps = state;
     pa = ps->pa;
     tok = ps->tok;

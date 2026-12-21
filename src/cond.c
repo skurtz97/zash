@@ -182,7 +182,7 @@ static int binary(const cond *c) {
  * @param c The expression.
  * @return 0 if it is true, 1 if false, 2 on a bad regular expression.
  */
-int eval_cond(const cond *c) {
+UNITY_STATIC int eval_cond(const cond *c) {
     int r;
     switch (c->kind) {
     case CN_AND:

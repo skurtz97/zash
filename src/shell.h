@@ -18,6 +18,8 @@
 #include <string.h>
 #include <sys/types.h>
 
+#include "linkage.h"
+
 #if defined(__GNUC__) || defined(__clang__)
 /**
  * @brief Mark a function as taking a printf() format, so the compiler checks
@@ -145,13 +147,14 @@ typedef struct arena_marker {
 extern arena scratch;
 
 [[nodiscard]] arena *arena_new(void);
-[[nodiscard]] arena *arena_new_small(void);
+[[nodiscard]] UNITY_STATIC arena *arena_new_small(void);
 void arena_unref(arena *a);
 void arena_reset(arena *a);
 [[nodiscard]] void *arena_alloc(arena *a, size_t n);
-[[nodiscard]] void *arena_grow(arena *a, void *p, size_t oldn, size_t newn);
+[[nodiscard]] UNITY_STATIC void *arena_grow(arena *a, void *p, size_t oldn,
+                                            size_t newn);
 [[nodiscard]] char *arena_strndup(arena *a, const char *s, size_t n);
-void arena_release(arena *a, arena_marker m);
+UNITY_STATIC void arena_release(arena *a, arena_marker m);
 
 /**
  * @brief Remember the current position of an arena.
@@ -266,11 +269,11 @@ extern output out2;
 void out_write(output *o, const char *s, size_t n);
 void out_puts(output *o, const char *s);
 void out_printf(output *o, const char *fmt, ...) PRINTFLIKE(2, 3);
-void out_quote(output *o, const char *s);
-void out_quote_trace(output *o, const char *s);
+UNITY_STATIC void out_quote(output *o, const char *s);
+UNITY_STATIC void out_quote_trace(output *o, const char *s);
 void out_quote_listing(output *o, const char *s);
-void out_shown_listing(output *o, const char *s);
-void out_shown(output *o, const char *s, size_t n);
+UNITY_STATIC void out_shown_listing(output *o, const char *s);
+UNITY_STATIC void out_shown(output *o, const char *s, size_t n);
 void out_flush(output *o);
 void flush_all(void);
 
@@ -332,14 +335,12 @@ extern int exc_code; /**< the exception being propagated */
 extern int exitstatus;
 
 void exc_catch(jmploc *jl);
-void unwind_save(unwind *u);
-void unwind_restore(const unwind *u);
-[[noreturn]] void exc_raise(int exc);
+[[noreturn]] UNITY_STATIC void exc_raise(int exc);
 [[noreturn]] void sh_error(const char *fmt, ...) PRINTFLIKE(1, 2);
 void sh_warn(const char *fmt, ...) PRINTFLIKE(1, 2);
-void sh_vwarn(const char *fmt, va_list ap) PRINTFLIKE(1, 0);
-int err_redirect(int fd);
-void err_restore(int saved);
+UNITY_STATIC void sh_vwarn(const char *fmt, va_list ap) PRINTFLIKE(1, 0);
+UNITY_STATIC int err_redirect(int fd);
+UNITY_STATIC void err_restore(int saved);
 [[noreturn]] void exit_shell(int status);
 
 /* ---- stack depth ----------------------------------------------------- */
@@ -420,12 +421,9 @@ typedef struct options {
 
 extern options opt;
 
-bool option_set_letter(int letter, bool on);
-bool option_set_name(const char *name, bool on);
-int option_is_set(const char *name);
-void options_print(bool as_commands);
-const char *option_letters(void);
-int parse_set_options(int argc, char **argv, bool *set_params);
+UNITY_STATIC int option_is_set(const char *name);
+UNITY_STATIC const char *option_letters(void);
+UNITY_STATIC int parse_set_options(int argc, char **argv, bool *set_params);
 
 /* ---- miscellany ------------------------------------------------------ */
 
@@ -436,8 +434,9 @@ extern bool in_subshell;     /* running in a forked copy of the shell */
 extern long stat_spawns;     /* processes created with spawn */
 extern long stat_forks;      /* processes created with fork */
 
-pid_t shell_pid(void);        /* $$: pid of the original shell */
-const char *shell_path(void); /* path used to re-run the shell on scripts */
+UNITY_STATIC pid_t shell_pid(void); /* $$: pid of the original shell */
+UNITY_STATIC const char *
+shell_path(void); /* path used to re-run the shell on scripts */
 
 /**
  * @brief Is `c` a decimal digit?
@@ -453,18 +452,18 @@ static inline bool is_digit(char c) {
  * @brief Buffer size that fmt_int() needs: any 64-bit number, sign and NUL.
  */
 static constexpr size_t INT_BUFSZ = 24;
-char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]);
+UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]);
 
 bool is_name(const char *s);
 size_t name_len(const char *s);
 [[nodiscard]] bool parse_long(const char *s, long *out);
 [[nodiscard]] bool write_all(int fd, const void *buf, size_t n);
-int close_err(int fd);
+UNITY_STATIC int close_err(int fd);
 [[nodiscard]] char *read_fd_all(int fd, size_t max, bool reject_over,
                                 size_t *out_len);
 [[nodiscard]] int sh_tmpfile(const char *tmpdir, const char *prefix, char *path,
                              size_t sz);
-int sh_cmp_str(const void *a, const void *b);
+UNITY_STATIC int sh_cmp_str(const void *a, const void *b);
 
 /**
  * @brief State for next_opt() while scanning a builtin's options.

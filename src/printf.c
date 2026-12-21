@@ -27,7 +27,7 @@
  * @param echo_style Which rules apply.
  * @return false if `\c` was seen: the caller prints nothing more.
  */
-bool out_escaped(output *o, const char *s, bool echo_style) {
+UNITY_STATIC bool out_escaped(output *o, const char *s, bool echo_style) {
     for (; *s; s++) {
         if (*s != '\\') {
             const char *bs = strchr(s, '\\');
@@ -322,7 +322,7 @@ static int printf_run(const char *fmt, char **args);
  *
  * @return 0, or 1 if an argument could not be converted.
  */
-int builtin_printf(int argc, char **argv) {
+UNITY_STATIC int builtin_printf(int argc, char **argv) {
     int i = 1;
     const char *var = nullptr;
     if (i < argc && argv[i][0] == '-' && argv[i][1] == 'v') {

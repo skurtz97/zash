@@ -18,6 +18,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "linkage.h"
+
 /** @brief Longest data set name. */
 static constexpr unsigned MVS_DSN_MAX = 44;
 
@@ -37,7 +39,7 @@ typedef enum mvs_charset : uint8_t {
 void mvs_from_ebcdic(char *s, size_t n);
 void mvs_to_ebcdic(char *s, size_t n);
 void mvs_name(const unsigned char *field, size_t n, char *dst);
-void mvs_put32(unsigned char *p, uint32_t v);
+MVS_STATIC void mvs_put32(unsigned char *p, uint32_t v);
 
 /**
  * @brief Called with each name a listing finds.
@@ -75,8 +77,8 @@ typedef struct csi_area {
  */
 typedef int csi_call_fn(csi_area *a, void *ctx);
 
-bool csi_filter_ok(const char *filter);
-bool mvs_dsn_ok(const char *dsn);
+MVS_STATIC bool csi_filter_ok(const char *filter);
+MVS_STATIC bool mvs_dsn_ok(const char *dsn);
 bool mvs_is_path(const char *path);
 
 /** @brief What an MVS name is, as `test` asks (sys_mvs_stat()). */
@@ -108,9 +110,10 @@ void mvs_find_name(const char *name, char type, void *arg);
 mvs_kind mvs_kind_from_csi(char type);
 
 [[nodiscard]] bool mvs_split(const char *path, mvs_parts *out);
-void csi_build(unsigned char *field, const char *filter);
-[[nodiscard]] bool csi_parse(const unsigned char *work, size_t worklen,
-                             mvs_name_fn *fn, void *arg);
+MVS_STATIC void csi_build(unsigned char *field, const char *filter);
+[[nodiscard]] MVS_STATIC bool csi_parse(const unsigned char *work,
+                                        size_t worklen, mvs_name_fn *fn,
+                                        void *arg);
 [[nodiscard]] bool csi_search(const char *filter, csi_area *a,
                               csi_call_fn *call, void *ctx, mvs_name_fn *fn,
                               void *arg, bool *truncated);

@@ -183,7 +183,7 @@ void input_pop(void) {
  * `ulimit -n` below an open descriptor.  Their unread buffer stays, so a
  * pop still works; the end of it is the end of the input.
  */
-void input_close_fds(void) {
+UNITY_STATIC void input_close_fds(void) {
     for (input_src *in = input; in; in = in->prev) {
         if (in->fd > 2) {
             close(in->fd);
@@ -285,7 +285,7 @@ int input_fill(void) {
  * @brief Give unparsed read-ahead back to a seekable stdin, so that the command
  * about to run reads from where the parser stopped.
  */
-void input_sync(void) {
+UNITY_STATIC void input_sync(void) {
     input_src *in = input;
     if (in->seekable && in->p < in->end &&
         lseek(in->fd, -(off_t)(in->end - in->p), SEEK_CUR) != (off_t)-1)
@@ -295,7 +295,7 @@ void input_sync(void) {
 /**
  * @brief After an error at the prompt, drop the rest of the typed line.
  */
-void input_discard_line(void) {
+UNITY_STATIC void input_discard_line(void) {
     if (input->tty)
         input->p = input->end;
 }
@@ -306,7 +306,7 @@ void input_discard_line(void) {
  * Used to spot the last command of `sh -c`, which may replace the shell
  * with exec.
  */
-bool input_at_end(void) {
+UNITY_STATIC bool input_at_end(void) {
     for (const input_src *in = input; in; in = in->prev) {
         if (in->fd >= 0)
             return false;

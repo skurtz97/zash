@@ -211,7 +211,7 @@ static uint32_t be32(const unsigned char *p) {
 }
 
 /** @brief Store a big-endian fullword. */
-void mvs_put32(unsigned char *p, uint32_t v) {
+MVS_STATIC void mvs_put32(unsigned char *p, uint32_t v) {
     p[0] = (unsigned char)(v >> 24);
     p[1] = (unsigned char)(v >> 16);
     p[2] = (unsigned char)(v >> 8);
@@ -296,7 +296,7 @@ static constexpr unsigned char EB_Y = 0xe8; /* EBCDIC 'Y' */
  * means.  Checking here means a typo costs nothing and a hostile
  * prompt line cannot reach the catalog with anything odd.
  */
-bool csi_filter_ok(const char *filter) {
+MVS_STATIC bool csi_filter_ok(const char *filter) {
     size_t len = strlen(filter);
     if (len == 0 || len > MVS_DSN_MAX)
         return false;
@@ -335,7 +335,7 @@ bool csi_filter_ok(const char *filter) {
 /**
  * @brief Is this a valid data set name (no wildcards)?
  */
-bool mvs_dsn_ok(const char *dsn) {
+MVS_STATIC bool mvs_dsn_ok(const char *dsn) {
     return !strpbrk(dsn, "%*") && csi_filter_ok(dsn);
 }
 
@@ -428,7 +428,7 @@ bool mvs_split(const char *path, mvs_parts *out) {
  * @param field  CSI_FIELD_LEN bytes.
  * @param filter A key that passed csi_filter_ok().
  */
-void csi_build(unsigned char *field, const char *filter) {
+MVS_STATIC void csi_build(unsigned char *field, const char *filter) {
     memset(field, EB_BLANK, CSI_FIELD_LEN);
     size_t len = strlen(filter);
     memcpy(field + CSIFILTK, filter, len);
@@ -472,8 +472,8 @@ void csi_build(unsigned char *field, const char *filter) {
  * @param arg     Passed to `fn`.
  * @return false if the area is malformed (decoding stops there).
  */
-bool csi_parse(const unsigned char *work, size_t worklen, mvs_name_fn *fn,
-               void *arg) {
+MVS_STATIC bool csi_parse(const unsigned char *work, size_t worklen,
+                          mvs_name_fn *fn, void *arg) {
     if (worklen < CSI_FIRST)
         return false;
     size_t used = be32(work + CSIUSDLN);

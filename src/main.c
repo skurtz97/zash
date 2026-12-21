@@ -109,7 +109,7 @@ static void option_changed(const bool *value, bool on) {
  * @brief Set or clear an option by its letter.
  * @return false if there is no such option.
  */
-bool option_set_letter(int letter, bool on) {
+static bool option_set_letter(int letter, bool on) {
     if (startup && letter == 'c') {
         opt_command = on;
         return true;
@@ -136,7 +136,7 @@ bool option_set_letter(int letter, bool on) {
  * @brief Set or clear an option by its `-o` name.
  * @return false if there is no such option.
  */
-bool option_set_name(const char *name, bool on) {
+static bool option_set_name(const char *name, bool on) {
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
         if (streq(option_table[i].name, name) &&
             (startup || !option_table[i].startup_only)) {
@@ -153,7 +153,7 @@ bool option_set_name(const char *name, bool on) {
  * @param name The option's long name.
  * @return 1 if it is on, 0 if off, -1 if there is no such option.
  */
-int option_is_set(const char *name) {
+UNITY_STATIC int option_is_set(const char *name) {
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
         if (streq(option_table[i].name, name))
             return *option_table[i].value;
@@ -165,7 +165,7 @@ int option_is_set(const char *name) {
  * @brief Print every option (`set -o`), or as commands that restore them
  * (`set +o`).
  */
-void options_print(bool as_commands) {
+static void options_print(bool as_commands) {
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
         if (as_commands && option_table[i].startup_only)
             continue;
@@ -182,7 +182,7 @@ void options_print(bool as_commands) {
 /**
  * @brief The value of `$-`.
  */
-const char *option_letters(void) {
+UNITY_STATIC const char *option_letters(void) {
     static char buf[ARRAY_LEN(option_table) + 1];
     size_t n = 0;
     for (size_t i = 0; i < ARRAY_LEN(option_table); i++) {
@@ -201,7 +201,7 @@ const char *option_letters(void) {
  *                   meant to replace the positional parameters.
  * @return Index of the first operand.
  */
-int parse_set_options(int argc, char **argv, bool *set_params) {
+UNITY_STATIC int parse_set_options(int argc, char **argv, bool *set_params) {
     int i = 1;
     for (; i < argc; i++) {
         const char *a = argv[i];
@@ -244,7 +244,7 @@ int parse_set_options(int argc, char **argv, bool *set_params) {
 /**
  * @brief `$$`: process ID of the original shell, also in subshells.
  */
-pid_t shell_pid(void) {
+UNITY_STATIC pid_t shell_pid(void) {
     static pid_t pid;
     if (!pid)
         pid = getpid();
@@ -256,7 +256,7 @@ pid_t shell_pid(void) {
  *
  * Worked out the first time it is needed.
  */
-const char *shell_path(void) {
+UNITY_STATIC const char *shell_path(void) {
     static const char *path;
     if (path)
         return path;

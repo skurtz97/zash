@@ -1097,7 +1097,7 @@ static NOINLINE void cache_compile(acache *e) {
  * @param expr The expression text, already expanded.
  * @return Its value.  A syntax error or division by zero raises EXC_ERROR.
  */
-intmax_t arith_eval(const char *expr) {
+UNITY_STATIC intmax_t arith_eval(const char *expr) {
     size_t len = 0; /* strnlen() is POSIX.1-2008, which z/OS does not claim */
     while (len <= acache_text_max && expr[len])
         len++;

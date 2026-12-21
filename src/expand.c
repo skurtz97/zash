@@ -1025,7 +1025,7 @@ static bool is_decl_name(const word *w) {
  *                declaration utility (is_decl_name()); not a `for` list.
  * @return A nullptr-terminated vector in scratch memory.
  */
-char **expand_words(const word *list, int *argc, bool command) {
+UNITY_STATIC char **expand_words(const word *list, int *argc, bool command) {
     expansion x = {.mode = X_FIELDS};
     sb_init(&x.text, &scratch);
     sb_init(&x.mask, &scratch);
@@ -1059,7 +1059,7 @@ char **expand_words(const word *list, int *argc, bool command) {
  * @param flags XS_TILDE to expand a leading `~`.
  * @return The string, in scratch memory.
  */
-char *expand_string(const wpart *parts, unsigned flags) {
+UNITY_STATIC char *expand_string(const wpart *parts, unsigned flags) {
     expansion x = {.mode = X_SINGLE};
     sb_init(&x.text, &scratch);
     if (flags & XS_TILDE)
@@ -1073,7 +1073,7 @@ char *expand_string(const wpart *parts, unsigned flags) {
  * @brief Expand word parts to a pattern for pat_match(): characters that were
  * quoted are backslash-escaped so that they match literally.
  */
-char *expand_pattern(const wpart *parts) {
+UNITY_STATIC char *expand_pattern(const wpart *parts) {
     expansion x = {.mode = X_PATTERN};
     sb_init(&x.text, &scratch);
     /* `${v#~}` and `case $d in ~/x)`: a tilde-prefix is expanded, and
@@ -1085,7 +1085,7 @@ char *expand_pattern(const wpart *parts) {
 /**
  * @brief Expand an assignment word to `name=value`.
  */
-char *expand_assign(const word *w) {
+UNITY_STATIC char *expand_assign(const word *w) {
     expansion x = {.mode = X_SINGLE};
     sb_init(&x.text, &scratch);
     const wpart *p = w->parts;

@@ -3,9 +3,9 @@
  * @brief The built-in line editor.
  *
  * A small emacs-style editor with bash's default key bindings.  It needs
- * nothing but a terminal that understands a handful of ANSI control sequences (carriage
- * return, "erase to end of line", "cursor right N", "clear screen"), so it has
- * no terminfo or curses dependency, which matters on z/OS.
+ * nothing but a terminal that understands a handful of ANSI control sequences
+ * (carriage return, "erase to end of line", "cursor right N", "clear screen"),
+ * so it has no terminfo or curses dependency, which matters on z/OS.
  *
  * ## Display
  *
@@ -101,7 +101,7 @@ static void ob_flush(void);
  * @brief Can lines be edited on this terminal?
  * @return true if stdin and stderr are terminals and TERM is not "dumb".
  */
-bool edit_usable(void) {
+UNITY_STATIC bool edit_usable(void) {
     const char *term = var_get("TERM");
     if (!term || !*term || streq(term, "dumb") || streq(term, "emacs"))
         return false;
@@ -537,7 +537,7 @@ static int bind_keys(const char *s, size_t len, char *out, size_t *outlen) {
     return 0;
 }
 
-int edit_bind(const char *spec) {
+UNITY_STATIC int edit_bind(const char *spec) {
     const char *eq = strchr(spec, '=');
     if (eq == nullptr) {
         sh_warn("bind: %s: expected keys=action", spec);
@@ -577,7 +577,7 @@ int edit_bind(const char *spec) {
     return 0;
 }
 
-void edit_bind_list(void) {
+UNITY_STATIC void edit_bind_list(void) {
     for (size_t i = 0; i < ARRAY_LEN(bind_actions); i++)
         out_printf(&out1, "%s\n", bind_actions[i].name);
 }
@@ -1235,7 +1235,7 @@ static bool edit_key(int k) {
  * @return The line, NUL-terminated and without a newline, valid until the
  *         next call. nullptr at end of input (`^D` on an empty line).
  */
-char *edit_readline(const char *prompt, size_t *len) {
+UNITY_STATIC char *edit_readline(const char *prompt, size_t *len) {
     const char *last = strrchr(prompt, '\n');
     if (last) {
         ob_put(prompt, (size_t)(last - prompt) + 1);

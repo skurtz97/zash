@@ -44,13 +44,14 @@ typedef struct spawn_req {
 } spawn_req;
 
 /* Create a process running `path`.  Returns its pid, or -1 with errno. */
-[[nodiscard]] pid_t sys_spawn(const spawn_req *rq);
-bool sys_spawn_gives_tty(void);
+[[nodiscard]] UNITY_STATIC pid_t sys_spawn(const spawn_req *rq);
+UNITY_STATIC bool sys_spawn_gives_tty(void);
 
 /* Like pipe(), dup-above-min and open(), with close-on-exec set. */
-[[nodiscard]] int sys_pipe(int fd[2]);
-[[nodiscard]] int sys_dupfd(int fd, int min);
-[[nodiscard]] int sys_open(const char *path, int flags, mode_t mode);
+[[nodiscard]] UNITY_STATIC int sys_pipe(int fd[2]);
+[[nodiscard]] UNITY_STATIC int sys_dupfd(int fd, int min);
+[[nodiscard]] UNITY_STATIC int sys_open(const char *path, int flags,
+                                        mode_t mode);
 
 /* Returns the mask of descriptors 0..SYS_NFD-1 open at startup. */
 unsigned sys_init(void);
@@ -66,19 +67,19 @@ unsigned sys_init(void);
  * the first call, which main() makes first, so it stays true after the
  * shell has dropped those privileges.
  */
-bool sys_setid(void);
+UNITY_STATIC bool sys_setid(void);
 
 /**
  * @brief Give up any capabilities the shell holds (Linux; elsewhere a no-op).
  * @return false if some are still held afterwards.
  */
-[[nodiscard]] bool sys_drop_caps(void);
+[[nodiscard]] UNITY_STATIC bool sys_drop_caps(void);
 
 /* How much stack the shell may count on, in bytes; 0 if nothing bounds it. */
 size_t sys_stack_size(void);
 
 /* Description of a signal, as strsignal() (which z/OS lacks). */
-const char *sys_strsignal(int sig);
+UNITY_STATIC const char *sys_strsignal(int sig);
 
 /**
  * @brief 1 when built for z/OS (file tags, MVS services), else 0.
@@ -130,17 +131,17 @@ typedef enum tag_stream : uint8_t { TAG_IN, TAG_OUT, TAG_ERR } tag_stream;
  */
 extern tag_mode tag_redir[3];
 
-tag_mode tag_value(const char *v);
+MVS_STATIC tag_mode tag_value(const char *v);
 
-void sys_redir_tag(int fd, const char *path, tag_stream stream, tag_mode mode,
-                   bool created);
-void sys_fifo_tag(const char *path);
-bool sys_autocvt_on(void);
-void sys_pipe_writer(int rd, int wr, const char *path);
-void sys_dsn_codeset(const char *value);
-int sys_dsn_ccsid(void);
-void sys_dsn_stdin(int fd);
-void sys_tmp_tag(int fd);
+MVS_STATIC void sys_redir_tag(int fd, const char *path, tag_stream stream,
+                              tag_mode mode, bool created);
+MVS_STATIC void sys_fifo_tag(const char *path);
+MVS_STATIC bool sys_autocvt_on(void);
+MVS_STATIC void sys_pipe_writer(int rd, int wr, const char *path);
+MVS_STATIC void sys_dsn_codeset(const char *value);
+MVS_STATIC int sys_dsn_ccsid(void);
+MVS_STATIC void sys_dsn_stdin(int fd);
+MVS_STATIC void sys_tmp_tag(int fd);
 void sys_input_cvt(int fd);
 
 /**
@@ -152,8 +153,8 @@ typedef struct sys_tag {
     char codeset[32]; /**< name of the CCSID, or "" */
 } sys_tag;
 
-[[nodiscard]] int sys_tag_get(const char *path, sys_tag *tag);
-[[nodiscard]] int sys_tag_get_fd(int fd, sys_tag *tag);
+[[nodiscard]] MVS_STATIC int sys_tag_get(const char *path, sys_tag *tag);
+[[nodiscard]] MVS_STATIC int sys_tag_get_fd(int fd, sys_tag *tag);
 [[nodiscard]] int sys_tag_set(const char *path, const char *codeset, int text);
 
 /* ---- MVS services (z/OS) --------------------------------------------- */
@@ -193,24 +194,29 @@ typedef enum sys_info_kind : uint8_t {
 #undef SI_ENUM
 } sys_info_kind;
 
-const char *sys_info(sys_info_kind kind);
+MVS_STATIC const char *sys_info(sys_info_kind kind);
 
-bool sys_has_catalog(void);
-[[nodiscard]] bool sys_catalog_list(const char *filter, mvs_name_fn *fn,
-                                    void *arg, bool *truncated);
-[[nodiscard]] bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg);
-[[nodiscard]] bool sys_dd_names(mvs_name_fn *fn, void *arg);
-[[nodiscard]] int sys_dd_info(const char *ddname, char *out, size_t outsz);
-[[nodiscard]] int sys_dynalloc(const char *request, char *msg, size_t msglen);
+MVS_STATIC bool sys_has_catalog(void);
+[[nodiscard]] MVS_STATIC bool sys_catalog_list(const char *filter,
+                                               mvs_name_fn *fn, void *arg,
+                                               bool *truncated);
+[[nodiscard]] MVS_STATIC bool sys_pds_members(const char *dsn, mvs_name_fn *fn,
+                                              void *arg);
+[[nodiscard]] MVS_STATIC bool sys_dd_names(mvs_name_fn *fn, void *arg);
+[[nodiscard]] MVS_STATIC int sys_dd_info(const char *ddname, char *out,
+                                         size_t outsz);
+[[nodiscard]] MVS_STATIC int sys_dynalloc(const char *request, char *msg,
+                                          size_t msglen);
 
-bool sys_is_mvs_path(const char *path);
-mvs_kind sys_mvs_stat(const char *path, bool want_kind);
-bool sys_mvs_access(const char *path, char op);
-[[nodiscard]] int sys_mvs_open_in(const char *path, const char *tmpdir);
-[[nodiscard]] int sys_mvs_open_out(const char *path, bool append,
-                                   bool noclobber, const char *tmpdir,
-                                   void **out);
-int sys_mvs_out_fd(const void *out);
-[[nodiscard]] bool sys_mvs_close_out(void *out, bool commit);
+MVS_STATIC bool sys_is_mvs_path(const char *path);
+MVS_STATIC mvs_kind sys_mvs_stat(const char *path, bool want_kind);
+MVS_STATIC bool sys_mvs_access(const char *path, char op);
+[[nodiscard]] MVS_STATIC int sys_mvs_open_in(const char *path,
+                                             const char *tmpdir);
+[[nodiscard]] MVS_STATIC int sys_mvs_open_out(const char *path, bool append,
+                                              bool noclobber,
+                                              const char *tmpdir, void **out);
+MVS_STATIC int sys_mvs_out_fd(const void *out);
+[[nodiscard]] MVS_STATIC bool sys_mvs_close_out(void *out, bool commit);
 
 #endif

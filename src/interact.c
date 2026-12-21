@@ -28,7 +28,7 @@
  * @brief Width of the terminal.
  * @return Columns, or 80 if the terminal will not say.
  */
-size_t term_cols(void) {
+UNITY_STATIC size_t term_cols(void) {
 #ifdef TIOCGWINSZ
     struct winsize ws;
     if (ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
@@ -43,7 +43,7 @@ size_t term_cols(void) {
  * @brief Height of the terminal.
  * @return Rows, or 24 if the terminal will not say.
  */
-size_t term_rows(void) {
+UNITY_STATIC size_t term_rows(void) {
 #ifdef TIOCGWINSZ
     struct winsize ws;
     if (ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0)
@@ -103,7 +103,7 @@ static bool esc_final(char c) {
  * @param s Text starting with CH_ESC.
  * @return Number of bytes in the sequence, at least 1.
  */
-size_t esc_seq_len(const char *s) {
+UNITY_STATIC size_t esc_seq_len(const char *s) {
     size_t i = 1;
     if (!s[i])
         return i;
@@ -284,7 +284,7 @@ static const char *prompt_text(int which) {
  * @param escapes Process prompt backslash escapes first.
  * @return The expansion, in scratch memory, or `raw` on error.
  */
-const char *expand_quietly(const char *raw, bool escapes) {
+UNITY_STATIC const char *expand_quietly(const char *raw, bool escapes) {
     alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
     jmploc jl;
     jmploc *prev = exc_handler;
@@ -450,7 +450,7 @@ bool interact_read(input_src *in) {
  *
  * @return true if the shell should print a new prompt instead of exiting.
  */
-bool interact_refuse_eof(void) {
+UNITY_STATIC bool interact_refuse_eof(void) {
     static bool warned;
     if (opt.ignoreeof) {
         sh_warn("use \"exit\" to leave the shell");
@@ -469,13 +469,13 @@ bool interact_refuse_eof(void) {
  *
  * History is loaded later, by main(), once the profiles and ENV have run.
  */
-void interact_init(void) {
+UNITY_STATIC void interact_init(void) {
     if (!opt.vi)
         opt.emacs = true;
 }
 
 /** @brief Leave the interactive layer: save the history. */
-void interact_exit(void) {
+UNITY_STATIC void interact_exit(void) {
     complete_cache_clear();
     if (opt.interactive)
         hist_save();

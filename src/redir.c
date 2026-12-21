@@ -263,7 +263,7 @@ static void mvs_outs_add(mvs_outs *o, void *handle, int max) {
  * @brief Write the staged data sets, or give them up, and empty the list.
  * @return false if one could not be written (a message has been printed).
  */
-bool mvs_outs_finish(mvs_outs *o, bool commit) {
+UNITY_STATIC bool mvs_outs_finish(mvs_outs *o, bool commit) {
     bool ok = true;
     if (SYS_MVS) {
         for (int i = 0; i < o->n; i++)
@@ -282,7 +282,7 @@ int redir_interrupted;
  *
  * Reading it clears the record.
  */
-int redir_fail_status(void) {
+UNITY_STATIC int redir_fail_status(void) {
     int sig = redir_interrupted;
     redir_interrupted = 0;
     return sig ? 128 + sig : 2;
@@ -456,7 +456,7 @@ static bool redir_pop_ex(bool keep, bool commit);
  * @param sv   Caller-provided save set.
  * @return false if a redirection failed (a message has been printed).
  */
-bool redir_push(const redir *list, redirsave *sv) {
+UNITY_STATIC bool redir_push(const redir *list, redirsave *sv) {
     /* A command substitution without a fork collects in memory, not on
      * descriptor 1, so moving 1 needs the real subshell, and so does
      * copying it: `f 2>&1` must send f's errors where its output goes.  A
@@ -524,7 +524,7 @@ fail:
  * @param fd  Descriptor to replace.
  * @param src Descriptor to put there. It is consumed (closed).
  */
-void redir_push_fd(redirsave *sv, int fd, int src) {
+UNITY_STATIC void redir_push_fd(redirsave *sv, int fd, int src) {
     if (fd == read_ahead_fd)
         read_sync();
     begin_save(sv, 1);
@@ -590,7 +590,7 @@ static bool redir_pop_ex(bool keep, bool commit) {
  *             only discard the saved copies.
  * @return false if a staged MVS output could not be written.
  */
-bool redir_pop(bool keep) {
+UNITY_STATIC bool redir_pop(bool keep) {
     return redir_pop_ex(keep, true);
 }
 
@@ -603,7 +603,7 @@ bool redir_pop(bool keep) {
  * substitution's pipe outlived the `>&-`.  The redirections stay as they
  * are when the set is popped.
  */
-void redir_forget_saved(void) {
+UNITY_STATIC void redir_forget_saved(void) {
     redirsave *sv = redir_top;
     for (int i = 0; i < sv->n; i++) {
         if (sv->e[i].copy >= 0)
@@ -628,7 +628,7 @@ void redir_unwind(redirsave *to) {
  * @param in  Descriptor for the child's stdin, or -1.
  * @param out Descriptor for the child's stdout, or -1.
  */
-void plan_init(fdplan *p, int in, int out) {
+UNITY_STATIC void plan_init(fdplan *p, int in, int out) {
     for (int i = 0; i < SYS_NFD; i++)
         p->map[i] = i;
     if (in >= 0)
@@ -705,7 +705,7 @@ static bool plan_one(fdplan *p, const redir *r, int max) {
  * @param list The redirections.
  * @return false if a redirection failed (a message has been printed).
  */
-bool plan_redirs(fdplan *p, const redir *list) {
+UNITY_STATIC bool plan_redirs(fdplan *p, const redir *list) {
     int max = count_redirs(list);
     if (!max)
         return true;
@@ -730,14 +730,14 @@ bool plan_redirs(fdplan *p, const redir *list) {
  * @brief Where a plan sends the command's standard error, for err_redirect().
  * @return A descriptor, or #OUT_NULL when it is closed.
  */
-int plan_errfd(const fdplan *p) {
+UNITY_STATIC int plan_errfd(const fdplan *p) {
     return p->map[2] == FD_CLOSED ? OUT_NULL : p->map[2];
 }
 
 /**
  * @brief Close the descriptors that were opened for a plan.
  */
-void plan_close(fdplan *p) {
+UNITY_STATIC void plan_close(fdplan *p) {
     for (int i = 0; i < p->ntemps; i++)
         close(p->temps[i]);
     p->ntemps = 0;
@@ -747,7 +747,7 @@ void plan_close(fdplan *p) {
  * @brief Commit or abort any staged MVS output redirections in a plan.
  * @return false if committing to an MVS target failed.
  */
-bool plan_finish(fdplan *p, bool commit) {
+UNITY_STATIC bool plan_finish(fdplan *p, bool commit) {
     return mvs_outs_finish(&p->outs, commit);
 }
 
@@ -757,7 +757,7 @@ bool plan_finish(fdplan *p, bool commit) {
  * Used only immediately before exec() replaces the shell, so nothing is
  * saved.
  */
-void plan_apply(fdplan *p) {
+UNITY_STATIC void plan_apply(fdplan *p) {
     read_sync(); /* while its descriptor is still where it was */
     /* Move every source out of the 0..9 range so no dup2 below can
      * overwrite a descriptor that is still needed. */

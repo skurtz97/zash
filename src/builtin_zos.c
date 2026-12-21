@@ -23,7 +23,7 @@
  *
  * In either case, as /bin/sh takes it: zopen's set-up exports `txt`.
  */
-tag_mode tag_value(const char *v) {
+MVS_STATIC tag_mode tag_value(const char *v) {
     if (v && !strcasecmp(v, "TXT"))
         return TAG_TXT;
     if (v && !strcasecmp(v, "BIN"))
@@ -110,7 +110,7 @@ static int tag_print(const char *path) {
  *
  * @return 0, 1 if any file failed, 2 for wrong usage.
  */
-int builtin_tag(int argc, char **argv) {
+MVS_STATIC int builtin_tag(int argc, char **argv) {
     char mode = 'p';
     bool quiet = false;
     int fd_arg = -1;
@@ -254,7 +254,7 @@ static int dynalloc(const char *verb, const char *extra_dd, int argc,
  * `alloc -q DDNAME` (quiet check whether DDNAME is allocated), or
  * `alloc -p DDNAME` (print the backing data set or UNIX path).
  */
-int builtin_alloc(int argc, char **argv) {
+MVS_STATIC int builtin_alloc(int argc, char **argv) {
     if (argc >= 2 && (streq(argv[1], "-q") || streq(argv[1], "-p"))) {
         bool print = argv[1][1] == 'p';
         if (argc != 3) {
@@ -308,7 +308,7 @@ int builtin_alloc(int argc, char **argv) {
  * apart: what to free is always given in one, and a DD name has none.
  * @return 0, 1 if a DD could not be freed, or 2 for no arguments.
  */
-int builtin_free(int argc, char **argv) {
+MVS_STATIC int builtin_free(int argc, char **argv) {
     if (argc < 2) {
         sh_warn("usage: free ddname... | keyword...  (BPXWDYN syntax, e.g. "
                 "free dd(in))");
@@ -363,7 +363,7 @@ static void free_dd_list(char (*dds)[9], int count) {
  * Usage:
  *   withdd DD=DSN[:shr|old|mod|new] [DD=dummy | DD=path:/p ...] -- cmd [args]
  */
-int builtin_withdd(int argc, char **argv) {
+MVS_STATIC int builtin_withdd(int argc, char **argv) {
     static constexpr int WITHDD_MAX = 16;
     int sep = 0;
     for (int i = 1; i < argc; i++) {
@@ -481,7 +481,7 @@ static int check_steplib_str(const char *val) {
  *   steplib -c                   verify datasets in $STEPLIB are cataloged
  *   steplib VALUE -- cmd [args]  run cmd with scoped STEPLIB=VALUE
  */
-int builtin_steplib(int argc, char **argv) {
+MVS_STATIC int builtin_steplib(int argc, char **argv) {
     if (argc == 1) {
         const char *cur = var_get("STEPLIB");
         out_printf(&out1, "%s\n", cur ? cur : "(unset)");

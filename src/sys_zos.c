@@ -55,7 +55,7 @@
  * @return Static text. For an unlisted signal, a buffer overwritten by the
  *         next such call.
  */
-const char *sys_strsignal(int sig) {
+UNITY_STATIC const char *sys_strsignal(int sig) {
     static const struct {
         int sig;
         const char *text;
@@ -103,7 +103,7 @@ const char *sys_strsignal(int sig) {
  * @param rq What to run and how to set it up.
  * @return The child's pid, or -1 with errno set.
  */
-pid_t sys_spawn(const spawn_req *rq) {
+UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
     int fd_map[SYS_NFD + 16];
     int dups[SYS_NFD];
     int ndups = 0;
@@ -194,7 +194,7 @@ pid_t sys_spawn(const spawn_req *rq) {
 /**
  * @brief Can sys_spawn() hand the terminal to the child's process group?
  */
-bool sys_spawn_gives_tty(void) {
+UNITY_STATIC bool sys_spawn_gives_tty(void) {
     return true;
 }
 
@@ -455,8 +455,8 @@ static void tag_settle(int fd, const struct stat *st) {
  * @param mode    Value of that stream's `_TAG_REDIR_*` variable.
  * @param created The redirection creates or truncates (`>`, `>|`, `>>`).
  */
-void sys_redir_tag(int fd, const char *path, tag_stream stream, tag_mode mode,
-                   bool created) {
+MVS_STATIC void sys_redir_tag(int fd, const char *path, tag_stream stream,
+                              tag_mode mode, bool created) {
     struct stat st;
     if (stream == TAG_IN) {
         input_tag(fd, mode);
@@ -499,7 +499,7 @@ void sys_redir_tag(int fd, const char *path, tag_stream stream, tag_mode mode,
  *
  * Costs a stat() for each redirection that is not to a device.
  */
-void sys_fifo_tag(const char *path) {
+MVS_STATIC void sys_fifo_tag(const char *path) {
     struct stat st;
     if (!opt.pipetag || STR_PREFIX(path, "/dev/") || stat(path, &st) < 0 ||
         !S_ISFIFO(st.st_mode) || st.st_tag.ft_ccsid)
@@ -518,7 +518,7 @@ void sys_fifo_tag(const char *path) {
  * sys_init() switches it on where neither the system nor `_BPXK_AUTOCVT`
  * has.
  */
-bool sys_autocvt_on(void) {
+MVS_STATIC bool sys_autocvt_on(void) {
     return __ae_autoconvert_state(_CVTSTATE_QUERY) == _CVTSTATE_ON;
 }
 
@@ -564,7 +564,7 @@ static void pipe_tag(int fd[2]) {
  * @param wr   Write end.
  * @param path The program's path.
  */
-void sys_pipe_writer(int rd, int wr, const char *path) {
+MVS_STATIC void sys_pipe_writer(int rd, int wr, const char *path) {
     static const char *const dirs[] = {"/bin/", "/usr/bin/", "/usr/sbin/"};
     if (tag_redir[TAG_OUT] != TAG_UNSET || !opt.pipetag || !path)
         return;
@@ -583,7 +583,7 @@ void sys_pipe_writer(int rd, int wr, const char *path) {
  * edit.  zash writes it, so it is ISO8859-1, and conversion is on for the
  * EBCDIC programs that share the descriptor.
  */
-void sys_tmp_tag(int fd) {
+MVS_STATIC void sys_tmp_tag(int fd) {
     tag_text(fd, CCSID_LATIN1);
     cvt_on(fd, 0, CCSID_LATIN1);
 }
@@ -636,7 +636,7 @@ static void tag_from_stat(const struct stat *st, sys_tag *tag) {
  * @param tag  Receives the CCSID, text flag and code set name.
  * @return 0, or -1 with errno set.
  */
-int sys_tag_get(const char *path, sys_tag *tag) {
+MVS_STATIC int sys_tag_get(const char *path, sys_tag *tag) {
     struct stat st;
     if (stat(path, &st) < 0)
         return -1;
@@ -650,7 +650,7 @@ int sys_tag_get(const char *path, sys_tag *tag) {
  * @param tag Receives the CCSID, text flag and code set name.
  * @return 0, or -1 with errno set.
  */
-int sys_tag_get_fd(int fd, sys_tag *tag) {
+MVS_STATIC int sys_tag_get_fd(int fd, sys_tag *tag) {
     struct stat st;
     if (fstat(fd, &st) < 0)
         return -1;
@@ -768,7 +768,7 @@ static const optn_cache *optn_get(void) {
  * @param kind Which fact.
  * @return A string in static storage (overwritten by the next call).
  */
-const char *sys_info(sys_info_kind kind) {
+MVS_STATIC const char *sys_info(sys_info_kind kind) {
     static char buf[32];
     const unsigned char *cvt = ptr31(0x10);
     const unsigned char *ascb = ptr31(0x224);
@@ -1031,7 +1031,7 @@ static int csi_call(csi_area *a, void *ctx) {
 /**
  * @brief Is there a catalog to complete data set names from?  Always.
  */
-bool sys_has_catalog(void) {
+MVS_STATIC bool sys_has_catalog(void) {
     return true;
 }
 
@@ -1051,8 +1051,8 @@ bool sys_has_catalog(void) {
 static bool csi_run(const char *filter, mvs_name_fn *fn, void *arg,
                     bool *truncated);
 
-bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
-                      bool *truncated) {
+MVS_STATIC bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
+                                 bool *truncated) {
     if (truncated)
         *truncated = false;
     if (csi_dead || csi_in_flight)
@@ -1121,7 +1121,7 @@ static bool csi_run(const char *filter, mvs_name_fn *fn, void *arg,
  * @param arg Passed to `fn`.
  * @return false if the directory could not be read or was malformed.
  */
-bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
+MVS_STATIC bool sys_pds_members(const char *dsn, mvs_name_fn *fn, void *arg) {
     char path[64];
     if (strlen(dsn) > MVS_DSN_MAX)
         return false;
@@ -1147,7 +1147,7 @@ static constexpr size_t TIOT_MAX = 65536;
  * TCB from PSATOLD (X'21C'), TIOT from TCBTIO (TCB + X'0C'), entries
  * from TIOT + 24, decoded by tiot_parse() (verified on z/OS 3.1).
  */
-bool sys_dd_names(mvs_name_fn *fn, void *arg) {
+MVS_STATIC bool sys_dd_names(mvs_name_fn *fn, void *arg) {
     const unsigned char *tcb = ptr31(0x21c);
     const unsigned char *tiot = tcb ? ptr31((uintptr_t)(tcb + 0xc)) : nullptr;
     if (!tiot)
@@ -1175,7 +1175,7 @@ static bool bpx_dead;   /**< LOAD failed */
  * @return BPXWDYN's return code (0 is success), or -1 if it could not be
  *         called.
  */
-int sys_dynalloc(const char *request, char *msg, size_t msglen) {
+MVS_STATIC int sys_dynalloc(const char *request, char *msg, size_t msglen) {
     static constexpr unsigned char bpxwdy2_name[8] = {
         0xC2, 0xD7, 0xE7, 0xE6, 0xC4, 0xE8, 0xF2, 0x40, /* "BPXWDY2 " */
     };
@@ -1240,7 +1240,7 @@ static struct {
 /**
  * @brief The variable has changed.  The tables are built at the next use.
  */
-void sys_dsn_codeset(const char *value) {
+MVS_STATIC void sys_dsn_codeset(const char *value) {
     dsn_code.ccsid = 0;
     int n =
         snprintf(dsn_code.name, sizeof dsn_code.name, "%s", value ? value : "");
@@ -1274,7 +1274,7 @@ static bool dsn_table(unsigned char tbl[256], const char *to, const char *from,
  * @return 0 if `ZASH_DSN_CODESET` is unset, -1 (with a message) if it does
  *         not name a single-byte EBCDIC code set.
  */
-int sys_dsn_ccsid(void) {
+MVS_STATIC int sys_dsn_ccsid(void) {
     if (!dsn_code.name[0] || dsn_code.ccsid > 0)
         return dsn_code.ccsid;
     char name[_CSNAME_LEN_MAX + 1];
@@ -1308,7 +1308,7 @@ int sys_dsn_ccsid(void) {
  *
  * @param fd The standard input of a program about to be started.
  */
-void sys_dsn_stdin(int fd) {
+MVS_STATIC void sys_dsn_stdin(int fd) {
     struct stat st;
     if (dsn_code.ccsid <= 0 || fstat(fd, &st) < 0)
         return;
@@ -1376,7 +1376,7 @@ static bool mvs_path_plausible(const char *path) {
     return dlen >= 1 && dlen <= 8;
 }
 
-bool sys_is_mvs_path(const char *path) {
+MVS_STATIC bool sys_is_mvs_path(const char *path) {
     return mvs_is_path(path);
 }
 
@@ -1401,7 +1401,7 @@ bool sys_is_mvs_path(const char *path) {
  * @return The kind, MVSK_EXISTS when only existence was asked for (or
  *         fldata() failed), or MVSK_NONE.
  */
-mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
+MVS_STATIC mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
     mvs_parts mp;
     if (!mvs_split(path, &mp))
         return MVSK_NONE;
@@ -1458,7 +1458,7 @@ mvs_kind sys_mvs_stat(const char *path, bool want_kind) {
  * @param outsz  Size of `out`.
  * @return 0 on success, -1 if the DD is not allocated or cannot be queried.
  */
-int sys_dd_info(const char *ddname, char *out, size_t outsz) {
+MVS_STATIC int sys_dd_info(const char *ddname, char *out, size_t outsz) {
     char path[20];
     int n = snprintf(path, sizeof path, "//DD:%s", ddname);
     if (n <= 0 || (size_t)n >= sizeof path)
@@ -1485,7 +1485,7 @@ int sys_dd_info(const char *ddname, char *out, size_t outsz) {
 /**
  * @brief Evaluate `-s`, `-r`, or `-w` on an MVS path.
  */
-bool sys_mvs_access(const char *path, char op) {
+MVS_STATIC bool sys_mvs_access(const char *path, char op) {
     mvs_parts mp;
     if (!mvs_split(path, &mp))
         return false;
@@ -1607,7 +1607,7 @@ static bool mvs_stream_info(FILE *f, bool *is_vsam, size_t *maxrec) {
  * newline-terminated line.  The data set is closed before returning so its
  * SHR ENQ is never held across a command.
  */
-int sys_mvs_open_in(const char *path, const char *tmpdir) {
+MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
     if (sys_dsn_ccsid() < 0) {
         errno = EINVAL;
         return -1;
@@ -1700,8 +1700,8 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
  * The command writes to a normal POSIX descriptor; sys_mvs_close_out()
  * streams the staged bytes to `fopen(path, ...)` once the command finishes.
  */
-int sys_mvs_open_out(const char *path, bool append, bool noclobber,
-                     const char *tmpdir, void **out) {
+MVS_STATIC int sys_mvs_open_out(const char *path, bool append, bool noclobber,
+                                const char *tmpdir, void **out) {
     *out = nullptr;
     if (sys_dsn_ccsid() < 0 || !mvs_path_plausible(path)) {
         errno = EINVAL;
@@ -1743,7 +1743,7 @@ int sys_mvs_open_out(const char *path, bool append, bool noclobber,
 /**
  * @brief Staging descriptor owned by an MVS output handle.
  */
-int sys_mvs_out_fd(const void *out) {
+MVS_STATIC int sys_mvs_out_fd(const void *out) {
     return out ? ((const mvs_out_handle *)out)->fd : -1;
 }
 
@@ -1858,7 +1858,7 @@ quit:
 /**
  * @brief Commit (or discard) a staged MVS output redirection.
  */
-bool sys_mvs_close_out(void *out, bool commit) {
+MVS_STATIC bool sys_mvs_close_out(void *out, bool commit) {
     if (!out)
         return true;
     mvs_out_handle *h = out;
@@ -1929,12 +1929,12 @@ quit:
 /* z/OS has pipe2() and O_CLOEXEC under _XPLATFORM_SOURCE, but no
  * F_DUPFD_CLOEXEC, so a duplicate still takes a second fcntl(). */
 
-int sys_dupfd(int fd, int min);
+UNITY_STATIC int sys_dupfd(int fd, int min);
 
 /**
  * @brief Create a pipe with both ends above descriptor 9. See sys_posix.c.
  */
-int sys_pipe(int fd[2]) {
+UNITY_STATIC int sys_pipe(int fd[2]) {
     if (pipe2(fd, O_CLOEXEC) < 0)
         return -1;
     for (int i = 0; i < 2; i++) {
@@ -1960,7 +1960,7 @@ int sys_pipe(int fd[2]) {
  * @brief Duplicate a descriptor to the lowest free number >= `min`,
  * close-on-exec.
  */
-int sys_dupfd(int fd, int min) {
+UNITY_STATIC int sys_dupfd(int fd, int min) {
 #ifdef F_DUPFD_CLOEXEC
     return fcntl(fd, F_DUPFD_CLOEXEC, min);
 #else
@@ -1974,13 +1974,13 @@ int sys_dupfd(int fd, int min) {
 /**
  * @brief open() with close-on-exec.
  */
-int sys_open(const char *path, int flags, mode_t mode) {
+UNITY_STATIC int sys_open(const char *path, int flags, mode_t mode) {
     return open(path, flags | O_CLOEXEC, mode);
 }
 
 /* ---- privileges ------------------------------------------------------- */
 
-bool sys_setid(void) {
+UNITY_STATIC bool sys_setid(void) {
     static int setid = -1;
     if (setid < 0) {
         setid = 0;
@@ -1990,7 +1990,7 @@ bool sys_setid(void) {
     return setid == 1;
 }
 
-bool sys_drop_caps(void) {
+UNITY_STATIC bool sys_drop_caps(void) {
     return true;
 }
 

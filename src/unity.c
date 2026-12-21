@@ -15,6 +15,9 @@
  * EBCDIC, and the sources around it are ISO8859-1.
  */
 
+/* UNITY_STATIC (linkage.h) is `static` here. */
+#define ZASH_UNITY 1
+
 /* An included file counts as a header, where a global without `extern` is
  * most likely a mistake.  These are not headers. */
 #ifdef __clang__

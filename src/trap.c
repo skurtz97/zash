@@ -122,7 +122,7 @@ static void set_handler(int sig, void (*handler)(int)) {
  *
  * @param sig The signal.
  */
-void trap_sig_default(int sig) {
+UNITY_STATIC void trap_sig_default(int sig) {
     set_handler(sig, SIG_DFL);
 }
 
@@ -145,7 +145,7 @@ static void (*default_handler(int sig))(int) {
  * @brief Set up signals at startup: an interactive shell survives `^C`, `^\`
  * and a stray SIGTERM.
  */
-void trap_init(void) {
+UNITY_STATIC void trap_init(void) {
     sigemptyset(&shell_ignored);
     if (!opt.interactive)
         return;
@@ -166,7 +166,7 @@ void trap_init(void) {
  *
  * @param on true when job control is being switched on.
  */
-void trap_jobctl(bool on) {
+UNITY_STATIC void trap_jobctl(bool on) {
     static const int sigs[] = {SIGTSTP, SIGTTIN, SIGTTOU};
     jobctl = on;
     for (size_t i = 0; i < ARRAY_LEN(sigs); i++) {
@@ -191,7 +191,7 @@ void trap_jobctl(bool on) {
  *
  * @param sig Signal number.
  */
-void trap_note(int sig) {
+UNITY_STATIC void trap_note(int sig) {
     on_signal(sig);
 }
 
@@ -199,7 +199,7 @@ void trap_note(int sig) {
  * @brief Signals a spawned child must have reset to their default action.
  * @return The set, or nullptr if there are none.
  */
-const sigset_t *trap_spawn_defaults(void) {
+UNITY_STATIC const sigset_t *trap_spawn_defaults(void) {
     return have_shell_ignored ? &shell_ignored : nullptr;
 }
 
@@ -230,7 +230,7 @@ static bool ignored_on_entry(int sig) {
  * the one the shell started with: until the shell sets a trap for a
  * signal its disposition is what it inherited.
  */
-void trap_async_ignore(void) {
+UNITY_STATIC void trap_async_ignore(void) {
     static const int sigs[] = {SIGINT, SIGQUIT};
     for (size_t i = 0; i < ARRAY_LEN(sigs); i++) {
         (void)ignored_on_entry(sigs[i]);
@@ -314,7 +314,7 @@ static bool trap_running;
  * @brief Could a pending trap run now?  Not while an action runs, nor in
  *        a command substitution run without a fork (see trap_poll()).
  */
-bool trap_can_run(void) {
+UNITY_STATIC bool trap_can_run(void) {
     return !trap_running && !forkless_active();
 }
 
@@ -382,7 +382,7 @@ void trap_poll(void) {
  * stay ignored, and signals the shell ignored for itself go back to
  * default.
  */
-void trap_reset_child(void) {
+UNITY_STATIC void trap_reset_child(void) {
     for (int sig = 0; sig <= TRAP_MAX; sig++) {
         if (!show_parent) {
             free(parent_action[sig]);
@@ -423,7 +423,7 @@ void trap_reset_child(void) {
  * has to run.  Nothing else calls this after a failure, so the shell_ignored
  * bookkeeping is simply cleared.
  */
-void trap_reset_exec(void) {
+UNITY_STATIC void trap_reset_exec(void) {
     if (!have_shell_ignored)
         return;
     if (!trap_action[SIGINT])
@@ -470,7 +470,7 @@ static void trap_run_hook(int sig, bool *running) {
  * the command's status afterwards.  A failure inside the action does not
  * run the trap again.
  */
-void trap_run_err(void) {
+UNITY_STATIC void trap_run_err(void) {
     static bool running;
     trap_run_hook(TRAP_ERR, &running);
 }
@@ -481,7 +481,7 @@ void trap_run_err(void) {
  * The action sees `$?` and does not change it; commands inside the action
  * do not trigger DEBUG recursively.
  */
-void trap_run_debug(void) {
+UNITY_STATIC void trap_run_debug(void) {
     static bool running;
     trap_run_hook(TRAP_DEBUG, &running);
 }
@@ -492,7 +492,7 @@ void trap_run_debug(void) {
  * Inside a ksh-style function, EXIT and ERR traps are local and start
  * unset (the caller's traps are restored on return).
  */
-void trap_push_func(char **saved_exit, char **saved_err) {
+UNITY_STATIC void trap_push_func(char **saved_exit, char **saved_err) {
     *saved_exit = trap_action[0];
     *saved_err = trap_action[TRAP_ERR];
     trap_action[0] = nullptr;
@@ -504,7 +504,8 @@ void trap_push_func(char **saved_exit, char **saved_err) {
  * @brief Run any function-local EXIT trap and restore the caller's EXIT/ERR
  *        traps when leaving a ksh `function f { }`.
  */
-void trap_pop_func(char *saved_exit, char *saved_err, bool run_exit) {
+UNITY_STATIC void trap_pop_func(char *saved_exit, char *saved_err,
+                                bool run_exit) {
     char *fn_exit = trap_action[0];
     trap_action[0] = saved_exit;
     free(trap_action[TRAP_ERR]);
@@ -533,7 +534,7 @@ void trap_pop_func(char *saved_exit, char *saved_err, bool run_exit) {
 /**
  * @brief Is an EXIT trap set?
  */
-bool trap_has_exit(void) {
+static bool trap_has_exit(void) {
     return trap_action[0] && *trap_action[0];
 }
 
@@ -546,14 +547,14 @@ bool trap_has_exit(void) {
  *
  * @return true if EXIT, ERR or DEBUG is set.
  */
-bool trap_after_last(void) {
+UNITY_STATIC bool trap_after_last(void) {
     return trap_has_exit() || trap_err_set || trap_debug_set;
 }
 
 /**
  * @brief Run the EXIT trap, once.
  */
-void trap_run_exit(void) {
+UNITY_STATIC void trap_run_exit(void) {
     char *action = trap_action[0];
     if (!action)
         return;
@@ -640,7 +641,7 @@ static void print_trap(int sig) {
     out_putc(&out1, '\n');
 }
 
-int builtin_trap(int argc, char **argv) {
+UNITY_STATIC int builtin_trap(int argc, char **argv) {
     bool print = false;
     int i = 1;
     if (i < argc && streq(argv[i], "-p")) {
@@ -696,7 +697,7 @@ int builtin_trap(int argc, char **argv) {
 /**
  * @brief The `kill` builtin: `kill [-s sig | -sig] pid|%job...`, `kill -l [n]`.
  */
-int builtin_kill(int argc, char **argv) {
+UNITY_STATIC int builtin_kill(int argc, char **argv) {
     int sig = SIGTERM;
     int i = 1;
     if (i < argc && streq(argv[i], "-l")) {

@@ -97,7 +97,7 @@ static char *make_text(const char *name, size_t nlen, const char *value) {
  * @param create Make an unset variable if there is none.
  * @return The variable, or nullptr.
  */
-var *var_find(const char *name, size_t nlen, bool create) {
+UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create) {
     for (var *v = vtab[hash_name(name, nlen)]; v; v = v->next) {
         if (v->nlen == nlen && !memcmp(v->text, name, nlen))
             return v;
@@ -113,7 +113,7 @@ var *var_find(const char *name, size_t nlen, bool create) {
  * @param nlen Its length.
  * @return The value, or nullptr if the variable is unset.
  */
-const char *var_get_n(const char *name, size_t nlen) {
+UNITY_STATIC const char *var_get_n(const char *name, size_t nlen) {
     const var *v = var_find(name, nlen, false);
     if (!v || (v->flags & V_UNSET))
         return nullptr;
@@ -162,7 +162,7 @@ static void var_capture(var *v);
  *
  * The save record takes over ownership of the old text.
  */
-void var_save(var *v, varscope *s) {
+UNITY_STATIC void var_save(var *v, varscope *s) {
     if (v->save_depth == s->depth)
         return;
     varsave *r = xmalloc(sizeof *r);
@@ -289,8 +289,8 @@ static const char *fit_value(var *v, const char *value) {
  * @param value New value.
  * @param flags Flags to add (V_EXPORT, V_READONLY).
  */
-void var_set_n(const char *name, size_t nlen, const char *value,
-               unsigned flags) {
+UNITY_STATIC void var_set_n(const char *name, size_t nlen, const char *value,
+                            unsigned flags) {
     var *v = var_find(name, nlen, true);
     char num[INT_BUFSZ];
     /* One test covers every unusual kind of variable. */
@@ -323,7 +323,7 @@ void var_set_n(const char *name, size_t nlen, const char *value,
 /**
  * @brief Assign to a variable named by a NUL-terminated string.
  */
-void var_set(const char *name, const char *value, unsigned flags) {
+UNITY_STATIC void var_set(const char *name, const char *value, unsigned flags) {
     var_set_n(name, strlen(name), value, flags);
 }
 
@@ -333,7 +333,7 @@ void var_set(const char *name, const char *value, unsigned flags) {
  * A readonly, integer or dynamic variable is not plain: setting it raises,
  * converts the text, or calls a setter.
  */
-bool var_is_plain(const char *name) {
+UNITY_STATIC bool var_is_plain(const char *name) {
     var *v = var_find(name, strlen(name), false);
     return !v || !(v->flags & (V_READONLY | V_INTEGER | V_DYNAMIC));
 }
@@ -341,7 +341,7 @@ bool var_is_plain(const char *name) {
 /**
  * @brief Assign a number to a variable.
  */
-void var_set_long(const char *name, long value) {
+UNITY_STATIC void var_set_long(const char *name, long value) {
     char buf[32];
     snprintf(buf, sizeof buf, "%ld", value);
     var_set(name, buf, 0);
@@ -351,7 +351,7 @@ void var_set_long(const char *name, long value) {
  * @brief Unset a variable.
  * @return false if it is read-only.
  */
-bool var_unset(const char *name) {
+UNITY_STATIC bool var_unset(const char *name) {
     size_t nlen = strlen(name);
     var *v = var_find(name, nlen, false);
     if (!v || (v->flags & V_UNSET && !(v->flags & V_EXPORT)))
@@ -371,7 +371,7 @@ bool var_unset(const char *name) {
  * @brief Add attributes (export, read-only, integer) to a variable, creating it
  * unset if necessary.
  */
-void var_set_flags(const char *name, unsigned flags) {
+UNITY_STATIC void var_set_flags(const char *name, unsigned flags) {
     var *v = var_find(name, strlen(name), true);
     var_capture(v);
     v->flags |= flags;
@@ -382,7 +382,7 @@ void var_set_flags(const char *name, unsigned flags) {
 /**
  * @brief Set the field width of a `typeset -L`, `-R`, or `-Z` variable.
  */
-void var_set_width(const char *name, int width) {
+UNITY_STATIC void var_set_width(const char *name, int width) {
     var *v = var_find(name, strlen(name), true);
     var_capture(v);
     v->width = width;
@@ -391,7 +391,7 @@ void var_set_width(const char *name, int width) {
 /**
  * @brief Set the output base of a `typeset -i[base]` variable.
  */
-void var_set_base(const char *name, int base) {
+UNITY_STATIC void var_set_base(const char *name, int base) {
     var *v = var_find(name, strlen(name), true);
     var_capture(v);
     v->base = base;
@@ -402,7 +402,7 @@ void var_set_base(const char *name, int base) {
  * @param name  Variable name.
  * @param flags V_EXPORT and/or V_INTEGER.
  */
-void var_clear_flags(const char *name, unsigned flags) {
+UNITY_STATIC void var_clear_flags(const char *name, unsigned flags) {
     var *v = var_find(name, strlen(name), false);
     if (!v)
         return;
@@ -417,7 +417,7 @@ void var_clear_flags(const char *name, unsigned flags) {
  * @param fn  Callback. Receives a NUL-terminated copy of the name.
  * @param arg Passed through to the callback.
  */
-void var_each(void (*fn)(const char *name, void *arg), void *arg) {
+UNITY_STATIC void var_each(void (*fn)(const char *name, void *arg), void *arg) {
     for (size_t i = 0; i < VTAB_SIZE; i++) {
         for (const var *v = vtab[i]; v; v = v->next) {
             if (v->flags & V_UNSET)
@@ -437,7 +437,7 @@ void var_each(void (*fn)(const char *name, void *arg), void *arg) {
  * @param capture Save every variable that changes while it is active.
  * @param is_func It is the scope of a function call (target of `local`).
  */
-void scope_push(varscope *s, bool capture, bool is_func) {
+UNITY_STATIC void scope_push(varscope *s, bool capture, bool is_func) {
     s->prev = var_scope;
     s->saved = nullptr;
     s->depth = var_scope ? var_scope->depth + 1 : 1;
@@ -451,7 +451,7 @@ void scope_push(varscope *s, bool capture, bool is_func) {
 /**
  * @brief Leave the innermost scope, restoring every variable it saved.
  */
-void scope_pop(void) {
+UNITY_STATIC void scope_pop(void) {
     varscope *s = var_scope;
     while (s->saved) {
         varsave *r = s->saved;
@@ -485,7 +485,7 @@ void scope_unwind(varscope *to) {
  * @brief Make a variable local to the innermost function call.
  * @return false if no function is running.
  */
-bool var_make_local(const char *name) {
+UNITY_STATIC bool var_make_local(const char *name) {
     varscope *s = var_scope;
     while (s && !s->func)
         s = s->prev;
@@ -503,7 +503,7 @@ bool var_make_local(const char *name) {
  * The vector points straight at the variables' `name=value` strings and
  * is rebuilt only after an exported variable has changed.
  */
-char **var_environ(void) {
+UNITY_STATIC char **var_environ(void) {
     if (!env_dirty)
         return env_cache;
     size_t n = 0;
@@ -529,7 +529,7 @@ char **var_environ(void) {
  * @param nextra How many.
  * @return A vector in scratch memory.
  */
-char **var_environ_with(char **extra, int nextra) {
+UNITY_STATIC char **var_environ_with(char **extra, int nextra) {
     char **base = var_environ();
     size_t n = 0;
     while (base[n])
@@ -570,7 +570,7 @@ static int cmp_text(const void *a, const void *b) {
  * @param flag   Only variables with this flag. 0 for every set variable.
  * @param prefix Printed before each (`export `, `readonly `, ...).
  */
-void var_print_all(unsigned flag, const char *prefix) {
+UNITY_STATIC void var_print_all(unsigned flag, const char *prefix) {
     size_t n = 0;
     size_t cap = 64;
     var **list = xmalloc(cap * sizeof *list);
@@ -693,7 +693,7 @@ static char *last_arg_heap;
 static size_t last_arg_cap;
 
 /** @brief Update `$_` without per-command heap churn. */
-void var_set_last_arg(const char *s) {
+UNITY_STATIC void var_set_last_arg(const char *s) {
     if (!s || s == last_arg_ptr)
         return;
     size_t len = strlen(s) + 1;
@@ -719,7 +719,7 @@ void var_set_last_arg(const char *s) {
  * them after its variable scope, whose restore of RANDOM and SECONDS
  * would otherwise reseed them from stale text.
  */
-void var_hidden_save(var_hidden *h) {
+UNITY_STATIC void var_hidden_save(var_hidden *h) {
     h->random_state = random_state;
     h->random_seeded = random_seeded;
     h->seconds_base = seconds_base;
@@ -727,7 +727,7 @@ void var_hidden_save(var_hidden *h) {
 }
 
 /** @brief Put back what var_hidden_save() saved, and free it. */
-void var_hidden_restore(var_hidden *h) {
+UNITY_STATIC void var_hidden_restore(var_hidden *h) {
     random_state = h->random_state;
     random_seeded = h->random_seeded;
     seconds_base = h->seconds_base;
@@ -817,7 +817,7 @@ static void set_dynamic(char *text, const char *(*get)(void)) {
  *
  * Imported strings are used where they are. Nothing is copied.
  */
-void var_init(char **envp) {
+UNITY_STATIC void var_init(char **envp) {
     static char ifs[] = "IFS= \t\n";
     static char ps1[] = "PS1=$ ";
     static char ps2[] = "PS2=> ";
@@ -927,7 +927,7 @@ typedef struct paramblk {
 /**
  * @brief Take another reference to a block of positional parameters.
  */
-void params_hold(shparam *sp) {
+UNITY_STATIC void params_hold(shparam *sp) {
     if (sp->base)
         sp->base->refs++;
 }
@@ -935,7 +935,7 @@ void params_hold(shparam *sp) {
 /**
  * @brief Free a heap copy of positional parameters.
  */
-void params_free(shparam *sp) {
+UNITY_STATIC void params_free(shparam *sp) {
     if (sp->base && --sp->base->refs <= 0)
         free(sp->base);
     sp->base = nullptr;
@@ -944,7 +944,7 @@ void params_free(shparam *sp) {
 /**
  * @brief Replace the positional parameters with a private copy of argv[0..n).
  */
-void params_set(char **argv, int n) {
+UNITY_STATIC void params_set(char **argv, int n) {
     size_t bytes = ((size_t)n + 1) * sizeof(char *);
     size_t total = sizeof(paramblk) + bytes;
     for (int i = 0; i < n; i++)

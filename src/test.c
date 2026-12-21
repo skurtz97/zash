@@ -175,7 +175,7 @@ static bool mvs_unary(char op, const char *arg) {
  * @param op  The operator's letter.
  * @param arg Its operand.
  */
-bool test_unary(char op, const char *arg) {
+UNITY_STATIC bool test_unary(char op, const char *arg) {
     struct stat st;
     switch (op) {
     case 'n':
@@ -248,7 +248,7 @@ bool test_unary(char op, const char *arg) {
  * @param op `n` (newer than), `o` (older than) or `e` (same file).
  * @param b  Second file.
  */
-bool test_files(const char *a, char op, const char *b) {
+UNITY_STATIC bool test_files(const char *a, char op, const char *b) {
     struct stat sa;
     struct stat sb;
     bool ha = stat(a, &sa) == 0;
@@ -428,7 +428,7 @@ static bool eval_3(test_state *t, const char *a, const char *b, const char *c) {
  *
  * @return 0 if the expression is true, 1 if false, 2 on a syntax error.
  */
-int builtin_test(int argc, char **argv) {
+UNITY_STATIC int builtin_test(int argc, char **argv) {
     if (streq(argv[0], "[")) {
         if (argc < 2 || !streq(argv[argc - 1], "]")) {
             sh_warn("[: missing ]");
@@ -449,8 +449,7 @@ int builtin_test(int argc, char **argv) {
         v = eval_3(&t, argv[1], argv[2], argv[3]);
     } else if (n == 4 && streq(argv[1], "!")) {
         v = !eval_3(&t, argv[2], argv[3], argv[4]);
-    } else if (n == 4 && streq(argv[1], "(") &&
-               streq(argv[4], ")")) {
+    } else if (n == 4 && streq(argv[1], "(") && streq(argv[4], ")")) {
         v = eval_2(&t, argv[2], argv[3]);
     } else {
         v = parse_or(&t);

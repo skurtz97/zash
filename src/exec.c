@@ -82,6 +82,8 @@ typedef struct forkless {
     cwdsave cwd;
 } forkless;
 
+static int eval_node(node *n, unsigned flags);
+
 /** @brief The innermost forkless substitution, or nullptr. */
 static forkless *fl_top;
 
@@ -141,7 +143,7 @@ static cmdent *cmd_lookup(const char *name, bool create) {
 /**
  * @brief Forget every remembered command path (`hash -r`, or PATH changed).
  */
-void hash_clear(void) {
+UNITY_STATIC void hash_clear(void) {
     for (size_t i = 0; i < CTAB_SIZE; i++) {
         for (cmdent *e = ctab[i]; e; e = e->next) {
             free(e->path);
@@ -153,7 +155,7 @@ void hash_clear(void) {
 /**
  * @brief Print the remembered command paths (`hash`).
  */
-void hash_print(void) {
+UNITY_STATIC void hash_print(void) {
     for (size_t i = 0; i < CTAB_SIZE; i++) {
         for (const cmdent *e = ctab[i]; e; e = e->next) {
             if (e->path)
@@ -345,7 +347,7 @@ static void path_changed(const char *value) {
 /**
  * @brief Is `path` a regular file the shell may execute?
  */
-bool is_exec_file(const char *path) {
+UNITY_STATIC bool is_exec_file(const char *path) {
     struct stat st;
     return stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
            access(path, X_OK) == 0;
@@ -404,7 +406,7 @@ static const char *path_override;
  * @param flags FC_NOFUNC to skip functions, FC_DEFPATH to search the
  *              default PATH.
  */
-void find_command(const char *name, cmdinfo *ci, unsigned flags) {
+UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags) {
     *ci = (cmdinfo){.kind = C_NOTFOUND};
     if (strchr(name, '/')) {
         ci->kind = C_EXTERNAL;
@@ -483,8 +485,8 @@ static void func_unref(func *fn) {
  * @param ksh   True when defined with `function name { }`.
  * @param line  Line of the definition.
  */
-void func_define(const char *name, node *body, arena *owner, bool ksh,
-                 int line) {
+static void func_define(const char *name, node *body, arena *owner, bool ksh,
+                        int line) {
     cmdent *e = cmd_lookup(name, true);
     bool trace = e->fn ? e->fn->trace : false;
     if (e->fn)
@@ -498,8 +500,8 @@ void func_define(const char *name, node *body, arena *owner, bool ksh,
  * @brief Set ksh88 function attributes (`typeset -fu`, `typeset -ft`, `+ft`).
  * @return true on success, false if tracing a non-existent function.
  */
-bool func_set_attr(const char *name, bool autoload, bool trace,
-                   bool clear_trace) {
+UNITY_STATIC bool func_set_attr(const char *name, bool autoload, bool trace,
+                                bool clear_trace) {
     cmdent *e = cmd_lookup(name, autoload);
     if (!e)
         return false;
@@ -546,7 +548,7 @@ static void print_one_func(const char *name, const func *fn, bool names_only) {
  * @param names_only True for `typeset +f` (names only).
  * @return 0 on success, 1 if `name` was not found.
  */
-int func_print(const char *name, bool names_only) {
+UNITY_STATIC int func_print(const char *name, bool names_only) {
     if (name) {
         cmdent *e = cmd_lookup(name, false);
         if (!e || !e->fn)
@@ -568,7 +570,8 @@ int func_print(const char *name, bool names_only) {
  * @param fn  Callback.
  * @param arg Passed through to the callback.
  */
-void func_each(void (*fn)(const char *name, void *arg), void *arg) {
+UNITY_STATIC void func_each(void (*fn)(const char *name, void *arg),
+                            void *arg) {
     for (size_t i = 0; i < CTAB_SIZE; i++) {
         for (const cmdent *e = ctab[i]; e; e = e->next) {
             if (e->fn)
@@ -581,7 +584,7 @@ void func_each(void (*fn)(const char *name, void *arg), void *arg) {
  * @brief Remove a function.
  * @return false if there was none.
  */
-bool func_unset(const char *name) {
+UNITY_STATIC bool func_unset(const char *name) {
     cmdent *e = cmd_lookup(name, false);
     if (!e || !e->fn)
         return false;
@@ -593,7 +596,7 @@ bool func_unset(const char *name) {
 /**
  * @brief Fill the command table with the builtins and attach variable hooks.
  */
-void exec_init(void) {
+UNITY_STATIC void exec_init(void) {
     for (size_t i = 0; i < nbuiltins; i++)
         cmd_lookup(builtins[i].name, true)->bi = &builtins[i];
     var_find("PATH", 4, true)->hook = path_changed;
@@ -642,7 +645,7 @@ static pid_t fork_shell_try(void) {
  * @return 0 in the child, the child's pid in the parent.  A failed fork
  *         raises an error.
  */
-pid_t fork_shell(void) {
+static pid_t fork_shell(void) {
     pid_t pid = fork_shell_try();
     if (pid < 0)
         sh_error("cannot fork: %s", strerror(errno));
@@ -848,7 +851,7 @@ static const char *exec_lookup(char **argv) {
 /**
  * @brief The `exec` builtin with a command: find it and replace the shell.
  */
-void shell_exec(char **argv, char **envp) {
+UNITY_STATIC void shell_exec(char **argv, char **envp) {
     const char *path = exec_lookup(argv);
     if (!path) {
         int status = exec_error(argv[0], errno ? errno : ENOENT);
@@ -868,7 +871,7 @@ void shell_exec(char **argv, char **envp) {
  *
  * @return The status to report if the exec did not happen.
  */
-int shell_exec_try(char **argv, char **envp) {
+UNITY_STATIC int shell_exec_try(char **argv, char **envp) {
 #ifdef ZASH_FUZZ
     (void)argv;
     (void)envp;
@@ -1194,8 +1197,7 @@ static bool copies_to_dsn(const simple_cmd *sc) {
             return false;
         /* The rest take a value: what follows, or the next argument. */
         const char *value = a[1] ? a + 1 : sc->argv[++i];
-        if (*a == 'F' &&
-            (STR_PREFIX(value, "bin") || STR_PREFIX(value, "rec")))
+        if (*a == 'F' && (STR_PREFIX(value, "bin") || STR_PREFIX(value, "rec")))
             return false;
     }
     for (int i = 0; i < sc->nassign; i++) {
@@ -1616,7 +1618,7 @@ static func *func_autoload(const char *name) {
  * @param flags EV_TESTED if the status is being tested.
  * @return The function's exit status.
  */
-int call_function(func *fn, int argc, char **argv, unsigned flags) {
+static int call_function(func *fn, int argc, char **argv, unsigned flags) {
     if (func_depth >= nest_max || stack_low())
         sh_error("%s: functions nested too deeply", argv[0]);
     if (fn->autoload && !fn->body) {
@@ -2492,7 +2494,7 @@ static int cmdsub_pipe(simple_cmd *sc, strbuf *sb) {
 /* ---- command substitution without a fork ----------------------------- */
 
 /** @brief Is a command substitution running without a fork? */
-bool forkless_active(void) {
+UNITY_STATIC bool forkless_active(void) {
     return fl_top != nullptr;
 }
 
@@ -2500,7 +2502,7 @@ bool forkless_active(void) {
  * @brief Before `cd` in a forkless substitution: remember where the shell
  *        is, once, so that the end of the substitution can go back.
  */
-void forkless_before_cd(void) {
+UNITY_STATIC void forkless_before_cd(void) {
     if (fl_top && !fl_top->cwd_saved) {
         cwd_save(&fl_top->cwd);
         fl_top->cwd_saved = true;
@@ -2519,7 +2521,7 @@ void forkless_before_cd(void) {
  * keeps what was collected so far and reads the rest from the pipe.
  * Outside a forkless substitution it does nothing.
  */
-void forkless_need_fork(void) {
+UNITY_STATIC void forkless_need_fork(void) {
     forkless *f = fl_top;
     if (!f)
         return;
@@ -2708,7 +2710,7 @@ static int cmdsub_collect(node *n, strbuf *sb) {
  * @param lenp Receives the length of the output.
  * @return The output with trailing newlines removed, in scratch memory.
  */
-char *cmdsub_run(node *n, size_t *lenp) {
+UNITY_STATIC char *cmdsub_run(node *n, size_t *lenp) {
     strbuf sb;
     sb_init(&sb, &scratch);
     int status = 0;
@@ -2977,7 +2979,7 @@ static int eval_subshell(node *n, unsigned flags) {
  *              status is being tested.
  * @return The exit status, also left in `$?`.
  */
-int eval_node(node *n, unsigned flags) {
+static int eval_node(node *n, unsigned flags) {
     if (!n)
         return exitstatus = 0;
 #ifdef ZASH_FUZZ
@@ -3311,7 +3313,7 @@ static int evc_run(evc_ent *e, unsigned flags) {
  *              the shell.
  * @return The status of the last command.
  */
-int run_input(unsigned flags) {
+UNITY_STATIC int run_input(unsigned flags) {
     alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
     /* A string offered to the cache is parsed small: the cache keeps it. */
     arena *volatile pa = flags & RI_CACHE ? arena_new_small() : arena_new();
@@ -3436,7 +3438,7 @@ int run_input(unsigned flags) {
  * parser has read past the command's newline, and a function's body was
  * parsed long before.
  */
-int eval_string(const char *s, unsigned flags) {
+UNITY_STATIC int eval_string(const char *s, unsigned flags) {
     int saved = cur_lineno;
     int line = saved > 0 ? saved : input ? input->lineno : 1;
     size_t len = strlen(s);
@@ -3469,7 +3471,7 @@ int eval_string(const char *s, unsigned flags) {
  * The caller frees what it holds and then, if `*caught`, re-raises it with
  * exc_raise(*caught).
  */
-int eval_string_caught(const char *s, int *caught) {
+UNITY_STATIC int eval_string_caught(const char *s, int *caught) {
     jmploc jl;
     jmploc *prev = exc_handler;
     volatile int status = 0;

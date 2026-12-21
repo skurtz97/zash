@@ -52,7 +52,7 @@ static int hist_limit(void) {
 }
 
 /** @brief Number of entries in the history list. */
-int hist_count(void) {
+UNITY_STATIC int hist_count(void) {
     return hist_n;
 }
 
@@ -61,7 +61,7 @@ int hist_count(void) {
  * @param index 0 for the oldest entry, hist_count()-1 for the newest.
  * @return The command text, or nullptr if `index` is out of range.
  */
-const char *hist_entry(int index) {
+UNITY_STATIC const char *hist_entry(int index) {
     return index >= 0 && index < hist_n ? hist[index] : nullptr;
 }
 
@@ -97,7 +97,7 @@ static bool hist_ignorespace(void) {
  * @param append true for a continuation line: join it to the newest
  *               entry with a newline instead of starting a new entry.
  */
-void hist_add(const char *line, size_t len, bool append) {
+UNITY_STATIC void hist_add(const char *line, size_t len, bool append) {
     while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
         len--;
     if (append && hist_skipping)
@@ -244,7 +244,7 @@ static char *read_file(const char *path, size_t *lenp, size_t max) {
 }
 
 /** @brief Load HISTFILE, if it is set and readable. */
-void hist_init(void) {
+UNITY_STATIC void hist_init(void) {
     const char *path = var_get("HISTFILE");
     size_t len;
     char *text =
@@ -265,7 +265,7 @@ void hist_init(void) {
  * The file holds one line per line of history. It is created readable by
  * its owner only, because command lines can contain secrets.
  */
-void hist_save(void) {
+UNITY_STATIC void hist_save(void) {
     const char *path = var_get("HISTFILE");
     if (!path || !*path || !hist_n)
         return;
@@ -429,7 +429,7 @@ static char *edit_text(const char *editor, const char *text, size_t len,
  *
  * @return The edited text on the heap, or nullptr if the editor failed.
  */
-char *hist_edit_line(const char *line, size_t len) {
+UNITY_STATIC char *hist_edit_line(const char *line, size_t len) {
     const char *editor = var_get("VISUAL");
     if (!editor || !*editor)
         editor = var_get("EDITOR");
@@ -482,7 +482,7 @@ static int fc_edit(const char *editor, int lo, int hi) {
  *
  * @return The status of what was run. 0 after listing. 1 or 2 on error.
  */
-int builtin_fc(int argc, char **argv) {
+UNITY_STATIC int builtin_fc(int argc, char **argv) {
     bool list = false;
     bool nonum = false;
     bool reverse = false;
@@ -822,7 +822,7 @@ static int hx_quick(const char *s, size_t len, strbuf *out) {
  * @return 1 if the line was expanded, 0 if it has nothing to expand, -1
  *         if an event or word was not found (a message has been printed).
  */
-int hist_expand(const char *line, size_t len, strbuf *out) {
+UNITY_STATIC int hist_expand(const char *line, size_t len, strbuf *out) {
     if (!len || (!memchr(line, '!', len) && line[0] != '^'))
         return 0;
     /* The scanners below stop at a NUL; the line read from the terminal

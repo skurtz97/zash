@@ -14,22 +14,22 @@
 
 /* ---- interact.c ------------------------------------------------------ */
 
-size_t term_cols(void);
-size_t term_rows(void);
-void interact_init(void);
-void interact_exit(void);
+UNITY_STATIC size_t term_cols(void);
+UNITY_STATIC size_t term_rows(void);
+UNITY_STATIC void interact_init(void);
+UNITY_STATIC void interact_exit(void);
 bool interact_read(input_src *in);
-bool interact_refuse_eof(void);
+UNITY_STATIC bool interact_refuse_eof(void);
 
 /* ---- history.c ------------------------------------------------------- */
 
-void hist_init(void);
-void hist_add(const char *line, size_t len, bool append);
-int hist_count(void);
-const char *hist_entry(int index);
-void hist_save(void);
-[[nodiscard]] char *hist_edit_line(const char *line, size_t len);
-int hist_expand(const char *line, size_t len, strbuf *out);
+UNITY_STATIC void hist_init(void);
+UNITY_STATIC void hist_add(const char *line, size_t len, bool append);
+UNITY_STATIC int hist_count(void);
+UNITY_STATIC const char *hist_entry(int index);
+UNITY_STATIC void hist_save(void);
+[[nodiscard]] UNITY_STATIC char *hist_edit_line(const char *line, size_t len);
+UNITY_STATIC int hist_expand(const char *line, size_t len, strbuf *out);
 
 /* ---- the line editor (edit_builtin.c) -------------------------------- */
 
@@ -38,16 +38,16 @@ int hist_expand(const char *line, size_t len, strbuf *out);
  * edit_readline() reads one line and returns it without its newline, in
  * storage it owns, or nullptr at end of input.
  */
-bool edit_usable(void);
-[[nodiscard]] char *edit_readline(const char *prompt, size_t *len);
+UNITY_STATIC bool edit_usable(void);
+[[nodiscard]] UNITY_STATIC char *edit_readline(const char *prompt, size_t *len);
 
 /*
  * `bind`, in the notation of the BSD shells: edit_bind() records one
  * "keys=action" word, reporting the problem itself and returning -1;
  * edit_bind_list() prints the action names, one per line.
  */
-[[nodiscard]] int edit_bind(const char *spec);
-void edit_bind_list(void);
+[[nodiscard]] UNITY_STATIC int edit_bind(const char *spec);
+UNITY_STATIC void edit_bind_list(void);
 
 /* ---- complete.c ------------------------------------------------------ */
 
@@ -63,7 +63,7 @@ typedef struct completion {
     bool truncated; /**< Catalog search hit the single-call work-area limit. */
 } completion;
 
-const char *expand_quietly(const char *raw, bool escapes);
+UNITY_STATIC const char *expand_quietly(const char *raw, bool escapes);
 
 /**
  * @brief Length of the terminal control sequence at s, which is ESC.
@@ -71,11 +71,11 @@ const char *expand_quietly(const char *raw, bool escapes);
  * @return Bytes in the sequence; control sequences in a prompt are for
  *         the terminal, not for the screen, so they take no columns.
  */
-size_t esc_seq_len(const char *s);
-void complete_line(const char *line, size_t cursor, completion *c);
-void complete_free(completion *c);
-void complete_cache_clear(void);
-int builtin_complete(int argc, char **argv);
+UNITY_STATIC size_t esc_seq_len(const char *s);
+UNITY_STATIC void complete_line(const char *line, size_t cursor, completion *c);
+UNITY_STATIC void complete_free(completion *c);
+UNITY_STATIC void complete_cache_clear(void);
+UNITY_STATIC int builtin_complete(int argc, char **argv);
 /**
  * @brief A completion candidate, escaped for insertion into the line.
  *
@@ -87,7 +87,7 @@ int builtin_complete(int argc, char **argv);
  * @param quoted The word began inside quotes: insert it as it is.
  * @return The text to insert, for free().
  */
-char *complete_escaped(const char *s, size_t n, bool quoted);
+UNITY_STATIC char *complete_escaped(const char *s, size_t n, bool quoted);
 /**
  * @brief One screenful of candidates in ls-style column-major order.
  *
@@ -103,8 +103,8 @@ char *complete_escaped(const char *s, size_t n, bool quoted);
  *                  (may be nullptr).
  * @return Text starting and ending with a newline, for free().
  */
-char *complete_listing_page(const completion *c, size_t cols, size_t rows,
-                            size_t offset, size_t *shown_out);
-char *complete_listing(const completion *c, size_t cols, size_t rows);
+UNITY_STATIC char *complete_listing_page(const completion *c, size_t cols,
+                                         size_t rows, size_t offset,
+                                         size_t *shown_out);
 
 #endif
