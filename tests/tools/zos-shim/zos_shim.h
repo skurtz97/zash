@@ -27,6 +27,11 @@
 
 #define __MVS__ 1
 
+/* -fzos-le-char-mode=ascii, the ASCII build: __CHARSET_LIB is 1 there
+ * (the z/OS <le/features.h> defaults it to __EBCDIC, 0), so the tagging
+ * code's double guard (STANDARDS.md 5.2) compiles here as on z/OS. */
+#define __CHARSET_LIB 1
+
 /* <fcntl.h> with __FX (_OPEN_SYS_FILE_EXT) */
 /* getrlimit(): storage above the 2 GB bar, RACF's MEMLIMIT (sys/resource.h,
  * value from z/OS 3.1). */

@@ -1152,7 +1152,7 @@ nothing measurable. Concretely:
 | `[[ ]]` | ksh | own parser and evaluator (`cond.c`), about 27% fewer instructions than `[ ]` |
 | `time [-p]` | ksh, POSIX | keyword, shell and children CPU split |
 | `command` on special builtins | POSIX | errors inside become the status instead of exiting, as in dash, bash and ksh93 |
-| `set -o` `notify trackall nolog ignoreeof emacs vi markdirs bgnice gmacs viraw privileged histexpand` | both | `notify`, `trackall`, `nolog`, `vi`, `bgnice`, `gmacs` and `viraw` are accepted and have no effect; `markdirs` appends `/` to globbed directories |
+| `set -o` `notify trackall nolog ignoreeof emacs vi markdirs bgnice gmacs viraw privileged histexpand` | both | `notify`, `trackall`, `nolog`, `vi`, `bgnice` and `viraw` are accepted and have no effect; `gmacs` turns the line editor on with the emacs key bindings, as in ksh; `markdirs` appends `/` to globbed directories |
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
 | `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
 | `~+`, `~-`, `cd old new`, `cd -e`, `. file args` | ksh, POSIX.1-2024 | current/previous directory, substitution and error checks, arguments to a sourced file |

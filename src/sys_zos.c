@@ -7,9 +7,8 @@
  * environment the child runs in the shell's own address space.  The fd
  * map the rest of the shell builds is exactly spawn()'s fd_map argument.
  *
- * This file is compiled and run on z/OS: `make zos-ascii` (the default on
- * z/OS) builds it there, and the tests under `tests/zos` exercise it on
- * the machine.
+ * This file is compiled and run on z/OS: `make zos` builds it there,
+ * and the tests under `tests/zos` exercise it on the machine.
  */
 #ifdef __MVS__
 #define _XPLATFORM_SOURCE /* pipe2(), O_CLOEXEC */
@@ -353,6 +352,8 @@ static void input_tag(int fd, tag_mode mode) {
 
 /** @brief Tag an open file ISO8859-1 text, at once. */
 static void tag_latin1(int fd, bool pending) {
+#ifdef __MVS__
+#if (__CHARSET_LIB == 1)
     attrib_t attr;
     memset(&attr, 0, sizeof attr);
     attr.att_filetagchg = 1;
@@ -360,6 +361,12 @@ static void tag_latin1(int fd, bool pending) {
     attr.att_filetag.ft_txtflag = 1;
     attr.att_filetag.ft_deferred = pending;
     (void)__fchattr(fd, &attr, sizeof attr);
+#else
+    /* An EBCDIC build writes 1047, not ISO8859-1: no tag to set. */
+    (void)fd;
+    (void)pending;
+#endif
+#endif
 }
 
 /**
@@ -504,12 +511,16 @@ MVS_STATIC void sys_fifo_tag(const char *path) {
     if (!opt.pipetag || STR_PREFIX(path, "/dev/") || stat(path, &st) < 0 ||
         !S_ISFIFO(st.st_mode) || st.st_tag.ft_ccsid)
         return;
+#ifdef __MVS__
+#if (__CHARSET_LIB == 1)
     attrib_t attr;
     memset(&attr, 0, sizeof attr);
     attr.att_filetagchg = 1;
     attr.att_filetag.ft_ccsid = CCSID_LATIN1;
     attr.att_filetag.ft_txtflag = 1;
     (void)__chattr((char *)path, &attr, sizeof attr);
+#endif
+#endif
 }
 
 /**

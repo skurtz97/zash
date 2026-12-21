@@ -410,7 +410,8 @@ bool interact_read(input_src *in) {
     arena_marker mark = arena_mark(&scratch);
     const char *prompt = prompt_text(which);
     size_t len;
-    if ((opt.emacs || opt.vi) && edit_usable()) {
+    /* gmacs is an editing mode too, a variant of emacs as in ksh. */
+    if ((opt.emacs || opt.vi || opt.gmacs) && edit_usable()) {
         const char *line = edit_readline(prompt, &len);
         if (!line) {
             arena_release(&scratch, mark);

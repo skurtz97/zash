@@ -1,0 +1,10 @@
+$ set -o gmacs
+$ echo Xone  two
+Xone two
+$ echo abc
+abc
+$ set -o emacs
+$ echo Xabcdef
+Xabcdef
+$ 
+[status 0]

@@ -237,7 +237,7 @@ static_assert(offsetof(os31_blk, save) == 12, "os31_blk.save");
 
 ### 6.1 Policy on Assembler Usage
 * Assembler routines are strictly restricted to leaf functions requiring capabilities not accessible from C (such as MVS system macros without callable APIs, or hardware instructions like `TRTE` / `CLST` where performance benchmarks justify them).
-* Every assembler routine must have an equivalent C reference implementation used for testing and off-platform Linux verification.
+* Every assembler routine must have an equivalent C reference implementation used for testing and off-platform Linux verification. Exception: `src/zos_os31.s` has no C reference -- it only switches to AMODE 31 to call OS-linkage system services (IGGCSI00, BPXWDY2), which C cannot express, so there is nothing to compare on Linux. It is tested on z/OS instead: `tests/zos/builtins.sh`, `tests/zos/dstest.sh` and `tests/zos/i-dsnarrow.sh` run it through `alloc`/`free` and the catalog, and `make zos-thunkcheck` (`tests/zos/os31.dbx`) proves its save-stack contract.
 * Assembler files use the `.s` suffix and are assembled with `as -mgoff`.
 
 ### 6.2 Register Equates Placement and Format

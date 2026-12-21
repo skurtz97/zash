@@ -49,7 +49,9 @@ zashfmt formatter, and manual pages for all tools.
 %if %{is_zos}
 make zos zos-zashcheck zos-zashfmt
 %else
-make %{?_smp_mflags} CC=clang CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic %{optflags}" LDFLAGS="%{?__global_ldflags}" zash zashcheck zashfmt
+# STANDARDS.md 1.2: -O3, never -O2, and warnings are fatal.  Both follow
+# %{optflags}, the later flag winning, so its hardening flags stay on.
+make %{?_smp_mflags} CC=clang CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic %{optflags} -O3 -Werror" LDFLAGS="%{?__global_ldflags}" zash zashcheck zashfmt
 %endif
 
 %install
