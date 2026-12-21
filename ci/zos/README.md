@@ -9,7 +9,8 @@ by hand:
 1. Send the commit as a git bundle and check its MD5 on both ends.
 2. Tag the bundle binary.
 3. Build with the system's `make` and Open XL.
-4. Run `make check` and `make conform`.
+4. Run `make check`, and `make conform` when the workflow is started by
+   hand, as it is before a release.
 
 The counts go to the run's summary page. The whole run uses one ssh
 connection, so it authenticates once.
@@ -158,6 +159,6 @@ owns, except sshd and its own session. Processes still alive after
 needs it.
 
 The checkout in `~/tmp/zash-ci/src` is kept between runs, so the
-FreeBSD and NetBSD suites are fetched only when their pinned commits
-move. `git clean` leaves `build/conformance` alone and removes
-everything else, so each build starts clean.
+FreeBSD suite is fetched only when its pinned commit moves. `git clean`
+leaves `build/conformance` alone and removes everything else, so each
+build starts clean.

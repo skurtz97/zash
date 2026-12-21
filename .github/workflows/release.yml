@@ -1,7 +1,7 @@
-# What a release needs and a merge does not: the ESBMC proofs in formal/.
-# They run on the pull request that makes the release (branch release/X),
-# so that a broken proof is found before the tag, and again on the tag
-# itself.  By hand: gh workflow run release.yml --ref BRANCH
+# What a release needs and a merge does not: the ESBMC proofs in formal/
+# and FreeBSD's sh test suite (tests/conformance/README.md).  They run on
+# the pull request that makes the release (branch release/X), so that a
+# failure is found before the tag, and again on the tag itself.  By hand: gh workflow run release.yml --ref BRANCH
 name: Release
 
 on:
@@ -43,3 +43,25 @@ jobs:
 
       - name: Prove
         run: make prove PROOFJOBS="$(nproc)" ESBMC="$RUNNER_TEMP/esbmc/release/bin/esbmc"
+
+  conform:
+    name: FreeBSD sh test suite
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Clang 21
+        uses: ./.github/actions/setup-clang
+
+      - name: Run the suite
+        run: |
+          make conform CC="$CC" 2>&1 | tee "$RUNNER_TEMP/conform.log"
+          status=${PIPESTATUS[0]}
+          {
+            echo '### FreeBSD sh test suite'
+            grep '^freebsd sh tests:' "$RUNNER_TEMP/conform.log" ||
+              echo 'no summary: the suite did not run'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

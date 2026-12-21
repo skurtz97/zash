@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   zos:
-    name: z/OS native build, check, conform
+    name: z/OS native build and check
     # Until a runner labelled zos is registered, the job would wait for one
     # for a day and then fail; ZOS_RUNNER says one is there.
     if: vars.ZOS_RUNNER == 'true'
@@ -31,6 +31,8 @@ jobs:
       ZOS_HOST: zos-ci
       ZOS_DEDICATED: '1'
       ZOS_TIMEOUT: '40'
+      # FreeBSD's suite too, when run by hand: before a release.
+      ZOS_CONFORM: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v7
         with:

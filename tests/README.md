@@ -15,6 +15,8 @@ make zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 |---|---|---|
 | `posix/` | behaviour every POSIX shell agrees on | dash: `sh tests/regen.sh posix dash` |
 | `zash/` | behaviour specific to zash | zash, reviewed by hand |
+| `freebsd/` | tests from FreeBSD's `sh` that ours lacked | FreeBSD |
+| `netbsd/` | the same from NetBSD's `sh` | NetBSD |
 | `proc/` | how many spawns and forks a script costs | zash, reviewed by hand |
 | `interactive/` | the editor, completion, history, prompts and job control on a pseudo-terminal, on every platform | zash, reviewed by hand |
 | `linux/` | Linux-only (`/dev/full`, error text) | zash on Linux |
@@ -39,6 +41,26 @@ before they are. They share `tools/taglib.sh`.
 After changing behaviour on purpose, regenerate the affected group and
 read the diff before committing it: an `.exp` file is a claim about what
 is correct.
+
+## Tests from FreeBSD and NetBSD
+
+`freebsd/` and `netbsd/` hold tests from those systems' own `sh` suites,
+under those systems' licenses, not zash's: `freebsd/COPYRIGHT`, and the
+header of each file in `netbsd/`. The second line of each file names the
+one it came from, and a `Changed:` line says what is different here. They
+were taken at these commits:
+
+| | Repository | Commit |
+|---|---|---|
+| `freebsd/` | `freebsd/freebsd-src`, `bin/sh/tests` | `7b03bbd0b279` |
+| `netbsd/` | `NetBSD/src`, `tests/bin/sh` | `0c565d8cfcee` |
+
+They are not a copy of either suite. About 830 tests were run against 968
+builds of zash, each with one small bug planted in it. Our own tests missed
+302 of those bugs, the two suites together caught 61 of the 302, and these
+files catch the same 61. Add another one only for something that no test
+here covers, and look in FreeBSD's suite first: zash is modelled on its `sh`.
+The whole FreeBSD suite still runs for each release (`conformance/README.md`).
 
 ## Skipping
 

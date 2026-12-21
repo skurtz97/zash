@@ -112,7 +112,8 @@ pass=0
 fail=0
 skip=0
 for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
-    "$here"/interactive/*.sh "$here"/proc/*.sh "$here"/perf/*.sh "$here/$platform"/*.sh; do
+    "$here"/freebsd/*.sh "$here"/netbsd/*.sh "$here"/interactive/*.sh \
+    "$here"/proc/*.sh "$here"/perf/*.sh "$here/$platform"/*.sh; do
     [ -f "$t" ] || continue
     case $t in
     *.ascii.sh) [ "$ascii" = 1 ] || continue ;;

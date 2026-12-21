@@ -14,11 +14,13 @@
 # ZOS_DIR        work directory there, relative to home (default
 #                tmp/zash-ci).  Never under /tmp: on z/OS that is memory.
 #                The checkout in it is kept between runs, so the
-#                conformance suites are fetched once, not every run.
+#                conformance suite is fetched once, not every run.
 # ZOS_DEDICATED  1 when the account runs nothing but CI: `clean` then
 #                ends every process it owns.  Otherwise only those whose
 #                command line names ZOS_DIR, which misses a test's own
 #                processes.
+# ZOS_CONFORM    1 to run FreeBSD's sh suite too (make conform), as before a
+#                release.
 # ZOS_TIMEOUT    minutes one stage may take (default 60), then `clean`.
 # ZOS_LOGS       local directory to copy the stage logs to.
 #
@@ -166,11 +168,11 @@ if stage build ""; then
     if stage check check; then :; else failed=1; fi
     line=$(zos "grep 'zash tests:' '$dir/check.log' | tail -1" || :)
     summary "| make check | ${line#zash tests: } |"
-    if stage conform "-k conform"; then :; else failed=1; fi
-    for s in freebsd netbsd; do
-        line=$(zos "grep '^$s sh tests:' '$dir/conform.log' | tail -1" || :)
-        summary "| $s conformance | ${line#"$s sh tests: "} |"
-    done
+    if [ "${ZOS_CONFORM:-0}" = 1 ]; then
+        if stage conform conform; then :; else failed=1; fi
+        line=$(zos "grep '^freebsd sh tests:' '$dir/conform.log' | tail -1" || :)
+        summary "| FreeBSD sh suite | ${line#freebsd sh tests: } |"
+    fi
 else
     failed=1
     summary "| build ($uname) | **failed** |"
