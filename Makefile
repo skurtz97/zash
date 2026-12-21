@@ -273,7 +273,7 @@ listings: zos-debug zash-rdbg
 	        -c $$f -o $$d/$$b.o || exit 1; \
 	    $(ZLISTFMT) -o $$d/$$b.lst $$d/$$b.json || exit 1; \
 	  done; \
-	  $(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > $$d/zos_os31.s && \
+	  $(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > $$d/zos_os31.s && \
 	  chtag -tc IBM-1047 $$d/zos_os31.s && \
 	  $(ZAS) -aers=$$d/zos_os31.ebc.lst -o $$d/zos_os31.o $$d/zos_os31.s && \
 	  $(ZICONV) -f IBM-1047 -t UTF-8 $$d/zos_os31.ebc.lst > $$d/zos_os31.lst || exit 1; \
@@ -338,7 +338,7 @@ listing:
 # build/dump/; a missing instruction fails the target.
 dump:
 	@mkdir -p $(DUMPDIR)
-	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > $(DUMPDIR)/zos_os31.ebc.s
+	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > $(DUMPDIR)/zos_os31.ebc.s
 	chtag -tc IBM-1047 $(DUMPDIR)/zos_os31.ebc.s
 	$(ZAS) -mgoff -aers=$(DUMPDIR)/zos_os31.lst -o $(DUMPDIR)/zos_os31.o \
 	    $(DUMPDIR)/zos_os31.ebc.s
@@ -407,16 +407,16 @@ zos-dump-live: zos-debug build/os31dump.ebc
 
 # HLASM reads its source as EBCDIC records split at X'15'; the file in git
 # is ASCII (UTF-8), so convert a copy first.
-src/zos_os31.o: src/zos_os31.S
-	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
+src/zos_os31.o: src/zos_os31.s
+	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
 	$(ZAS) -mgoff -o src/zos_os31.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s
 
 # dbx resolves a CSECT name from DWARF, so the debug build assembles the same
 # source again with -g; the shipped object stays lean.
-src/zos_os31.dbg.o: src/zos_os31.S
-	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
+src/zos_os31.dbg.o: src/zos_os31.s
+	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
 	$(ZAS) -g -mgoff -o src/zos_os31.dbg.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s

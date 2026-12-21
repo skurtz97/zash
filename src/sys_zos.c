@@ -41,7 +41,7 @@
 #include "zvec.h"
 
 /* IGGCSI00 and BPXWDY2 are AMODE 31 OS-linkage modules.  Under -m64 they are
- * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.S)
+ * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.s)
  * with all control blocks and work areas allocated below 2 GB via __malloc31.
  */
 

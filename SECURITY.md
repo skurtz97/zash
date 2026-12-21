@@ -65,7 +65,7 @@ defenses are implemented and verified in the codebase:
   before raising an error.
 
 ### z/OS-Specific Security Boundaries
-- **AMODE 64 / AMODE 31 thunk (`src/zos_os31.S`):** `ZASHOS31` validates
+- **AMODE 64 / AMODE 31 thunk (`src/zos_os31.s`):** `ZASHOS31` validates
   that the caller-supplied control block is non-null and strictly below
   2 GB before `SAM31`, zeroes the 31-bit save-area back/forward chains for
   safe LE/IPCS unwinding, and clears high-half register residue with
