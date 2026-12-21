@@ -93,8 +93,8 @@ creation and character encoding.
   used. Unsafe C89 functions (`atoi`, `atol`, `sprintf`, `strcpy`,
   `strcat`, `gets`, `scanf`, `alloca`) are forbidden.
 - **Safe C23 subset & formal-methods boundary:** Pure decoders,
-  matchers, formatters and platform helpers (`mvsfmt.c`, `pattern.c`,
-  `printf.c`, `sys_*.c`) avoid `setjmp`/`longjmp` and use explicit
+  matchers, formatters and small platform helpers (`mvsfmt.c`, `pattern.c`,
+  `printf.c`, parts of `sys_*.c`) avoid `setjmp`/`longjmp` and use explicit
   `[[nodiscard]]` integer/boolean return codes, typed enums, and checked
   arithmetic, so that they can be model-checked. Bounded model checking
   (**ESBMC**, `make prove`, before every release) proves for all inputs up
@@ -105,14 +105,16 @@ creation and character encoding.
   (`formal/`). The rest is checked by `clang-tidy` (`make tidy`),
   ASan/UBSan/LSan and `libFuzzer` in CI.
 - Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes
-  -Wmissing-prototypes -Wconversion`, and the tree stays warning-free.
+  -Wmissing-prototypes -Wconversion -Wpedantic -Werror` (with
+  `-Wno-sign-conversion`), and the tree stays warning-free.
 
 ### Style
 
 - Formatting: clang-format (`.clang-format`: LLVM base, 4-space indent,
   80 columns). `make format` applies it.
 - Types are declared as `typedef struct name { ... } name;` and
-  `typedef enum name { ... } name;` and are then used by the bare name.
+  `typedef enum name : uint8_t { ... } name;` and are then used by the
+  bare name.
   A struct that refers to itself uses `struct name *` inside its own
   body. An enum that only groups constants (flag bits, key codes) stays
   anonymous and gets no typedef.
@@ -120,21 +122,22 @@ creation and character encoding.
   never given the name of an existing variable or function: hence
   `input_src` (there is a global `input`), `tok_kind` (the current token
   is `tok`) and `arena_marker` (the function is `arena_mark()`).
-- Every function, type, global and macro has a Doxygen comment
-  (`/** @brief ... */`) at its definition. Struct members and enum
-  constants are documented with `/**< ... */`. Prototypes in headers are
-  not documented a second time. Longer explanations use Markdown.
+- Every function and type has a Doxygen comment (`/** @brief ... */`) at
+  its definition. A member, constant or macro is documented only where its
+  declaration cannot show the meaning, unit or invariant. Prototypes in
+  headers are not documented a second time. Longer explanations use Markdown.
   `make doc` runs Doxygen if it is installed, and `make docs` renders this
   file and README.md to HTML and PDF in `build/docs/`, which is generated
   and not committed. The PDF comes from the HTML through a headless
   browser, so no LaTeX installation is needed. The colours are the ones
   `docs/zash-spec.typ` uses, and the logo lives at `docs/zash-logo.svg`.
-- `.clang-tidy` and `.clangd` are provided, and `make tidy` and
+- `.clang-tidy` and `clice.toml` are provided, and `make tidy` and
   `make compdb` drive them.
 
 ## Source layout
 
-One directory, one module per file, each with a narrow header.
+`src/` has one module per file, each with a narrow header. Standalone
+tools live in `tools/`.
 
 | File | Contents |
 | --- | --- |
@@ -147,24 +150,29 @@ One directory, one module per file, each with a narrow header.
 | `expand.c`, `expand.h` | word expansion, field splitting, globbing |
 | `pattern.c` | `case`/glob/trim pattern matching |
 | `arith.c` | `$(( ))`, `(( ))`, `let` |
+| `cond.c` | `[[ ]]` evaluator |
 | `exec.c`, `exec.h` | evaluator, pipelines, command substitution |
 | `jobs.c` | child processes, the job table, job control, `jobs` `fg` `bg` `wait` |
 | `unparse.c` | command text for job listings |
 | `redir.c` | redirection: real and planned |
 | `trap.c` | signals, `trap`, `kill` |
-| `builtin.c`, `test.c`, `printf.c` | POSIX builtins |
+| `builtin.c`, `test.c`, `printf.c` | POSIX builtins, the directory stack and `bind` |
 | `builtin_ext.c` | `print`, `whence`, `typeset`, `let`, `setvar`, `ulimit` |
 | `builtin_zos.c` | `tag`, `alloc`, `free`, `withdd`, `steplib` (z/OS and simulated-MVS test builds only) |
 | `interact.c`, `interact.h` | prompts and reading lines from a terminal |
 | `history.c` | history list, `HISTFILE`, `fc` |
 | `edit_builtin.c` | the built-in emacs-style line editor |
-| `complete.c` | completion candidates for the built-in editor |
+| `complete.c` | completion candidates and the `complete` builtin |
 | `mvsfmt.c`, `mvsfmt.h` | big-endian decoders for IGGCSI00, PDS directories, TIOT, and EBCDIC/ASCII helpers (z/OS, simulated-MVS test, and tool builds only) |
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O); Linux MVS test simulator lives in `tests/tools/mvs_sim.c` |
 | `zos_os31.s` | LE-conforming XPLINK HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
 | `main.c` | startup, options, exit |
-| `unity.c` | `#include`s the sources above: the one file a build of zash compiles |
-| `zashcheck.c` | the portability checker, a separate program ([zashcheck](#zashcheck)) |
+| `linkage.h` | linkage in the unity and separate-file builds |
+| `zvec.h` | vector and byte-search helpers |
+| `unity.c` | `#include`s the C sources in `src/`: the one file a build of zash compiles |
+| `tools/zashcheck.c` | the portability checker, a separate program ([zashcheck](#zashcheck)) |
+| `tools/zashfmt.c` | the formatter, a separate program |
+| `tools/tool_stubs.c` | shell-core hooks shared by the two standalone tools |
 
 zash is a unity build: the builds of the shell compile `unity.c` alone, so the compiler can inline across files on z/OS as well, without link-time
 optimisation. The files stay separate modules all the same. `make zos-lint`,
@@ -399,9 +407,8 @@ Even so, the source avoids character-set assumptions:
   parts (literal, parameter, command substitution, arithmetic), each
   flagged quoted or not. There are no reserved byte values.
 - No arithmetic on letters. `a`..`z` are not contiguous in EBCDIC.
-  Character tests go through `<ctype.h>`. Bracket ranges such as
-  `[a-z]` are matched by alphabet position when both ends are letters of
-  the same case (or both digits), and by code point otherwise.
+  Character tests go through `<ctype.h>`. Bracket ranges use byte order;
+  the supported build is ASCII, where `[a-z]` is the alphabet.
 - No tables sorted by hand. Lookup tables are hashed, not binary
   searched in source order, because collation differs.
 - Character literals only. Never a numeric code for a character.
@@ -409,8 +416,9 @@ Even so, the source avoids character-set assumptions:
 zash copies bytes and transcodes nothing, the way `/bin/sh` does.  On
 z/OS it builds 64-bit ASCII (`-fzos-le-char-mode=ascii`); conversion is
 the runtime's, driven by the file's tag.  The shell turns automatic
-conversion on for itself and tags its pipes EBCDIC so EBCDIC utilities
-can read them directly (EBCDIC builds of zash are deprecated and removed).
+conversion on for itself and tags its pipes for the writer's character
+set, so ASCII and EBCDIC utilities can read them directly (EBCDIC builds
+of zash are deprecated and removed).
 The repository follows the zopen convention, which codes to CCSID 819
 (ISO8859-1) and has git check text out tagged `ISO8859-1`;
 `.gitattributes` names the few files whose text is not representable in
@@ -567,9 +575,6 @@ start-up (unless the user set it). Language Environment otherwise prints
 dies of a signal with the default action, which is noise in a script's
 output that `/bin/sh` does not produce; the runtime reads the variable
 when the signal arrives, so the children the shell forks inherit it too.
-
-Job control (process groups, `fg`, `bg`, `^Z`) is part of the interactive
-milestone.
 
 ## Builtins
 
@@ -907,6 +912,8 @@ procps elsewhere):
 | `alloc keyword...`, `free keyword...` | BPXWDYN requests (`alloc 'dd(in)' "da('x.y')" shr`). `free ddname...` takes plain names too. The DD belongs to the shell's address space, so commands see it only when they share it (`set -o shareas`) |
 | `alloc -v var keyword...` | picks an unused DD name and assigns it to `var`; `free "$var"` gives it back |
 | `alloc -q dd`, `alloc -p dd` | is the DD allocated; print the data set or path behind it |
+| `withdd DD=DSN[:disp] ... -- command` | allocate DDs for one command and free them on every exit path |
+| `steplib [-c]`, `steplib value -- command` | inspect or check `STEPLIB`, or set it for one command |
 
 ### Checking z/OS code off z/OS
 
@@ -947,7 +954,7 @@ Policy:
 3. Keep the C version. It is the reference implementation, it is
    what Linux builds use, and the tests run against both so the two
    cannot drift.
-4. The choice is made at build time. The default build is pure C.
+4. The choice is made at build time. The default build uses C for hot paths.
 
 The only assembler file in the tree is `src/zos_os31.s` (`ZASHOS31`),
 an AMODE 64-to-31 thunk required for calling AMODE 31 OS-linkage
@@ -979,7 +986,7 @@ pretend otherwise.
 
 Linux sanitizer coverage stands in for z/OS: the bug classes involved
 (out-of-bounds access, use after free, signed overflow, uninitialised
-memory) do not depend on the platform, and all but one source file is
+memory) do not depend on the platform, and all but one C source file is
 shared. What Linux cannot cover is `sys_zos.c` and `zos_os31.s`, which
 rely on `make zos-check`, `make zos-heapcheck`, and `make zos-leakcheck`
 on z/OS.
@@ -994,15 +1001,16 @@ Rules:
   made with, the test normalises it rather than skipping: `wc` pads its
   count (a `| tr -d ' '` after it), EBCDIC `tr` ranges are not contiguous
   and `tr -c` with a class does not strip punctuation (splitting is done
-  with `sed`), and `od` can print upper-case hex. `make zos-check` also
-  puts a bundled `sleep` (`tests/tools/zos-sleep.c`) first in `PATH`,
+  with `sed`). `make zos-check` also puts a bundled `sleep`
+  (`tests/tools/zos-sleep.c`) first in `PATH`,
   because `/bin/sleep` rejects a fractional interval and four tests of
   job ordering need one.
 - The `tests/zos/` suite runs on z/OS via `make zos-check` (using the
   parallel C23 runner `tests/tools/runtest.c`), and what the suite
-  misses is marked `VERIFY` in the source. Nothing is at present.
+  misses is marked `VERIFY` in the source. `tests/zos/tso.sh`,
+  `tests/zos/datasets.sh` and `tests/zos/builtins.sh` still carry that mark.
 - Interactive tests drive the shell through a pseudo-terminal using the
-  bundled C23 driver `tests/tools/ptydrive.c` (no Python dependency).
+  bundled C23 driver `tests/tools/ptydrive.c` (with a Python fallback).
 - Under Valgrind only the outer shell of each test is instrumented. A
   shell that a test starts itself (`$TSH -c ...`, the interactive tests)
   runs natively. The ASan build has no such gap.
@@ -1039,7 +1047,7 @@ can only notice either kind if it was testing the quirk.
   started it, until that subshell sets a trap of its own.
 - `function` is a reserved word, so a command cannot be named
   `function`.
-- Arithmetic has `++`, `--`, the comma operator and every `op=`.
+- Arithmetic has `++`, `--`, `**`, the comma operator and every `op=`.
 - A script on standard input shares it with its commands. zash never
   reads ahead of the command it is running, so
   `printf 'read v\ndata\necho $v\n' | zash` prints `data` (dash does
@@ -1048,8 +1056,8 @@ can only notice either kind if it was testing the quirk.
   127 from `type` and `command -v` for an unknown name.
 - Where the z/OS `/bin/sh` and POSIX disagree, zash follows POSIX, so a
   ksh88 script written against the IBM shell can tell in these places:
-  `[ a \< b ]` (POSIX requires it, IBM's shell rejects it), `fc` (a POSIX
-  special builtin, absent there), arithmetic across a newline, an
+  `[ a \< b ]` (POSIX requires it, IBM's shell rejects it), `fc` (absent
+  there), arithmetic across a newline, an
   unterminated here-document, unquoted `$@` keeping empty fields, and
   `command eval` ending the script on an error (POSIX says it must not).
   `bench/README.md` classifies every difference the two shells show on
@@ -1129,36 +1137,43 @@ nothing measurable. Concretely:
 | --- | --- | --- |
 | `$'...'` | FreeBSD, ksh93 | decoded in the lexer |
 | `alias`, `unalias` | POSIX/XSI | command position, and a value ending in a blank chains |
-| `function name { }` | ksh | same node as `name() { }` |
+| `function name { }` | ksh | same node as `name() { }`, with ksh's local `$0`, options and EXIT/ERR traps |
 | `(( expr ))`, `let` | ksh | reuse `arith.c` |
-| `typeset [-irxlu] [-L n \| -R n]`, `integer` | ksh | local inside a function |
-| `print [-nrR] [-u fd]` | ksh | pure builtin: runs in-shell in pipelines and `$( )` |
+| `typeset`, `integer`, `autoload`, `functions` | ksh | local inside a function; justification, zero-fill, integer base, function listing/tracing and `FPATH` autoloading |
+| `print [-nrRs] [-u fd]` | ksh | pure builtin: runs in-shell in pipelines and `$( )`; `-s` saves to interactive history |
 | `whence [-pv]` | ksh | |
 | `RANDOM`, `SECONDS` | ksh | assignable (seed, restart) |
-| `trap ... ERR` | ksh | |
-| `read -t seconds` | ksh, FreeBSD | status above 128 on timeout |
+| `trap ... ERR/DEBUG` | ksh | DEBUG runs after each command; ksh-style functions have local EXIT/ERR traps |
+| `read -t seconds`, `read -d delim`, `read -s`, `read var?prompt` | ksh, FreeBSD, POSIX.1-2024 | status above 128 on timeout; `TMOUT` supplies the default |
 | `setvar name value` | FreeBSD | assignment by name without `eval` |
 | `ulimit` | FreeBSD, XSI | resources present on the platform |
 | `chdir`, `trap -p` | FreeBSD | |
 | `[[ ]]` | ksh | own parser and evaluator (`cond.c`), about 27% fewer instructions than `[ ]` |
 | `time [-p]` | ksh, POSIX | keyword, shell and children CPU split |
 | `command` on special builtins | POSIX | errors inside become the status instead of exiting, as in dash, bash and ksh93 |
-| `set -o` `notify trackall nolog ignoreeof emacs vi` | both | `notify`, `trackall`, `nolog` and `vi` are accepted and have no effect |
+| `set -o` `notify trackall nolog ignoreeof emacs vi markdirs bgnice gmacs viraw privileged histexpand` | both | `notify`, `trackall`, `nolog`, `vi`, `bgnice`, `gmacs` and `viraw` are accepted and have no effect; `markdirs` appends `/` to globbed directories |
 | `jobs`, `fg`, `bg`, `wait %n`, `kill %n` | POSIX | see [Job control](#job-control) |
 | `fc`, `HISTFILE`, `HISTSIZE` | POSIX | interactive shells only |
+| `~+`, `~-`, `cd old new`, `cd -e`, `. file args` | ksh, POSIX.1-2024 | current/previous directory, substitution and error checks, arguments to a sourced file |
+| `alias -t`, `alias -x` | ksh | tracked and exported aliases |
+| `LINENO`, `FUNC_LINENO`, `ERRNO`, `$_` | ksh, FreeBSD | computed when read |
+| `complete`, `bind` | bash, BSD | programmable completion and editor bindings |
+| `;&` | POSIX.1-2024 | continue with the next `case` item without testing its pattern |
+| `?(p)`, `*(p)`, `+(p)`, `@(p)`, `!(p)` | ksh | extended patterns, including nesting and alternatives |
 | `base#number` | bash, ksh93 | 2 to 64, digits `0-9` `a-z` `A-Z` `@` `_` |
+| `**` | ksh | right-associative integer exponentiation, wrapping like multiplication |
 | `<<< word` | bash, ksh93 | opened as a here-document is: a pipe, or a temporary file when too long for one |
 | `${v:off:len}`, `${v/p/r}`, `${v//p/r}`, `${v/#p/r}`, `${v/%p/r}`, `${!v}` | bash, ksh93 | in bytes, as `${#v}` is; `${@:o:n}` slices `$0 $1 ...`; `${!v}` follows a name, a number or a special parameter |
 | `printf -v var` | bash | the output is assigned, not written; in a subshell or pipeline stage the assignment is lost, as there |
 | `pushd`, `popd`, `dirs` | bash | the zopen `.depsenv` of every package uses them when `type echo` reads as bash's and `[[ ]]` works; without them zash re-sourced the same `.env` forever |
+| `withdd`, `steplib` | zash | scoped DD allocation and `STEPLIB` on z/OS |
 
 ### Deferred or declined
 
 - Indexed arrays. Variables hold one string, and arrays touch `var.c`
   and `expand.c` on the hot path. Only if real scripts need them, and
   measured first.
-- Co-processes (`|&`, `print -p`). (Extended globbing, once listed
-  here, is implemented: `pattern.c`.)
+- Co-processes (`|&`, `print -p`).
 - ksh93 and bash extras: associative arrays, floating point, process
   substitution.
 - A `tso` builtin. Measured on z/OS 3.1, `tsocmd` runs a TSO/E command
@@ -1193,7 +1208,7 @@ whole file and walks the tree.
   zash's `parser.o` is the same machine code with or without the hook.
 - The shell-core symbols the shared files reach (error unwinding, `PATH`
   lookup for `alias -t`, interactive input) have one-line definitions in
-  `zashcheck.c`, so the evaluator is not linked.
+  `tools/tool_stubs.c`, shared with `zashfmt`, so the evaluator is not linked.
 - A function the script defines is not reported as the builtin of the
   same name from its definition on.
 
@@ -1209,9 +1224,9 @@ each construct, with and without `set -o korn` (which changes nothing):
 
 ## The interactive layer
 
-Nothing here is reached by a script. The single hook on the shared path
-is one test in `input_fill()`: "is this input a terminal in an
-interactive shell?"
+The editor itself is reached only by an interactive shell. The single
+hook on the shared path is one test in `input_fill()`: "is this input a
+terminal in an interactive shell?"
 
 - Prompts (`interact.c`). PS1 and PS2 get FreeBSD's backslash
   escapes (`\h \H \u \w \W \$`) and then parameter, command and
@@ -1247,8 +1262,10 @@ interactive shell?"
   redraws, since a completion replaces the middle of the line.
 - Completion (`complete.c`) covers variables after `$`, aliases,
   functions, builtins and `PATH` programs in command position, and files
-  elsewhere, with `/` after a directory. Completed text is
-  backslash-escaped unless the word is inside quotes.
+  elsewhere, with `/` after a directory. The `complete` builtin registers
+  word lists and generators; ZOAU data set commands default to catalog
+  completion. Completed text is backslash-escaped unless the word is
+  inside quotes.
 - History (`history.c`): whole commands (a PS2 line is appended to
   its entry), `HISTSIZE`, `HISTFILE` (mode 0600, never a symlink or
   another user's file, and read only from its last 4 MiB), and `fc -l`,

@@ -53,6 +53,8 @@ for calling it after the definition.
 .Pp
 The options are:
 .Bl -tag -width Ds
+.It Fl h , Fl -help
+Print the usage summary and exit.
 .It Fl W , Fl -lint
 Enable 53 ShellCheck-style bug and z/OS pitfall checks
 .Pq Cm ZSC101 Ns \[en] Ns Cm ZSC153
@@ -225,5 +227,4 @@ that uses ksh88 arrays
 .Pq Ql ${name[*]} ,
 which the z/OS
 .Pa /bin/sh
-has, or bash's
-.Ql ${name/pattern/string} .
+has.

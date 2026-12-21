@@ -12,26 +12,30 @@ What the tests that guard zash's security cover, written down on
 | The same under ASan, UBSan and LeakSanitizer | `make asan` | every push and pull request |
 | Valgrind memcheck | `make valgrind` | by hand |
 | clang-tidy as a hard gate | `make tidy` | every push and pull request |
-| ESBMC proofs of small functions (`formal/`) | `make prove` | every release |
-| Six libFuzzer targets under ASan and UBSan | `make fuzz` (`FUZZTIME=5` in CI, 60 s each by hand) | every push and pull request |
+| 39 ESBMC proofs with Bitwuzla (`formal/run.sh`) | `make prove` | every release |
+| 21 libFuzzer targets under ASan and UBSan, plus LSan in CI | `make fuzz` (`FUZZTIME=3` in CI, 60 s each by hand) | every push and pull request |
 | Resource exhaustion and isolation | `tests/zash/security.sh` | with `make check` |
+| Data never becomes code | `tests/zash/data-as-code.sh` | with `make check` |
 | Permissions and data as data | `tests/zos/security.sh` | `make zos-check` |
-| RACF: data sets, UNIX files, set-ID | `racf-datasets`, `racf-unix`, `racf-setid`, as an unprivileged user | by hand on z/OS |
+| RACF: data sets, UNIX files, set-ID | `racf-datasets`, `racf-unix`, `racf-setid` in `make zos-check`, as ZASHTST | on z/OS when the surrogate is available |
 | LE heap checks, HEAPCHK then HEAPZONES | `make zos-heapcheck` | by hand on z/OS |
 | LE leak report | `make zos-leakcheck` | by hand on z/OS |
 | Seeded fuzz of the z/OS-only paths | `tests/zos/fuzz.sh` | by hand on z/OS |
 
-The fuzz targets are `mvsfmt`, `pattern`, `parser`, `arith`, `printf`
-and `expand`. The CI step is still named "Smoke-fuzz MVS decoders and
-pattern matcher" from when there were two; it runs all six.
+The fuzz targets are `mvsfmt`, `pattern`, `parser`, `arith`, `printf`,
+`expand`, `zashfmt`, `zashcheck`, `test`, `cond`, `interact`, `complete`,
+`edit`, `builtins`, `history`, `read`, `trap`, `exec`, `opts`, `jobs` and
+`redir`. The CI step is "Smoke-fuzz every libFuzzer target (ASan + UBSan
++ LSan)".
 
-## What #129 removed
+## What #129 removed, and #142 restored
 
 #129 (2026-12-11) rewrote `tests/zash/security.sh` around resource
 exhaustion: huge `printf` widths, extended-glob backtracking, arithmetic
 and function recursion, a hostile `TMPDIR`, `set -C`, and isolation of
 a forkless `$(function)`. The file it replaced checked that data never
-becomes code, and none of that moved anywhere else in `tests/`. Gone:
+becomes code, and at first none of that moved anywhere else in `tests/`.
+At that point, gone:
 
 1. Exported functions in every form bash has used, and the Shellshock
    trailing command.
@@ -56,11 +60,9 @@ becomes code, and none of that moved anywhere else in `tests/`. Gone:
 
 The old file is `git show 874a554^:tests/zash/security.sh` (and
 `security.exp`). Its expected output was reviewed by hand, not taken
-from another shell. It should come back beside the new tests, as a file
-of its own if that keeps the two easier to read.
-
-The website's security page describes only what runs today, so it
-neither claims these checks nor announces that they are missing.
+from another shell. #142 (2026-12-13) brought all eleven checks back as
+`tests/zash/data-as-code.sh`, beside the resource-exhaustion tests. It
+runs with `make check` on Linux and `make zos-check` on z/OS.
 
 ## Loose ends
 

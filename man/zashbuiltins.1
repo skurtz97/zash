@@ -12,9 +12,9 @@ This manual lists the commands
 .Xr zash 1
 runs itself.
 A builtin is found before a command of the same name in the search path,
-except under
-.Ic command ,
-which skips functions and builtins that are not special.
+except that
+.Ic command
+skips functions.
 .Pp
 A usage error gives status 2; a status of 1 means the command ran and
 failed, or found nothing.
@@ -28,22 +28,35 @@ and
 .Ic unset .
 .Sh COMMANDS
 .Bl -tag -width Ds
-.It Ic . Ar file
+.It Ic . Ar file Op Ar arg ...
 Run
 .Ar file
 in the current shell.
 The file is looked up with
 .Ev PATH .
-An argument after the file name is an error.
+Arguments replace the positional parameters while the file runs.
 .It Ic : Op Ar arg ...
 Do nothing, successfully.
 .It Ic \&[ Ar expression Ic \&]
 .Ic test
 in its bracket form: the last argument must be
 .Ql ] .
-.It Ic alias Op Ar name Ns Op Li = Ns Ar value ...
+.It Ic alias Oo Fl tx Oc Op Ar name Ns Op Li = Ns Ar value ...
 Print aliases, or define them.
 With no operand, every alias is printed as a command that would define it.
+.Fl t
+defines tracked aliases whose values are found through
+.Ev PATH ;
+.Ic alias Fl t Fl
+resolves them again.
+.Fl x
+marks aliases with the exported attribute, and lists only those when no
+name is given.
+.It Ic autoload Ar name ...
+Mark each function for autoloading from
+.Ev FPATH ,
+as with
+.Ic typeset Fl fu .
 .It Ic bg Op Ar %job ...
 Resume jobs in the background.
 With no operand, the current job.
@@ -70,12 +83,22 @@ A
 that is not a builtin is an error; the
 .Ev PATH
 is not searched.
-.It Ic cd Oo Fl L | Fl P Oc Op Ar dir | Fl
+.It Ic cd Oo Fl L | Fl P | Fl e Oc Op Ar dir | Fl | Ar old new
 Change the working directory.
 .Fl L
 follows symbolic links logically and is the default;
 .Fl P
 uses the physical path.
+.Fl e
+returns status 1 if the directory changed but
+.Ev PWD
+cannot be determined, and status 2 for other failures.
+With two operands, replace the first occurrence of
+.Ar old
+in
+.Ev PWD
+with
+.Ar new .
 .Ql -
 means
 .Ev OLDPWD ,
@@ -101,6 +124,29 @@ uses a default
 prints the name that would be run and
 .Fl V
 a description of it.
+.It Ic complete Oo Fl p | Fl r | Fl W Ar words | Fl A Ar action Oc Op Ar cmd ...
+Register, list
+.Pq Fl p ,
+or remove
+.Pq Fl r
+programmable tab completions for interactive editing.
+.Fl W
+supplies a space-separated word list.
+.Fl A
+selects a generator:
+.Cm file , command
+or
+.Cm var
+on every system, and
+.Cm dsn
+or
+.Cm dd
+on z/OS.
+On z/OS the ZOAU dataset utilities
+.Pq Ic dcat , dcp , ddiff , decho , dgrep , dhead , dinfo , dls , dmv , drm , dtail , dtouch , dunzip , dzip , jsub
+default to
+.Fl A Cm dsn
+using the cached CSI catalog.
 .It Ic continue Op Ar n
 Start the next iteration of the
 .Ar n
@@ -180,6 +226,18 @@ counts back from the end; so does a negative
 .Ar first
 with
 .Fl l .
+.It Ic functions Oo Cm + Ns Fl f Oc Op Ar name ...
+Another name for
+.Ic typeset Fl f .
+Print function definitions, or only their names with
+.Cm +f .
+With names, print just those functions.
+The
+.Fl u
+and
+.Fl t
+options work as for
+.Ic typeset Fl f .
 .It Ic fg Op Ar %job
 Bring a job to the foreground.
 With no operand, the current job.
@@ -217,9 +275,11 @@ prints only the process group of each.
 .It Ic kill Oo Fl s Ar signal | Fl Ns Ar signal Oc Ar pid | %job ...
 Send a signal, by default TERM, to processes or jobs.
 .Bl -tag -width Ds -compact
-.It Fl l Op Ar n
-List the signal names, or the name of signal
-.Ar n .
+.It Fl l Op Ar n | Ar name
+List the signal names, the name of signal
+.Ar n ,
+or the number for
+.Ar name .
 .It Fl s Ar name
 Name the signal, spelled with or without the
 .Li SIG
@@ -231,11 +291,14 @@ signal name.
 .It Ic let Ar expression ...
 Evaluate each arithmetic expression.
 The status is 0 when the last one is not zero.
-.It Ic local Oo Ar name Ns Op Li = Ns Ar value ... Oc
+.It Ic local Oo Fl | Ar name Ns Op Li = Ns Ar value ... Oc
 Make variables local to the enclosing function.
-Without an operand, list the locals of the current function.
+With
+.Fl ,
+restore the shell options when the function returns.
+With no operand it succeeds without output.
 Calling it outside a function is an error.
-.It Ic print Oo Fl n Oc Oo Fl r Oc Oo Fl R Oc Oo Fl u Ns Ar fd Oc Oo Fl - Oc Op Ar arg ...
+.It Ic print Oo Fl n Oc Oo Fl r Oc Oo Fl R Oc Oo Fl s Oc Oo Fl u Ns Ar fd Oc Oo Fl - Oc Op Ar arg ...
 Write the arguments separated by spaces, in the style of the ksh
 builtin.
 Backslash escapes are interpreted as
@@ -247,6 +310,8 @@ is given, which writes the arguments literally.
 does the same and also ends the options, so an argument that begins with
 .Ql -
 is still printed.
+.Fl s
+adds the arguments to the interactive history instead of writing them.
 .Fl n
 suppresses the newline and
 .Fl u
@@ -265,10 +330,14 @@ removes the entry under the top without changing directory;
 and
 .Cm - Ns Ar n
 remove that entry instead.
-.It Ic printf Ar format Op Ar arg ...
+.It Ic printf Oo Fl v Ar var Oc Ar format Op Ar arg ...
 Write according to
 .Ar format ,
 repeating it as often as the arguments require.
+.Fl v
+assigns the output to
+.Ar var
+instead of writing it.
 .It Ic pushd Oo Fl n Oc Op Ar dir | Cm + Ns Ar n | Cm - Ns Ar n
 Change to
 .Ar dir
@@ -286,7 +355,7 @@ and
 rotate the stack until that entry is on top.
 .It Ic pwd Oo Fl L | Fl P Oc
 Print the working directory, logically or physically.
-.It Ic read Oo Fl r Oc Oo Fl t Ar seconds Oc Oo Fl u Ar fd Oc Op Ar name ...
+.It Ic read Oo Fl r Oc Oo Fl s Oc Oo Fl d Ar delim Oc Oo Fl t Ar seconds Oc Oo Fl u Ar fd Oc Op Ar name ...
 Read one line, split it on
 .Ev IFS ,
 and assign the fields to the names, the last one taking what is left.
@@ -294,14 +363,25 @@ Without a name the whole line goes to
 .Ev REPLY .
 .Fl r
 keeps backslashes literal;
+.Fl s
+adds the line to the interactive history;
+.Fl d
+uses the first character of
+.Ar delim
+as the record terminator, or NUL when it is empty;
 .Fl t
 gives up after
 .Ar seconds ,
-a fraction allowed, with status 1;
+a fraction allowed, with status 128 plus SIGALRM;
 .Fl u
 reads from file descriptor
 .Ar fd
 instead of standard input.
+Writing
+.Ar name Ns Ql ? Ns Ar prompt
+as the first name prints
+.Ar prompt
+when the shell is interactive or the input is a terminal.
 .It Ic readonly Oo Fl p Oc Op Ar name Ns Op Li = Ns Ar value ...
 Like
 .Ic export ,
@@ -312,7 +392,7 @@ Leave the current function or
 file with status
 .Ar n
 (default the status of the last command).
-.It Ic set Oo Cm -+ Ns Ar abCefhmnuvx Oc Oo Fl o Ar option Oc Oo Fl - Oc Op Ar arg ...
+.It Ic set Oo Cm -+ Ns Ar abCeEfHhmnpuvVx Oc Oo Fl o Ar option Oc Oo Fl - Oc Op Ar arg ...
 With no argument, print every variable as a command that would set it.
 Otherwise set options and the positional parameters.
 .Pp
@@ -341,8 +421,10 @@ Strings compare with
 integers with
 .Fl eq , Fl ne , Fl lt , Fl le , Fl gt , Fl ge ;
 files with
-.Fl e , Fl f , Fl d , Fl r , Fl w , Fl x , Fl s , Fl h , Fl p , Fl S ,
-.Fl b , Fl c , Fl u , Fl g , Fl k , Fl t , Fl O , Fl G , Fl N
+.Fl e , Fl f , Fl d , Fl r , Fl w , Fl x , Fl s , Fl h , Fl L , Fl p , Fl S ,
+.Fl b , Fl c , Fl u , Fl g , Fl k , Fl t , Fl O , Fl G ,
+and compare files with
+.Fl nt , Fl ot
 and
 .Fl ef .
 Unary
@@ -363,9 +445,9 @@ also answer for MVS names, as described in
 .Fl e Pa //'DSN'
 is true of a cataloged data set,
 .Fl d
-of a PDS,
+of a PDS, PDSE or GDG base,
 .Fl f
-of a sequential data set or a member,
+of a sequential data set, a member or a VSAM data set,
 .Fl s
 of a non-empty data set or member, and
 .Fl r / Fl w
@@ -383,7 +465,9 @@ a number, or
 .Ql EXIT
 (or 0).
 .Ql ERR
-traps a failing command.
+traps a failing command, and
+.Ql DEBUG
+runs its action after each command.
 With no operand, or with
 .Fl p ,
 the traps in effect are printed as commands, quoted for re-entry.
@@ -392,34 +476,61 @@ Return 0.
 .It Ic type Ar name ...
 Describe what each name is: a keyword, alias, function, builtin or a
 file.
-.It Ic typeset Oo Cm -+ Ns Ar irlxu Oc Oo Fl L Ar n | Fl R Ar n Oc Oo Ar name Ns Op Li = Ns Ar value ... Oc
+.It Ic typeset Oo Cm -+ Ns Ar irlxuLZRt Oc Oo Ar name Ns Op Li = Ns Ar value ... Oc
 Set attributes and values.
 .Bl -tag -width Ds -compact
-.It Fl i
+.It Fl i Op Ar base
 Integer: assign the value of an arithmetic expression.
+.Ar base ,
+from 2 to 64, selects the output base.
 .It Fl l , Fl u
 Lowercase or uppercase the value on every assignment.
-.It Fl L Ar n , Fl R Ar n
+.It Fl L Op Ar n , Fl R Op Ar n , Fl Z Op Ar n
 Left or right justify in a field
 .Ar n
 wide, padding with blanks or truncating.
+.Fl Z
+right justifies and zero-fills a numeric value.
+Without
+.Ar n
+the width is chosen from the value.
+.It Fl t
+Mark a user-defined tag attribute.
 .It Fl r
 Read-only.
 .It Fl x
 Export.
 .El
 .Pp
+With
+.Fl f ,
+print function definitions;
+.Cm +f
+prints only their names.
+.Fl fu
+marks a function for autoloading from
+.Ev FPATH ,
+and
+.Fl ft
+traces it;
+.Cm +ft
+clears tracing.
+.Pp
 A
 .Ql +
-turns the attribute off.
+turns the attribute off, except that
+.Cm +r
+is invalid.
 .Fl i
 cannot be combined with
-.Fl L
+.Fl L ,
+.Fl R
 or
-.Fl R .
-Without a value the variable is only marked, and with no operand the
-variables that have attributes are listed.
-.It Ic ulimit Oo Fl HSa Oc Oo Fl cdflmnstuv Oc Op Ar limit
+.Fl Z .
+Without a value the variable is only marked.
+With no operand, list the variables selected by the attributes, or all
+variables when no attribute was given.
+.It Ic ulimit Oo Fl HSa Oc Oo Fl cdflmnstuvM Oc Op Ar limit
 Show or set a resource limit, in the resource's own unit, or
 .Ql unlimited .
 .Fl H
@@ -450,10 +561,12 @@ CPU seconds.
 Processes.
 .It Fl v
 Address space, in kilobytes.
+.It Fl M
+Storage above the 2 GB bar, in megabytes (z/OS).
 .El
 .It Ic umask Oo Fl S Oc Op Ar mask
-Set the file creation mask, in octal, and show it when given no
-argument.
+Set the file creation mask, in octal or symbolic form, and show it when
+given no argument.
 .Fl S
 shows it as the permissions the mask allows.
 .It Ic unalias Ar name ...
@@ -470,7 +583,7 @@ It is an error to remove a read-only variable.
 Wait for background jobs and report the status of the last one.
 With no operand, wait for all of them.
 A signal that has a trap interrupts the wait.
-.It Ic whence Oo Fl pv Oc Ar name ...
+.It Ic whence Oo Fl apv Oc Ar name ...
 Say how a name would be run, as
 .Ic command Fl v
 does.
@@ -481,7 +594,10 @@ gives, and
 .Fl p
 searches
 .Ev PATH
-only.
+only, and
+.Fl a
+reports every match in the shell and along
+.Ev PATH .
 .El
 .Sh Z/OS ONLY
 .Bl -tag -width Ds
@@ -520,22 +636,6 @@ or scope
 .Ev STEPLIB
 for a single command invocation without modifying the parent shell's
 environment.
-.It Ic complete Oo Fl p | Fl r | Fl W Ar words | Fl A Ar action Oc Op Ar cmd ...
-Register, list
-.Pq Fl p ,
-or remove
-.Pq Fl r
-programmable tab completions for interactive editing.
-.Fl W
-supplies a space-separated word list;
-.Fl A
-selects a built-in generator
-.Pq Cm dsn , dd , file , command , No or Cm var .
-ZOAU dataset utilities
-.Pq Ic dcat , dcp , ddiff , decho , dgrep , dhead , dinfo , dls , dmv , drm , dtail , dtouch , dunzip , dzip , jsub
-default to
-.Fl A Cm dsn
-using the cached CSI catalog.
 .El
 .Sh SEE ALSO
 .Xr zash 1 ,
@@ -545,8 +645,8 @@ using the cached CSI catalog.
 The commands above are POSIX except where they are described as a ksh,
 .Bx
 or bash extension:
-.Ic bind , chdir , dirs , fc , hash , integer , local , popd , print ,
-.Ic pushd , setvar , typeset , ulimit ,
+.Ic autoload , bind , builtin , chdir , complete , dirs , fc , functions ,
+.Ic hash , integer , local , popd , print , pushd , setvar , typeset , ulimit ,
 and
 .Ic whence
 are not in POSIX, and

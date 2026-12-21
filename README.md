@@ -11,8 +11,6 @@
 [![GitHub Advanced Security](https://github.com/skurtz97/zash/actions/workflows/agents/github-advanced-security/badge.svg)](https://github.com/skurtz97/zash/actions/workflows/agents/github-advanced-security)
 [![AI security scan](https://github.com/skurtz97/zash/actions/workflows/github-code-scanning/ai-scan/badge.svg)](https://github.com/skurtz97/zash/actions/workflows/github-code-scanning/ai-scan)
 
-
-
 A small, fast POSIX shell for z/OS UNIX System Services, in the Almquist
 (ash) tradition. zash aims to be for z/OS what FreeBSD's `sh` is for
 FreeBSD: a lean, standards-following `/bin/sh` that is quick at running
@@ -109,11 +107,10 @@ show on the POSIX test corpus.
 | Linux | Clang 19 or later (CI uses clang 21, the clang Open XL 2.2 is built on) | `-std=c23` |
 | z/OS | IBM Open XL C/C++ (`ibm-clang`) | `-std=c23` |
 
-The code is plain C23. It draws the line at the language itself: no
-`<stdbit.h>`, `<stdckdint.h>` or other library additions newer than the
-platforms' C libraries, so a system whose libc is older still builds it. See
-[DESIGN.md](DESIGN.md#language-level) for the language level and the
-coding style.
+The code is plain C23. It uses `<stdckdint.h>` where available and
+compiler builtins for checked arithmetic elsewhere. It does not require
+`<stdbit.h>`. See [DESIGN.md](DESIGN.md#language-level) for the language
+level and the coding style.
 
 The z/OS build is 64-bit (`-m64`) XPLINK. It used to be 31-bit, because a
 64-bit `fork()` cost 4.2 ms against 0.10 and a start 29.5 ms against 1.1;
@@ -133,14 +130,17 @@ version. That stays the reference, and it is what Linux builds use.
 make                 # Linux, clang, -std=c23
 make zash            # Linux: the same build, named exactly
 make check           # run the test suite
+make fuzz            # 21 libFuzzer targets, 60 seconds each by default
+make prove           # 39 ESBMC proofs
+make conform         # the whole FreeBSD sh test suite
 make asan            # build zash-asan (ASan + UBSan) and run the tests
 make valgrind        # run the tests under Valgrind
 make bench           # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
 make compdb          # write compile_commands.json for clangd
 make ninja           # write build.ninja: then ninja, ninja check, ninja asan ...
 make format tidy     # clang-format, clang-tidy
-make install         # copy ./zash and man pages into $(DESTDIR)$(PREFIX)
-make man             # check man/zash.1 and man/zashbuiltins.1 with groff -mdoc
+make install         # copy all three programs and the man pages into $(DESTDIR)$(PREFIX)
+make man             # check all four man pages with groff -mdoc
 make doc             # the source reference: build/docs/html, build/docs/zash-reference.pdf
 make docs            # that, plus HTML and PDF of this file and DESIGN.md
 make spec            # docs/zash-spec.pdf, typeset with typst
@@ -167,9 +167,8 @@ any `make` can read it. On z/OS the default build, `make` or `make zash`, is
 the 64-bit ASCII `./zash` (EBCDIC builds are deprecated and removed). Variant builds
 (sanitizers, the z/OS modes) are single compile-and-link commands. They
 compile one file, `src/unity.c`, which includes the other sources
-([DESIGN.md](DESIGN.md#source-layout) has the two exceptions). The only places that re-enter
-`make` are the switchovers on z/OS (`all`, `check`) and the LaTeX pass
-inside `doc`.
+([DESIGN.md](DESIGN.md#source-layout) has the two exceptions). Recursive
+`make` is used for the host switchovers and the LaTeX pass inside `doc`.
 
 With [Ninja](https://ninja-build.org/), run `make ninja` once. It compiles
 `tools/mk2ninja.c`, which converts the Makefile into `build.ninja` with
@@ -183,7 +182,8 @@ the `doc` target in the Makefile); without `pdflatex` it builds
 `build/docs/html` and says so. `make docs` also needs `pandoc` and a
 Chrome/Chromium to turn the two Markdown documents into HTML and PDF, and
 `make spec` needs `typst` (the CLI, or the Python package from
-`pip install typst`).
+`pip install typst`). `make prove` needs ESBMC built with Bitwuzla, and
+`make fuzz` needs Clang's libFuzzer and sanitizers.
 
 On z/OS the tree is its own zopen port (`buildenv`, with
 `ZOPEN_DEV_TYPE=LOCAL`), so `zopen build -gp` builds this checkout, runs
@@ -226,6 +226,11 @@ The project is tested at several levels:
 - AddressSanitizer and UndefinedBehaviorSanitizer builds run the whole
   suite on Linux.
 - Valgrind runs the whole suite on Linux, including leak checking.
+- Selected tests from FreeBSD and NetBSD run in every `make check`. The
+  whole FreeBSD suite and the 39 ESBMC proofs run on a release's pull
+  request and tag, not on every push.
+- The 21 libFuzzer targets run under ASan/UBSan. CI smoke-fuzzes each one;
+  a parser changed for a release also gets a longer run.
 - Process accounting tests assert the exact process count of a
   construct (for example, `$(echo x)` creates none), so a performance
   regression fails the suite.
@@ -238,8 +243,8 @@ The project is tested at several levels:
   the command reads it (`tests/zash/heredoc-private.sh`). On z/OS the
   tests also run the shell as a user RACF refuses things to (below).
 - Interactive tests drive the shell through a pseudo-terminal using the
-  bundled C23 PTY driver (`tests/tools/ptydrive.c`): editor keys in both
-  modes, completion, history, prompts and job control.
+  bundled C23 PTY driver (`tests/tools/ptydrive.c`): emacs-style editor
+  keys, completion, history, prompts and job control.
 - On z/OS `make zos-check` runs the same behavioural and
   process-accounting tests, plus a z/OS-only group (`tests/zos/`), via the
   parallel C23 test runner (`tests/tools/runtest.c`). There is no ASan,
@@ -581,7 +586,7 @@ What is left is on z/OS: publishing the zopen port, building the RPM
 there, and `zashcheck` diagnostics for tagged and untagged pipes. On both
 systems, `zashfmt` has to leave a quoted string inside `$( )` alone, and
 process substitution is to be added if it can be done without the fork
-that makes it slow elsewhere. A known bug: Zowe CLI's `issue command`
+that makes it slow elsewhere. A known bug: `zowe zos-ssh issue command`
 needs `--exec` when zash is the login shell.
 [DESIGN.md](DESIGN.md#roadmap) has the detail and the open questions, and
 [what was declined](DESIGN.md#deferred-or-declined) and why.

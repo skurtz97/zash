@@ -35,6 +35,7 @@ Contents
     5.  5.5 Arithmetic expansion
     6.  5.6 Field splitting
     7.  5.7 Pathname expansion
+    8.  5.8 Substrings, replacement and indirection
 
 6.  6 Patterns
 
@@ -100,11 +101,10 @@ file holds but not what a script means (see Section 14).
   capitals (WORD, NAME, NEWLINE) are defined in Section 2.
 - ⟦e⟧ is the meaning of the phrase e: the value of an arithmetic
   expression, or the list of fields a word expands to.
-- A byte is an octet of the input. zash is built for ASCII or for
-  IBM-1047 (EBCDIC); every character named in this document by its glyph
-  (such as $ or newline) stands for that character’s code in the build’s
-  character set. No rule depends on the numeric value of a code unless
-  it says so.
+- A byte is an octet of the input. zash is built for ASCII; every
+  character named in this document by its glyph (such as $ or newline)
+  stands for that character’s ASCII code. No rule depends on the numeric
+  value of a code unless it says so.
 - Numbered rules are normative. Note blocks are not.
 - Open blocks mark questions this draft has not decided. Each must be
   answered by reading the implementation or by a test before the rule it
@@ -147,10 +147,10 @@ a word, an IO_NUMBER or NEWLINE.
 R-LEX-4 The operators are exactly:
 
     control:      &   &&   (   )   ;   ;;   |   ||   NEWLINE
-    redirection:  <   >   >|   >>   <>   <&   >&   <<   <<-
+    redirection:  <   >   >|   >>   <>   <&   >&   <<   <<-   <<<
 
-The longest operator that matches the input is taken. There is no ;&,
-;;&, |&, &> or <<<.
+;& is also a control operator. The longest operator that matches the
+input is taken. There is no ;;&, |& or &>.
 
 R-LEX-5 Unquoted blanks (space and tab) separate tokens and are
 otherwise discarded. An unquoted # at the start of a token begins a
@@ -187,7 +187,7 @@ backquote keep their meaning. A backslash keeps its meaning only before
 $, backquote, ", \ and newline; elsewhere it is literal. Inside "${...}"
 a further pair of double quotes nests: "${x:-"}"}" is one word whose
 default is the string }.
-Tests: posix/quoting, posix/param-word
+Tests: posix/quoting, posix/edge
 
 R-LEX-11 Dollar-single quotes. $'...' is a quoted string in which these
 escapes are decoded when the word is read, and the result is literal and
@@ -198,7 +198,7 @@ quoted:
   \\ \' \" \?               the character itself
   \ooo                      the byte with octal value ooo (one to three digits)
   \xhh                      the byte with hexadecimal value hh (one or two digits)
-  \cX                       control-X, in ASCII builds only
+  \cX                       control-X
   any other escape          kept as written, backslash included
   ------------------------- --------------------------------------------------------
 
@@ -250,7 +250,7 @@ R-LEX-16 A command substitution has its own here-document queue. A
 here-document started inside $(...) is read inside it, and one started
 outside is not satisfied by lines inside it. A $(...) that appears in a
 here-document body is parsed with the same rule.
-Tests: posix/heredoc-cmdsub, zash/heredoc-fuzz
+Tests: posix/heredoc-edge, zash/audit-fixes
 
 R-LEX-17 End of input before the delimiter line ends the body without
 error. zash does not warn about it (bash does).
@@ -274,7 +274,7 @@ continues only through values that end in a blank or that consist of a
 single word that is itself an alias. An alias already used in the
 current chain is left as an ordinary word. Thus alias a=b b=a; a runs a
 command named a (or b) and does not loop.
-Tests: posix/alias-cycle
+Tests: posix/alias-recursion
 
 R-ALI-4 Alias substitution happens when a command is parsed, not when it
 runs. An alias defined by a command takes effect for commands parsed
@@ -313,7 +313,7 @@ command that defined it.
                      { case_item } 'esac' ;
     case_item      = [ '(' ] pattern { '|' pattern } ')'
                      ( compound_list | linebreak )
-                     ( ';;' linebreak | (* before esac *) ) ;
+                     ( ';;' linebreak | ';&' linebreak | (* before esac *) ) ;
     pattern        = WORD ;
     if_clause      = 'if' compound_list 'then' compound_list
                      { 'elif' compound_list 'then' compound_list }
@@ -332,7 +332,8 @@ command that defined it.
     prefix         = ( ASSIGNMENT_WORD | redirection )
                      { ASSIGNMENT_WORD | redirection } ;
     redirection    = [ IO_NUMBER ] redir_op WORD ;
-    redir_op       = '<' | '>' | '>|' | '>>' | '<>' | '<&' | '>&' | '<<' | '<<-' ;
+    redir_op       = '<' | '>' | '>|' | '>>' | '<>' | '<&' | '>&' | '<<' | '<<-'
+                   | '<<<' ;
 
     compound_list  = linebreak list [ separator ] ;
     separator_op   = '&' | ';' ;
@@ -345,8 +346,9 @@ command that defined it.
 
 R-GRM-1 The grammar above is that of POSIX XCU 2.10 with these changes:
 time and ! prefixes on a pipeline, the function form of a function
-definition, arith_command, cond_command and select in place of for. A
-program that the grammar does not derive is a syntax error (Section 12).
+definition, arith_command, cond_command, select in place of for, ;& in a
+case, and here-strings. A program that the grammar does not derive is a
+syntax error (Section 12).
 Tests: posix/syntax
 
 R-GRM-2 An ASSIGNMENT_WORD is recognised only in prefix, that is, before
@@ -354,14 +356,16 @@ the command name. After the command name, NAME=value is an ordinary
 argument.
 Tests: posix/syntax
 
-R-GRM-3 function NAME body and NAME() body define the same thing: a
-function whose body is the compound command with its redirections. The
-two forms are identical. Difference: ksh gives the function form local
-traps and $0; zash does not.
-Tests: zash/function-kw
+R-GRM-3 Both forms define a function whose body is the compound command
+with its redirections. The function form has ksh’s local $0, options and
+EXIT/ERR traps; the NAME() form shares the caller’s. A function-local
+EXIT trap runs on return.
+Tests: zash/function-kw, zash/ksh88-compat
 
-R-GRM-4 In a case_clause, the last case_item may omit ;; before esac.
-There is no fall-through operator.
+R-GRM-4 In a case_clause, the last case_item may omit ;; before esac. ;&
+runs the following item’s body without testing its pattern, and
+continues through later items until a ;; or esac (POSIX.1-2024). There
+is no ;;& operator.
 Tests: posix/case-edge
 
 R-GRM-5 for NAME do ... and for NAME; do ... without in iterate over the
@@ -383,7 +387,7 @@ It is the for_clause with select in place of for, and it repeats:
 6.  run the list.
 
 The menu is written again before every prompt, not once per loop.
-Difference: no other shell in scope has select.
+Extension: POSIX does not require select.
 Tests: zash/select
 
 R-GRM-7 Choosing between (( and ( (. When (( begins a command, the text
@@ -455,10 +459,11 @@ Tests: posix/expand-edge
 
 R-EXP-3 An unquoted ~ at the start of a word, followed by the characters
 up to the first unquoted / (or the end of the word), is a tilde-prefix.
-~ alone is replaced by $HOME; ~name by the home directory of user name.
-If the user does not exist the prefix is left unchanged. The result is
-quoted (it is not split or globbed).
-Tests: posix/misc, posix/param-word
+~ alone is replaced by $HOME, ~+ by $PWD, and ~- by $OLDPWD; ~name is
+replaced by the home directory of user name. If the user does not exist
+the prefix is left unchanged. The result is quoted (it is not split or
+globbed).
+Tests: posix/misc, posix/tilde
 
 R-EXP-4 In an assignment word, tilde expansion is also performed after
 each unquoted : in the value.
@@ -467,7 +472,7 @@ Tests: posix/misc
 R-EXP-5 The word in ${x-word}, ${x=word}, ${x?word} and ${x+word} (and
 their : forms) undergoes tilde expansion when it is not within double
 quotes.
-Tests: posix/param-word
+Tests: posix/expansion-edges
 
 5.3 Parameter expansion
 
@@ -517,12 +522,12 @@ each positional parameter on its own, before the results are joined the
 way $@ and $* are joined below: quoted @ gives one field per parameter,
 quoted * joins them with the first character of IFS, and an unquoted
 expansion is split.
-Tests: posix/params, zash/trim-long, zash/trim-all
+Tests: posix/params, posix/trim-literal, zash/trim-all
 
-Note. zash computes a trim in one pass for patterns of up to 63 elements
-and tries each length otherwise. Both methods must give the shortest or
-longest match this rule defines. That proof is the first theorem planned
-for the Lean model.
+Note. zash tries each length, with a fast path for a pattern made of *
+and a literal. Both methods must give the shortest or longest match this
+rule defines. That proof is the first theorem planned for the Lean
+model.
 
 R-EXP-10 With set -u, expanding an unset parameter other than @ and *,
 except in a conditional form that handles unset, is an expansion error.
@@ -604,8 +609,36 @@ collating order of Section 6. If nothing matches, the field is left as
 it is.
 Tests: posix/glob, posix/glob-edge
 
-R-EXP-18 With set -f, pathname expansion is not performed.
-Tests: posix/glob
+R-EXP-18 With set -f, pathname expansion is not performed. With set -o
+markdirs, a matched directory gets a trailing /.
+Tests: posix/glob, zash/ksh88-compat
+
+5.8 Substrings, replacement and indirection
+
+R-EXP-19 Substring. ${x:off} takes the value of x from byte offset off;
+${x:off:len} takes at most len bytes. Offsets and lengths are arithmetic
+expressions. A negative offset counts from the end; a negative length is
+an end position counted from the end. An offset outside the value gives
+nothing, and an end before the offset is an error. ${@:off:len} and
+${*:off:len} slice the list $0 $1 ... instead, with no negative length.
+Extension: bash and ksh93.
+Tests: zash/param-substr-repl
+
+R-EXP-20 Replacement. ${x/p/r} replaces the longest match of pattern p
+at the first position where it matches; ${x//p/r} replaces every match,
+left to right. ${x/#p/r} matches only at the start and ${x/%p/r} only at
+the end. An omitted r deletes the match. On ${@...} and ${*...} the
+replacement applies to each positional parameter before the usual
+joining rules. Extension: bash and ksh93.
+Tests: zash/param-substr-repl
+
+R-EXP-21 Indirection. ${!x} expands the parameter named by the value of
+x, which may be a variable name, a decimal position or a special
+parameter. An empty or unset value names an unset parameter; any other
+invalid name is an error. Operators follow the indirect expansion, as in
+${!x:-default}. ${!?}, ${!-w}, ${!=w} and ${!+w} keep POSIX’s reading as
+$! with an operator. Extension: bash and ksh93.
+Tests: zash/param-substr-repl
 
 6 Patterns
 
@@ -624,15 +657,14 @@ R-PAT-2 A bracket expression [...] matches one byte that is in its set.
 If its first byte is ! or ^, it matches one byte that is not in the set.
 A ] in the first position (immediately after any negation) is a literal
 member. a-b is a range: all bytes whose code is between those of a and b
-inclusive, in the build’s character set. [:class:] adds the bytes of a
-character class: alnum alpha blank cntrl digit graph lower print punct
-space upper xdigit. Difference: ^ as negation is not POSIX.
+inclusive. [:class:] adds the bytes of a character class: alnum alpha
+blank cntrl digit graph lower print punct space upper xdigit. [.c.] is
+the collating element c, and [=c=] its equivalence class; both contain
+only c here. Difference: ^ as negation is not POSIX.
 Tests: posix/case-edge, posix/charset
 
-R-PAT-3 Ranges and the collating order of pathname expansion use byte
-codes, not the locale. In an EBCDIC build [a-z] therefore contains more
-than the 26 lower-case letters; scripts that must be portable use
-[[:lower:]].
+R-PAT-3 Ranges and the collating order of pathname expansion use ASCII
+byte codes, not the locale.
 Tests: posix/collate.ascii
 
 R-PAT-4 For a pattern p and a string s, match(p, s) holds when p matches
@@ -645,6 +677,13 @@ $$\begin{matrix}
 \end{matrix}$$
 
 where e is ?, a bracket expression or a literal byte.
+
+R-PAT-5 Extended groups. ?(p|q) matches zero or one alternative, *(p|q)
+zero or more, +(p|q) one or more, @(p|q) exactly one, and !(p|q) any
+string that is not one of the alternatives. Groups nest, and quoted |
+and ) bytes are literal. An unbalanced *( is an ordinary * followed by a
+literal (. Extension: ksh88 extended patterns.
+Tests: zash/extglob
 
 7 Arithmetic
 
@@ -664,7 +703,8 @@ where e is ?, a bracket expression or a literal byte.
     rel      = shift { ( '<' | '<=' | '>' | '>=' ) shift } ;
     shift    = add  { ( '<<' | '>>' ) add } ;
     add      = mul  { ( '+' | '-' ) mul } ;
-    mul      = unary { ( '*' | '/' | '%' ) unary } ;
+    mul      = power { ( '*' | '/' | '%' ) power } ;
+    power    = unary [ '**' power ] ;
     unary    = ( '+' | '-' | '!' | '~' ) unary
              | ( '++' | '--' ) LVALUE
              | postfix ;
@@ -702,9 +742,9 @@ Tests: posix/arith
 
 R-ARI-5 Variables. A NAME in an expression stands for the value of that
 variable: 0 if it is unset or empty; otherwise the value is itself
-evaluated as an arithmetic expression. Such nested evaluation may go 16
-levels deep; exceeding this depth is an error (“expression recursion too
-deep”).
+evaluated as an arithmetic expression. Such nested evaluation may go
+1024 levels deep; exceeding this depth is an error (“expression
+recursion too deep”).
 Tests: zash/arith-ext, zash/ash-differences
 
 R-ARI-6 ++, --, the compound assignments and , are as in C. An
@@ -723,6 +763,12 @@ to 61), @ (62) and _ (63). A base outside 2 to 64, no digits at all, a
 digit not in the base, or a number that does not fit in 64 bits is an
 error. POSIX requires none of this; 16#ff is the form scripts use.
 Tests: zash/arith-base
+
+R-ARI-9 Extension. x ** y is exponentiation. It groups to the right and
+its result wraps like multiplication. A negative exponent gives 1 for a
+base of 1, 1 or −1 for a base of −1 according to whether the exponent is
+even or odd, and 0 for every other base. 0 ** 0 is 1.
+Tests: zash/deep-arith, zash/arith-compiled
 
 8 Commands
 
@@ -832,12 +878,13 @@ assigns it to x and runs body. Without in, the fields are the positional
 parameters as they were when the loop started; changing them inside the
 body (for example with set --) does not change the iteration. The status
 is that of the last body run, or 0 if none ran.
-Tests: posix/control, posix/for-set
+Tests: posix/control, posix/for-params
 
 R-CMD-16 case w in ... expands w once (without splitting or globbing)
 and runs the body of the first item with a matching pattern (expanded
-likewise; Section 6). Status: that of the body run, or 0 if none
-matched.
+likewise; Section 6). After ;; it stops; after ;& it runs the next
+item’s body without testing that item’s pattern. Status: that of the
+last body run, or 0 if none matched.
 Tests: posix/case-edge
 
 R-CMD-17 if, while and until are as in POSIX. The status of a loop is
@@ -857,7 +904,8 @@ Tests: zash/arith-ext
 
 R-CMD-20 Defining a function stores its body; running the definition has
 status 0. Calling it runs the body with the positional parameters set to
-the call’s arguments, and restores them afterwards. $0 is unchanged.
+the call’s arguments, and restores them afterwards. NAME() leaves $0
+unchanged; the function NAME form sets it to NAME during the call.
 Tests: posix/functions, posix/func-edge
 
 R-CMD-21 return n ends the function with status n modulo 256 (so return
@@ -918,10 +966,10 @@ Tests: zash/cond
 10 Redirection
 
 R-RED-1 Redirections are performed left to right. The descriptor n is
-the IO_NUMBER if given, otherwise 0 for <, <>, <&, <<, <<- and 1 for the
-others. The target word is expanded as one field (Section 5).
+the IO_NUMBER if given, otherwise 0 for <, <>, <&, <<, <<-, <<< and 1
+for the others. The target word is expanded as one field (Section 5).
 
-  ------------- ----------------------------------------------------------------------------------
+  ------------- -----------------------------------------------------------------------------------------------------------------
   n<f           open f for reading
   n>f           create or truncate f; an error if set -C is on and f is an existing regular file
   n>|f          as >, ignoring set -C
@@ -929,7 +977,8 @@ others. The target word is expanded as one field (Section 5).
   n<>f          open f for reading and writing, creating it if it does not exist
   n<&m, n>&m    make n a copy of descriptor m; - closes n
   n<<d, n<<-d   open the here-document body for reading on descriptor n
-  ------------- ----------------------------------------------------------------------------------
+  n<<<w         open the expansion of w, followed by a newline, for reading on descriptor n; no splitting or pathname expansion
+  ------------- -----------------------------------------------------------------------------------------------------------------
 
 Tests: posix/redir, posix/redir-edge
 
@@ -965,18 +1014,25 @@ Tests: zash/typeset, zash/let
 R-ENV-4 RANDOM yields a pseudo-random integer from 0 to 32767 on each
 expansion; assigning to it sets the seed. SECONDS yields the whole
 seconds since the shell started, or since it was last assigned plus the
-assigned value. Unsetting either removes the special behaviour.
+assigned value. Unsetting either removes the special behaviour. LINENO,
+FUNC_LINENO, PPID, ERRNO and $_ are also computed when read: the input
+line, the line from the current function’s definition, the parent
+process ID, the current C errno, and the previous command’s last
+argument.
 Tests: zash/dynvars
 
 R-ENV-5 A shell started interactively, and not set-user-ID or
 set-group-ID, expands ENV by parameter expansion and reads the resulting
 file before its first command. A set-ID shell ignores ENV.
 
-R-ENV-6 The options are those of set: -a -b -C -e -f -h -m -n -u -v -x,
-and by name allexport errexit ignoreeof monitor noclobber noexec noglob
-nolog notify nounset pipefail trackall verbose vi emacs xtrace. notify,
-trackall and nolog are accepted and have no effect. The z/OS build adds
-jobnames, shareas, msgid and pipetag (Section 14).
+R-ENV-6 The options are those of set: -a -b -C -e -E -f -h -H -m -n -p
+-u -v -V -x, and by name allexport bgnice emacs errexit gmacs histexpand
+ignoreeof markdirs monitor noclobber noexec noglob nolog notify nounset
+pipefail privileged trackall verbose vi viraw xtrace. notify, trackall,
+nolog, vi, bgnice, gmacs and viraw are accepted and have no effect.
+markdirs appends / to globbed directories; privileged keeps set-ID
+privileges; histexpand enables interactive history expansion. The z/OS
+build adds jobnames, shareas, msgid and pipetag (Section 14).
 Tests: zash/options
 
 12 Errors
@@ -1034,7 +1090,7 @@ Tests: posix/traps, scripts/signals
 
 R-SIG-2 A trap that becomes due while the shell is reading a command
 runs before that command and does not disturb the command being read.
-Tests: posix/trap-input
+Tests: posix/trap-raise
 
 R-SIG-3 A subshell resets traps to their defaults, except that ignored
 signals stay ignored. Difference: in a pipeline stage or $( ), trap with
@@ -1046,15 +1102,20 @@ R-SIG-4 The EXIT trap (signal 0) runs when the shell exits, whether by
 exit, end of input or a fatal error.
 Tests: posix/invoke
 
+R-SIG-5 (zash) The DEBUG trap runs after each command, without changing
+$? and without recursively triggering itself. In a function NAME
+definition, EXIT and ERR traps start unset and are local to the call;
+the caller’s are restored on return.
+Tests: zash/ksh88-compat, zash/eval-cache
+
 14 z/OS
 
 These rules hold only for the z/OS builds. They affect only character
 encoding and process creation, not script semantics.
 
-R-ENV-7 (z/OS) The build is ASCII (ISO8859-1) or EBCDIC (IBM-1047),
-fixed at compile time. Script text is interpreted in the build’s
-character set. An untagged script whose first block looks like the other
-character set is converted when it is read.
+R-ENV-7 (z/OS) The build is ASCII (ISO8859-1). Script text is
+interpreted as ASCII. An untagged script whose first block looks like
+IBM-1047 (EBCDIC) is converted when it is read.
 
 R-ENV-8 (z/OS) set -o jobnames, shareas, msgid, pipetag and the
 variables _TAG_REDIR_IN, _TAG_REDIR_OUT, _TAG_REDIR_ERR, _BPX_SHAREAS,
@@ -1063,24 +1124,29 @@ specified in DESIGN.md, “The z/OS layer”, not here.
 
 15 Differences from POSIX and other shells
 
-  ---------- -----------------------------------------------------------
+  ---------- ------------------------------------------------------------
   rule       difference
   R-LEX-2    standard input is never read ahead of the running command
-  R-LEX-11   $'...' escapes, \cX in ASCII builds only
+  R-LEX-11   $'...' escape set
   R-LEX-12   function, time, [[, ]] are reserved
-  R-GRM-3    function form has no ksh-style local traps or $0
+  R-GRM-3    function form has ksh-style local traps, options and $0
   R-GRM-7    heuristic choice between (( and ( (
   R-PAT-2    [^...] negates
   R-PAT-3    ranges and sorting by byte code, not locale
+  R-EXP-19   byte and positional-parameter slices
+  R-EXP-20   pattern replacement in parameters
+  R-EXP-21   indirect parameter expansion
+  R-PAT-5    ksh88 extended pattern groups
   R-ARI-6    ++, -- and ,
-  R-ARI-5    variable values evaluated as expressions, 16 levels deep
+  R-ARI-9    ** exponentiation
+  R-ARI-5    variable values evaluated as expressions, 1024 levels deep
   R-CMD-9    last pipeline stage in the current shell
   R-CMD-21   return 300 gives 44
   R-CMD-22   local, typeset with dynamic scope
   R-CND-4    -nt true against a missing file
   R-ERR-5    ERR trap
   R-SIG-3    trap in a subshell lists the parent’s traps
-  ---------- -----------------------------------------------------------
+  ---------- ------------------------------------------------------------
 
 Note. The identifiers in this table are looked up from the rules
 themselves, so they stay right when rules are added.
