@@ -22,6 +22,9 @@ What the tests that guard zash's security cover, written down on
 | LE leak report | `make zos-leakcheck` | by hand on z/OS |
 | Seeded fuzz of the z/OS-only paths | `tests/zos/fuzz.sh` | by hand on z/OS |
 
+A push to `main` that changes only documentation (`*.md`, `docs/`, `man/`)
+runs none of the checks marked every push; pull requests always do.
+
 The fuzz targets are `mvsfmt`, `pattern`, `parser`, `arith`, `printf`,
 `expand`, `zashfmt`, `zashcheck`, `test`, `cond`, `interact`, `complete`,
 `edit`, `builtins`, `history`, `read`, `trap`, `exec`, `opts`, `jobs` and

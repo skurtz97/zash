@@ -937,7 +937,8 @@ possible is therefore made to run, or at least compile, on Linux:
 
 What none of this covers: the real control blocks, the real IGGCSI00,
 the glue, the tagging system calls. Those are tested only on z/OS, by
-`make zos-check`, which CI runs there on every push to `main`.
+`make zos-check`, which CI runs there on every push to `main` that
+changes more than documentation.
 
 ## HLASM
 
