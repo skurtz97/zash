@@ -5,6 +5,8 @@
 # logging_dir = "${workspace}/.clice/logs"
 
 
+default_configuration = "linux"
+
 [cache] # bounded sizes of PCHs and PCMs for each project
 pch_size = "4G"
 pcm_size = "8G"
@@ -39,17 +41,112 @@ lexical = true
 [code_completion]
 arguments = "placeholders"
 
+# --- Both configurations: what a file needs beyond the common flags ---
+
 [[rules]]
-compile_commands = ["build/compile_commands.json"]
-resolve_symlinks = true
-default_command = "cc"
-append = [
-    "-Wall, -Wextra",
-    "-Wpedantic",
-    "-Werror",
+patterns = ["tools/zashcheck.c"]
+append = ["-Isrc", "-DZASH_CHECK"]
+
+[[rules]]
+patterns = [
+    "tools/tool_stubs.c",
+    "tools/zashfmt.c",
+    "tests/tools/csi.c",
+    "tests/tools/zvec-test.c",
+]
+append = ["-Isrc"]
+
+# `make tidy` does not check these either.
+[[rules]]
+patterns = ["tests/tools/**", "fuzz/**"]
+lint = false
+
+# --- Linux configuration (default) ---
+
+[[rules]]
+configuration = "linux"
+patterns = ["src/sys_zos.c", "src/unity.c"]
+background_index = false
+lint = false
+
+# The z/OS code that Linux can compile, as `make tidy` does.
+[[rules]]
+configuration = "linux"
+patterns = ["src/builtin_zos.c", "src/mvsfmt.c", "fuzz/**"]
+append = ["-DZASH_LINT_MVS"]
+
+[[rules]]
+configuration = "linux"
+patterns = ["fuzz/zashcheck.c"]
+append = ["-UZASH_LINT_MVS", "-Isrc", "-DZASH_CHECK"]
+
+[[rules]]
+configuration = "linux"
+patterns = ["fuzz/zashfmt.c"]
+append = ["-UZASH_LINT_MVS", "-Isrc"]
+
+# For a file build/compile_commands.json (`make compdb`) does not list.
+[[rules]]
+configuration = "linux"
+patterns = ["src/**", "tools/**", "tests/tools/**", "fuzz/**"]
+default_command = [
+    "clang",
+    "-D_XOPEN_SOURCE=700",
+    "-std=c23",
+    "-Wall",
+    "-Wextra",
+    "-Wshadow",
+    "-Wstrict-prototypes",
     "-Wmissing-prototypes",
     "-Wconversion",
     "-Wno-sign-conversion",
-    "-std=c23"
+    "-Wpedantic",
+    "-Werror",
 ]
 
+[[rules]]
+configuration = "linux"
+compile_commands = ["build/compile_commands.json"]
+resolve_symlinks = true
+query_toolchain = true
+
+# --- z/OS configuration (cross-check against ~/src/sysroots/zos-v3r1) ---
+
+[[rules]]
+configuration = "zos"
+patterns = ["src/sys_posix.c", "src/unity.c"]
+background_index = false
+lint = false
+
+# ZCFLAGS and ZCPPFLAGS of the Makefile.  __CHARSET_LIB=1 stands for
+# -fzos-le-char-mode=ascii, which only IBM's clang knows.
+[[rules]]
+configuration = "zos"
+patterns = ["src/**", "tools/**", "tests/tools/**"]
+default_command = [
+    "clang",
+    "--target=s390x-ibm-zos",
+    "-m64",
+    "-march=z15",
+    "-mzvector",
+    "--sysroot=../sysroots/zos-v3r1",
+    "-isystem", "../sysroots/zos-v3r1/usr/include",
+    "-std=c23",
+    "-Wall",
+    "-Wextra",
+    "-Wshadow",
+    "-Wstrict-prototypes",
+    "-Wmissing-prototypes",
+    "-Wconversion",
+    "-Wno-sign-conversion",
+    "-Wpedantic",
+    "-Werror",
+    "-D__CHARSET_LIB=1",
+    "-D_XOPEN_SOURCE=600",
+    "-D_POSIX_C_SOURCE=200809L",
+    "-D_ALL_SOURCE",
+    "-D_EXT",
+    "-D_OPEN_SYS_FILE_EXT=1",
+    "-D_OPEN_SYS_EXT=1",
+]
+query_toolchain = false
