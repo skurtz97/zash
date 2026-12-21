@@ -59,6 +59,14 @@
 #   make listing          z/OS: formatted Open XL listing for sys_zos.c, in build/listing/
 #   make zos-thunkcheck   z/OS: dbx proof of the SAVSTACK/save-chain contract
 #   make world            z/OS: every build, each with its listing (see below)
+#   make zos-codegen      z/OS: what the compiler made of zash, in build/codegen
+#                         for build/zos-tools/codegen to show (docs/codegen.md)
+#   make zos-codegen-opt  z/OS: what it did not optimise, and why
+#   make zos-codegen-diff z/OS: which code changed since commit OLD=rev
+#   make zos-codegen-bench z/OS: that, with the benchmarks of both and the
+#                         functions they enter (OLD=rev)
+#   make zos-codegen-dump z/OS: the source line a crash was at (DUMP=CEEDUMP
+#                         file or system dump data set)
 
 CC       = clang
 CSTD     = -std=c23
@@ -140,6 +148,13 @@ ZLISTFMT = ibm-clang-listing-formatter
 AMBLIST_STMT = LISTLOAD OUTPUT=BOTH
 
 
+# The shell that runs the scripts under tools/codegen.  SCRIPTSH=sh will do
+# where zash is not installed yet.
+SCRIPTSH = zash
+# `make zos-codegen-diff OLD=rev`: the commit to compare with.
+OLD =
+CODEGENDIR = build/codegen
+
 LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
@@ -159,8 +174,8 @@ COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
 # tests/tools/mvs_sim.c in place of the MVS services.
 MVSSRC = src/builtin_zos.c src/mvsfmt.c
 POSIXSRC = $(UNITY) $(COMMON) src/sys_$(SYS).c
-ZOSSEP = $(COMMON) $(MVSSRC) src/sys_zos.c
-ZOSSRC = $(UNITY) $(ZOSSEP)
+# Without unity.c: tools/codegen/build.sh compiles and links what is here.
+ZOSSRC = $(COMMON) $(MVSSRC) src/sys_zos.c
 SIMSRC = $(UNITY) $(COMMON) $(MVSSRC) src/sys_posix.c tests/tools/mvs_sim.c
 OBJS = src/unity.o
 
@@ -184,7 +199,7 @@ all:
 # wait for src/unity.o.  On Linux the sources are newer than the object
 # exactly when zash-posix has work, so the delegation below is a no-op when
 # everything is up to date.
-zash: $(ZOSSRC) src/sys_$(SYS).c $(HDRS)
+zash: $(UNITY) $(ZOSSRC) src/sys_$(SYS).c $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos; \
 	else \
@@ -252,18 +267,18 @@ attach:
 # z/OS debug build: same sources, -O0 -g3, no inlining.
 zos-debug: zash-dbg
 
-zash-dbg: $(ZOSSEP) src/zos_os31.dbg.o $(HDRS)
+zash-dbg: $(ZOSSRC) src/zos_os31.dbg.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZDBGFLAGS) -march=$(ZARCH) -mzvector \
 	    -fzos-le-char-mode=ascii \
-	    -o $@ $(ZOSSEP) src/zos_os31.dbg.o $(LDLIBS)
+	    -o $@ $(ZOSSRC) src/zos_os31.dbg.o $(LDLIBS)
 
 # Release-Debug: the shipped optimisation level with the debug data a dump
 # needs to name the frame it died in.  Bigger than the release build and
 # slower to start, so it is a diagnostic build, not the one that ships.
-zash-rdbg: $(ZOSSEP) src/zos_os31.dbg.o $(HDRS)
+zash-rdbg: $(ZOSSRC) src/zos_os31.dbg.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $(ZRELDBGFLAGS) -march=$(ZARCH) -mzvector \
 	    -fzos-le-char-mode=ascii \
-	    -o $@ $(ZOSSEP) src/zos_os31.dbg.o $(LDLIBS)
+	    -o $@ $(ZOSSRC) src/zos_os31.dbg.o $(LDLIBS)
 
 # One listing per build, beside its binary: every translation unit's compiler
 # listing concatenated in link order, then the HLASM thunk's own assembler
@@ -276,7 +291,7 @@ listings: zos-debug zash-rdbg
 	@for v in dbg rdbg; do \
 	  d=$(LISTDIR)/zash-$$v; mkdir -p $$d; \
 	  case $$v in dbg) F="$(ZDBGFLAGS)";; *) F="$(ZRELDBGFLAGS)";; esac; \
-	  for f in $(ZOSSEP); do \
+	  for f in $(ZOSSRC); do \
 	    b=`basename $$f .c`; \
 	    $(ZCC) $(ZCPPFLAGS) $(CSTD) $(WARN) $$F -march=$(ZARCH) -mzvector \
 	        -fzos-le-char-mode=ascii \
@@ -458,7 +473,7 @@ zash-asan: $(POSIXSRC) $(HDRS)
 	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(UNITY) $(LDLIBS)
 
 # z/OS release build: 64-bit ASCII (zopen and interactive UNIX).
-zos: $(ZOSSRC) src/zos_os31.o $(HDRS)
+zos: $(UNITY) $(ZOSSRC) src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -o zash \
 	    $(UNITY) src/zos_os31.o $(LDLIBS)
 
@@ -564,13 +579,74 @@ $(ZTOOLS)/fdstat: tests/tools/fdstat.c
 	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/fdstat.c; \
 	fi
 
+# codegen (tools/codegen.c) shows what the compiler made of zash: it reads
+# the listings, optimisation records and AMBLIST map of a z/OS build.  The
+# builds are made on z/OS, below; the tool also reads a copy of one here.
+CODEGEN_SRC = tools/codegen.c tools/tool_stubs.c src/parser.c src/util.c \
+              src/alias.c src/input.c src/mvsfmt.c
+
+$(ZTOOLS)/codegen: $(CODEGEN_SRC) $(HDRS)
+	@mkdir -p $(ZTOOLS)
+	@if uname -s | grep -q OS/390; then \
+	    $(MAKE) src/zos_os31.o && \
+	    $(ZCC) $(ZCPPFLAGS) -Isrc $(ZCFLAGS) -o $@ $(CODEGEN_SRC) \
+	        src/sys_zos.c src/zos_os31.o $(LDLIBS); \
+	else \
+	    $(CC) $(CPPFLAGS) -Isrc $(CFLAGS) $(LDFLAGS) -o $@ \
+	        $(CODEGEN_SRC) $(LDLIBS); \
+	fi
+
+$(ZTOOLS)/codegen-asan: $(CODEGEN_SRC) $(HDRS)
+	@mkdir -p $(ZTOOLS)
+	$(CC) $(CPPFLAGS) -Isrc $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
+	    $(CODEGEN_SRC) $(LDLIBS)
+
+zos-codegen: $(ZTOOLS)/codegen
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	@./$(ZTOOLS)/codegen top $(CODEGENDIR)/now
+
+zos-codegen-opt: $(ZTOOLS)/codegen
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	@./$(ZTOOLS)/codegen opt $(CODEGENDIR)/now
+
+zos-codegen-diff: $(ZTOOLS)/codegen
+	@if [ -z "$(OLD)" ]; then echo 'usage: make zos-codegen-diff OLD=rev' >&2; exit 2; fi
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	$(SCRIPTSH) tools/codegen/build.sh -r $(OLD) $(CODEGENDIR)/old
+	@./$(ZTOOLS)/codegen diff $(CODEGENDIR)/old $(CODEGENDIR)/now
+
+# The dump has to be of this source, built with the release flags: codegen
+# compares the code in it with the listing, and stops if they differ.
+zos-codegen-dump: $(ZTOOLS)/codegen
+	@if [ -z "$(DUMP)" ]; then echo 'usage: make zos-codegen-dump DUMP=file|dataset' >&2; exit 2; fi
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	@if [ -f "$(DUMP)" ] || echo "$(DUMP)" | grep / >/dev/null; then \
+	    ./$(ZTOOLS)/codegen dump $(CODEGENDIR)/now "$(DUMP)"; \
+	else \
+	    $(SCRIPTSH) tools/codegen/ipcs.sh "$(DUMP)" > $(CODEGENDIR)/ipcs.txt && \
+	    ./$(ZTOOLS)/codegen dump $(CODEGENDIR)/now $(CODEGENDIR)/ipcs.txt; \
+	fi
+
+# The same comparison, with what bench/ measures of the two builds and the
+# functions each workload enters.  Takes a few minutes; nothing else
+# should be running.
+zos-codegen-bench: $(ZTOOLS)/codegen $(ZTOOLS)/cpu $(ZTOOLS)/now
+	@if [ -z "$(OLD)" ]; then echo 'usage: make zos-codegen-bench OLD=rev' >&2; exit 2; fi
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/now
+	$(SCRIPTSH) tools/codegen/build.sh -r $(OLD) $(CODEGENDIR)/old
+	$(SCRIPTSH) tools/codegen/build.sh $(CODEGENDIR)/calls calls
+	SCRIPTSH=$(SCRIPTSH) $(SCRIPTSH) tools/codegen/bench.sh $(CODEGENDIR)/old \
+	    $(CODEGENDIR)/now $(CODEGENDIR)/calls $(CODEGENDIR)/bench
+	@./$(ZTOOLS)/codegen bench $(CODEGENDIR)/calls $(CODEGENDIR)/old \
+	    $(CODEGENDIR)/now $(CODEGENDIR)/bench/results
+
 # build and both its test passes instead.
 check:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos-check; \
 	else \
 	    $(MAKE) zash zashcheck zashfmt $(ZTOOLS)/now $(ZTOOLS)/runtest \
-	        $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat && \
+	        $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat $(ZTOOLS)/codegen && \
 	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
 
@@ -652,7 +728,7 @@ zos-heapcheck: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
 # HEAPCHK) and the pools are off, as in pass 1 of zos-heapcheck.
 #
 #   make zos-stackcheck
-zash-spc: $(ZOSSRC) src/zos_os31.o $(HDRS)
+zash-spc: $(UNITY) $(ZOSSRC) src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fstack-protector-all \
 	    -o $@ $(UNITY) src/zos_os31.o $(LDLIBS)
 
@@ -689,9 +765,10 @@ zos-leakcheck: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
 zos-storage: zos
 	sh bench/storage.sh ./zash build/storage
 
-asan: zash-asan zashcheck-asan zashfmt-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+asan: zash-asan zashcheck-asan zashfmt-asan $(ZTOOLS)/codegen-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP='perf/startup' \
 	    ZASHCHECK=$$(pwd)/zashcheck-asan ZASHFMT=$$(pwd)/zashfmt-asan \
+	    CODEGEN=$$(pwd)/$(ZTOOLS)/codegen-asan \
 	    ./$(ZTOOLS)/runtest ./zash-asan
 
 # Valgrind emulates posix_spawn() with fork+exec and so cannot hand an exec
@@ -824,11 +901,16 @@ FUZZ_REDIR_SRC = fuzz/redir.c $(FUZZ_CORE)
 fuzz-redir: $(FUZZ_REDIR_SRC) src/redir.c $(FUZZ_STUBS) $(HDRS)
 	$(FUZZCC) -o $@ $(FUZZ_REDIR_SRC) $(FUZZ_STUBS)
 
+FUZZ_CODEGEN_SRC = fuzz/codegen.c tools/tool_stubs.c src/parser.c src/util.c \
+                   src/alias.c src/input.c src/mvsfmt.c
+fuzz-codegen: $(FUZZ_CODEGEN_SRC) tools/codegen.c $(HDRS)
+	$(FUZZCC) -UZASH_LINT_MVS -Isrc -o $@ $(FUZZ_CODEGEN_SRC)
+
 FUZZ_TARGETS = fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf \
                fuzz-expand fuzz-zashfmt fuzz-zashcheck fuzz-test fuzz-cond \
                fuzz-interact fuzz-complete fuzz-edit fuzz-builtins \
                fuzz-history fuzz-read fuzz-trap fuzz-exec fuzz-opts fuzz-jobs \
-               fuzz-redir
+               fuzz-redir fuzz-codegen
 
 # Each target gets inputs of up to 512 bytes unless listed in the case.
 fuzz: $(FUZZ_TARGETS)
@@ -838,6 +920,7 @@ fuzz: $(FUZZ_TARGETS)
 	    pattern|printf) len=256 ;; \
 	    complete) len=1024 ;; \
 	    mvsfmt|parser|zashfmt|zashcheck) len=4096 ;; \
+	    codegen) len=65536 ;; \
 	    esac; \
 	    mkdir -p fuzz/corpus/$$n || exit 1; \
 	    ./$$t -max_total_time=$(FUZZTIME) -max_len=$$len fuzz/corpus/$$n || exit 1; \
@@ -854,7 +937,7 @@ valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 
 # z/OS: 64-bit ASCII release build + companion tools.
 zos-check: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi $(ZTOOLS)/runtest \
-           $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+           $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat $(ZTOOLS)/codegen
 	PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 
 bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn $(ZTOOLS)/cpu
@@ -878,6 +961,8 @@ compdb:
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/mk2ninja.c","command":"%s %s %s -c tools/mk2ninja.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
+	printf ',\n{"directory":"%s","file":"tools/codegen.c","command":"%s %s -Isrc %s -c tools/codegen.c"}' \
+	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zashcheck.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf '\n]\n'; } > build/compile_commands.json
@@ -898,7 +983,7 @@ build/mk2ninja: tools/mk2ninja.c
 	fi
 
 format:
-	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c
+	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c tools/codegen/*.c
 
 # Line coverage of the test suite, with GCC and gcov.  One compile command;
 # the counters land in cov/.  Prints a per-file summary; `gcov` leaves the
@@ -998,7 +1083,7 @@ other-docs: spec doc
 
 tidy: compdb
 	$(CLANG_TIDY) -p build $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c \
-	    tools/mk2ninja.c
+	    tools/mk2ninja.c tools/codegen.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
@@ -1050,4 +1135,5 @@ clean:
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-stackcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
+        zos-codegen zos-codegen-opt zos-codegen-diff zos-codegen-dump zos-codegen-bench \
         zos-dump-live

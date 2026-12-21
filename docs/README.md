@@ -10,6 +10,7 @@ and on what date, so a later reader can tell whether it still holds.
 | [tagging.md](tagging.md) | File tags and character sets on z/OS: what zash promises, and the test for each promise |
 | [mvs-redirection.md](mvs-redirection.md) | MVS data set and DD redirection, CSI completion |
 | [measuring-a-change.md](measuring-a-change.md) | How to tell whether a change made zash slower, and the 2026-12-11 run |
+| [codegen.md](codegen.md) | What the compiler made of zash: code, missed optimisations, a change's effect, the line a crash came from |
 | [security-tests.md](security-tests.md) | What the security tests cover, and what #129 removed |
 | [login-shell.md](login-shell.md) | zash as a z/OS login shell: RACF `PROGRAM` against a profile switch |
 | [zos-workflow.md](zos-workflow.md) | Working on a z/OS system from Linux: Zowe, ssh, ISPF, TSO |
