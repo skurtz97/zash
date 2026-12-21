@@ -153,7 +153,7 @@ make zos-debug       # z/OS: unoptimised ./zash-dbg for dbx
 make zos-dbx         # z/OS: run ./zash-dbg under dbx
 make zos-dump        # z/OS: open a system dump in dbx (DUMP=file or data set)
 make zos-amblist     # z/OS: CSECT map of the program object
-make listing         # z/OS: formatted Open XL listing for sys_zos.c
+make listing         # z/OS: zash.lst, the release build's assembly as HLASM
 ```
 
 Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The
