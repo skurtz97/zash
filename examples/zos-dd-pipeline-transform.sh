@@ -16,13 +16,13 @@ out_dsn=$2
 pattern=$3
 
 cleanup() {
-    free dd=ZPIPEIN 2>/dev/null || true
-    free dd=ZPIPEOUT 2>/dev/null || true
+    free ZPIPEIN 2>/dev/null || true
+    free ZPIPEOUT 2>/dev/null || true
 }
 trap 'cleanup' EXIT
 
-alloc dd=ZPIPEIN "dsn=$in_dsn" shr
-alloc dd=ZPIPEOUT "dsn=$out_dsn" old
+alloc "dd(ZPIPEIN)" "da('$in_dsn')" shr
+alloc "dd(ZPIPEOUT)" "da('$out_dsn')" old
 
-grep -F -- "$pattern" "//DD:ZPIPEIN" | sort > "//DD:ZPIPEOUT"
+grep -F -- "$pattern" < "//DD:ZPIPEIN" | sort > "//DD:ZPIPEOUT"
 printf 'Filtered %s -> %s (pattern: %s)\n' "$in_dsn" "$out_dsn" "$pattern"
