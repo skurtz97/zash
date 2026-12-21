@@ -60,8 +60,9 @@
 
 CC       = clang
 CSTD     = -std=c23
+# Every compile command here uses these: a warning stops the build.
 WARN     = -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
-           -Wconversion -Wno-sign-conversion -Wpedantic
+           -Wconversion -Wno-sign-conversion -Wpedantic -Werror
 # Release and fuzz builds at -O3.  The sanitizer and coverage builds stay
 # low on purpose: inlined frames make their reports harder to read than the
 # few percent they would gain.
@@ -476,7 +477,7 @@ zos-zashfmt: $(FMT_SRC) src/mvsfmt.c src/sys_zos.c src/zos_os31.o $(HDRS)
 # put a sleep that takes fractions in front of PATH.
 $(ZTOOLS)/sleep: tests/tools/zos-sleep.c
 	@mkdir -p $(ZTOOLS)
-	$(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	$(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m32 $(WARN) \
 	    -fzos-le-char-mode=ascii -o $@ tests/tools/zos-sleep.c
 
 # The start-up benchmark's clock.  The compiler is chosen in the recipe,
@@ -487,10 +488,10 @@ $(ZTOOLS)/sleep: tests/tools/zos-sleep.c
 $(ZTOOLS)/now: tests/tools/now.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m32 $(WARN) \
 	        -o $@ tests/tools/now.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/now.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/now.c; \
 	fi
 
 # The body benchmarks' clock: CPU time from getrusage(), to the
@@ -499,10 +500,10 @@ $(ZTOOLS)/now: tests/tools/now.c
 $(ZTOOLS)/cpu: tests/tools/cpu.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m32 $(WARN) \
 	        -o $@ tests/tools/cpu.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/cpu.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/cpu.c; \
 	fi
 
 # One child at a time, wall and CPU.  `bench/le-init.sh` cannot use a shell
@@ -511,10 +512,10 @@ $(ZTOOLS)/cpu: tests/tools/cpu.c
 $(ZTOOLS)/spawn: tests/tools/spawn.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m32 $(WARN) \
 	        -o $@ tests/tools/spawn.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/spawn.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/spawn.c; \
 	fi
 
 # A CSI work area read back through the shell's own decoder: tests/zos/
@@ -522,12 +523,12 @@ $(ZTOOLS)/spawn: tests/tools/spawn.c
 $(ZTOOLS)/csi: tests/tools/csi.c src/mvsfmt.c src/mvsfmt.h src/charset.h
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) -Isrc \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) -Isrc \
 	        -fzos-le-char-mode=ascii -o $@-ascii \
 	        tests/tools/csi.c src/mvsfmt.c; \
 	    cp $@-ascii $@; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -Isrc \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -Isrc \
 	        -o $@ tests/tools/csi.c src/mvsfmt.c; \
 	fi
 
@@ -535,19 +536,19 @@ $(ZTOOLS)/csi: tests/tools/csi.c src/mvsfmt.c src/mvsfmt.h src/charset.h
 $(ZTOOLS)/runtest: tests/tools/runtest.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) \
 	        -o $@ tests/tools/runtest.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/runtest.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/runtest.c; \
 	fi
 
 $(ZTOOLS)/ptydrive: tests/tools/ptydrive.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) \
 	        -fzos-le-char-mode=ascii -o $@ tests/tools/ptydrive.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/ptydrive.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/ptydrive.c; \
 	fi
 
 # What a descriptor really is (type, mode, link count): the security tests
@@ -555,10 +556,10 @@ $(ZTOOLS)/ptydrive: tests/tools/ptydrive.c
 $(ZTOOLS)/fdstat: tests/tools/fdstat.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) \
 	        -fzos-le-char-mode=ascii -o $@ tests/tools/fdstat.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/fdstat.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/fdstat.c; \
 	fi
 
 # build and both its test passes instead.
@@ -885,7 +886,7 @@ format:
 # annotated sources in cov/*.gcov.
 coverage:
 	rm -rf cov && mkdir cov
-	gcc $(CPPFLAGS) $(CSTD) -O0 --coverage -DZASH_COVERAGE -o cov/zash \
+	gcc $(CPPFLAGS) $(CSTD) -Werror -O0 --coverage -DZASH_COVERAGE -o cov/zash \
 	    $(UNITY) $(LDLIBS)
 	-sh tests/run.sh cov/zash
 	gcov -o cov cov/zash-*.gcda >cov/gcov.log 2>&1; mv ./*.gcov cov/; \
@@ -977,7 +978,7 @@ man:
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c
+	$(CLANG_TIDY) -p build $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
