@@ -859,7 +859,7 @@ compdb:
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zashcheck.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
-	printf '\n]\n'; } > compile_commands.json
+	printf '\n]\n'; } > build/compile_commands.json
 
 format:
 	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c
