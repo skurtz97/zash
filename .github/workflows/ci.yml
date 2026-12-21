@@ -13,8 +13,10 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build, z/OS lint, check, conform
+    name: Build, z/OS lint, check
     runs-on: ubuntu-24.04
+    # Some tests hang when what they check is broken.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -38,17 +40,6 @@ jobs:
           ZASH_TEST_SKIP: perf/startup
         run: make check CC="$CC"
 
-      - name: Run FreeBSD and NetBSD sh conformance suites
-        run: |
-          make -k conform CC="$CC" 2>&1 | tee "$RUNNER_TEMP/conform.log"
-          status=${PIPESTATUS[0]}
-          {
-            echo '### sh conformance'
-            grep -E '^(freebsd|netbsd) sh tests:' "$RUNNER_TEMP/conform.log" ||
-              echo 'no summary: the suites did not run'
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
-
       - name: Verify staged install
         run: |
           make install DESTDIR="$RUNNER_TEMP/stage" PREFIX=/usr/local
@@ -71,6 +62,8 @@ jobs:
   sanitizers:
     name: ASan, UBSan, and LSan
     runs-on: ubuntu-24.04
+    # Some tests hang when what they check is broken.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 

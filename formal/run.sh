@@ -13,9 +13,24 @@
 set -eu
 
 ESBMC=${ESBMC:-esbmc}
+# Named, since ESBMC's own default is whichever solver it was built with:
+# with Z3 alone, five of these proofs have no answer after 300 s that
+# Bitwuzla gives in 25 s or less.
+SOLVER=${SOLVER:-bitwuzla}
 LIMIT=${PROOF_LIMIT:-300} # seconds for one run
-OPTIONS="--std c23 -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE -Isrc --quiet"
+OPTIONS="--$SOLVER --std c23 -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE -Isrc --quiet"
 CHECKS="--overflow-check --ub-shift-check"
+
+if ! solvers=$("$ESBMC" --list-solvers 2>&1); then
+    echo "run.sh: cannot run $ESBMC" >&2
+    exit 2
+fi
+if ! printf '%s\n' "$solvers" | grep '^Available solvers' |
+    grep -qw -- "$SOLVER"; then
+    echo "run.sh: $ESBMC was built without the solver $SOLVER" \
+        "(SOLVER=z3 uses another)" >&2
+    exit 2
+fi
 
 base=${TMPDIR:-${RUNNER_TEMP:-$HOME/tmp}}
 mkdir -p "$base"
@@ -61,6 +76,10 @@ prove_one() {
     run_esbmc "$1" "$2" "$3" -DZASH_REACH --multi-property \
         --no-standard-checks || :
     cp "$work/log" "$work/reach"
+    if ! grep -q '^VERIFICATION' "$work/reach"; then
+        echo "FAIL $1/$2: no answer in $LIMIT s on whether it gets where it should"
+        return 1
+    fi
     missed=$(sed -n 's/.*PASSED.*\(reach: .*\)/\1/p' "$work/reach")
     if [ -n "$missed" ] || ! grep -q 'FAILED.*reach: ' "$work/reach"; then
         echo "FAIL $1/$2: it does not get where it should"

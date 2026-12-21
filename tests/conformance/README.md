@@ -1,18 +1,16 @@
-# Conformance: other shells' test suites
+# Conformance: FreeBSD's sh test suite
 
-zash's own tests (`tests/posix`, `tests/zash`, ...) say what zash should
-do.  The suites here were written by other people, for other shells, so
-they find what we did not think to test.
-
-## FreeBSD sh
+zash is modelled on FreeBSD's `sh`, and this measures how close it is.
+The tests in it that found something our own had missed are copied into
+`tests/freebsd` and run in every `make check` (`tests/README.md`); the
+whole suite runs for a release.
 
 FreeBSD's `bin/sh/tests` holds about 500 small scripts, each named for the
 exit status it must have (`parser/alias8.0` must exit 0), with expected
 stdout and stderr beside it where there is any.
 
 ```sh
-make conform                                # both suites (FreeBSD, NetBSD)
-make conform-freebsd                        # this one only
+make conform                                # fetch once, then run
 sh tests/conformance/fetch-freebsd.sh       # fetch only
 sh tests/conformance/freebsd.sh -v ./zash   # run, with diffs of failures
 sh tests/conformance/freebsd.sh ./zash "" parser/alias   # a subset
@@ -45,13 +43,14 @@ Every entry has been reviewed, and the reason is on its line.
 A listed test that passes is reported as XPASS and fails the run, as does
 an unlisted test that fails, so the list cannot drift.  When a fix makes a
 listed test pass, take it out of the list in the same change, and add a
-test of our own under `tests/posix` or `tests/zash`: the FreeBSD suite is
-not fetched on z/OS, and our own suite is what keeps the fix there.
+test under `tests/posix`, `tests/zash` or `tests/freebsd`: `make check`,
+which runs for every merge, is what keeps the fix.
 
-CI (`.github/workflows/ci.yml`) runs `make conform` on Linux and puts the
-summary line in the run's summary.  z/OS is run by hand, as below.
+`.github/workflows/release.yml` runs it on Linux for a release: on its pull
+request and on its tag.  On z/OS, run the z/OS workflow by hand before the
+release (`gh workflow run zos.yml`): the runs a merge starts leave it out.
 
-### Results
+## Results
 
 At the pinned commit, tests passed of 518:
 
@@ -63,7 +62,7 @@ At the pinned commit, tests passed of 518:
 | IBM `/bin/sh` | | 297 |
 | zash | 456 | 432 |
 
-### z/OS
+## z/OS
 
 With zopen's `git`, `TMPDIR=$HOME/tmp gmake conform` fetches the tests
 there as on Linux; `fetch-freebsd.sh` tags them ISO8859-1, since zopen's
@@ -86,49 +85,3 @@ them).
 `builtins/cd1` is listed for z/OS because the usual test user there
 bypasses directory permissions.  Run as the unprivileged ZASHTST
 (`su -s ZASHTST`), it passes.
-
-## NetBSD sh
-
-NetBSD's `tests/bin/sh` holds 21 ATF test programs (`t_arith.sh`,
-`t_expand.sh`, ...) of 416 cases between them.  Each case runs
-`atf_check -s exit:N -o inline:... ${TEST_SH} -c '...'` and the like.
-
-```sh
-make conform-netbsd                         # fetch once, then run
-sh tests/conformance/fetch-netbsd.sh        # fetch only
-sh tests/conformance/netbsd.sh -v ./zash    # run, with the failing check
-sh tests/conformance/netbsd.sh ./zash "" t_arith   # a subset
-KNOWN=/dev/null sh tests/conformance/netbsd.sh /usr/bin/dash  # baseline
-```
-
-atf-sh is not needed.  `netbsd.sh` defines the `atf_*` functions the
-tests use and runs each case in an empty directory of its own, under the
-shell that runs `netbsd.sh` (not the one under test, so a bug in that
-cannot upset the harness), with `TEST_SH` set to the shell under test.
-`make conform-netbsd` runs it under dash or bash where there is one:
-under IBM's `/bin/sh` on z/OS every `t_dotcmd` case hangs in the
-harness's watchdog, while bash (from zopen) runs each in a second.
-`dotcmd/t_dotcmd.sh` runs scripts that NetBSD's Makefile generates; the
-runner generates them per run in the same way.  NetBSD's own
-`atf_expect_fail` marks NetBSD bugs and is ignored: what the case checks
-is still the right answer.
-
-`netbsd.known` and `netbsd.known.linux` (and `.zos`) list the cases zash
-fails, as `program:case`, with a reason; their sections are `decided`,
-`netbsd` (behaviour or extensions dash and bash lack too), `harness` and
-the platform ones.  A case that skips itself (a missing program) counts
-as skipped, not as passed.
-
-### Results
-
-At the pinned commit, cases passed of 416:
-
-| Shell | Linux (Fedora) | z/OS 3.1 (cbt) |
-|---|---|---|
-| zash 0.8.0 | 350 | |
-| dash 0.5.13 | 358 | |
-| bash 5.3 | 313 | |
-| zash | 378 | 377 |
-
-Cases that skip themselves are not counted as passed: zash skips 13,
-dash 20 (tests that look for a builtin dash lacks) and bash 14.

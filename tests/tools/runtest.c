@@ -619,8 +619,9 @@ int main(int argc, char **argv) {
         }
     }
 
-    static const char *const base_dirs[] = {"posix",       "scripts", "zash",
-                                            "interactive", "proc",    "perf"};
+    static const char *const base_dirs[] = {"posix",   "scripts", "zash",
+                                            "freebsd", "netbsd",  "interactive",
+                                            "proc",    "perf"};
     test_case *all = nullptr;
     size_t nall = 0;
     size_t cap = 0;

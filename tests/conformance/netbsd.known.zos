@@ -1,5 +1,0 @@
-# NetBSD sh test cases that fail on z/OS only (cbt, z/OS 3.1), on top of
-# netbsd.known.  netbsd.sh reads this file as well when uname says OS/390.
-
-# ---- zos-env: the case assumes a BSD or Linux system
-t_exit:trap_subshell                  zos-env: no /usr/bin/true

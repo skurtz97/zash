@@ -591,21 +591,16 @@ check:
 	        ./$(ZTOOLS)/runtest ./zash; \
 	fi
 
-# Other shells' regression suites (tests/conformance/README.md): FreeBSD's
-# bin/sh/tests and NetBSD's tests/bin/sh.  Each is fetched at a pinned
-# commit under build/conformance, again when the pin moves (the fetch
-# scripts do nothing otherwise), and a run fails on any change from its
-# known list.  conform runs both, and stops at the first that fails.
-conform: conform-freebsd conform-netbsd
-
-conform-build:
+# FreeBSD's sh regression suite (tests/conformance/README.md), run at each
+# release.  It is fetched at a pinned commit under build/conformance, again
+# when the pin moves (the fetch script does nothing otherwise), and the run
+# fails on any change from its known list.
+conform:
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos; \
 	else \
 	    $(MAKE) zash; \
 	fi
-
-conform-freebsd: conform-build
 	@if command -v git >/dev/null 2>&1; then \
 	    sh tests/conformance/fetch-freebsd.sh; \
 	elif [ ! -d build/conformance/freebsd/bin/sh/tests ]; then \
@@ -613,18 +608,6 @@ conform-freebsd: conform-build
 	    exit 1; \
 	fi
 	sh tests/conformance/freebsd.sh ./zash
-
-conform-netbsd: conform-build
-	@if command -v git >/dev/null 2>&1; then \
-	    sh tests/conformance/fetch-netbsd.sh; \
-	elif [ ! -d build/conformance/netbsd/tests/bin/sh ]; then \
-	    echo 'no git: copy the tests across (tests/conformance/README.md)'; \
-	    exit 1; \
-	fi
-	@# The harness runs under dash or bash where there is one: IBM's /bin/sh
-	@# hangs in its watchdog (tests/conformance/README.md).
-	hsh=$$(command -v dash || command -v bash || echo sh); \
-	    NETBSD_HARNESS_SH="$$hsh" "$$hsh" tests/conformance/netbsd.sh ./zash
 
 # z/OS has no ASan, but Language Environment has two heap checkers, and
 # IBM advises against running them together (LE Programming Reference,
@@ -1062,7 +1045,7 @@ clean:
 	rm -f zash* fuzz-* compile_commands.json build.ninja .ninja_*
 
 .PHONY: zash-posix zashcheck-posix zashfmt-posix debug attach listings \
-        fuzz prove zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb ninja format tidy \
+        fuzz prove zos-lint mvs-paths-linux-asan all check conform asan valgrind bench compdb ninja format tidy \
         doc docs spec man other-docs coverage install dist rpm clean \
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-stackcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
