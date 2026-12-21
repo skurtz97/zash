@@ -577,7 +577,8 @@ What is left is on z/OS: publishing the zopen port, building the RPM
 there, and `zashcheck` diagnostics for tagged and untagged pipes. On both
 systems, `zashfmt` has to leave a quoted string inside `$( )` alone, and
 process substitution is to be added if it can be done without the fork
-that makes it slow elsewhere.
+that makes it slow elsewhere. A known bug: Zowe CLI's `issue command`
+needs `--exec` when zash is the login shell.
 [DESIGN.md](DESIGN.md#roadmap) has the detail and the open questions, and
 [what was declined](DESIGN.md#deferred-or-declined) and why.
 
