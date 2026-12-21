@@ -1298,8 +1298,7 @@ what was turned down is under
        one')
    ```
 
-   The same string outside of `$( )` is left alone. Found with the awk
-   program in `tools/codegen/ipcs.sh` (2026-12-20).
+   The same string outside of `$( )` is left alone (2026-12-20).
 5. **Process substitution, `<(list)` and `>(list)`, if it can be fast.**
    The usual way forks a subshell for each one, and on z/OS a `fork()`
    costs much more than a `spawn()`. It is only worth having with a plan

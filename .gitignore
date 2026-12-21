@@ -14,8 +14,6 @@ __pycache__/
 /build/
 *.dbg
 *.lst
-# Made by the z/OS compiler, kept as test input.
-!/tests/tools/codegen/**/*.lst
 # zopen build output (see buildenv)
 /log/
 /log.DEV/
