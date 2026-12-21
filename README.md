@@ -158,9 +158,11 @@ Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The
 Makefile is one flat, plain `.POSIX` makefile with no GNU extensions, so
 any `make` can read it. On z/OS the default build, `make` or `make zash`, is
 the 64-bit ASCII `./zash` (EBCDIC builds are deprecated and removed). Variant builds
-(sanitizers, the z/OS modes) are single compile-and-link commands over the
-source list; the only places that re-enter `make` are the switchovers on z/OS
-(`all`, `check`) and the LaTeX pass inside `doc`.
+(sanitizers, the z/OS modes) are single compile-and-link commands. They
+compile one file, `src/unity.c`, which includes the other sources
+([DESIGN.md](DESIGN.md#source-layout) has the two exceptions). The only places that re-enter
+`make` are the switchovers on z/OS (`all`, `check`) and the LaTeX pass
+inside `doc`.
 
 `make doc` needs Doxygen, and for the PDF a working `pdflatex` with the
 packages Doxygen's LaTeX output uses (the Fedora list is a comment above

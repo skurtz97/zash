@@ -159,7 +159,16 @@ One directory, one module per file, each with a narrow header.
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O); Linux MVS test simulator lives in `tests/tools/mvs_sim.c` |
 | `zos_os31.s` | `RMODE 31` HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
 | `main.c` | startup, options, exit |
+| `unity.c` | `#include`s the sources above: the one file a build of zash compiles |
 | `zashcheck.c` | the portability checker, a separate program ([zashcheck](#zashcheck)) |
+
+zash is a unity build: the builds of the shell compile `unity.c` alone, so the compiler can inline across files on z/OS as well, without link-time
+optimisation. The files stay separate modules all the same. `make zos-lint`,
+`make tidy` and the fuzz targets compile them one by one, so each still has
+to include what it uses. The price is that an edit to any file compiles all
+of them. The exceptions are `zash-dbg` and `zash-rdbg` on z/OS: IBM's listing
+formatter runs out of memory on the whole shell at once, so those two compile
+the files separately and `make listings` matches them.
 
 Everything except `sys_zos.c` compiles and runs on Linux. That is a
 design constraint, not a convenience: it is what lets the sanitizers and

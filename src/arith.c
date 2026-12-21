@@ -708,7 +708,7 @@ static void c_assign(acomp *c);
  * step finding its operands: one that would not leaves the expression to
  * interpret().
  */
-static void emit(acomp *c, aop op, int bop, int delta) {
+static void c_emit(acomp *c, aop op, int bop, int delta) {
     if (c->n == acode_max || c->depth < aop_needs[op] ||
         c->depth + delta > astack_max) {
         c->bad = true;
@@ -719,9 +719,9 @@ static void emit(acomp *c, aop op, int bop, int delta) {
 }
 
 /** @brief Add a step that names a variable. */
-static void emit_name(acomp *c, aop op, const char *name, size_t nlen,
-                      int delta) {
-    emit(c, op, 0, delta);
+static void c_emit_name(acomp *c, aop op, const char *name, size_t nlen,
+                        int delta) {
+    c_emit(c, op, 0, delta);
     if (!c->bad) {
         c->code[c->n - 1].u.name = name;
         c->code[c->n - 1].nlen = (uint32_t)nlen;
@@ -749,7 +749,7 @@ static void c_primary(acomp *c) {
         c->p++;
         c_assign(c);
         while (!c->bad && c_eat(c, ',')) {
-            emit(c, A_POP, 0, -1);
+            c_emit(c, A_POP, 0, -1);
             c_assign(c);
         }
         if (!c->bad && !c_eat(c, ')'))
@@ -762,7 +762,7 @@ static void c_primary(acomp *c) {
             c->bad = true;
             return;
         }
-        emit(c, A_NUM, 0, 1);
+        c_emit(c, A_NUM, 0, 1);
         if (!c->bad)
             c->code[c->n - 1].u.num = v;
         return;
@@ -775,11 +775,11 @@ static void c_primary(acomp *c) {
     c->p += nlen;
     c_space(c);
     if ((c->p[0] == '+' || c->p[0] == '-') && c->p[1] == c->p[0]) {
-        emit_name(c, c->p[0] == '+' ? A_POSTINC : A_POSTDEC, p, nlen, 1);
+        c_emit_name(c, c->p[0] == '+' ? A_POSTINC : A_POSTDEC, p, nlen, 1);
         c->p += 2;
         return;
     }
-    emit_name(c, A_VAR, p, nlen, 1);
+    c_emit_name(c, A_VAR, p, nlen, 1);
 }
 
 /** @brief parse_unary(), compiled. */
@@ -795,7 +795,7 @@ static void c_unary(acomp *c) {
         c->p += 2;
         c_space(c);
         size_t nlen = name_len(c->p);
-        emit_name(c, p[0] == '+' ? A_PREINC : A_PREDEC, c->p, nlen, 1);
+        c_emit_name(c, p[0] == '+' ? A_PREINC : A_PREDEC, c->p, nlen, 1);
         c->p += nlen;
         return;
     }
@@ -807,17 +807,17 @@ static void c_unary(acomp *c) {
     case '-':
         c->p++;
         c_unary(c);
-        emit(c, A_NEG, 0, 0);
+        c_emit(c, A_NEG, 0, 0);
         return;
     case '!':
         c->p++;
         c_unary(c);
-        emit(c, A_NOT, 0, 0);
+        c_emit(c, A_NOT, 0, 0);
         return;
     case '~':
         c->p++;
         c_unary(c);
-        emit(c, A_BNOT, 0, 0);
+        c_emit(c, A_BNOT, 0, 0);
         return;
     default:
         c_primary(c);
@@ -840,9 +840,9 @@ static void c_binary(acomp *c, int min_prec) {
         c->p += len;
         bool sc = op == OP_LAND || op == OP_LOR;
         if (sc)
-            emit(c, A_SC_BEGIN, op, 0);
+            c_emit(c, A_SC_BEGIN, op, 0);
         c_binary(c, op == OP_POW ? prec : prec + 1);
-        emit(c, sc ? A_SC_END : A_BIN, op, -1);
+        c_emit(c, sc ? A_SC_END : A_BIN, op, -1);
     }
 }
 
@@ -851,19 +851,19 @@ static void c_ternary(acomp *c) {
     c_binary(c, 1);
     if (c->bad || !c_eat(c, '?'))
         return;
-    emit(c, A_TERN_Q, 0, 0);
+    c_emit(c, A_TERN_Q, 0, 0);
     c_assign(c);
     while (!c->bad && c_eat(c, ',')) { /* `c ? 7, 8 : 9`, as in C */
-        emit(c, A_POP, 0, -1);
+        c_emit(c, A_POP, 0, -1);
         c_assign(c);
     }
     if (c->bad || !c_eat(c, ':')) {
         c->bad = true;
         return;
     }
-    emit(c, A_TERN_C, 0, 0);
+    c_emit(c, A_TERN_C, 0, 0);
     c_ternary(c);
-    emit(c, A_TERN_END, 0, -2);
+    c_emit(c, A_TERN_END, 0, -2);
 }
 
 /** @brief parse_assign(), compiled. */
@@ -880,7 +880,7 @@ static void c_assign(acomp *c) {
         if (c->p[0] == '=' && c->p[1] != '=') {
             c->p++;
             c_assign(c);
-            emit_name(c, A_ASSIGN, name, nlen, 0);
+            c_emit_name(c, A_ASSIGN, name, nlen, 0);
             return;
         }
         binop op;
@@ -890,7 +890,7 @@ static void c_assign(acomp *c) {
             op != OP_LAND && op != OP_LOR) {
             c->p += len + 1;
             c_assign(c);
-            emit_name(c, A_OPASSIGN, name, nlen, 0);
+            c_emit_name(c, A_OPASSIGN, name, nlen, 0);
             if (!c->bad)
                 c->code[c->n - 1].bop = (uint8_t)op;
             return;
@@ -914,7 +914,7 @@ static int compile(acomp *c, const char *expr) {
         return 0; /* empty: interpret() returns 0 at once */
     c_assign(c);
     while (!c->bad && c_eat(c, ',')) {
-        emit(c, A_POP, 0, -1);
+        c_emit(c, A_POP, 0, -1);
         c_assign(c);
     }
     c_space(c);
@@ -938,7 +938,7 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
     intmax_t st[astack_max] = {0};
     size_t sp = 0;
     for (const ainsn *i = code; i < code + n; i++) {
-        /* compile() made sure of it (emit()). */
+        /* compile() made sure of it (c_emit()). */
         if (sp < aop_needs[i->op] || sp > astack_max)
             UNREACHABLE();
         switch (i->op) {

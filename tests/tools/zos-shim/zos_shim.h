@@ -15,6 +15,7 @@
  * Linux, and sys_zos.c asserts the real build is 31-bit. */
 #define ZASH_ZOS_SHIM 1
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
@@ -49,7 +50,7 @@ struct f_cnvrt {
 int pipe2(int[2], int);
 
 /* <sys/stat.h>: the tag lives in struct stat; Linux's has none, so the
- * shim's stat()/fstat() take a z/OS-shaped structure. */
+ * shim's stat(), fstat() and lstat() take a z/OS-shaped structure. */
 typedef unsigned short __ccsid_t;
 struct file_tag {
     unsigned short ft_ccsid;
@@ -61,14 +62,19 @@ struct zos_stat {
     dev_t st_dev;
     ino_t st_ino;
     mode_t st_mode;
+    uid_t st_uid;
+    gid_t st_gid;
     off_t st_size;
+    struct timespec st_mtim; /* st_mtime is a macro for a part of it */
     struct file_tag st_tag;
 };
 /* "stat" names both the structure and the function, as on z/OS. */
 int zos_stat(const char *, struct zos_stat *);
 int zos_fstat(int, struct zos_stat *);
+int zos_lstat(const char *, struct zos_stat *);
 #define stat zos_stat
 #define fstat zos_fstat
+#define lstat zos_lstat
 
 /* __chattr() and attrib_t (<sys/stat.h>, _OPEN_SYS_FILE_EXT) */
 typedef struct {
