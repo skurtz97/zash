@@ -12,12 +12,15 @@
 //* memory: CI keeps its checkout in ~/tmp/zash-ci.  BPX.SRV.ZASHCI
 //* lets whoever is permitted to it su -s to ZASHCI, to set up its
 //* home (ci/zos/README.md).
+//* PROCUSERMAX: under the system's MAXPROCUSER the tests run out of
+//* processes (EDC5112I, reason JRMaxChild).
 //*
 //RACF     EXEC PGM=IKJEFT01
 //SYSTSPRT DD SYSOUT=*
 //SYSTSIN  DD *
  ADDUSER ZASHCI NAME('ZASH CI') OWNER(SKURTZ) DFLTGRP(ZASHGRP) +
-   NOPASSWORD OMVS(AUTOUID HOME('/u/zashci') PROGRAM('/bin/sh'))
+   NOPASSWORD OMVS(AUTOUID HOME('/u/zashci') PROGRAM('/bin/sh') +
+   PROCUSERMAX(250))
  PERMIT BPX.SRV.ZASHTST CLASS(SURROGAT) ID(ZASHCI) ACCESS(READ)
  SETROPTS RACLIST(SURROGAT) REFRESH
  ADDSD 'ZASHCI.**' OWNER(ZASHCI) UACC(NONE)
