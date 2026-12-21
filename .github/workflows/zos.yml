@@ -8,6 +8,11 @@ name: z/OS
 on:
   push:
     branches: [main]
+    # As in ci.yml: nothing to build when only documentation changed.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'man/**'
   workflow_dispatch:
 
 permissions:

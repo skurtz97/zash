@@ -1,6 +1,7 @@
 # z/OS CI
 
-Every push to `main` is built and tested natively on z/OS by
+Every push to `main` that changes more than documentation (`*.md`,
+`docs/`, `man/`) is built and tested natively on z/OS by
 `.github/workflows/zos.yml`. GitHub's runner does not run on z/OS, so
 the job runs on a self-hosted runner on Linux. That runner drives the
 z/OS host over ssh with `ci/zos/run.sh`, the same steps a person takes

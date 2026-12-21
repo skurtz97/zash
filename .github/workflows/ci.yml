@@ -3,6 +3,12 @@ name: CI
 on:
   push:
     branches: [main]
+    # A push that changes only documentation needs no build.  Pull requests
+    # always run.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'man/**'
   pull_request:
     branches: [main]
   workflow_dispatch:
