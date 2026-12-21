@@ -8,6 +8,7 @@
  * set, is read at startup and rewritten at exit.  `HISTSIZE` bounds the
  * list (default 500).
  */
+#include <limits.h>
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -52,7 +53,7 @@ static int hist_limit(void) {
 }
 
 /** @brief Number of entries in the history list. */
-int hist_count(void) {
+UNITY_STATIC int hist_count(void) {
     return hist_n;
 }
 
@@ -61,7 +62,7 @@ int hist_count(void) {
  * @param index 0 for the oldest entry, hist_count()-1 for the newest.
  * @return The command text, or nullptr if `index` is out of range.
  */
-const char *hist_entry(int index) {
+UNITY_STATIC const char *hist_entry(int index) {
     return index >= 0 && index < hist_n ? hist[index] : nullptr;
 }
 
@@ -84,6 +85,37 @@ static bool hist_ignorespace(void) {
 }
 
 /**
+ * @brief Length of a line without its line end.
+ */
+static size_t hist_trim(const char *line, size_t len) {
+    while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+        len--;
+    return len;
+}
+
+/**
+ * @brief Does a new line belong in the history?  Sets #hist_skipping.
+ * @param line   The text, from hist_trim().
+ * @param len    Its length.
+ * @param newest The entry before it, or nullptr.
+ * @param nlen   Length of `newest`.
+ */
+static bool hist_wanted(const char *line, size_t len, const char *newest,
+                        size_t nlen) {
+    hist_skipping = false;
+    size_t blank = 0;
+    while (blank < len && (line[blank] == ' ' || line[blank] == '\t'))
+        blank++;
+    if (blank == len)
+        return false;
+    if (blank && hist_ignorespace()) {
+        hist_skipping = true;
+        return false;
+    }
+    return !(newest && nlen == len && !memcmp(newest, line, len));
+}
+
+/**
  * @brief Add a line to the history.
  *
  * Blank lines are not recorded, and neither is an exact repeat of the
@@ -97,13 +129,10 @@ static bool hist_ignorespace(void) {
  * @param append true for a continuation line: join it to the newest
  *               entry with a newline instead of starting a new entry.
  */
-void hist_add(const char *line, size_t len, bool append) {
-    while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
-        len--;
+UNITY_STATIC void hist_add(const char *line, size_t len, bool append) {
+    len = hist_trim(line, len);
     if (append && hist_skipping)
         return;
-    if (!append)
-        hist_skipping = false;
     if (append && hist_n) {
         size_t old = strlen(hist[hist_n - 1]);
         char *e = xrealloc(hist[hist_n - 1], old + len + 2);
@@ -113,17 +142,8 @@ void hist_add(const char *line, size_t len, bool append) {
         hist[hist_n - 1] = e;
         return;
     }
-    size_t blank = 0;
-    while (blank < len && (line[blank] == ' ' || line[blank] == '\t'))
-        blank++;
-    if (blank == len)
-        return;
-    if (blank && hist_ignorespace()) {
-        hist_skipping = true;
-        return;
-    }
-    if (hist_n && strlen(hist[hist_n - 1]) == len &&
-        !memcmp(hist[hist_n - 1], line, len))
+    const char *newest = hist_n ? hist[hist_n - 1] : nullptr;
+    if (!hist_wanted(line, len, newest, newest ? strlen(newest) : 0))
         return;
     int limit = hist_limit();
     while (hist_n >= limit) {
@@ -243,19 +263,49 @@ static char *read_file(const char *path, size_t *lenp, size_t max) {
     return buf;
 }
 
-/** @brief Load HISTFILE, if it is set and readable. */
-void hist_init(void) {
+/**
+ * @brief Call `hist_add` for the wanted lines of `text` from number `from` on.
+ * @param text The lines.
+ * @param from How many wanted lines to pass over first.
+ * @return How many wanted lines there are.
+ */
+static int hist_load(const char *text, int from) {
+    const char *newest = nullptr;
+    size_t nlen = 0;
+    int count = 0;
+    for (const char *p = text; *p;) {
+        size_t n = strcspn(p, "\n");
+        size_t len = hist_trim(p, n);
+        if (hist_wanted(p, len, newest, nlen)) {
+            if (count++ >= from)
+                hist_add(p, len, false);
+            newest = p;
+            nlen = len;
+        }
+        p += n + (p[n] == '\n');
+    }
+    return count;
+}
+
+/**
+ * @brief Load HISTFILE, if it is set and readable.
+ *
+ * The lines are counted first, so that only those that stay are copied: a
+ * long file has a few hundred thousand, and HISTSIZE is usually a few
+ * hundred.  Event numbers count all of them.
+ */
+UNITY_STATIC void hist_init(void) {
     const char *path = var_get("HISTFILE");
     size_t len;
     char *text =
         path && *path ? read_file(path, &len, HIST_MAX_BYTES) : nullptr;
     if (!text)
         return;
-    for (char *p = text; *p;) {
-        size_t n = strcspn(p, "\n");
-        hist_add(p, n, false);
-        p += n + (p[n] == '\n');
-    }
+    int skip = hist_load(text, INT_MAX) - hist_limit();
+    if (skip < 0)
+        skip = 0;
+    hist_base += skip;
+    (void)hist_load(text, skip);
     free(text);
 }
 
@@ -265,7 +315,7 @@ void hist_init(void) {
  * The file holds one line per line of history. It is created readable by
  * its owner only, because command lines can contain secrets.
  */
-void hist_save(void) {
+UNITY_STATIC void hist_save(void) {
     const char *path = var_get("HISTFILE");
     if (!path || !*path || !hist_n)
         return;
@@ -429,7 +479,7 @@ static char *edit_text(const char *editor, const char *text, size_t len,
  *
  * @return The edited text on the heap, or nullptr if the editor failed.
  */
-char *hist_edit_line(const char *line, size_t len) {
+UNITY_STATIC char *hist_edit_line(const char *line, size_t len) {
     const char *editor = var_get("VISUAL");
     if (!editor || !*editor)
         editor = var_get("EDITOR");
@@ -482,7 +532,7 @@ static int fc_edit(const char *editor, int lo, int hi) {
  *
  * @return The status of what was run. 0 after listing. 1 or 2 on error.
  */
-int builtin_fc(int argc, char **argv) {
+UNITY_STATIC int builtin_fc(int argc, char **argv) {
     bool list = false;
     bool nonum = false;
     bool reverse = false;
@@ -822,7 +872,7 @@ static int hx_quick(const char *s, size_t len, strbuf *out) {
  * @return 1 if the line was expanded, 0 if it has nothing to expand, -1
  *         if an event or word was not found (a message has been printed).
  */
-int hist_expand(const char *line, size_t len, strbuf *out) {
+UNITY_STATIC int hist_expand(const char *line, size_t len, strbuf *out) {
     if (!len || (!memchr(line, '!', len) && line[0] != '^'))
         return 0;
     /* The scanners below stop at a NUL; the line read from the terminal

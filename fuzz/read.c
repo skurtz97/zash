@@ -47,9 +47,6 @@ void hash_clear(void) {
 }
 void hash_print(void) {
 }
-void options_print(bool as_commands) {
-    (void)as_commands;
-}
 int builtin_test(int argc, char **argv) {
     (void)argc;
     (void)argv;

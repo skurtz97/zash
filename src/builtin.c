@@ -249,7 +249,7 @@ static int b_dot(int argc, char **argv) {
  * With a command, replaces the shell.  With only redirections, makes them
  * permanent.
  */
-int builtin_exec(int argc, char **argv) {
+UNITY_STATIC int builtin_exec(int argc, char **argv) {
     int i = 1;
     if (i < argc && streq(argv[i], "--"))
         i++;
@@ -471,7 +471,7 @@ void read_sync(void) {
  * `: >file` in a loop reading the file then ends the loop, as it does
  * when nothing is kept, instead of the loop going on through the block.
  */
-void read_sync_file(int fd) {
+UNITY_STATIC void read_sync_file(int fd) {
     struct stat st;
     if (read_ahead_fd >= 0 && fstat(fd, &st) == 0 && st.st_ino == ahead.ino &&
         st.st_dev == ahead.dev)
@@ -806,7 +806,7 @@ static int b_read(int argc, char **argv) {
  *
  * @return The status `read` returns: 0, or 1 at end of input.
  */
-int builtin_read_reply(void) {
+UNITY_STATIC int builtin_read_reply(void) {
     char *argv[] = {"read", "REPLY", nullptr};
     return b_read(2, argv);
 }
@@ -821,19 +821,19 @@ static bool getopts_setting;
 /**
  * @brief OPTIND hook: an assignment by the script restarts the scan.
  */
-void getopts_reset(const char *value) {
+UNITY_STATIC void getopts_reset(const char *value) {
     (void)value;
     if (!getopts_setting)
         getopts_off = 0;
 }
 
 /** @brief The position inside the current argument (cmdsub_forkless()). */
-size_t getopts_pos(void) {
+UNITY_STATIC size_t getopts_pos(void) {
     return getopts_off;
 }
 
 /** @brief Put back a position from getopts_pos(). */
-void getopts_set_pos(size_t pos) {
+UNITY_STATIC void getopts_set_pos(size_t pos) {
     getopts_off = pos;
 }
 
@@ -985,7 +985,7 @@ static const char *get_curdir(void) {
  * parent had none.  If getcwd() fails too, a wrong `PWD` is removed
  * rather than kept.
  */
-void pwd_init(void) {
+UNITY_STATIC void pwd_init(void) {
     const char *pwd = var_get("PWD");
     if (pwd_valid(pwd)) {
         curdir = xstrdup(pwd);
@@ -1193,7 +1193,7 @@ static int b_cd(int argc, char **argv) {
  * @brief Remember the working directory, physical and logical, so that
  *        cwd_restore() can put the shell back after a `cd`.
  */
-void cwd_save(cwdsave *c) {
+UNITY_STATIC void cwd_save(cwdsave *c) {
     /* Above the descriptors a script can name: `3<file` must not take it. */
     int fd = sys_open(".", O_RDONLY, 0);
     c->fd = fd >= 0 ? sys_dupfd(fd, SYS_NFD) : -1;
@@ -1204,7 +1204,7 @@ void cwd_save(cwdsave *c) {
 }
 
 /** @brief Go back to the directory cwd_save() recorded, and free it. */
-void cwd_restore(cwdsave *c) {
+UNITY_STATIC void cwd_restore(cwdsave *c) {
     bool restored = c->fd >= 0 && fchdir(c->fd) == 0;
     if (c->fd >= 0)
         close(c->fd);
@@ -1229,7 +1229,7 @@ void cwd_restore(cwdsave *c) {
  * @param argv  Arguments.
  * @param status  Where the `cd` status goes.
  */
-void builtin_cd_isolated(int argc, char **argv, int *status) {
+UNITY_STATIC void builtin_cd_isolated(int argc, char **argv, int *status) {
     cwdsave c;
     cwd_save(&c);
     bool had_pwd = var_get("PWD") != nullptr;
@@ -1607,8 +1607,8 @@ static int b_pwd(int argc, char **argv) {
  * @param terse   What the terse form prints: the name, or a path.
  * @param verbose Which form.
  */
-void describe_line(const char *name, const char *what, const char *terse,
-                   bool verbose) {
+UNITY_STATIC void describe_line(const char *name, const char *what,
+                                const char *terse, bool verbose) {
     if (verbose)
         out_printf(&out1, "%s is %s\n", name, what);
     else
@@ -1626,8 +1626,8 @@ void describe_line(const char *name, const char *what, const char *terse,
  *                result is false.
  * @return true if anything was reported.
  */
-bool describe_in_shell(const char *name, bool verbose, bool all, unsigned flags,
-                       cmdinfo *ci) {
+UNITY_STATIC bool describe_in_shell(const char *name, bool verbose, bool all,
+                                    unsigned flags, cmdinfo *ci) {
     bool found = false;
     const alias *al = alias_count ? alias_find(name) : nullptr;
     if (al) {
@@ -1671,7 +1671,8 @@ bool describe_in_shell(const char *name, bool verbose, bool all, unsigned flags,
  * @param flags   Search flags for find_command() (e.g., FC_DEFPATH).
  * @return 0 if found, 127 if not.
  */
-int describe_command(const char *name, bool verbose, unsigned flags) {
+UNITY_STATIC int describe_command(const char *name, bool verbose,
+                                  unsigned flags) {
     cmdinfo ci;
     if (describe_in_shell(name, verbose, false, flags, &ci))
         return 0;
@@ -1705,7 +1706,7 @@ int describe_command(const char *name, bool verbose, unsigned flags) {
  * Running a command through `command` is handled in simple_prep(), which
  * strips the prefix before the command is looked up.
  */
-int builtin_command(int argc, char **argv) {
+UNITY_STATIC int builtin_command(int argc, char **argv) {
     bool verbose = false;
     bool describe = false;
     bool defpath = false;

@@ -185,7 +185,7 @@ typedef struct csi_cache {
 static csi_cache cat_cache;
 
 /** @brief Release the cached CSI catalog results. */
-void complete_cache_clear(void) {
+UNITY_STATIC void complete_cache_clear(void) {
     if (!SYS_MVS)
         return;
     for (int i = 0; i < cat_cache.count; i++)
@@ -595,7 +595,7 @@ static void compspec_print_one(const compspec *cs) {
  *   complete -p [cmd ...]
  *   complete -r [cmd ...]
  */
-int builtin_complete(int argc, char **argv) {
+UNITY_STATIC int builtin_complete(int argc, char **argv) {
     compspec_init();
     comp_action act = CA_NONE;
     const char *words = nullptr;
@@ -746,7 +746,8 @@ static bool apply_compspec(const compspec *cs, candidates *c, const char *w,
  *               word starts and whether it starts inside quotes.  Free
  *               it with complete_free().
  */
-void complete_line(const char *line, size_t cursor, completion *out) {
+UNITY_STATIC void complete_line(const char *line, size_t cursor,
+                                completion *out) {
     arena_marker mark = arena_mark(&scratch);
     strbuf typed; /* the word with its quoting removed */
     sb_init(&typed, &scratch);
@@ -861,7 +862,7 @@ void complete_line(const char *line, size_t cursor, completion *out) {
  * @brief Free the result of complete_line().
  * @param c The completion.
  */
-void complete_free(completion *c) {
+UNITY_STATIC void complete_free(completion *c) {
     for (int i = 0; i < c->count; i++)
         free(c->list[i]);
     free(c->list);
@@ -875,7 +876,7 @@ void complete_free(completion *c) {
  * @param quoted The word began inside quotes.
  * @return The text to insert, for free().
  */
-char *complete_escaped(const char *s, size_t n, bool quoted) {
+UNITY_STATIC char *complete_escaped(const char *s, size_t n, bool quoted) {
     char *out = xmalloc(n * 2 + 1);
     size_t k = 0;
     for (size_t i = 0; i < n; i++) {
@@ -947,8 +948,9 @@ static size_t shown_name(char *out, const char *s) {
  * @param shown_out Receives the number of candidates shown on this page.
  * @return Text starting and ending with a newline, for free().
  */
-char *complete_listing_page(const completion *c, size_t cols, size_t rows,
-                            size_t offset, size_t *shown_out) {
+UNITY_STATIC char *complete_listing_page(const completion *c, size_t cols,
+                                         size_t rows, size_t offset,
+                                         size_t *shown_out) {
     size_t widest = 0;
     for (int i = 0; i < c->count; i++) {
         size_t w = shown_name(nullptr, candidate_base(c->list[i]));
@@ -1010,11 +1012,4 @@ char *complete_listing_page(const completion *c, size_t cols, size_t rows,
     }
     text[k] = '\0';
     return text;
-}
-
-/**
- * @brief The first page of candidates as a block of text for the terminal.
- */
-char *complete_listing(const completion *c, size_t cols, size_t rows) {
-    return complete_listing_page(c, cols, rows, 0, nullptr);
 }

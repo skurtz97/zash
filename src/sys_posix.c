@@ -47,7 +47,7 @@
  * and then sends SIGCONT, in case the child touched the terminal first
  * and was stopped.
  */
-bool sys_spawn_gives_tty(void) {
+UNITY_STATIC bool sys_spawn_gives_tty(void) {
     return HAVE_SPAWN_TCSETPGRP;
 }
 
@@ -55,7 +55,7 @@ bool sys_spawn_gives_tty(void) {
  * @brief Describe a signal.
  * @return strsignal()'s text. Valid until the next call.
  */
-const char *sys_strsignal(int sig) {
+UNITY_STATIC const char *sys_strsignal(int sig) {
     return strsignal(sig);
 }
 
@@ -118,7 +118,7 @@ static int add_fd_actions(posix_spawn_file_actions_t *fa, const int *map) {
  *           group are to be set up.
  * @return The child's pid, or -1 with errno set.
  */
-pid_t sys_spawn(const spawn_req *rq) {
+UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
     posix_spawn_file_actions_t fa;
     posix_spawnattr_t attr;
     bool need_fa = false;
@@ -193,7 +193,7 @@ pid_t sys_spawn(const spawn_req *rq) {
  * A pipe the shell holds must never be mistaken for, or collide with, a
  * descriptor the script names in a redirection.
  */
-int sys_pipe(int fd[2]) {
+UNITY_STATIC int sys_pipe(int fd[2]) {
     /* pipe2() is not on every POSIX platform (macOS lacks it), so the ends
      * are made close-on-exec here instead. */
     if (pipe(fd) < 0)
@@ -225,14 +225,14 @@ int sys_pipe(int fd[2]) {
  * @brief Duplicate a descriptor to the lowest free number >= `min`,
  * close-on-exec.
  */
-int sys_dupfd(int fd, int min) {
+UNITY_STATIC int sys_dupfd(int fd, int min) {
     return fcntl(fd, F_DUPFD_CLOEXEC, min);
 }
 
 /**
  * @brief open() with close-on-exec.
  */
-int sys_open(const char *path, int flags, mode_t mode) {
+UNITY_STATIC int sys_open(const char *path, int flags, mode_t mode) {
     return open(path, flags | O_CLOEXEC, mode);
 }
 
@@ -269,7 +269,7 @@ static bool caps_held(void) {
 }
 #endif
 
-bool sys_setid(void) {
+UNITY_STATIC bool sys_setid(void) {
     static int setid = -1;
     if (setid < 0) {
         setid = 0;
@@ -287,7 +287,7 @@ bool sys_setid(void) {
     return setid == 1;
 }
 
-bool sys_drop_caps(void) {
+UNITY_STATIC bool sys_drop_caps(void) {
 #ifdef __linux__
     if (getuid() == 0)
         return true;

@@ -55,7 +55,8 @@ alias *alias_find(const char *name) {
  * @param fn  Callback.
  * @param arg Passed through to the callback.
  */
-void alias_each(void (*fn)(const char *name, void *arg), void *arg) {
+UNITY_STATIC void alias_each(void (*fn)(const char *name, void *arg),
+                             void *arg) {
     for (size_t b = 0; b < ATAB_SIZE; b++) {
         for (const alias *a = atab[b]; a; a = a->next)
             fn(a->name, arg);
@@ -67,7 +68,7 @@ void alias_each(void (*fn)(const char *name, void *arg), void *arg) {
  * @param name  Alias name.
  * @param value Replacement text, copied.
  */
-void alias_set(const char *name, const char *value) {
+UNITY_STATIC void alias_set(const char *name, const char *value) {
     alias *a = alias_find(name);
     alias_gen++;
     if (a) {
@@ -148,7 +149,7 @@ static bool alias_name_ok(const char *s, size_t n) {
  *
  * @return 0, or 1 if a bare name was not an alias.
  */
-int builtin_alias(int argc, char **argv) {
+UNITY_STATIC int builtin_alias(int argc, char **argv) {
     bool tracked = false;
     bool exported = false;
     opt_state st = {.idx = 1};
@@ -252,7 +253,7 @@ int builtin_alias(int argc, char **argv) {
  * @brief The `unalias` builtin: `unalias name ...` or `unalias -a`.
  * @return 0, or 1 if a name was not an alias.
  */
-int builtin_unalias(int argc, char **argv) {
+UNITY_STATIC int builtin_unalias(int argc, char **argv) {
     bool all = false;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {

@@ -15,18 +15,19 @@ enum : unsigned {
 };
 
 /* All results are allocated in `scratch`. */
-char **expand_words(const word *list, int *argc, bool command);
-char *expand_string(const wpart *parts, unsigned flags);
-char *expand_pattern(const wpart *parts);
-char *expand_assign(const word *w); /* "name=value" */
+UNITY_STATIC char **expand_words(const word *list, int *argc, bool command);
+UNITY_STATIC char *expand_string(const wpart *parts, unsigned flags);
+UNITY_STATIC char *expand_pattern(const wpart *parts);
+UNITY_STATIC char *expand_assign(const word *w); /* "name=value" */
 
 /* pattern.c */
-bool pat_match(const char *pat, const char *s, const char *send);
-void glob_expand(const char *pat, void (*add)(void *ctx, const char *path),
-                 void *ctx);
+UNITY_STATIC bool pat_match(const char *pat, const char *s, const char *send);
+UNITY_STATIC void glob_expand(const char *pat,
+                              void (*add)(void *ctx, const char *path),
+                              void *ctx);
 
 /* arith.c */
-intmax_t arith_eval(const char *expr);
+UNITY_STATIC intmax_t arith_eval(const char *expr);
 void arith_unwind(void);
 
 #endif

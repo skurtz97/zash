@@ -16,6 +16,13 @@
  * Unlike the Python driver, startup and post-send waits stop as soon as
  * output settles (and skip waiting altogether before an `expect`), cutting
  * interactive test wall time by an order of magnitude.
+ *
+ * A line is typed when the shell is ready for it, not after a pause: keys
+ * that reach the terminal while a command runs are echoed twice, by the
+ * terminal and again by the editor.  The editor says when it is ready, with
+ * the sequences that turn bracketed paste on (it reads a line) and off (it
+ * has one).  So a slow shell, as under a heap checker, gives the same
+ * transcript.  A program that never sends them gets the pauses.
  */
 #include <ctype.h>
 #include <errno.h>
@@ -256,6 +263,66 @@ static bool pump(int fd, byte_buf *out, int total_ms, int idle_ms) {
     }
 }
 
+/**
+ * @brief What the line editor has announced so far.
+ */
+typedef struct editor {
+    size_t seen;  /**< bytes of the output looked at */
+    size_t lines; /**< lines it has accepted */
+    bool reading; /**< it is waiting for keys */
+    bool known;   /**< the program has such an editor */
+} editor;
+
+/** @brief Bring `ed` up to date with the output. */
+static void editor_scan(editor *ed, const byte_buf *out) {
+    static const char seq[] = "\x1b[?2004";
+    static constexpr size_t LEN = sizeof seq - 1;
+    for (; ed->seen + LEN < out->len; ed->seen++) {
+        const char *p = out->data + ed->seen;
+        if (*p != seq[0] || memcmp(p, seq, LEN) != 0)
+            continue;
+        if (p[LEN] == 'h') {
+            ed->reading = ed->known = true;
+        } else if (p[LEN] == 'l') {
+            ed->reading = false;
+            ed->lines++;
+        }
+    }
+}
+
+/** @brief A pause that ends a key sequence, in milliseconds. */
+static constexpr int KEY_GAP_MS = 80;
+
+/**
+ * @brief Read until the editor waits for keys and has accepted `lines` lines.
+ *
+ * Gives up after 2 s: a command that reads the terminal itself is running.
+ *
+ * @param ed      The editor.
+ * @param fd      The terminal.
+ * @param out     Gets the output.
+ * @param lines   How many lines it has to have accepted in all.
+ * @param entered The keys before ended a line.  If not, the last of them may
+ *                be an ESC, which is a key of its own only if a pause follows.
+ * @return false on EOF/error.
+ */
+static bool editor_wait(editor *ed, int fd, byte_buf *out, size_t lines,
+                        bool entered) {
+    if (!entered && !pump(fd, out, KEY_GAP_MS, 0))
+        return false;
+    long long end = now_ms() + 2000;
+    for (;;) {
+        editor_scan(ed, out);
+        if (ed->reading && ed->lines >= lines)
+            return pump(fd, out, 20, 1); /* the prompt itself */
+        long long left = end - now_ms();
+        if (left <= 0)
+            return true;
+        if (!pump(fd, out, left < 50 ? (int)left : 50, 1))
+            return false;
+    }
+}
+
 /** @brief Write all bytes to `fd`. */
 static void write_all(int fd, const char *s, size_t n) {
     while (n) {
@@ -417,15 +484,28 @@ int main(int argc, char **argv) {
     byte_buf tmp = {0};
     size_t mark = 0;
     bool ok = true;
+    editor ed = {0};
+    size_t lines = 0;    /* the editor has to have accepted before a send */
+    bool entered = true; /* the last send had an Enter in it */
     bool alive = pump(master, &out, 300, 20);
+    editor_scan(&ed, &out);
 
     for (size_t i = 0; i < ncmd; i++) {
         if (cmds[i].op == OP_SEND) {
             mark = out.len;
             decode_escapes(cmds[i].arg, &tmp);
+            editor_scan(&ed, &out);
+            lines = ed.lines;
+            entered = memchr(tmp.data, '\r', tmp.len) != nullptr;
+            if (ed.reading && entered)
+                lines++;
             write_all(master, tmp.data, tmp.len);
-            bool next_expect = i + 1 < ncmd && cmds[i + 1].op == OP_EXPECT;
-            if (!next_expect && alive)
+            cmd_op next = i + 1 < ncmd ? cmds[i + 1].op : OP_WAIT;
+            if (next == OP_SEND && alive)
+                alive = ed.known
+                            ? editor_wait(&ed, master, &out, lines, entered)
+                            : pump(master, &out, 150, 15);
+            else if (next == OP_WAIT && alive)
                 alive = pump(master, &out, 150, 15);
         } else if (cmds[i].op == OP_WAIT) {
             int ms = (int)(strtod(cmds[i].arg, nullptr) * 1000.0);
@@ -451,7 +531,10 @@ int main(int argc, char **argv) {
                 ok = false;
             } else if (alive) {
                 /* Let the command and next prompt settle before next send. */
-                alive = pump(master, &out, 120, 20);
+                bool next_send = i + 1 < ncmd && cmds[i + 1].op == OP_SEND;
+                alive = ed.known && next_send
+                            ? editor_wait(&ed, master, &out, lines, entered)
+                            : pump(master, &out, 120, 20);
             }
         }
     }

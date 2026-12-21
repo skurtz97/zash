@@ -165,7 +165,10 @@ One directory, one module per file, each with a narrow header.
 zash is a unity build: the builds of the shell compile `unity.c` alone, so the compiler can inline across files on z/OS as well, without link-time
 optimisation. The files stay separate modules all the same. `make zos-lint`,
 `make tidy` and the fuzz targets compile them one by one, so each still has
-to include what it uses. The price is that an edit to any file compiles all
+to include what it uses. A function that crosses files but belongs to the
+shell alone is marked `UNITY_STATIC` (`src/linkage.h`): `static` in the unity
+build, visible in the others. Without a marker a function is one `zashcheck`
+or `zashfmt` uses as well. The price is that an edit to any file compiles all
 of them. The exceptions are `zash-dbg` and `zash-rdbg` on z/OS: IBM's listing
 formatter runs out of memory on the whole shell at once, so those two compile
 the files separately and `make listings` matches them.
@@ -1236,7 +1239,7 @@ interactive shell?"
   which `bind` and the built-in editor's own bindings cover.
 - Completion is split by what it needs. `complete.c` finds candidates,
   escapes them (`complete_escaped()`) and lays out a listing
-  (`complete_listing()`); the editor decides where the word starts and
+  (`complete_listing_page()`); the editor decides where the word starts and
   redraws, since a completion replaces the middle of the line.
 - Completion (`complete.c`) covers variables after `$`, aliases,
   functions, builtins and `PATH` programs in command position, and files

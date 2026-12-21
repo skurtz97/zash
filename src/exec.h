@@ -64,18 +64,17 @@ extern int func_depth;
 extern int dot_depth;
 extern pid_t last_bg_pid; /**< $! */
 
-int eval_node(node *n, unsigned flags);
-int eval_string(const char *s, unsigned flags);
-int eval_string_caught(const char *s, int *caught);
+UNITY_STATIC int eval_string(const char *s, unsigned flags);
+UNITY_STATIC int eval_string_caught(const char *s, int *caught);
 #ifdef ZASH_FUZZ
 /* Defined by fuzz/exec.c: true once an input has evaluated too many nodes. */
 bool fuzz_step_limit(void);
 #endif
-int run_input(unsigned flags);
-char *cmdsub_run(node *n, size_t *len);
-void exec_init(void);
-[[noreturn]] void shell_exec(char **argv, char **envp);
-[[nodiscard]] int shell_exec_try(char **argv, char **envp);
+UNITY_STATIC int run_input(unsigned flags);
+UNITY_STATIC char *cmdsub_run(node *n, size_t *len);
+UNITY_STATIC void exec_init(void);
+[[noreturn]] UNITY_STATIC void shell_exec(char **argv, char **envp);
+[[nodiscard]] UNITY_STATIC int shell_exec_try(char **argv, char **envp);
 
 /* ---- command table --------------------------------------------------- */
 
@@ -149,8 +148,8 @@ enum : unsigned {
     FC_DEFPATH = 1u << 1, /**< search the default PATH (command -p) */
 };
 
-void find_command(const char *name, cmdinfo *ci, unsigned flags);
-void builtin_cd_isolated(int argc, char **argv, int *status);
+UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags);
+UNITY_STATIC void builtin_cd_isolated(int argc, char **argv, int *status);
 
 /** @brief The working directory saved by cwd_save(). */
 typedef struct cwdsave {
@@ -159,31 +158,28 @@ typedef struct cwdsave {
     char *curdir;   /**< the logical directory, on the heap */
     char path[PATH_MAX];
 } cwdsave;
-void cwd_save(cwdsave *c);
+UNITY_STATIC void cwd_save(cwdsave *c);
 /** @brief The descriptor `read` keeps read-ahead of, or -1 (builtin.c). */
 extern int read_ahead_fd;
 void read_sync(void);
-void read_sync_file(int fd);
-void cwd_restore(cwdsave *c);
-size_t getopts_pos(void);
-void getopts_set_pos(size_t pos);
+UNITY_STATIC void read_sync_file(int fd);
+UNITY_STATIC void cwd_restore(cwdsave *c);
+UNITY_STATIC size_t getopts_pos(void);
+UNITY_STATIC void getopts_set_pos(size_t pos);
 
-void forkless_need_fork(void);
-bool forkless_active(void);
-void forkless_before_cd(void);
-void pwd_init(void);
-void func_define(const char *name, node *body, arena *owner, bool ksh,
-                 int line);
-bool func_unset(const char *name);
-void func_each(void (*fn)(const char *name, void *arg), void *arg);
-bool func_set_attr(const char *name, bool autoload, bool trace,
-                   bool clear_trace);
-int func_print(const char *name, bool names_only);
-void hash_clear(void);
-void hash_print(void);
-bool is_exec_file(const char *path);
+UNITY_STATIC void forkless_need_fork(void);
+UNITY_STATIC bool forkless_active(void);
+UNITY_STATIC void forkless_before_cd(void);
+UNITY_STATIC void pwd_init(void);
+UNITY_STATIC bool func_unset(const char *name);
+UNITY_STATIC void func_each(void (*fn)(const char *name, void *arg), void *arg);
+UNITY_STATIC bool func_set_attr(const char *name, bool autoload, bool trace,
+                                bool clear_trace);
+UNITY_STATIC int func_print(const char *name, bool names_only);
+UNITY_STATIC void hash_clear(void);
+UNITY_STATIC void hash_print(void);
+UNITY_STATIC bool is_exec_file(const char *path);
 char *path_search(const char *name, const char *path, bool executable);
-int call_function(func *fn, int argc, char **argv, unsigned flags);
 
 /* ---- redirection (redir.c) ------------------------------------------- */
 
@@ -198,7 +194,7 @@ typedef struct mvs_outs {
     int n;
 } mvs_outs;
 
-[[nodiscard]] bool mvs_outs_finish(mvs_outs *o, bool commit);
+[[nodiscard]] UNITY_STATIC bool mvs_outs_finish(mvs_outs *o, bool commit);
 
 /**
  * @brief The descriptors a redir_push() replaced, for redir_pop().
@@ -219,12 +215,12 @@ extern redirsave *redir_top;
 
 /** redirsave copy: nothing to put back (redir_forget_saved()). */
 enum : int { SAVE_FORGOTTEN = -2 };
-void redir_forget_saved(void);
+UNITY_STATIC void redir_forget_saved(void);
 extern unsigned fd_open_mask;
 
-[[nodiscard]] bool redir_push(const redir *list, redirsave *sv);
-void redir_push_fd(redirsave *sv, int fd, int src);
-[[nodiscard]] bool redir_pop(bool keep);
+[[nodiscard]] UNITY_STATIC bool redir_push(const redir *list, redirsave *sv);
+UNITY_STATIC void redir_push_fd(redirsave *sv, int fd, int src);
+[[nodiscard]] UNITY_STATIC bool redir_pop(bool keep);
 void redir_unwind(redirsave *to);
 
 /**
@@ -238,16 +234,12 @@ typedef struct fdplan {
     mvs_outs outs;
 } fdplan;
 
-void plan_init(fdplan *p, int in, int out);
-[[nodiscard]] bool plan_redirs(fdplan *p, const redir *list);
-int plan_errfd(const fdplan *p);
-void plan_close(fdplan *p);
-[[nodiscard]] bool plan_finish(fdplan *p, bool commit);
-void plan_apply(fdplan *p);
-
-/* ---- processes (exec.c) ---------------------------------------------- */
-
-[[nodiscard]] pid_t fork_shell(void);
+UNITY_STATIC void plan_init(fdplan *p, int in, int out);
+[[nodiscard]] UNITY_STATIC bool plan_redirs(fdplan *p, const redir *list);
+UNITY_STATIC int plan_errfd(const fdplan *p);
+UNITY_STATIC void plan_close(fdplan *p);
+[[nodiscard]] UNITY_STATIC bool plan_finish(fdplan *p, bool commit);
+UNITY_STATIC void plan_apply(fdplan *p);
 
 /* ---- jobs (jobs.c) --------------------------------------------------- */
 
@@ -255,35 +247,35 @@ typedef struct job job;
 extern job *job_list;
 extern job *job_launching;
 
-int wait_fg(pid_t pid);
-void jobs_add(pid_t pid, const node *n);
-void jobs_reap(void);
-void jobs_notify(void);
-void jobs_forget(void);
-int jobs_stopped(void);
+UNITY_STATIC int wait_fg(pid_t pid);
+UNITY_STATIC void jobs_add(pid_t pid, const node *n);
+UNITY_STATIC void jobs_reap(void);
+UNITY_STATIC void jobs_notify(void);
+UNITY_STATIC void jobs_forget(void);
+UNITY_STATIC int jobs_stopped(void);
 
-bool jc_active(void);
-void jc_sync(void);
-void jc_exit(void);
-int job_tty(void);
-job *job_begin(const node *n, bool fg);
-pid_t job_launch_pgid(void);
-void job_child_setup(void);
-void job_add_proc(job *j, pid_t pid);
-int job_wait_fg(job *j);
-int job_status_of(const job *j, pid_t pid);
-void job_release(job *j);
-void job_end_bg(job *j);
-int job_signal(const char *spec, int sig);
+UNITY_STATIC bool jc_active(void);
+UNITY_STATIC void jc_sync(void);
+UNITY_STATIC void jc_exit(void);
+UNITY_STATIC int job_tty(void);
+UNITY_STATIC job *job_begin(const node *n, bool fg);
+UNITY_STATIC pid_t job_launch_pgid(void);
+UNITY_STATIC void job_child_setup(void);
+UNITY_STATIC void job_add_proc(job *j, pid_t pid);
+UNITY_STATIC int job_wait_fg(job *j);
+UNITY_STATIC int job_status_of(const job *j, pid_t pid);
+UNITY_STATIC void job_release(job *j);
+UNITY_STATIC void job_end_bg(job *j);
+UNITY_STATIC int job_signal(const char *spec, int sig);
 
-int builtin_wait(int argc, char **argv);
-int builtin_jobs(int argc, char **argv);
-int builtin_fg(int argc, char **argv);
-int builtin_bg(int argc, char **argv);
+UNITY_STATIC int builtin_wait(int argc, char **argv);
+UNITY_STATIC int builtin_jobs(int argc, char **argv);
+UNITY_STATIC int builtin_fg(int argc, char **argv);
+UNITY_STATIC int builtin_bg(int argc, char **argv);
 
 /* ---- unparse.c ------------------------------------------------------- */
 
-char *node_text(const node *n);
+UNITY_STATIC char *node_text(const node *n);
 
 /*
  * Unwinding: the unwind snapshot and exc_catch() live in shell.h, and the
@@ -296,59 +288,60 @@ extern volatile sig_atomic_t trap_pending;
 extern bool trap_err_set;
 extern int trap_status; /**< `$?` before the running trap action, or -1 */
 extern bool trap_debug_set;
-void trap_jobctl(bool on);
-void trap_note(int sig);
-void trap_run_err(void);
-void trap_run_debug(void);
-void trap_push_func(char **saved_exit, char **saved_err);
-void trap_pop_func(char *saved_exit, char *saved_err, bool run_exit);
+UNITY_STATIC void trap_jobctl(bool on);
+UNITY_STATIC void trap_note(int sig);
+UNITY_STATIC void trap_run_err(void);
+UNITY_STATIC void trap_run_debug(void);
+UNITY_STATIC void trap_push_func(char **saved_exit, char **saved_err);
+UNITY_STATIC void trap_pop_func(char *saved_exit, char *saved_err,
+                                bool run_exit);
 
-void trap_init(void);
+UNITY_STATIC void trap_init(void);
 void trap_poll(void);
-bool trap_can_run(void);
-void trap_reset_child(void);
-void trap_reset_exec(void);
-bool trap_has_exit(void);
-void trap_sig_default(int sig);
-bool trap_after_last(void);
-void trap_run_exit(void);
-void trap_async_ignore(void);
+UNITY_STATIC bool trap_can_run(void);
+UNITY_STATIC void trap_reset_child(void);
+UNITY_STATIC void trap_reset_exec(void);
+UNITY_STATIC void trap_sig_default(int sig);
+UNITY_STATIC bool trap_after_last(void);
+UNITY_STATIC void trap_run_exit(void);
+UNITY_STATIC void trap_async_ignore(void);
 extern int redir_interrupted;
-int redir_fail_status(void); /**< see eval_background() */
-const sigset_t *trap_spawn_defaults(void);
-int builtin_trap(int argc, char **argv);
-int builtin_kill(int argc, char **argv);
+UNITY_STATIC int redir_fail_status(void); /**< see eval_background() */
+UNITY_STATIC const sigset_t *trap_spawn_defaults(void);
+UNITY_STATIC int builtin_trap(int argc, char **argv);
+UNITY_STATIC int builtin_kill(int argc, char **argv);
 
 /* ---- builtins in their own files ------------------------------------- */
 
-int builtin_test(int argc, char **argv);
-bool test_unary(char op, const char *arg);
-bool test_files(const char *a, char op, const char *b);
-int eval_cond(const cond *c);
-int builtin_printf(int argc, char **argv);
-int builtin_command(int argc, char **argv);
-int builtin_exec(int argc, char **argv);
-int builtin_read_reply(void);
-int builtin_print(int argc, char **argv);
-int builtin_whence(int argc, char **argv);
-int builtin_setvar(int argc, char **argv);
-int builtin_typeset(int argc, char **argv);
-int builtin_let(int argc, char **argv);
-int builtin_ulimit(int argc, char **argv);
-int builtin_tag(int argc, char **argv);
-int builtin_alloc(int argc, char **argv);
-int builtin_free(int argc, char **argv);
-int builtin_withdd(int argc, char **argv);
-int builtin_steplib(int argc, char **argv);
-int builtin_fc(int argc, char **argv);
-int builtin_alias(int argc, char **argv);
-int builtin_unalias(int argc, char **argv);
-void describe_line(const char *name, const char *what, const char *terse,
-                   bool verbose);
-bool describe_in_shell(const char *name, bool verbose, bool all, unsigned flags,
-                       cmdinfo *ci);
-int describe_command(const char *name, bool verbose, unsigned flags);
-void getopts_reset(const char *value);
-bool out_escaped(output *o, const char *s, bool echo_style);
+UNITY_STATIC int builtin_test(int argc, char **argv);
+UNITY_STATIC bool test_unary(char op, const char *arg);
+UNITY_STATIC bool test_files(const char *a, char op, const char *b);
+UNITY_STATIC int eval_cond(const cond *c);
+UNITY_STATIC int builtin_printf(int argc, char **argv);
+UNITY_STATIC int builtin_command(int argc, char **argv);
+UNITY_STATIC int builtin_exec(int argc, char **argv);
+UNITY_STATIC int builtin_read_reply(void);
+UNITY_STATIC int builtin_print(int argc, char **argv);
+UNITY_STATIC int builtin_whence(int argc, char **argv);
+UNITY_STATIC int builtin_setvar(int argc, char **argv);
+UNITY_STATIC int builtin_typeset(int argc, char **argv);
+UNITY_STATIC int builtin_let(int argc, char **argv);
+UNITY_STATIC int builtin_ulimit(int argc, char **argv);
+MVS_STATIC int builtin_tag(int argc, char **argv);
+MVS_STATIC int builtin_alloc(int argc, char **argv);
+MVS_STATIC int builtin_free(int argc, char **argv);
+MVS_STATIC int builtin_withdd(int argc, char **argv);
+MVS_STATIC int builtin_steplib(int argc, char **argv);
+UNITY_STATIC int builtin_fc(int argc, char **argv);
+UNITY_STATIC int builtin_alias(int argc, char **argv);
+UNITY_STATIC int builtin_unalias(int argc, char **argv);
+UNITY_STATIC void describe_line(const char *name, const char *what,
+                                const char *terse, bool verbose);
+UNITY_STATIC bool describe_in_shell(const char *name, bool verbose, bool all,
+                                    unsigned flags, cmdinfo *ci);
+UNITY_STATIC int describe_command(const char *name, bool verbose,
+                                  unsigned flags);
+UNITY_STATIC void getopts_reset(const char *value);
+UNITY_STATIC bool out_escaped(output *o, const char *s, bool echo_style);
 
 #endif

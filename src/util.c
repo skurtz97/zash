@@ -237,7 +237,7 @@ void *arena_alloc(arena *a, size_t n) {
  * @return The block, possibly moved.
  * @pre `newn >= oldn`: this grows a block, it never shrinks one.
  */
-void *arena_grow(arena *a, void *p, size_t oldn, size_t newn) {
+UNITY_STATIC void *arena_grow(arena *a, void *p, size_t oldn, size_t newn) {
     assert(newn >= oldn);
     size_t olda = align_up(oldn);
     size_t newa = align_up(newn);
@@ -275,7 +275,7 @@ char *arena_strndup(arena *a, const char *s, size_t n) {
  * @param a The arena.
  * @param m A mark from arena_mark() on the same arena.
  */
-void arena_release(arena *a, arena_marker m) {
+UNITY_STATIC void arena_release(arena *a, arena_marker m) {
     while (a->head != m.chunk) {
         arena_chunk *c = a->head;
         a->head = c->prev;
@@ -305,7 +305,7 @@ arena *arena_new(void) {
  *
  * @return The arena. Drop it with arena_unref().
  */
-arena *arena_new_small(void) {
+UNITY_STATIC arena *arena_new_small(void) {
     arena *a = arena_new();
     arena_chunk *c = xmalloc(ARENA_SMALL);
     *c = (arena_chunk){nullptr, (char *)c + ARENA_SMALL};
@@ -526,7 +526,7 @@ void out_printf(output *o, const char *fmt, ...) {
  * @param o The output.
  * @param s The string.
  */
-void out_quote(output *o, const char *s) {
+UNITY_STATIC void out_quote(output *o, const char *s) {
     const char *p = s;
     while (isalnum((unsigned char)*p) || (*p && strchr("_/.-+,:=@%", *p)))
         p++;
@@ -558,7 +558,7 @@ void out_quote(output *o, const char *s) {
  * @param o The output.
  * @param s The string.
  */
-void out_quote_trace(output *o, const char *s) {
+UNITY_STATIC void out_quote_trace(output *o, const char *s) {
     const char *p = s;
     while (*p && !iscntrl((unsigned char)*p))
         p++;
@@ -627,7 +627,7 @@ void out_quote_listing(output *o, const char *s) {
  * @param o The output.
  * @param s The value.
  */
-void out_shown_listing(output *o, const char *s) {
+UNITY_STATIC void out_shown_listing(output *o, const char *s) {
     if (o->fd >= 0 && has_control(s) && isatty(o->fd))
         out_quote_trace(o, s);
     else
@@ -646,7 +646,7 @@ void out_shown_listing(output *o, const char *s) {
  * @param s The bytes.
  * @param n How many.
  */
-void out_shown(output *o, const char *s, size_t n) {
+UNITY_STATIC void out_shown(output *o, const char *s, size_t n) {
     size_t run = 0;
     for (size_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)s[i];
@@ -691,7 +691,7 @@ int exitstatus;
 /**
  * @brief Record the state an exception handler must put back.
  */
-void unwind_save(unwind *u) {
+static void unwind_save(unwind *u) {
     u->scope = var_scope;
     u->redir = redir_top;
     u->input = input;
@@ -702,7 +702,7 @@ void unwind_save(unwind *u) {
  * @brief Undo redirections, variable scopes and inputs back to a saved state,
  *        and send diagnostics to the descriptor they went to then.
  */
-void unwind_restore(const unwind *u) {
+static void unwind_restore(const unwind *u) {
     arith_unwind();
     redir_unwind(u->redir);
     scope_unwind(u->scope);
@@ -736,7 +736,7 @@ void exc_catch(jmploc *jl) {
  *
  * @param exc EXC_ERROR or EXC_EXIT.
  */
-void exc_raise(int exc) {
+UNITY_STATIC void exc_raise(int exc) {
     if (!exc_handler)
         exit_shell(exitstatus);
     exc_code = exc;
@@ -895,7 +895,7 @@ void sh_warn(const char *fmt, ...) {
 /**
  * @brief sh_warn() with its arguments in a va_list.
  */
-void sh_vwarn(const char *fmt, va_list ap) {
+UNITY_STATIC void sh_vwarn(const char *fmt, va_list ap) {
     vwarn(fmt, ap, 'W');
 }
 
@@ -911,7 +911,7 @@ void sh_vwarn(const char *fmt, va_list ap) {
  * @param fd A descriptor, or #OUT_NULL to drop the messages.
  * @return Where they went before, for err_restore().
  */
-int err_redirect(int fd) {
+UNITY_STATIC int err_redirect(int fd) {
     out_flush(&out2);
     int saved = out2.fd;
     out2.fd = fd;
@@ -922,7 +922,7 @@ int err_redirect(int fd) {
  * @brief End an err_redirect().
  * @param saved Its return value.
  */
-void err_restore(int saved) {
+UNITY_STATIC void err_restore(int saved) {
     out_flush(&out2);
     out2.fd = saved;
 }
@@ -989,7 +989,7 @@ bool parse_long(const char *s, long *out) {
  *        error that made it fail.
  * @return -1, for the caller to return.
  */
-int close_err(int fd) {
+UNITY_STATIC int close_err(int fd) {
     int saved = errno;
     close(fd);
     errno = saved;
@@ -1007,7 +1007,7 @@ int close_err(int fd) {
  * @param buf Work space. The digits are written at its end.
  * @return Pointer to the first character, inside `buf`.
  */
-char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
+UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
     char *p = buf + INT_BUFSZ - 1;
     static const char pairs[] = "00010203040506070809"
                                 "10111213141516171819"
@@ -1136,7 +1136,7 @@ int sh_tmpfile(const char *tmpdir, const char *prefix, char *path, size_t sz) {
 /**
  * @brief qsort() comparator for arrays of `char *` strings.
  */
-int sh_cmp_str(const void *a, const void *b) {
+UNITY_STATIC int sh_cmp_str(const void *a, const void *b) {
     return strcmp(*(char *const *)a, *(char *const *)b);
 }
 

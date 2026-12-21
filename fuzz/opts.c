@@ -42,11 +42,6 @@ void params_set(char **argv, int n) {
 }
 void exec_init(void) {
 }
-int eval_node(node *n, unsigned flags) {
-    (void)n;
-    (void)flags;
-    return 0;
-}
 void trap_init(void) {
 }
 void trap_run_exit(void) {

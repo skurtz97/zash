@@ -64,35 +64,35 @@ typedef struct varscope {
     bool func; /**< scope of a function call: target of `local` */
 } varscope;
 
-void var_init(char **envp);
+UNITY_STATIC void var_init(char **envp);
 
 const char *var_get(const char *name);
-const char *var_get_n(const char *name, size_t nlen);
-var *var_find(const char *name, size_t nlen, bool create);
+UNITY_STATIC const char *var_get_n(const char *name, size_t nlen);
+UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create);
 
-void var_set(const char *name, const char *value, unsigned flags);
-bool var_is_plain(const char *name);
-void var_set_n(const char *name, size_t nlen, const char *value,
-               unsigned flags);
-void var_set_long(const char *name, long value);
-bool var_unset(const char *name);
-void var_set_flags(const char *name, unsigned flags);
-void var_set_width(const char *name, int width);
-void var_set_base(const char *name, int base);
-void var_set_last_arg(const char *s);
-void var_clear_flags(const char *name, unsigned flags);
-void var_print_all(unsigned flag, const char *prefix);
-void var_each(void (*fn)(const char *name, void *arg), void *arg);
+UNITY_STATIC void var_set(const char *name, const char *value, unsigned flags);
+UNITY_STATIC bool var_is_plain(const char *name);
+UNITY_STATIC void var_set_n(const char *name, size_t nlen, const char *value,
+                            unsigned flags);
+UNITY_STATIC void var_set_long(const char *name, long value);
+UNITY_STATIC bool var_unset(const char *name);
+UNITY_STATIC void var_set_flags(const char *name, unsigned flags);
+UNITY_STATIC void var_set_width(const char *name, int width);
+UNITY_STATIC void var_set_base(const char *name, int base);
+UNITY_STATIC void var_set_last_arg(const char *s);
+UNITY_STATIC void var_clear_flags(const char *name, unsigned flags);
+UNITY_STATIC void var_print_all(unsigned flag, const char *prefix);
+UNITY_STATIC void var_each(void (*fn)(const char *name, void *arg), void *arg);
 
-char **var_environ(void);
-char **var_environ_with(char **extra, int nextra);
+UNITY_STATIC char **var_environ(void);
+UNITY_STATIC char **var_environ_with(char **extra, int nextra);
 
 extern varscope *var_scope;
-void scope_push(varscope *s, bool capture, bool is_func);
-void scope_pop(void);
+UNITY_STATIC void scope_push(varscope *s, bool capture, bool is_func);
+UNITY_STATIC void scope_pop(void);
 void scope_unwind(varscope *to);
-bool var_make_local(const char *name);
-void var_save(var *v, varscope *s);
+UNITY_STATIC bool var_make_local(const char *name);
+UNITY_STATIC void var_save(var *v, varscope *s);
 
 /** @brief State behind `$RANDOM`, `SECONDS` and `$_` (var_hidden_save()). */
 typedef struct var_hidden {
@@ -101,8 +101,8 @@ typedef struct var_hidden {
     time_t seconds_base;
     char *last_arg; /**< heap copy, or nullptr */
 } var_hidden;
-void var_hidden_save(var_hidden *h);
-void var_hidden_restore(var_hidden *h);
+UNITY_STATIC void var_hidden_save(var_hidden *h);
+UNITY_STATIC void var_hidden_restore(var_hidden *h);
 
 /**
  * @brief Field-splitting classes of a byte: not a separator, IFS white space,
@@ -130,8 +130,8 @@ typedef struct shparam {
 } shparam;
 
 extern shparam shellparam;
-void params_set(char **argv, int n);
-void params_hold(shparam *sp);
-void params_free(shparam *sp);
+UNITY_STATIC void params_set(char **argv, int n);
+UNITY_STATIC void params_hold(shparam *sp);
+UNITY_STATIC void params_free(shparam *sp);
 
 #endif

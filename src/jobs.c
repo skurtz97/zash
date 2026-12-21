@@ -135,7 +135,7 @@ static void report_signal(int sig) {
  * @param pid The child.
  * @return Its exit status (127 if it could not be waited for).
  */
-int wait_fg(pid_t pid) {
+UNITY_STATIC int wait_fg(pid_t pid) {
     int wstatus;
     while (waitpid(pid, &wstatus, 0) < 0) {
         if (errno != EINTR)
@@ -212,7 +212,7 @@ static job_state job_get_state(const job *j) {
  * @param j   The job.
  * @param pid The new child.
  */
-void job_add_proc(job *j, pid_t pid) {
+UNITY_STATIC void job_add_proc(job *j, pid_t pid) {
     j->procs = xrealloc(j->procs, ((size_t)j->nprocs + 1) * sizeof *j->procs);
     j->procs[j->nprocs++] = (proc){.pid = pid};
     if (jc_on && j == job_launching) {
@@ -383,7 +383,7 @@ static void job_collect(job *j) {
  * collects it; past JOBS_DONE_KEEP of them the oldest go, their statuses
  * kept for `wait` by pid.
  */
-void jobs_reap(void) {
+UNITY_STATIC void jobs_reap(void) {
     int flags = poll_flags();
     int done = 0;
     for (job *j = job_list, *next; j; j = next) {
@@ -412,7 +412,7 @@ void jobs_reap(void) {
  * @brief Report finished and stopped background jobs, then forget the
  *        finished ones.  Called just before the prompt is printed.
  */
-void jobs_notify(void) {
+UNITY_STATIC void jobs_notify(void) {
     if (!job_list)
         return;
     jobs_reap();
@@ -437,7 +437,7 @@ void jobs_notify(void) {
  * @param pid The child.
  * @param n   The command, for the listing text. May be nullptr.
  */
-void jobs_add(pid_t pid, const node *n) {
+UNITY_STATIC void jobs_add(pid_t pid, const node *n) {
     job *j = job_new(node_text(n));
     job_add_proc(j, pid);
     last_bg_pid = pid;
@@ -451,7 +451,7 @@ void jobs_add(pid_t pid, const node *n) {
  * @brief Forget every job.  A forked child calls this: the parent's
  *        children are not the child's.
  */
-void jobs_forget(void) {
+UNITY_STATIC void jobs_forget(void) {
     while (job_list)
         job_free(job_list);
     job_launching = nullptr;
@@ -463,7 +463,7 @@ void jobs_forget(void) {
  * @brief Count the jobs that are stopped.
  * @return The number of stopped jobs (after collecting pending changes).
  */
-int jobs_stopped(void) {
+UNITY_STATIC int jobs_stopped(void) {
     int n = 0;
     jobs_reap();
     for (const job *j = job_list; j; j = j->next)
@@ -477,7 +477,7 @@ int jobs_stopped(void) {
  * @brief Is job control active in this process?
  * @return true when commands get their own process groups.
  */
-bool jc_active(void) {
+UNITY_STATIC bool jc_active(void) {
     return jc_on;
 }
 
@@ -487,7 +487,7 @@ bool jc_active(void) {
  * Used by spawn_command() to have the platform layer give the child's
  * process group the terminal as part of creating it.
  */
-int job_tty(void) {
+UNITY_STATIC int job_tty(void) {
     return jc_on && launching_fg ? tty_fd : -1;
 }
 
@@ -500,7 +500,7 @@ int job_tty(void) {
  * own that owns the terminal.  If there is no terminal, job control stays
  * off and the option is cleared.
  */
-void jc_sync(void) {
+UNITY_STATIC void jc_sync(void) {
     bool want = opt.monitor && !in_subshell;
     if (want == jc_on)
         return;
@@ -552,7 +552,7 @@ void jc_sync(void) {
  * @brief Give the terminal back to whoever had it when the shell started.
  *        Called on the way out of the shell.
  */
-void jc_exit(void) {
+UNITY_STATIC void jc_exit(void) {
     if (jc_on && initial_pgid != shell_pgid) {
         tcsetpgrp(tty_fd, initial_pgid);
         setpgid(0, initial_pgid);
@@ -569,7 +569,7 @@ void jc_exit(void) {
  * @param fg Whether the job is to own the terminal.
  * @return The job.
  */
-job *job_begin(const node *n, bool fg) {
+UNITY_STATIC job *job_begin(const node *n, bool fg) {
     job *j = job_new(node_text(n));
     job_launching = j;
     launching_fg = fg;
@@ -581,7 +581,7 @@ job *job_begin(const node *n, bool fg) {
  * @return The group ID. 0 means "start a new group". -1 means "leave it
  *         alone" (no job is being launched).
  */
-pid_t job_launch_pgid(void) {
+UNITY_STATIC pid_t job_launch_pgid(void) {
     return job_launching ? job_launching->pgid : -1;
 }
 
@@ -593,7 +593,7 @@ pid_t job_launch_pgid(void) {
  * foreground job, takes the terminal.  This must run while SIGTTOU is
  * still ignored, that is before trap_reset_child().
  */
-void job_child_setup(void) {
+UNITY_STATIC void job_child_setup(void) {
     pid_t pgid = job_launching->pgid ? job_launching->pgid : getpid();
     setpgid(0, pgid);
     if (launching_fg)
@@ -612,7 +612,7 @@ void job_child_setup(void) {
  * @return The exit status of the job's last process. 128 plus the signal
  *         number if the job stopped or was killed.
  */
-int job_wait_fg(job *j) {
+UNITY_STATIC int job_wait_fg(job *j) {
     job_launching = nullptr;
     if (!j->nprocs)
         return 0;
@@ -687,7 +687,7 @@ int job_wait_fg(job *j) {
  * @param pid The process.
  * @return Its status, or 127 if it is not part of the job.
  */
-int job_status_of(const job *j, pid_t pid) {
+UNITY_STATIC int job_status_of(const job *j, pid_t pid) {
     for (int i = 0; i < j->nprocs; i++) {
         if (j->procs[i].pid == pid)
             return j->procs[i].status;
@@ -699,7 +699,7 @@ int job_status_of(const job *j, pid_t pid) {
  * @brief Let go of a foreground job: free it unless it is stopped.
  * @param j The job.
  */
-void job_release(job *j) {
+UNITY_STATIC void job_release(job *j) {
     if (job_launching == j)
         job_launching = nullptr;
     if (!j->nprocs || job_get_state(j) == JOB_DONE)
@@ -713,7 +713,7 @@ void job_release(job *j) {
  *
  * @param j The job.
  */
-void job_end_bg(job *j) {
+UNITY_STATIC void job_end_bg(job *j) {
     job_launching = nullptr;
     if (!j->nprocs) {
         job_free(j);
@@ -739,8 +739,7 @@ void job_end_bg(job *j) {
  * @return The job, or nullptr if there is no such job.
  */
 static job *job_find(const char *spec) {
-    if (!spec || streq(spec, "%") || streq(spec, "%%") ||
-        streq(spec, "%+"))
+    if (!spec || streq(spec, "%") || streq(spec, "%%") || streq(spec, "%+"))
         return job_list;
     if (streq(spec, "%-"))
         return job_list ? job_list->next : nullptr;
@@ -775,7 +774,7 @@ static job *job_find(const char *spec) {
  * @param sig  Signal number.
  * @return 0 on success, -1 with errno set (ESRCH for an unknown job).
  */
-int job_signal(const char *spec, int sig) {
+UNITY_STATIC int job_signal(const char *spec, int sig) {
     job *j = job_find(spec);
     if (!j) {
         errno = ESRCH;
@@ -842,7 +841,7 @@ static int job_wait(job *j) {
  * operands, returns the status of the last one named. 127 for a process
  * that is not a child of this shell.
  */
-int builtin_wait(int argc, char **argv) {
+UNITY_STATIC int builtin_wait(int argc, char **argv) {
     int i = 1;
     if (i < argc && streq(argv[i], "--"))
         i++;
@@ -898,7 +897,7 @@ int builtin_wait(int argc, char **argv) {
  * @brief The `jobs` builtin: `jobs [-l | -p] [%job ...]`.
  * @return 0, or 1 if a named job does not exist.
  */
-int builtin_jobs(int argc, char **argv) {
+UNITY_STATIC int builtin_jobs(int argc, char **argv) {
     unsigned flags = 0;
     opt_state st = {.idx = 1};
     int c;
@@ -983,7 +982,7 @@ static void job_continue(job *j) {
  * @return The job's exit status. 1 if there is no such job. 2 if job
  *         control is off.
  */
-int builtin_fg(int argc, char **argv) {
+UNITY_STATIC int builtin_fg(int argc, char **argv) {
     if (!jc_on) {
         sh_warn("fg: no job control");
         return 2;
@@ -1016,7 +1015,7 @@ int builtin_fg(int argc, char **argv) {
  *
  * @return 0, 1 if a job does not exist, 2 if job control is off.
  */
-int builtin_bg(int argc, char **argv) {
+UNITY_STATIC int builtin_bg(int argc, char **argv) {
     if (!jc_on) {
         sh_warn("bg: no job control");
         return 2;

@@ -39,7 +39,7 @@
  *
  * @return 0, 1 on a write error, 2 for a bad option or descriptor.
  */
-int builtin_print(int argc, char **argv) {
+UNITY_STATIC int builtin_print(int argc, char **argv) {
     bool newline = true;
     bool raw = false;
     bool to_hist = false;
@@ -166,7 +166,7 @@ static bool whence_path_all(const char *name, bool verbose) {
  *
  * @return 0 if every name was found, otherwise non-zero.
  */
-int builtin_whence(int argc, char **argv) {
+UNITY_STATIC int builtin_whence(int argc, char **argv) {
     bool verbose = false;
     bool path_only = false;
     bool all = false;
@@ -229,7 +229,7 @@ int builtin_whence(int argc, char **argv) {
  *
  * @return 0, 2 for wrong usage or a bad name.
  */
-int builtin_setvar(int argc, char **argv) {
+UNITY_STATIC int builtin_setvar(int argc, char **argv) {
     if (argc != 3) {
         sh_warn("setvar: usage: setvar name value");
         return 2;
@@ -257,13 +257,12 @@ int builtin_setvar(int argc, char **argv) {
  *
  * @return 0, 1 for a bad name, 2 for a bad option.
  */
-int builtin_typeset(int argc, char **argv) {
+UNITY_STATIC int builtin_typeset(int argc, char **argv) {
     unsigned on = streq(argv[0], "integer") ? V_INTEGER : 0;
     unsigned off = 0;
     int width = -1;
     int base = -1;
-    bool fn_mode =
-        streq(argv[0], "autoload") || streq(argv[0], "functions");
+    bool fn_mode = streq(argv[0], "autoload") || streq(argv[0], "functions");
     bool fn_names_only = false;
     bool fn_autoload = streq(argv[0], "autoload");
     bool fn_trace = false;
@@ -447,7 +446,7 @@ int builtin_typeset(int argc, char **argv) {
  * @return 0 if the last expression is non-zero, 1 if it is zero, 2 if
  *         there are no arguments.
  */
-int builtin_let(int argc, char **argv) {
+UNITY_STATIC int builtin_let(int argc, char **argv) {
     if (argc < 2) {
         sh_warn("let: expression expected");
         return 2;
@@ -532,7 +531,7 @@ static void limit_print(const limit *l, bool hard) {
  *
  * @return 0, 1 if the limit could not be set, 2 for wrong usage.
  */
-int builtin_ulimit(int argc, char **argv) {
+UNITY_STATIC int builtin_ulimit(int argc, char **argv) {
     bool hard = false;
     bool soft = false;
     bool all = false;

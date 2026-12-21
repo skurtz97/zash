@@ -525,7 +525,7 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
  * @param send One past its end.
  * @return true if all of [s, send) matches.
  */
-bool pat_match(const char *pat, const char *s, const char *send) {
+UNITY_STATIC bool pat_match(const char *pat, const char *s, const char *send) {
     size_t plen = strlen(pat);
     if (memo.armed || !has_extglob(pat, plen) || (uintmax_t)plen > UINT32_MAX ||
         (uintmax_t)(send - s) > UINT32_MAX)
@@ -655,8 +655,9 @@ static void glob_from(globber *g, const char *pat) {
  * @param add Called with each existing path that matches, in any order.
  * @param ctx Passed through to `add`.
  */
-void glob_expand(const char *pat, void (*add)(void *ctx, const char *path),
-                 void *ctx) {
+UNITY_STATIC void glob_expand(const char *pat,
+                              void (*add)(void *ctx, const char *path),
+                              void *ctx) {
     globber g = {.add = add, .ctx = ctx};
     sb_init(&g.path, &scratch);
     glob_from(&g, pat);

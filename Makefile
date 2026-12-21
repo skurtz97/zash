@@ -148,8 +148,8 @@ SCRIPTSH = zash
 
 LDLIBS =
 
-HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
-       src/parser.h src/shell.h src/sys.h src/var.h src/zvec.h
+HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/linkage.h \
+       src/mvsfmt.h src/parser.h src/shell.h src/sys.h src/var.h src/zvec.h
 # zash is a unity build: src/unity.c #includes the sources below, and the
 # builds of the shell compile that one file.  Only zash-dbg and zash-rdbg
 # compile the files one by one, for `listings`.  The lists are unity.c's
@@ -705,7 +705,8 @@ asan: zash-asan zashcheck-asan zashfmt-asan $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive
 # against declarations transcribed from the z/OS headers
 # (tests/tools/zos-shim), alone and in the unity build, everything else with
 # SYS_MVS forced on.  Catches type errors and warnings in code that only
-# z/OS would otherwise see, and a source that does not compile by itself.
+# z/OS would otherwise see, a source that does not compile by itself, and a
+# function with external linkage that only the shell uses (src/linkage.h).
 zos-lint:
 	$(CC) $(CSTD) $(WARN) -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE \
 	    -Itests/tools/zos-shim -include tests/tools/zos-shim/zos_shim.h \
@@ -723,6 +724,7 @@ zos-lint:
 	for f in $(COMMON) $(MVSSRC); do \
 	    $(CC) $(CPPFLAGS) $(CSTD) $(WARN) -DZASH_LINT_MVS -fsyntax-only $$f || exit 1; \
 	done
+	CC="$(CC)" sh ci/check-linkage.sh
 
 # libFuzzer targets (clang).  Each is built from its harness in fuzz/, the
 # parts of the shell it exercises, and, unless it needs none, fuzz/stubs.c:

@@ -396,7 +396,7 @@ static void put_node(strbuf *sb, const node *n) {
  * @param n The command, or nullptr.
  * @return Heap-allocated text. The caller frees it.
  */
-char *node_text(const node *n) {
+UNITY_STATIC char *node_text(const node *n) {
     arena_marker mark = arena_mark(&scratch);
     strbuf sb;
     sb_init(&sb, &scratch);

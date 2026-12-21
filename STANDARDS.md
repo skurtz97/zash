@@ -327,6 +327,7 @@ A build writes files, and where they land decides whether `clean` can be trusted
 The builds of the shell compile one file, `src/unity.c`, which `#include`s the platform layer and then the other sources. Only `zash-dbg` and `zash-rdbg` compile the sources separately, because the z/OS listing formatter cannot take them all at once.
 
 * File-scope names, `static` ones included, are unique across `src/`. The compiler reports two functions or types of one name. It does not report two uninitialized objects: `static int depth;` in two files is one object, shared without a warning.
+* A function has the narrowest linkage that works (`src/linkage.h`): `static` when one file uses it; `UNITY_STATIC`, on the prototype and the definition, when other files of the shell do (`MVS_STATIC` when only z/OS defines it); no marker only when `zashcheck` or `zashfmt` uses it. `make zos-lint` checks this (`ci/check-linkage.sh`).
 * A new source file goes into `src/unity.c` and into `COMMON` or `MVSSRC` in the Makefile. `make zos-lint` fails when the lists differ.
 * Every source still compiles by itself and includes what it uses. `make zos-lint`, `make tidy` and the fuzz targets build the files separately.
 * A macro a `.c` file defines for its own use is `#undef`ed when it is done with, or has a name no other file uses.
