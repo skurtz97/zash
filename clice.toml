@@ -1,7 +1,55 @@
 #:schema https://docs.clice.io/clice-config.schema.json
 
-precompiled_dir = "${workspace}/.clice/precompiled"
-cache_dir = "${workspace}/.clice/cache"
+# precompiled_dir = "${workspace}/.clice/precompiled"
+# cache_dir = "${workspace}/.clice/cache"
+# logging_dir = "${workspace}/.clice/logs"
 
 
+[cache] # bounded sizes of PCHs and PCMs for each project
+pch_size = "4G"
+pcm_size = "8G"
+
+[workers] # clice compiles with worker processes pool
+foreground = 4             # most compiles foreground index runs at once
+background = 8             # most compiles background index runs at once
+max = 12                   # total of foreground + background
+indexing = "auto"          # whether background index starts automatically
+background_delay_ms = 2000 # default: 3000ms
+
+[diagnostics] # diagnostics published for open files
+clang_tidy = true             # default
+slow_clang_tidy_checks = true # maybe turn this off
+
+[documentation]
+format = "doxygen"
+
+
+[hover]
+show_aka = true
+max_members = 20
+layout = true
+
+[document_symbols]
+macros = true
+locals = true
+
+[semantic_tokens]
+lexical = true
+
+[code_completion]
+arguments = "placeholders"
+
+[[rules]]
+compile_commands = ["build/compile_commands.json"]
+resolve_symlinks = true
+default_command = "cc"
+append = [
+    "-Wall, -Wextra",
+    "-Wpedantic",
+    "-Werror",
+    "-Wmissing-prototypes",
+    "-Wconversion",
+    "-Wno-sign-conversion",
+    "-std=c23"
+]
 
