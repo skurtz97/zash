@@ -1509,4 +1509,4 @@ Each chapter becomes one Lean module. The first things to formalise:
 )
 
 Differential testing then checks the C code against the model, with the
-existing suite and random inputs. CBMC checks the smallest pieces.
+existing suite and random inputs. ESBMC checks the smallest pieces.

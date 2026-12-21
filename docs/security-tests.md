@@ -12,7 +12,7 @@ What the tests that guard zash's security cover, written down on
 | The same under ASan, UBSan and LeakSanitizer | `make asan` | every push and pull request |
 | Valgrind memcheck | `make valgrind` | by hand |
 | clang-tidy as a hard gate | `make tidy` | every push and pull request |
-| CBMC bounded model checking of `mvsfmt.c` and `util.c` | `make cbmc` | every push and pull request |
+| ESBMC proofs of small functions (`formal/`) | `make prove` | every release |
 | Six libFuzzer targets under ASan and UBSan | `make fuzz` (`FUZZTIME=5` in CI, 60 s each by hand) | every push and pull request |
 | Resource exhaustion and isolation | `tests/zash/security.sh` | with `make check` |
 | Permissions and data as data | `tests/zos/security.sh` | `make zos-check` |

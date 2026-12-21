@@ -4,7 +4,7 @@
  *
  * Uses `<vecintrin.h>` Vector String Instructions (`VFAEB` / `VCEQB`) when
  * compiled with `-mzvector` (`__VEC__`) on z/OS, and falls back to identical
- * portable C loops everywhere else (Linux, ASan, UBSan, CBMC, fuzzers).
+ * portable C loops everywhere else (Linux, ASan, UBSan, ESBMC, fuzzers).
  *
  * All vector loads stay strictly within `[s, s + n)` (`i + 16 <= n`), so no
  * load can ever cross a 4 KB page boundary or trigger an S0C4 / ASan fault.

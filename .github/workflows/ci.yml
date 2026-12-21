@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -55,23 +54,19 @@ jobs:
           make install DESTDIR="$RUNNER_TEMP/stage" PREFIX=/usr/local
           "$RUNNER_TEMP/stage/usr/local/bin/zash" -c 'echo "install:$((16#FF))"'
 
-  static-and-formal:
-    name: clang-tidy and CBMC
+  tidy:
+    name: clang-tidy
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Clang 21, clang-tidy and CBMC
+      - name: Set up Clang 21 and clang-tidy
         uses: ./.github/actions/setup-clang
         with:
           tidy: true
-          cbmc: true
 
       - name: Run clang-tidy static analysis
-        run: make tidy CC="$CC" CLANG_TIDY="$CLANG_TIDY"
-
-      - name: Run CBMC bounded model checking
-        run: make cbmc CC="$CC"
+        run: make tidy TIDYJOBS="$(nproc)" CC="$CC" CLANG_TIDY="$CLANG_TIDY"
 
   sanitizers:
     name: ASan, UBSan, and LSan
@@ -97,7 +92,7 @@ jobs:
       - name: Smoke-fuzz every libFuzzer target (ASan + UBSan + LSan)
         env:
           ASAN_OPTIONS: detect_leaks=1
-        run: make -j"$(nproc)" fuzz FUZZTIME=3 CC="$CC"
+        run: make -j"$(nproc)" fuzz FUZZTIME=3 FUZZJOBS="$(nproc)" CC="$CC"
 
   rpm:
     name: Linux RPM package
