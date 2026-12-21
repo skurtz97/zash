@@ -1,9 +1,0 @@
-0RESIDENT CLASS:         C_CODE64
-0      CLAS LOC   ELEM LOC    LENGTH  TYPE  RMODE    ALIGNMENT             NAME
-0        0                        98   ED      64    DOUBLE WORD           CELQSTRT
-        A0                       234   ED      64    QUAD WORD             $PRIV000010
-            120         80             LD                                    deref
-            140         A0             LD                                    middle
-            210        170             LD                                    main
-0      CLASS LENGTH              2D4
-0------------------------------------------------------------------------------------------------------------------------

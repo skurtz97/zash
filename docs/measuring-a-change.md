@@ -59,10 +59,6 @@ way round. A real 2%, and the width and precision cap of #129 is the
 change on that path. Linux showed the same step (0.044 s against
 0.043 s).
 
-On z/OS, `make zos-codegen-bench OLD=rev` does this for a few workloads,
-and names the functions they enter whose code changed
-([codegen.md](codegen.md)).
-
 ## On z/OS
 
 `bench/README.md` lists the environment (`PATH` with IBM's `/bin`
