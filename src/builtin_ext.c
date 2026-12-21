@@ -34,8 +34,9 @@
  * Writes its arguments separated by spaces and followed by a newline.
  * Backslash escapes are interpreted as by `echo` unless `-r` (or `-R`)
  * is given. `-n` suppresses the newline. `-u` selects a descriptor other
- * than standard output.  The co-process (`-p`) and history (`-s`) forms
- * of the Korn shell are not provided.
+ * than standard output, and `-s` records the arguments on the history
+ * as one command instead of writing them.  The co-process (`-p`) form
+ * of the Korn shell is not provided.
  *
  * @return 0, 1 on a write error, 2 for a bad option or descriptor.
  */

@@ -2,9 +2,10 @@
  * @file pattern.c
  * @brief Pattern matching (`case`, `${x#pat}`) and pathname expansion.
  *
- * Ranges and character classes are defined over the portable character
- * set by position in the alphabet, so `[a-z]` means the same in ASCII and
- * in EBCDIC, where the letters are not contiguous.
+ * Ranges are defined by byte order, so `[a-z]` is the bytes from `a` to
+ * `z` in the build's character set, and the collating order of pathname
+ * expansion is byte order too: in EBCDIC, where the letters are not
+ * contiguous, `[a-z]` matches more than the 26 lower-case ones.
  */
 #include <ctype.h>
 #include <dirent.h>

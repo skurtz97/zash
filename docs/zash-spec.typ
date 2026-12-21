@@ -1404,8 +1404,9 @@ subshells.
   -v -V -x`, and by name `allexport bgnice emacs errexit gmacs histexpand
   ignoreeof markdirs monitor noclobber noexec noglob nolog notify nounset
   pipefail privileged trackall verbose vi viraw xtrace`. `notify`,
-  `trackall`, `nolog`, `vi`, `bgnice`, `gmacs` and `viraw` are accepted
-  and have no effect. `markdirs` appends `/` to globbed directories;
+  `trackall`, `nolog`, `vi`, `bgnice` and `viraw` are accepted and have
+  no effect. `gmacs` turns the line editor on, with the emacs key
+  bindings, as in ksh; `markdirs` appends `/` to globbed directories;
   `privileged` keeps set-ID privileges; `histexpand` enables interactive
   history expansion. The z/OS build adds `jobnames`, `shareas`, `msgid`
   and `pipetag` (@zos).
