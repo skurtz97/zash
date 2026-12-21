@@ -1,6 +1,6 @@
 # zash
 
-Fast, 64-bit ASCII POSIX.1-2024 and Korn shell written in C23 for z/OS UNIX (with Linux co-development).
+Fast, 64-bit ASCII POSIX.1-2024 Almquist and Korn shell written in C23 for z/OS UNIX (with Linux co-development).
 
 - Authoritative specification (read on demand, not inlined): @STANDARDS.md
 - Build & test (Linux): `make`, `make check`, `make zos-lint`, `make asan`, `make tidy`, `make format`
