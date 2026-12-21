@@ -68,7 +68,8 @@ defenses are implemented and verified in the codebase:
 - **AMODE 64 / AMODE 31 thunk (`src/zos_os31.s`):** `ZASHOS31` validates
   that the caller-supplied control block is non-null and strictly below
   2 GB before `SAM31`, zeroes the 31-bit save-area back/forward chains for
-  safe LE/IPCS unwinding, and clears high-half register residue with
+  safe LE/IPCS unwinding, holds the stack pointer in `CEELCA_SAVSTACK`
+  so LE can handle an abend in the service, and clears high-half register residue with
   `LLGTR R13,R13` after `SAM64`.
 - **Catalog Search Interface (`src/sys_zos.c`):**
   - `test -e //'DSN'` issues a single exact `IGGCSI00` lookup with no

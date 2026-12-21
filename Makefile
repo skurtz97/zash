@@ -79,6 +79,8 @@ SANFLAGS = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 
 ZCC       = ibm-clang
 ZAS       = as
+# LE's macros (CELQPRLG, CELQEPLG), for src/zos_os31.s.
+ZASFLAGS  = -mgoff -I CEE.SCEEMAC
 # IBM's iconv, by path: it maps a line feed to X'15' (NL), which is where
 # HLASM and the EBCDIC tools split records.  GNU libiconv (a zopen package,
 # and on PATH inside `zopen build`) maps it to X'25' (LF), and HLASM then
@@ -289,7 +291,7 @@ listings: zos-debug zash-rdbg
 	  done; \
 	  $(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > $$d/zos_os31.s && \
 	  chtag -tc IBM-1047 $$d/zos_os31.s && \
-	  $(ZAS) -aers=$$d/zos_os31.ebc.lst -o $$d/zos_os31.o $$d/zos_os31.s && \
+	  $(ZAS) $(ZASFLAGS) -aers=$$d/zos_os31.ebc.lst -o $$d/zos_os31.o $$d/zos_os31.s && \
 	  $(ZICONV) -f IBM-1047 -t UTF-8 $$d/zos_os31.ebc.lst > $$d/zos_os31.lst || exit 1; \
 	  cat $$d/*.lst > zash-$$v.lst || exit 1; \
 	  echo "zash-$$v.lst"; \
@@ -345,42 +347,29 @@ listing:
 	$(ZLISTFMT) -o $(LISTDIR)/sys_zos.lst $(LISTDIR)/sys_zos.json
 	@echo '$(LISTDIR)/sys_zos.lst'
 
-# Assembly evidence for the ZASHOS31 OS-linkage thunk: the HLASM listing of
-# the stub, and the compiler's own assembly at the call site.  The checks
-# decide whether the thunk is LE-correct: the 31-bit save chain terminated
-# before the callee runs, caller registers restored after it, and
-# CEELCA_SAVSTACK stored immediately before the BALR that leaves 64-bit
-# LE and cleared immediately after it returns.  Artifacts stay in
-# build/dump/; a missing instruction fails the target.
+# Assembly evidence for the ZASHOS31 thunk, from its HLASM listing: the
+# 31-bit save chain is terminated and CEELCA_SAVSTACK set before the callee
+# runs, and SAVSTACK is cleared after it.  A missing or misplaced
+# instruction fails the target.
 dump:
 	@mkdir -p $(DUMPDIR)
 	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > $(DUMPDIR)/zos_os31.ebc.s
 	chtag -tc IBM-1047 $(DUMPDIR)/zos_os31.ebc.s
-	$(ZAS) -mgoff -aers=$(DUMPDIR)/zos_os31.lst -o $(DUMPDIR)/zos_os31.o \
+	$(ZAS) $(ZASFLAGS) -aers=$(DUMPDIR)/zos_os31.lst -o $(DUMPDIR)/zos_os31.o \
 	    $(DUMPDIR)/zos_os31.ebc.s
-	$(ZCC) -S $(ZCPPFLAGS) $(ZCFLAGS) src/sys_zos.c -o $(DUMPDIR)/sys_zos.s
-	@echo '== ZASHOS31: save chain, callee call, restore'
-	@grep -F -e 'STMG  R14,R13' -e 'ST    R0,4(R13)' -e 'ST    R0,8(R13)' \
-	    -e 'BASR  R14,R15' -e 'LMG   R0,R13' -e 'BR    R14' \
-	    $(DUMPDIR)/zos_os31.lst
-	@grep -F -q -e 'STMG  R14,R13,REGS(R15)' -e 'LMG   R0,R13,REGS+16(R15)' \
+	@awk '/ ST    R0,4\(,R13\)/{b=NR} / ST    R0,8\(,R13\)/{f=NR} \
+	    / STG   R4,SAVSTACK/{s=NR} / BASR  R14,R15/{c=NR} \
+	    / LG    R4,SAVSTACK/{r=NR} / MVGHI SAVSTACK/{z=NR} \
+	    {if (b==NR||f==NR||s==NR||c==NR||r==NR||z==NR) print} \
+	    END{exit !(b && f && s && c && r && z && b<c && f<c && s<c && c<r && r<z)}' \
 	    $(DUMPDIR)/zos_os31.lst \
-	    && grep -F -q -e 'ST    R0,4(R13)' -e 'ST    R0,8(R13)' \
-	    $(DUMPDIR)/zos_os31.lst \
-	    && echo 'PASS 31-bit save chain terminated, caller registers restored' \
-	    || { echo 'FAIL save/restore sequence missing'; exit 1; }
-	@echo '== caller: CEELCA_SAVSTACK brackets the call'
-	@grep -n -E 'Load ZASHOS31|stg 4,32[(][0-9]+[)]|balr 14,15|mvghi 32[(][0-9]+[)],0' \
-	    $(DUMPDIR)/sys_zos.s
-	@awk '/stg 4,32[(][0-9]+[)]/{s=NR} /balr 14,15/{b=NR} /mvghi 32[(][0-9]+[)],0/{m=NR} \
-	    END{exit !(s && b && m && s<b && b<m)}' $(DUMPDIR)/sys_zos.s \
-	    && echo 'PASS SAVSTACK stored before the BALR, cleared after return' \
-	    || { echo 'FAIL CEELCA_SAVSTACK bracket'; exit 1; }
+	    && echo 'PASS save chain terminated, SAVSTACK set around the call' \
+	    || { echo 'FAIL save chain or CEELCA_SAVSTACK'; exit 1; }
 
 # The same two claims, observed in a live call instead of read off a
 # listing: tests/zos/os31.dbx stops on ZASHOS31's first instruction and at
-# the BASR, and prints the registers the caller set up plus the save area
-# the stub built (zeroed back- and forward-chain).
+# the BASR, and prints the registers, CEELCA_SAVSTACK (equal to R4) and the
+# save area the thunk built (zeroed back- and forward-chain).
 #
 # dbx exits with the program's return code and the probe command (`alloc` of
 # a data set that need not exist) fails on most systems, so PASS/FAIL comes
@@ -404,7 +393,7 @@ zos-thunkcheck: zos-debug build/os31.ebc
 	    echo 'FAIL zos_os31.ebc.dbg missing: dbx needs the `as -g` side file'; \
 	    exit 1; }
 	-$(DBX) -c build/os31.ebc ./zash-dbg < /dev/null > $(THUNKLOG) 2>&1
-	@n=$$(grep -c 'stopped in ZASHOS31' $(THUNKLOG)); \
+	@n=$$(grep -c '^.[12]. stopped in ZASHOS31' $(THUNKLOG)); \
 	 g=$$(grep -c 'is not defined' $(THUNKLOG)); \
 	 if [ $$n -eq 2 ] && [ $$g -eq 0 ]; then \
 	    echo "PASS 2 thunk stops, symbols loaded (transcript: $(THUNKLOG))"; \
@@ -413,8 +402,8 @@ zos-thunkcheck: zos-debug build/os31.ebc
 	 fi
 
 # Same stop, but it branches the callee address to 8 and lets LE take the
-# program check, so build/dump/ gets a CEEDUMP whose traceback ends at the
-# call of the thunk and whose storage shows the frame ESPIE walked.  zash guards these calls and
+# program check, so build/dump/ gets a CEEDUMP whose traceback has the thunk
+# and whose storage shows the frame ESPIE walked.  zash guards these calls and
 # would survive the program check, hence a debug build without the guard.
 build/zash-unguarded: $(ZOSSRC) src/zos_os31.dbg.o $(HDRS)
 	@mkdir -p build
@@ -426,14 +415,16 @@ zos-dump-live: build/zash-unguarded build/os31dump.ebc
 	@mkdir -p $(DUMPDIR) && rm -f $(DUMPDIR)/CEEDUMP.*
 	-_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP)' _CEE_DMPTARG=$$(pwd)/$(DUMPDIR) \
 	    $(DBX) -c build/os31dump.ebc build/zash-unguarded < /dev/null
-	@ls -l $(DUMPDIR)/CEEDUMP.*
+	@grep ' ZASHOS31 ' $(DUMPDIR)/CEEDUMP.* | head -1 | grep ZASHOS31 \
+	    && echo 'PASS the CEEDUMP names ZASHOS31' \
+	    || { echo 'FAIL no CEEDUMP, or ZASHOS31 is not in it'; exit 1; }
 
 # HLASM reads its source as EBCDIC records split at X'15'; the file in git
 # is ASCII (UTF-8), so convert a copy first.
 src/zos_os31.o: src/zos_os31.s
 	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
-	$(ZAS) -mgoff -o src/zos_os31.o src/zos_os31.ebc.s
+	$(ZAS) $(ZASFLAGS) -o src/zos_os31.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s
 
 # dbx resolves a CSECT name from DWARF, so the debug build assembles the same
@@ -441,7 +432,7 @@ src/zos_os31.o: src/zos_os31.s
 src/zos_os31.dbg.o: src/zos_os31.s
 	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
-	$(ZAS) -g -mgoff -o src/zos_os31.dbg.o src/zos_os31.ebc.s
+	$(ZAS) -g $(ZASFLAGS) -o src/zos_os31.dbg.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s
 
 

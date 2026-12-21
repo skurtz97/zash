@@ -213,11 +213,11 @@ typedef struct os31_blk {
     uint32_t parm[3];                  /**< +0   3-word OS parameter list */
     alignas(4) unsigned char save[72]; /**< +12  72-byte save area */
     unsigned char reason[4];           /**< +84  CSI reason area */
-    uint64_t regs[16];                 /**< +88  caller's R14..R13 */
+    uint32_t ep;                       /**< +88  cached EPA from LOAD */
     /* ... */
 } os31_blk;
 
-static_assert(alignof(os31_blk) == 8, "os31_blk: STMG stores doublewords");
+static_assert(alignof(os31_blk) == 4, "os31_blk: fullwords");
 static_assert(offsetof(os31_blk, save) == 12, "os31_blk.save");
 ```
 
@@ -232,7 +232,7 @@ static_assert(offsetof(os31_blk, save) == 12, "os31_blk.save");
 ### 6.1 Policy on Assembler Usage
 * Assembler routines are strictly restricted to leaf functions requiring capabilities not accessible from C (such as MVS system macros without callable APIs, or hardware instructions like `TRTE` / `CLST` where performance benchmarks justify them).
 * Every assembler routine must have an equivalent C reference implementation used for testing and off-platform Linux verification.
-* Assembler files must use the `.S` suffix so they can be assembled directly via the compiler pipeline.
+* Assembler files use the `.s` suffix and are assembled with `as -mgoff`.
 
 ### 6.2 Register Equates Placement and Format
 Register equates must be placed at the very bottom of the assembler source file.
@@ -281,9 +281,11 @@ static_assert(offsetof(zreq, rc) == 20, "zreq.rc offset mismatch with ZR_RC");
 ### 6.4 XPLINK Assembler Rules and Caveats
 When interfacing assembler with XPLINK C modules:
 * Read-Only CSECTs: In an XPLINK environment, assembler CSECTs are loaded into read-only storage. Attempting to write into a local data word within the CSECT causes an `0C4` abend. All dynamic work areas, save areas, and return buffers must reside in caller-supplied storage passed by address.
-* Base Register Setup: Do not use address constants like `=A(csect_name)` to initialize base registers; the XPLINK binder resolves address constants to function descriptors rather than code entry points. Use `BALR 12,0` and `USING *,12`.
+* Base Register Setup: Do not use address constants like `=A(csect_name)` to initialize base registers; the XPLINK binder resolves address constants to function descriptors rather than code entry points. Use relative instructions, or the `BASEREG` of `CELQPRLG`.
 * Register Pairs in System Macros: When passing register pairs to MVS macros (e.g., `WKAREA`), use doubled parentheses: `WKAREA=((R4),(R5))`. Single parentheses like `WKAREA=(4,5)` are interpreted by HLASM as literal address constants rather than register specifications.
-* Linkage Pragmas: Use `#pragma linkage(routine, OS)` in C headers. Entry points exported by HLASM are uppercase; bind them in C with `__asm__("ENTRYNAME")`.
+* LE Conformance: A routine called from C is an XPLINK function. Begin it with `CELQPRLG` and end it with `CELQEPLG` (`CEE.SCEEMAC`), declare it in C without `#pragma linkage`, take parameters from R1-R3 and return in R3. With `#pragma linkage(routine, OS)` it has no PPA1 and no stack frame, and tracebacks leave it out and give a wrong offset for its caller.
+* Leaving the LE Stack: Before calling code that may use R4 for itself, such as any MVS service with OS linkage, store R4 in `CEELCA_SAVSTACK`; set the field back to zero after the call (*Language Environment Vendor Interfaces*, "Saving the stack pointer"). Without it an abend in the service ends the process with no handler and no CEEDUMP. No LE service may be called in between.
+* Entry Names: Entry points exported by HLASM are uppercase; bind them in C with that name or with `__asm__("ENTRYNAME")`.
 
 ## 7. Build System (Makefiles)
 

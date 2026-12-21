@@ -891,25 +891,21 @@ typedef struct os31_blk {
     uint32_t parm[3];                  /**< +0   3-word OS parameter list */
     alignas(4) unsigned char save[72]; /**< +12  72-byte OS save area */
     unsigned char reason[4];           /**< +84  4-byte CSI reason area */
-    uint64_t regs[16];                 /**< +88  caller's R14..R13 */
-    uint32_t ep;                       /**< +216 cached EPA from LOAD */
-    int32_t rc;                        /**< +220 return code or NOLOAD (16) */
-    char name[8];                      /**< +224 module name in IBM-1047 */
+    uint32_t ep;                       /**< +88  cached EPA from LOAD */
+    int32_t rc;                        /**< +92  return code or NOLOAD (16) */
+    char name[8];                      /**< +96  module name in IBM-1047 */
 } os31_blk;
 
-static_assert(alignof(os31_blk) == 8, "os31_blk: STMG stores doublewords");
+static_assert(alignof(os31_blk) == 4, "os31_blk: fullwords");
 static_assert(offsetof(os31_blk, save) == 12, "os31_blk save offset");
 static_assert(offsetof(os31_blk, reason) == 84, "os31_blk reason offset");
-static_assert(offsetof(os31_blk, regs) == 88, "os31_blk regs offset");
-static_assert(offsetof(os31_blk, ep) == 216, "os31_blk ep offset");
-static_assert(offsetof(os31_blk, rc) == 220, "os31_blk rc offset");
-static_assert(offsetof(os31_blk, name) == 224, "os31_blk name offset");
-static_assert(sizeof(os31_blk) == 232, "os31_blk size");
+static_assert(offsetof(os31_blk, ep) == 88, "os31_blk ep offset");
+static_assert(offsetof(os31_blk, rc) == 92, "os31_blk rc offset");
+static_assert(offsetof(os31_blk, name) == 96, "os31_blk name offset");
+static_assert(sizeof(os31_blk) == 104, "os31_blk size");
 
+/* An XPLINK function like any other: no `#pragma linkage(..., OS)`. */
 extern int ZASHOS31(os31_blk *blk);
-#ifdef __MVS__
-#pragma linkage(ZASHOS31, OS)
-#endif
 
 /** @brief VL bit on the last 31-bit address in an OS parameter list. */
 static constexpr uint32_t OS_VL_BIT = 0x80000000u;

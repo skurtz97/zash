@@ -1,7 +1,7 @@
 ***********************************************************************
 * ZASHOS31 - call an AMODE 31 OS-linkage module from AMODE 64 XPLINK
 *
-* int ZASHOS31(os31_blk *blk);      #pragma linkage(ZASHOS31, OS)
+* int ZASHOS31(os31_blk *blk);
 *
 * Used by sys_zos.c to call IGGCSI00 (Catalog Search Interface) and
 * BPXWDY2 (BPXWDYN dynamic allocation).  Both are AMODE 31 OS-linkage
@@ -15,96 +15,97 @@
 *   +0    3 fullwords: OS parameter list (VL bit on the last word)
 *   +12   72-byte standard OS save area
 *   +84   4-byte CSI reason area (unused by BPXWDY2)
-*   +88   16 doublewords: caller's R14-R13
-*   +216  4-byte EPA from LOAD (0 until loaded)
-*   +220  4-byte return code (R15 from callee, or NOLOAD)
-*   +224  8-byte module name in IBM-1047, blank-padded (for LOAD)
+*   +88   4-byte EPA from LOAD (0 until loaded)
+*   +92   4-byte return code (R15 from callee, or NOLOAD)
+*   +96   8-byte module name in IBM-1047, blank-padded (for LOAD)
 *
-* LE safety and dump formatting:
-*   - ZASHOS31 is declared #pragma linkage(ZASHOS31, OS) in sys_zos.c.
-*     ibm-clang -m64 already saves the XPLINK stack pointer (R4) into
-*     CEELCA_SAVSTACK (PSALAA -> CEELAA_LCA64 -> CEELCA+X'20') before
-*     BALR 14,15 and clears it with MVGHI 32(R2),0 on return (z/OS LE
-*     Vendor Interfaces, ceev100_v3r2, Ch. 21 p. 693 & Ch. 25 p. 772).
-*     ZASHOS31 must not overwrite or zero CEELCA_SAVSTACK itself.
-*   - Caller's R13 is an above-the-bar 64-bit XPLINK address and cannot
-*     be chained into a 31-bit 72-byte OS save area without truncating.
-*     SAVE+4 (back-chain) and SAVE+8 (forward-chain) are explicitly
-*     zeroed on every call so IPCS/CEEDUMP terminates the 31-bit chain
-*     cleanly while LE unwinds the XPLINK stack via CEELCA_SAVSTACK.
-*   - R15 receives blk before STMG so caller's R8 is preserved intact.
-*     Null or >= 2 GB blocks return -1 before SAM31.  After SAM64,
-*     LLGTR clears any high-half residue left in R13 by an AMODE 31
-*     callee.
+* This is an ordinary XPLINK function to LE, with an entry marker, a
+* PPA1 and a stack frame from CELQPRLG and CELQEPLG, so tracebacks and
+* dumps name it and find its caller.
 *
-* CSECT is RMODE 31 because SAM31 branches to the next instruction
-* with the address cut to 31 bits.
+* CEELCA_SAVSTACK holds the stack pointer from before the LOAD until
+* after the call.  The service has R4 for itself, and with the field
+* zero LE takes whatever is in R4 for the stack: a program check then
+* ends the process with no handler run and no CEEDUMP.  LE wants the
+* field back to zero afterwards (z/OS LE Vendor Interfaces, "Saving the
+* stack pointer").  If the service does not come back, siglongjmp()
+* clears it.
 *
-* Assemble:  as -mgoff -o src/zos_os31.o src/zos_os31.s
+* Only bits 32-63 of R2-R13 survive an AMODE 31 service, so afterwards
+* the block is found from R13, R4 is taken from CEELCA_SAVSTACK, and
+* CELQEPLG restores the caller's registers whole.  The save area's
+* chain words are zeroed: the caller's frame is above the bar and
+* cannot be chained into it.
+*
+* A null block or one at 2 GB or above returns -1.
+*
+* CELQPRLG makes the CSECT RMODE ANY, which is below 2 GB, as SAM31
+* needs: it branches to the next instruction in 31 bits.
+*
+* Assemble:  as -mgoff -I CEE.SCEEMAC -o src/zos_os31.o src/zos_os31.s
 ***********************************************************************
 PARM     EQU   0                   3-word OS parameter list
 SAVE     EQU   12                  72-byte save area for callee
-REGS     EQU   88                  caller's R14..R13 (16 doublewords)
-EP       EQU   216                 EPA from LOAD, 0 until loaded
-RC       EQU   220                 return code from callee
-NAME     EQU   224                 CL8 module name in IBM-1047
+EP       EQU   88                  EPA from LOAD, 0 until loaded
+RC       EQU   92                  return code from callee
+NAME     EQU   96                  CL8 module name in IBM-1047
 NOLOAD   EQU   16                  failure code when LOAD fails
-ZASHOS31 CSECT
-ZASHOS31 AMODE 64
-ZASHOS31 RMODE 31
-         SYSSTATE AMODE64=YES
-         LG    R15,0(R1)           R15 = block (do not clobber R8)
-         LTGR  R15,R15             null block?
+PSALAA   EQU   1208                PSA: address of the LAA
+LAALCA   EQU   88                  LAA: CEELAA_LCA64
+SAVSTACK EQU   32                  LCA: CEELCA_SAVSTACK
+ZASHOS31 CELQPRLG DSASIZE=160,BASEREG=NONE
+         LTGR  R1,R1               null block?
          JZ    ZOSBAD
-         SRLG  R0,R15,31           bits 0..32 must be zero (< 2 GB)
+         SRLG  R0,R1,31            bits 0..32 must be zero (< 2 GB)
          LTGR  R0,R0
          JNZ   ZOSBAD
-         STMG  R14,R13,REGS(R15)   save untouched caller R14..R13
-         LGR   R8,R15              R8 = block (below 2 GB)
-         LA    R13,SAVE(R8)        72-byte save area for callee
+         LA    R13,SAVE(,R1)       72-byte save area for callee
          SLR   R0,R0
-         ST    R0,4(R13)           terminate 31-bit back-chain
-         ST    R0,8(R13)           terminate 31-bit fwd-chain
-         LLGT  R2,EP(R8)
-         LTR   R2,R2
+         ST    R0,4(,R13)          terminate 31-bit back-chain
+         ST    R0,8(,R13)          terminate 31-bit fwd-chain
+         LLGT  R9,PSALAA
+         LG    R9,LAALCA(,R9)
+         STG   R4,SAVSTACK(,R9)    R4 is not the stack from here
+         LLGT  R2,EP-SAVE(,R13)
+         LTGR  R2,R2
          JNZ   ZOSCALL
-         LA    R3,NAME(R8)
+         LA    R3,NAME-SAVE(,R13)
          SAM31
          SYSSTATE AMODE64=NO
          LOAD  EPLOC=(R3),ERRET=ZOSFAIL
          SYSSTATE AMODE64=YES
          SAM64
          LLGTR R13,R13
-         ST    R0,EP-SAVE(R13)     R13 = block+SAVE
-         LLGT  R2,EP-SAVE(R13)
-         LTR   R2,R2
+         ST    R0,EP-SAVE(,R13)
+         LLGT  R2,EP-SAVE(,R13)
+         LTGR  R2,R2
          JZ    ZOSFAIL
 ZOSCALL  DS    0H
-         LA    R1,PARM(R8)         R1 -> parameter list at block+0
+         LAY   R1,PARM-SAVE(,R13)  R1 -> parameter list
          SLR   R0,R0               R0 = 0 (clean for OS routines)
          LR    R15,R2              R15 = entry point (OS linkage)
          SAM31
          BASR  R14,R15
          SAM64
-         LLGTR R13,R13
-         ST    R15,RC-SAVE(R13)    keep the return code
+         LLGTR R13,R13             clear dirty high half from AMODE 31
+         ST    R15,RC-SAVE(,R13)   keep the return code
 ZOSRET   DS    0H
-         LLGTR R15,R13             clear dirty high half from AMODE 31
-         AGHI  R15,-SAVE           R15 = block
-         LG    R14,REGS(R15)       caller's R14
-         LMG   R0,R13,REGS+16(R15) caller's R0..R13
-         LGF   R15,RC(R15)         return code, sign-extended
-         BR    R14
+         LLGT  R9,PSALAA
+         LG    R9,LAALCA(,R9)
+         LG    R4,SAVSTACK(,R9)    R4 is the stack again
+         MVGHI SAVSTACK(R9),0
+         LGF   R3,RC-SAVE(,R13)    return code, sign-extended
+         J     ZOSEXIT
 ZOSFAIL  DS    0H
          SAM64
          LLGTR R13,R13
-         LGHI  R15,NOLOAD
-         ST    R15,RC-SAVE(R13)
+         LHI   R15,NOLOAD
+         ST    R15,RC-SAVE(,R13)
          J     ZOSRET
 ZOSBAD   DS    0H
-         LGHI  R15,-1              null or >= 2 GB block
-         BR    R14
-         LTORG
+         LGHI  R3,-1               null or >= 2 GB block
+ZOSEXIT  DS    0H
+         CELQEPLG
 
 ***********************************************************************
 * Register equates
@@ -125,4 +126,4 @@ R12      EQU   12
 R13      EQU   13
 R14      EQU   14
 R15      EQU   15
-         END   ZASHOS31
+         END

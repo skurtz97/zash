@@ -157,7 +157,7 @@ One directory, one module per file, each with a narrow header.
 | `complete.c` | completion candidates for the built-in editor |
 | `mvsfmt.c`, `mvsfmt.h` | big-endian decoders for IGGCSI00, PDS directories, TIOT, and EBCDIC/ASCII helpers (z/OS, simulated-MVS test, and tool builds only) |
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O); Linux MVS test simulator lives in `tests/tools/mvs_sim.c` |
-| `zos_os31.s` | `RMODE 31` HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
+| `zos_os31.s` | LE-conforming XPLINK HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
 | `main.c` | startup, options, exit |
 | `unity.c` | `#include`s the sources above: the one file a build of zash compiles |
 | `zashcheck.c` | the portability checker, a separate program ([zashcheck](#zashcheck)) |
@@ -782,8 +782,7 @@ that is not all wildcard.
 
 The catalog search interface (`IGGCSI00`) and dynamic allocation
 (`BPXWDY2`) are AMODE 31 services. Because zash is 64-bit XPLINK, both
-are called through `src/zos_os31.s` (`ZASHOS31`), a small `RMODE 31`
-HLASM thunk. `fetch()` in AMODE 64 cannot load an AMODE 31 MVS module,
+are called through `src/zos_os31.s` (`ZASHOS31`), a small HLASM thunk. `fetch()` in AMODE 64 cannot load an AMODE 31 MVS module,
 so the thunk does it: it validates that the caller's block is below the
 bar (`__malloc31`), switches to AMODE 31 with `SAM31`, `LOAD`s the module
 on first use from the blank-padded IBM-1047 name in the block
@@ -791,6 +790,14 @@ on first use from the blank-padded IBM-1047 name in the block
 parameter list, and switches back with `SAM64`. Each `SAM64` is followed
 by `LLGTR R13,R13`, so a high half left dirty in AMODE 31 is cleared
 before R13 is used as a 64-bit address.
+
+To LE the thunk is an XPLINK function: `CELQPRLG` and `CELQEPLG` give it
+an entry marker, a PPA1 and a stack frame, so tracebacks name it and find
+its caller. That alone is not enough. The service uses R4 for itself, and
+LE takes R4 for the stack pointer unless `CEELCA_SAVSTACK` is set, so the
+thunk sets it around the call and clears it after. Measured on z/OS 3.1
+(2026-12-20) with a service that cleared R4 and then failed: without the
+field the process was killed, with no handler run and no CEEDUMP.
 
 The searches are narrow on purpose:
 
@@ -936,7 +943,7 @@ Policy:
 4. The choice is made at build time. The default build is pure C.
 
 The only assembler file in the tree is `src/zos_os31.s` (`ZASHOS31`),
-an AMODE 64-to-31 `BASSM` thunk required for calling AMODE 31 OS-linkage
+an AMODE 64-to-31 thunk required for calling AMODE 31 OS-linkage
 services (`IGGCSI00`, `BPXWDY2`) from the 64-bit XPLINK shell. No hot-path
 C routine has been rewritten in HLASM; the policy above stands for any
 future candidate.
