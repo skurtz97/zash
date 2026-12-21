@@ -112,3 +112,5 @@ defenses are implemented and verified in the codebase:
   decoders (`fuzz/`, `make fuzz`), smoke-run in CI. Before a release,
   every parser of untrusted input that changed has been fuzzed or
   reviewed ([STANDARDS.md](STANDARDS.md) 4.3).
+- **Proofs:** `make prove` (ESBMC) proves small functions free of undefined
+  behaviour for every input up to a size, before every release (4.4).

@@ -239,6 +239,8 @@ void *arena_alloc(arena *a, size_t n) {
  */
 UNITY_STATIC void *arena_grow(arena *a, void *p, size_t oldn, size_t newn) {
     assert(newn >= oldn);
+    if (newn > SIZE_MAX / 2) /* align_up() must not wrap */
+        out_of_memory();
     size_t olda = align_up(oldn);
     size_t newa = align_up(newn);
     if (p && (char *)p + olda == a->next &&

@@ -3,16 +3,12 @@
 # the same front end the z/OS build uses.  Ubuntu 24.04 does not package
 # clang 21; it comes from apt.llvm.org, whose signing key is checked
 # against its published fingerprint before apt trusts it.  With
-# tidy: true it also installs clang-tidy-21 and exports CLANG_TIDY; with
-# cbmc: true it installs CBMC.
+# tidy: true it also installs clang-tidy-21 and exports CLANG_TIDY.
 name: Set up Clang 21
 description: Export CC (and optionally CLANG_TIDY) as clang 21, the version IBM Open XL 2.2 is built on.
 inputs:
   tidy:
     description: Also install clang-tidy-21 and export CLANG_TIDY.
-    default: "false"
-  cbmc:
-    description: Also install CBMC.
     default: "false"
 runs:
   using: composite
@@ -20,7 +16,6 @@ runs:
     - shell: bash
       env:
         WANT_TIDY: ${{ inputs.tidy }}
-        WANT_CBMC: ${{ inputs.cbmc }}
       run: |
         set -euo pipefail
         v=21
@@ -48,9 +43,6 @@ runs:
         pkgs="clang-$v libclang-rt-$v-dev"
         if [ "$WANT_TIDY" = true ]; then
           pkgs="$pkgs clang-tidy-$v"
-        fi
-        if [ "$WANT_CBMC" = true ]; then
-          pkgs="$pkgs cbmc"
         fi
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends $pkgs

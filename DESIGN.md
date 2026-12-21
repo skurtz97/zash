@@ -75,7 +75,7 @@ creation and character encoding.
   included directly; checked integer arithmetic (`ckd_add`, `ckd_sub`,
   `ckd_mul`) uses `<stdckdint.h>` on Linux via
   `__has_include(<stdckdint.h>)` and falls back to
-  `__builtin_*_overflow` in `src/shell.h` on z/OS and under CBMC.
+  `__builtin_*_overflow` in `src/shell.h` on z/OS.
 - Three attributes are used directly, as standard attributes:
   `[[noreturn]]` and `[[nodiscard]]` on declarations and
   `[[fallthrough]]` in a `switch`. Every fallible function in a public
@@ -97,8 +97,12 @@ creation and character encoding.
   `printf.c`, `sys_*.c`) avoid `setjmp`/`longjmp` and use explicit
   `[[nodiscard]]` integer/boolean return codes, typed enums, and checked
   arithmetic, so that they can be model-checked. Bounded model checking
-  (**CBMC**, `make cbmc`) covers `mvsfmt.c` and `util.c` so far
-  (`formal/`); the rest is checked by `clang-tidy` (`make tidy`),
+  (**ESBMC**, `make prove`, before every release) proves for all inputs up
+  to a size that these have no undefined behaviour and keep their
+  promises: the decoders of `mvsfmt.c`, the arena and string builder, the
+  arithmetic operators and the reading of numbers, the line editor's
+  editing functions, history words, prompt escapes and `STACK64` sizes
+  (`formal/`). The rest is checked by `clang-tidy` (`make tidy`),
   ASan/UBSan/LSan and `libFuzzer` in CI.
 - Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes
   -Wmissing-prototypes -Wconversion`, and the tree stays warning-free.

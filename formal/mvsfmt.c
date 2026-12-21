@@ -1,0 +1,89 @@
+/**
+ * @file mvsfmt.c
+ * @brief Proofs about src/mvsfmt.c: data set names, and the records that the
+ *        catalog, a PDS directory and the TIOT give the shell.
+ *
+ * Every byte of the input is symbolic: the records may hold anything.
+ */
+#include "proof.h"
+
+#include "../src/mvsfmt.c"
+
+static void sink(const char *name, char type, void *arg) {
+    (void)type;
+    size_t *longest = arg;
+    PROVE(name[0] != '\0' && strlen(name) <= *longest, "a name that fits");
+    REACH("a name is reported");
+}
+
+void check_mvs_name(void) {
+    unsigned char field[8];
+    char dst[9];
+    size_t n = nondet_size_t();
+    ASSUME(n <= sizeof field);
+    mvs_name(field, n, dst);
+    PROVE(strlen(dst) <= n, "no longer than the field");
+    REACH("the end");
+}
+
+void check_mvs_split(void) {
+    char path[14];
+    any_string(path, sizeof path);
+    mvs_parts out;
+    if (mvs_split(path, &out)) {
+        PROVE(out.name[0] != '\0', "a name");
+        PROVE(strlen(out.name) <= MVS_DSN_MAX, "the name fits");
+        PROVE(strlen(out.member) <= 8, "the member fits");
+        REACH("a data set");
+        if (out.member[0])
+            REACH("a member");
+    }
+}
+
+void check_tiot_parse(void) {
+    unsigned char buf[24];
+    size_t len = nondet_size_t();
+    size_t longest = 8;
+    ASSUME(len <= sizeof buf);
+    (void)tiot_parse(buf, len, sink, &longest);
+}
+
+/* A whole entry and the start of the next. */
+void check_csi_parse(void) {
+    unsigned char work[72];
+    size_t len = nondet_size_t();
+    size_t longest = MVS_DSN_MAX;
+    ASSUME(len <= sizeof work);
+    (void)csi_parse(work, len, sink, &longest);
+}
+
+/* An entry with 256 bytes of lengths and fields or more: any less, and the
+ * byte after the name is 0, which would hide a name read one byte too far. */
+void check_csi_long(void) {
+    unsigned char work[330];
+    size_t longest = MVS_DSN_MAX;
+    ASSUME(work[CSI_FIRST + CSIE_FIXED] != 0);
+    ASSUME(work[CSI_FIRST + 1] != EB_ZERO && !(work[CSI_FIRST] & CSIENTER));
+    (void)csi_parse(work, sizeof work, sink, &longest);
+}
+
+/* Entries of any length, in the first bytes of a block. */
+void check_pds_block(void) {
+    unsigned char blk[PDS_DIRBLK];
+    bool end = false;
+    size_t longest = 8;
+    ASSUME(blk[0] != 0 || blk[1] <= 40);
+    ASSUME(blk[0] == 0 || blk[0] > 1);
+    (void)pds_parse_block(blk, sink, &longest, &end);
+    if (end)
+        REACH("the end of the directory");
+}
+
+/* Three entries of the longest kind, up to the end of a block. */
+void check_pds_block_end(void) {
+    unsigned char blk[PDS_DIRBLK];
+    bool end = false;
+    size_t longest = 8;
+    ASSUME(blk[13] == 31 && blk[87] == 31 && blk[161] == 31);
+    (void)pds_parse_block(blk, sink, &longest, &end);
+}

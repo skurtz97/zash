@@ -32,11 +32,9 @@
 
 /**
  * @brief Checked integer arithmetic: C23 `<stdckdint.h>` on Linux, with
- *        compiler-builtin fallback on z/OS and under CBMC.  Returns true
- *        on overflow.
+ *        compiler-builtin fallback on z/OS.  Returns true on overflow.
  */
-#if !defined(__MVS__) && !defined(ZASH_LINT_MVS) && !defined(__CPROVER__) &&   \
-    __has_include(<stdckdint.h>)
+#if !defined(__MVS__) && !defined(ZASH_LINT_MVS) && __has_include(<stdckdint.h>)
 #include <stdckdint.h>
 #else
 /* NOLINTBEGIN(readability-identifier-naming) */

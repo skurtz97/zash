@@ -113,7 +113,9 @@ ZTOOLS = build/zos-tools
 
 CLANG_FORMAT = clang-format
 CLANG_TIDY   = clang-tidy
-CBMC         = cbmc
+ESBMC        = esbmc
+PROOFJOBS    = 4
+TIDYJOBS     = 4
 
 LLDB = lldb
 DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer 
@@ -742,6 +744,7 @@ zos-lint:
 # weak stand-ins for the rest.  `make fuzz` builds them all and runs each
 # for FUZZTIME seconds.
 FUZZTIME = 60
+FUZZJOBS = 1
 # With the z/OS code, which parses names and work areas that others wrote.
 FUZZCC = $(CC) $(CPPFLAGS) -DZASH_LINT_MVS $(CSTD) $(WARN) -g -O3 \
          -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all
@@ -847,22 +850,15 @@ FUZZ_TARGETS = fuzz-mvsfmt fuzz-pattern fuzz-parser fuzz-arith fuzz-printf \
                fuzz-history fuzz-read fuzz-trap fuzz-exec fuzz-opts fuzz-jobs \
                fuzz-redir
 
-# Each target gets inputs of up to 512 bytes unless listed in the case.
+# FUZZJOBS targets run at once.
 fuzz: $(FUZZ_TARGETS)
-	for t in $(FUZZ_TARGETS); do \
-	    n=$${t#fuzz-}; len=512; \
-	    case $$n in \
-	    pattern|printf) len=256 ;; \
-	    complete|history) len=1024 ;; \
-	    mvsfmt|parser|zashfmt|zashcheck) len=4096 ;; \
-	    esac; \
-	    mkdir -p fuzz/corpus/$$n || exit 1; \
-	    ./$$t -max_total_time=$(FUZZTIME) -max_len=$$len fuzz/corpus/$$n || exit 1; \
-	done
+	printf '%s\n' $(FUZZ_TARGETS) | \
+	    xargs -P $(FUZZJOBS) -I '{}' sh fuzz/run.sh '{}' $(FUZZTIME)
 
-# Bounded model checking (CBMC) on pure, setjmp-free decoders and helpers.
-cbmc:
-	CBMC="$(CBMC)" CC="$(CC)" sh formal/run-cbmc.sh
+# Bounded model checking of small functions with ESBMC (https://esbmc.org):
+# every input up to a size.  PROOFJOBS proofs run at once.
+prove:
+	ESBMC="$(ESBMC)" sh formal/run.sh -j $(PROOFJOBS)
 
 valgrind: zash $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ZASH_TEST_WRAP="valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite" \
@@ -1017,8 +1013,9 @@ man:
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) -p build $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c \
-	    tools/mk2ninja.c tools/asmlist.c
+	printf '%s\n' $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c \
+	    tools/zashfmt.c tools/zashcheck.c tools/mk2ninja.c tools/asmlist.c | \
+	    xargs -P $(TIDYJOBS) -n 1 $(CLANG_TIDY) -p build --quiet
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
@@ -1065,7 +1062,7 @@ clean:
 	rm -f zash* fuzz-* compile_commands.json build.ninja .ninja_*
 
 .PHONY: zash-posix zashcheck-posix zashfmt-posix debug attach listings \
-        fuzz cbmc zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb ninja format tidy \
+        fuzz prove zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb ninja format tidy \
         doc docs spec man other-docs coverage install dist rpm clean \
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-stackcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
