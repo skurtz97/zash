@@ -41,7 +41,7 @@
 #include "zvec.h"
 
 /* IGGCSI00 and BPXWDY2 are AMODE 31 OS-linkage modules.  Under -m64 they are
- * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.S)
+ * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.s)
  * with all control blocks and work areas allocated below 2 GB via __malloc31.
  */
 
@@ -970,13 +970,20 @@ static void os31_trap(int sig) {
  * A program check or abend inside an AMODE 31 OS-linkage module arrives as a
  * signal.  The handlers are installed only for the length of the call and
  * restored before returning; `*abended` reports whether a signal fired.
+ * `make zos-dump-live` builds with ZASH_OS31_UNGUARDED: it wants the dump LE
+ * writes when nothing catches the program check.
  */
 static int os31_call_guarded(os31_blk *b, bool *abended) {
     static const int sigs[] = {SIGABND, SIGSEGV, SIGILL, SIGFPE, SIGBUS};
     static constexpr int NSIG_OS31 = (int)ARRAY_LEN(sigs);
+#ifdef ZASH_OS31_UNGUARDED
+    static constexpr int nguard = 0;
+#else
+    static constexpr int nguard = NSIG_OS31;
+#endif
     struct sigaction sa = {.sa_handler = os31_trap}, old[NSIG_OS31];
     sigemptyset(&sa.sa_mask);
-    for (int i = 0; i < NSIG_OS31; i++)
+    for (int i = 0; i < nguard; i++)
         sigaction(sigs[i], &sa, &old[i]);
     volatile int rc = -1;
     bool trapped = false;
@@ -986,7 +993,7 @@ static int os31_call_guarded(os31_blk *b, bool *abended) {
         trapped = true;
         rc = -1;
     }
-    for (int i = 0; i < NSIG_OS31; i++)
+    for (int i = 0; i < nguard; i++)
         sigaction(sigs[i], &old[i], nullptr);
     if (abended)
         *abended = trapped;

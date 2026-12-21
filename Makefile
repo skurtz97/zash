@@ -19,6 +19,8 @@
 #   make bench            compare against other shells
 #   make fuzz             build every libFuzzer target, run each FUZZTIME s (60)
 #   make compdb           write compile_commands.json for clangd
+#   make ninja            write build.ninja: then `ninja`, `ninja check`, any
+#                         target here, built by Ninja
 #   make format           clang-format the sources
 #   make tidy             clang-tidy the sources (runs compdb first)
 #   make debug            ./zash-debug under lldb (ARGS='-c "echo hi"')
@@ -39,6 +41,8 @@
 #   make zos-check        z/OS: the functional test suite (64-bit ASCII)
 #   make zos-heapcheck    z/OS: the same tests twice, under LE HEAPCHK
 #                         and then under LE HEAPZONES
+#   make zos-stackcheck   z/OS: the same tests under HEAPCHK once more,
+#                         in a build with a canary on every frame
 #   make zos-leakcheck    z/OS: the same tests, LE leak reports into build/leaks
 #   make zos-storage      z/OS: heap and stack use, from LE's storage report
 #   make zos-lint         compile the z/OS code paths on Linux, shim headers
@@ -66,8 +70,9 @@
 
 CC       = clang
 CSTD     = -std=c23
+# Every compile command here uses these: a warning stops the build.
 WARN     = -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
-           -Wconversion -Wno-sign-conversion -Wpedantic
+           -Wconversion -Wno-sign-conversion -Wpedantic -Werror
 # Release and fuzz builds at -O3.  The sanitizer and coverage builds stay
 # low on purpose: inlined frames make their reports harder to read than the
 # few percent they would gain.
@@ -120,10 +125,10 @@ LLDB = lldb
 DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer 
 # dbx is what z/OS has; lldb and gdb are not there.  (`NAME = value` is
 # make syntax, as everywhere else in this file; z/OS make rejects `?=`.)
-DBX = dbx
-# dbx is a wrapper that loads dbx64.dll from /usr/lib; a zopen LIBPATH
-# replaces that directory, so 64-bit targets call dbx64 with it restored.
-DBX64 = LIBPATH=/usr/lib:$$LIBPATH /bin/dbx64
+# It loads dbx64.dll from /usr/lib.  A session can have a LIBPATH without that
+# directory, and dbx then ends with "CEE3501S The module dbx64.dll was not
+# found", so put it back.
+DBX = LIBPATH=/usr/lib:$$LIBPATH /bin/dbx
 # dbx needs -g and read/write load; no optimisation or inlining.
 # Release-Debug: optimised, but still names functions and lines in a dump.
 ZRELDBGFLAGS = -O3 -g1 -m64
@@ -154,6 +159,12 @@ LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/mvsfmt.h \
        src/parser.h src/shell.h src/sys.h src/var.h src/zvec.h
+# zash is a unity build: src/unity.c #includes the sources below, and the
+# builds of the shell compile that one file.  Only zash-dbg and zash-rdbg
+# compile the files one by one, for `listings`.  The lists are unity.c's
+# prerequisites, and what zos-lint, tidy and compdb go through one by one.
+# A new source goes here and in src/unity.c; zos-lint compares the two.
+UNITY = src/unity.c
 COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
          src/complete.c src/cond.c src/exec.c src/expand.c src/history.c src/input.c \
          src/interact.c src/jobs.c src/main.c src/parser.c src/pattern.c \
@@ -162,31 +173,33 @@ COMMON = src/alias.c src/arith.c src/builtin.c src/builtin_ext.c \
 # What only z/OS has.  Linux links it for the test build alone, which has
 # tests/tools/mvs_sim.c in place of the MVS services.
 MVSSRC = src/builtin_zos.c src/mvsfmt.c
+POSIXSRC = $(UNITY) $(COMMON) src/sys_$(SYS).c
+# Without unity.c: tools/codegen/build.sh compiles and links what is here.
 ZOSSRC = $(COMMON) $(MVSSRC) src/sys_zos.c
-SIMSRC = $(COMMON) $(MVSSRC) src/sys_posix.c tests/tools/mvs_sim.c
-OBJS = src/alias.o src/arith.o src/builtin.o src/builtin_ext.o \
-       src/complete.o src/cond.o src/exec.o src/expand.o src/history.o src/input.o \
-       src/interact.o src/jobs.o src/main.o src/parser.o src/pattern.o \
-       src/printf.o src/redir.o src/test.o src/trap.o src/unparse.o \
-       src/util.o src/var.o src/edit_builtin.o src/sys_$(SYS).o
+SIMSRC = $(UNITY) $(COMMON) $(MVSSRC) src/sys_posix.c tests/tools/mvs_sim.c
+OBJS = src/unity.o
 
 # z/OS builds zash with IBM Open XL (ibm-clang, not clang) and without
 # posix_spawn, so plain `make` builds the z/OS release build + tools there.
 # z/OS /bin/make is POSIX make (no $(shell), no conditionals), so the shell
 # picks.
 all:
-	@uname -s | grep OS/390 >/dev/null && exec $(MAKE) zos zos-zashcheck zos-zashfmt; $(MAKE) zash zashcheck zashfmt
+	@if uname -s | grep OS/390 >/dev/null; then \
+	    $(MAKE) zos zos-zashcheck zos-zashfmt; \
+	else \
+	    $(MAKE) zash zashcheck zashfmt; \
+	fi
 
 # The z/OS default release build: 64-bit XPLINK, ASCII.  `make` and `make zash`
 # both land here on z/OS.
 #
 # POSIX make has no conditionals, so the shell picks the build instead.
-# The prerequisites are the sources rather than $(OBJS): objxlate does not
-# exist on z/OS, and src/sys_posix.c does not compile there, so z/OS must
-# never wait for src/sys_posix.o.  On Linux the sources are newer than the
-# objects exactly when zash-posix has work, so the delegation below is a
-# no-op when everything is up to date.
-zash: $(ZOSSRC) src/sys_$(SYS).c $(HDRS)
+# The prerequisites are the sources rather than $(OBJS): z/OS links
+# src/zos_os31.o as well, and compiles with other flags, so it must never
+# wait for src/unity.o.  On Linux the sources are newer than the object
+# exactly when zash-posix has work, so the delegation below is a no-op when
+# everything is up to date.
+zash: $(UNITY) $(ZOSSRC) src/sys_$(SYS).c $(HDRS)
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    $(MAKE) zos; \
 	else \
@@ -237,9 +250,8 @@ zashfmt-asan: $(FMT_SRC) $(HDRS)
 
 
 # Debug build: unoptimised, full debug info, separate binary.
-zash-debug: $(COMMON) src/sys_posix.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(DBGFLAGS) -o $@ $(COMMON) src/sys_posix.c \
-	    $(LDLIBS)
+zash-debug: $(POSIXSRC) $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(DBGFLAGS) -o $@ $(UNITY) $(LDLIBS)
 
 # make debug ARGS='-c "echo hi"'
 debug: zash-debug
@@ -273,7 +285,8 @@ zash-rdbg: $(ZOSSRC) src/zos_os31.dbg.o $(HDRS)
 # listing.  Offsets are section-relative; `make zos-amblist` maps a dump
 # address to the CSECT, and thence to the listing.  Release-Release gets no
 # listing, because it carries no debug data to line up against.
-# z/OS make has no pattern rules, hence the two shell loops.
+# z/OS make has no pattern rules, hence the two shell loops.  Not a unity
+# build: the formatter needs more than 2 GB for the whole shell at once.
 listings: zos-debug zash-rdbg
 	@for v in dbg rdbg; do \
 	  d=$(LISTDIR)/zash-$$v; mkdir -p $$d; \
@@ -286,7 +299,7 @@ listings: zos-debug zash-rdbg
 	        -c $$f -o $$d/$$b.o || exit 1; \
 	    $(ZLISTFMT) -o $$d/$$b.lst $$d/$$b.json || exit 1; \
 	  done; \
-	  $(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > $$d/zos_os31.s && \
+	  $(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > $$d/zos_os31.s && \
 	  chtag -tc IBM-1047 $$d/zos_os31.s && \
 	  $(ZAS) -aers=$$d/zos_os31.ebc.lst -o $$d/zos_os31.o $$d/zos_os31.s && \
 	  $(ZICONV) -f IBM-1047 -t UTF-8 $$d/zos_os31.ebc.lst > $$d/zos_os31.lst || exit 1; \
@@ -307,9 +320,7 @@ world: zos zos-zashcheck zos-zashfmt listings
 # next, print, dump, catch SIGNAL, and multproc on|parent|child to follow
 # a fork or spawn.  Break by function or address here: with ibm-clang's
 # debug info dbx reports `st at "file":line` as source not found, though
-# next and where do report file and line.  A dump taken by the system is
-# read with `make zos-dump DUMP=file` (dbx reads SVC and SYSMDUMP dumps,
-# not SYSUDUMP or CEEDUMP).
+# next and where do report file and line.
 zos-dbx: $(BIN)
 	$(DBX) ./$(BIN) $(ARGS)
 
@@ -318,10 +329,14 @@ zos-attach: $(BIN)
 	@if [ -z "$(PID)" ]; then echo 'usage: make zos-attach PID=pid' >&2; exit 2; fi
 	$(DBX) -a $(PID) ./$(BIN)
 
-# make zos-dump DUMP=/tmp/sysmdu
-zos-dump: $(BIN)
+# make zos-dump DUMP=/tmp/sysmdu, or DUMP=HLQ.DATA.SET
+#
+# dbx reads SVC, SYSMDUMP and LE's DYNDUMP dumps, not SYSUDUMP or CEEDUMP.
+# It takes the program from the path in the dump, so run this where the
+# program was started.
+zos-dump:
 	@if [ -z "$(DUMP)" ]; then echo 'usage: make zos-dump DUMP=file' >&2; exit 2; fi
-	$(DBX) -C $(DUMP) ./$(BIN)
+	@$(SCRIPTSH) tools/dbxdump.sh "$(DUMP)"
 
 # Map the CSECTs, AMODE/RMODE and entry points of the built program object.
 # amblist reads the control statement on stdin and needs a leading blank;
@@ -351,7 +366,7 @@ listing:
 # build/dump/; a missing instruction fails the target.
 dump:
 	@mkdir -p $(DUMPDIR)
-	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > $(DUMPDIR)/zos_os31.ebc.s
+	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > $(DUMPDIR)/zos_os31.ebc.s
 	chtag -tc IBM-1047 $(DUMPDIR)/zos_os31.ebc.s
 	$(ZAS) -mgoff -aers=$(DUMPDIR)/zos_os31.lst -o $(DUMPDIR)/zos_os31.o \
 	    $(DUMPDIR)/zos_os31.ebc.s
@@ -400,7 +415,7 @@ zos-thunkcheck: zos-debug build/os31.ebc
 	@test -f zos_os31.ebc.dbg || { \
 	    echo 'FAIL zos_os31.ebc.dbg missing: dbx needs the `as -g` side file'; \
 	    exit 1; }
-	-$(DBX64) -c build/os31.ebc ./zash-dbg < /dev/null > $(THUNKLOG) 2>&1
+	-$(DBX) -c build/os31.ebc ./zash-dbg < /dev/null > $(THUNKLOG) 2>&1
 	@n=$$(grep -c 'stopped in ZASHOS31' $(THUNKLOG)); \
 	 g=$$(grep -c 'is not defined' $(THUNKLOG)); \
 	 if [ $$n -eq 2 ] && [ $$g -eq 0 ]; then \
@@ -410,26 +425,33 @@ zos-thunkcheck: zos-debug build/os31.ebc
 	 fi
 
 # Same stop, but it branches the callee address to 8 and lets LE take the
-# program check, so build/dump/ gets a CEEDUMP whose traceback is the thunk
-# and whose storage shows the frame ESPIE walked.
-zos-dump-live: zos-debug build/os31dump.ebc
-	@rm -f $(DUMPDIR)/CEEDUMP.*
-	_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP)' _CEE_DMPTARG=$$(pwd)/$(DUMPDIR) \
-	    $(DBX64) -c build/os31dump.ebc ./zash-dbg < /dev/null
+# program check, so build/dump/ gets a CEEDUMP whose traceback ends at the
+# call of the thunk and whose storage shows the frame ESPIE walked.  zash guards these calls and
+# would survive the program check, hence a debug build without the guard.
+build/zash-unguarded: $(ZOSSRC) src/zos_os31.dbg.o $(HDRS)
+	@mkdir -p build
+	$(ZCC) $(ZCPPFLAGS) -DZASH_OS31_UNGUARDED $(CSTD) $(WARN) $(ZDBGFLAGS) \
+	    -march=$(ZARCH) -mzvector -fzos-le-char-mode=ascii \
+	    -o $@ $(ZOSSRC) src/zos_os31.dbg.o $(LDLIBS)
+
+zos-dump-live: build/zash-unguarded build/os31dump.ebc
+	@mkdir -p $(DUMPDIR) && rm -f $(DUMPDIR)/CEEDUMP.*
+	-_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP)' _CEE_DMPTARG=$$(pwd)/$(DUMPDIR) \
+	    $(DBX) -c build/os31dump.ebc build/zash-unguarded < /dev/null
 	@ls -l $(DUMPDIR)/CEEDUMP.*
 
 # HLASM reads its source as EBCDIC records split at X'15'; the file in git
 # is ASCII (UTF-8), so convert a copy first.
-src/zos_os31.o: src/zos_os31.S
-	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
+src/zos_os31.o: src/zos_os31.s
+	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
 	$(ZAS) -mgoff -o src/zos_os31.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s
 
 # dbx resolves a CSECT name from DWARF, so the debug build assembles the same
 # source again with -g; the shipped object stays lean.
-src/zos_os31.dbg.o: src/zos_os31.S
-	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.S > src/zos_os31.ebc.s
+src/zos_os31.dbg.o: src/zos_os31.s
+	$(ZICONV) -f UTF-8 -t IBM-1047 src/zos_os31.s > src/zos_os31.ebc.s
 	chtag -tc IBM-1047 src/zos_os31.ebc.s
 	$(ZAS) -g -mgoff -o src/zos_os31.dbg.o src/zos_os31.ebc.s
 	rm -f src/zos_os31.ebc.s
@@ -441,7 +463,7 @@ src/zos_os31.dbg.o: src/zos_os31.S
 .c.o:
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-$(OBJS): $(HDRS)
+$(OBJS): $(POSIXSRC) $(HDRS)
 
 # Variant builds are one compile-and-link each: no second object tree.
 # The Linux build with the z/OS code switched on (SYS_MVS) over simulated MVS
@@ -450,20 +472,19 @@ $(OBJS): $(HDRS)
 # globbing, the tagging hooks and the ZOS_* variables.
 zash-mvslint: $(SIMSRC) $(HDRS)
 	$(CC) $(CPPFLAGS) -DZASH_LINT_MVS $(CSTD) $(WARN) $(SANFLAGS) -o $@ \
-	    $(SIMSRC) $(LDLIBS)
+	    $(UNITY) tests/tools/mvs_sim.c $(LDLIBS)
 
 mvs-paths-linux-asan: zash-mvslint $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
 	ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP='perf/startup' \
 	    ./$(ZTOOLS)/runtest ./zash-mvslint
 
-zash-asan: $(COMMON) src/sys_posix.c $(HDRS)
-	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(COMMON) src/sys_posix.c \
-	    $(LDLIBS)
+zash-asan: $(POSIXSRC) $(HDRS)
+	$(CC) $(CPPFLAGS) $(CSTD) $(WARN) $(SANFLAGS) -o $@ $(UNITY) $(LDLIBS)
 
 # z/OS release build: 64-bit ASCII (zopen and interactive UNIX).
-zos: $(ZOSSRC) src/zos_os31.o $(HDRS)
+zos: $(UNITY) $(ZOSSRC) src/zos_os31.o $(HDRS)
 	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -o zash \
-	    $(ZOSSRC) src/zos_os31.o $(LDLIBS)
+	    $(UNITY) src/zos_os31.o $(LDLIBS)
 
 # On z/OS the input layer reads a script in the character set it is tagged
 # with (sys_input_cvt()), so the platform layer is linked as well.
@@ -482,7 +503,7 @@ zos-zashfmt: $(FMT_SRC) src/mvsfmt.c src/sys_zos.c src/zos_os31.o $(HDRS)
 # put a sleep that takes fractions in front of PATH.
 $(ZTOOLS)/sleep: tests/tools/zos-sleep.c
 	@mkdir -p $(ZTOOLS)
-	$(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	$(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m32 $(WARN) \
 	    -fzos-le-char-mode=ascii -o $@ tests/tools/zos-sleep.c
 
 # The start-up benchmark's clock.  The compiler is chosen in the recipe,
@@ -493,10 +514,10 @@ $(ZTOOLS)/sleep: tests/tools/zos-sleep.c
 $(ZTOOLS)/now: tests/tools/now.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m32 $(WARN) \
 	        -o $@ tests/tools/now.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/now.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/now.c; \
 	fi
 
 # The body benchmarks' clock: CPU time from getrusage(), to the
@@ -505,10 +526,10 @@ $(ZTOOLS)/now: tests/tools/now.c
 $(ZTOOLS)/cpu: tests/tools/cpu.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m32 $(WARN) \
 	        -o $@ tests/tools/cpu.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/cpu.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/cpu.c; \
 	fi
 
 # One child at a time, wall and CPU.  `bench/le-init.sh` cannot use a shell
@@ -517,10 +538,10 @@ $(ZTOOLS)/cpu: tests/tools/cpu.c
 $(ZTOOLS)/spawn: tests/tools/spawn.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m32 -Wall -Wextra \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m32 $(WARN) \
 	        -o $@ tests/tools/spawn.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 -Wall -Wextra -o $@ tests/tools/spawn.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/spawn.c; \
 	fi
 
 # A CSI work area read back through the shell's own decoder: tests/zos/
@@ -528,12 +549,12 @@ $(ZTOOLS)/spawn: tests/tools/spawn.c
 $(ZTOOLS)/csi: tests/tools/csi.c src/mvsfmt.c src/mvsfmt.h src/charset.h
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) -Isrc \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) -Isrc \
 	        -fzos-le-char-mode=ascii -o $@-ascii \
 	        tests/tools/csi.c src/mvsfmt.c; \
 	    cp $@-ascii $@; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -Isrc \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -Isrc \
 	        -o $@ tests/tools/csi.c src/mvsfmt.c; \
 	fi
 
@@ -541,19 +562,19 @@ $(ZTOOLS)/csi: tests/tools/csi.c src/mvsfmt.c src/mvsfmt.h src/charset.h
 $(ZTOOLS)/runtest: tests/tools/runtest.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) \
 	        -o $@ tests/tools/runtest.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/runtest.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/runtest.c; \
 	fi
 
 $(ZTOOLS)/ptydrive: tests/tools/ptydrive.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) \
 	        -fzos-le-char-mode=ascii -o $@ tests/tools/ptydrive.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/ptydrive.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/ptydrive.c; \
 	fi
 
 # What a descriptor really is (type, mode, link count): the security tests
@@ -561,10 +582,10 @@ $(ZTOOLS)/ptydrive: tests/tools/ptydrive.c
 $(ZTOOLS)/fdstat: tests/tools/fdstat.c
 	@mkdir -p $(ZTOOLS)
 	@if uname -s | grep -q OS/390; then \
-	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O2 -m64 $(WARN) \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) \
 	        -fzos-le-char-mode=ascii -o $@ tests/tools/fdstat.c; \
 	else \
-	    $(CC) $(CPPFLAGS) $(CSTD) -O2 $(WARN) -o $@ tests/tools/fdstat.c; \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tests/tools/fdstat.c; \
 	fi
 
 # codegen (tools/codegen.c) shows what the compiler made of zash: it reads
@@ -696,12 +717,36 @@ ZHEAPCHK   = HEAPCHK(ON) HEAPPOOLS(OFF) HEAPPOOLS64(OFF) STORAGE(FE,DE,NONE)
 ZHEAPZONES = HEAPZONES(32,ABEND,32,ABEND)
 zos-heapcheck: zos zos-zashcheck zos-zashfmt $(ZTOOLS)/sleep $(ZTOOLS)/csi \
                $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+	@mkdir -p $(DUMPDIR) && rm -f $(DUMPDIR)/CEEDUMP.*
 	@echo '== pass 1: $(ZHEAPCHK)'
-	_CEE_RUNOPTS='$(ZHEAPCHK)' \
+	_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP),$(ZHEAPCHK)' \
+	    _CEE_DMPTARG="$$(pwd)/$(DUMPDIR)" \
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
 	@echo '== pass 2: $(ZHEAPZONES)'
-	_CEE_RUNOPTS='$(ZHEAPZONES)' \
+	_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP),$(ZHEAPZONES)' \
+	    _CEE_DMPTARG="$$(pwd)/$(DUMPDIR)" \
 	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash
+
+# STACKPROTECT, which IBM recommends against stack overlays (Open XL
+# spells it -fstack-protector-all), puts a canary above every frame's
+# locals and checks it at the return: a smashed return address ends the
+# process where it happened, instead of surfacing later as heap damage.
+# The check build runs the suite once under the canaries and the full
+# HEAPCHK pass together: canaries for the stack, the heap walk for the
+# heap.  HEAPZONES stays out (IBM advises against combining it with
+# HEAPCHK) and the pools are off, as in pass 1 of zos-heapcheck.
+#
+#   make zos-stackcheck
+zash-spc: $(UNITY) $(ZOSSRC) src/zos_os31.o $(HDRS)
+	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fstack-protector-all \
+	    -o $@ $(UNITY) src/zos_os31.o $(LDLIBS)
+
+zos-stackcheck: zash-spc $(ZTOOLS)/sleep $(ZTOOLS)/csi \
+                $(ZTOOLS)/runtest $(ZTOOLS)/ptydrive $(ZTOOLS)/fdstat
+	@mkdir -p $(DUMPDIR) && rm -f $(DUMPDIR)/CEEDUMP.*
+	_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP),$(ZHEAPCHK)' \
+	    _CEE_DMPTARG="$$(pwd)/$(DUMPDIR)" \
+	    PATH="$$(pwd)/$(ZTOOLS):$$PATH" ./$(ZTOOLS)/runtest ./zash-spc
 
 # LE's other checker: no per-call heap walk, but a report at normal
 # termination naming every allocation still live at exit.  Each process
@@ -740,12 +785,21 @@ asan: zash-asan zashcheck-asan zashfmt-asan $(ZTOOLS)/codegen-asan $(ZTOOLS)/run
 # descriptor limit; the two tests that need those are left out.
 # Compile the z/OS build's C on Linux, as far as that can go: sys_zos.c
 # against declarations transcribed from the z/OS headers
-# (tests/tools/zos-shim), everything else with SYS_MVS forced on.  Catches
-# type errors and warnings in code that only z/OS would otherwise see.
+# (tests/tools/zos-shim), alone and in the unity build, everything else with
+# SYS_MVS forced on.  Catches type errors and warnings in code that only
+# z/OS would otherwise see, and a source that does not compile by itself.
 zos-lint:
 	$(CC) $(CSTD) $(WARN) -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE \
 	    -Itests/tools/zos-shim -include tests/tools/zos-shim/zos_shim.h \
 	    -fsyntax-only src/sys_zos.c
+	$(CC) $(CSTD) $(WARN) -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE \
+	    -Itests/tools/zos-shim -include tests/tools/zos-shim/zos_shim.h \
+	    -fsyntax-only $(UNITY)
+	@listed=$$(printf '%s\n' $(COMMON) $(MVSSRC) src/sys_posix.c \
+	    src/sys_zos.c | sort); \
+	included=$$(sed -n 's/^#include "\(.*\.c\)"$$/src\/\1/p' $(UNITY) | sort); \
+	[ "$$listed" = "$$included" ] || \
+	    { echo 'zos-lint: COMMON and MVSSRC do not match $(UNITY)' >&2; exit 1; }
 	@! grep -nE '^(ifeq|ifneq|ifdef|ifndef|else|endif)[[:space:](]|\$$\(shell[[:space:]]' Makefile || \
 	    { echo 'Makefile: GNU make only syntax, which z/OS make cannot parse' >&2; exit 1; }
 	for f in $(COMMON) $(MVSSRC); do \
@@ -766,11 +820,11 @@ FUZZ_CORE = src/expand.c src/parser.c src/pattern.c src/arith.c src/var.c \
             src/alias.c src/input.c src/mvsfmt.c src/util.c
 
 FUZZ_MVSFMT_SRC = fuzz/mvsfmt.c src/mvsfmt.c
-fuzz-mvsfmt: $(FUZZ_MVSFMT_SRC) src/mvsfmt.h src/charset.h $(HDRS)
+fuzz-mvsfmt: $(FUZZ_MVSFMT_SRC) $(HDRS)
 	$(FUZZCC) -o $@ $(FUZZ_MVSFMT_SRC)
 
 FUZZ_PATTERN_SRC = fuzz/pattern.c src/pattern.c
-fuzz-pattern: $(FUZZ_PATTERN_SRC) src/expand.h src/shell.h src/zvec.h $(HDRS)
+fuzz-pattern: $(FUZZ_PATTERN_SRC) $(HDRS)
 	$(FUZZCC) -o $@ $(FUZZ_PATTERN_SRC)
 
 FUZZ_PARSER_SRC = fuzz/parser.c src/parser.c src/unparse.c src/alias.c \
@@ -900,6 +954,7 @@ bench: zash $(ZTOOLS)/now $(ZTOOLS)/spawn $(ZTOOLS)/cpu
 	sh bench/startup.sh $$(pwd)/zash
 
 compdb:
+	@mkdir -p build
 	@{ printf '[\n'; first=1; \
 	for f in $(COMMON) src/sys_$(SYS).c; do \
 	    [ "$$first" = 1 ] || printf ',\n'; first=0; \
@@ -914,11 +969,28 @@ compdb:
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashfmt.c","command":"%s %s -Isrc %s -c tools/zashfmt.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
+	printf ',\n{"directory":"%s","file":"tools/mk2ninja.c","command":"%s %s %s -c tools/mk2ninja.c"}' \
+	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/codegen.c","command":"%s %s -Isrc %s -c tools/codegen.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zashcheck.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
-	printf '\n]\n'; } > compile_commands.json
+	printf '\n]\n'; } > build/compile_commands.json
+
+# build.ninja, converted from this file by a C program.  It needs nothing but
+# a compiler, so somebody without make can build and run it by hand.  To set
+# a macro, as with make, run it that way: build/mk2ninja CC=clang-21.
+ninja: build/mk2ninja
+	./build/mk2ninja
+
+build/mk2ninja: tools/mk2ninja.c
+	@mkdir -p build
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) \
+	        -fzos-le-char-mode=ascii -o $@ tools/mk2ninja.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tools/mk2ninja.c; \
+	fi
 
 format:
 	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c tools/codegen/*.c
@@ -928,8 +1000,8 @@ format:
 # annotated sources in cov/*.gcov.
 coverage:
 	rm -rf cov && mkdir cov
-	gcc $(CPPFLAGS) $(CSTD) -O0 --coverage -DZASH_COVERAGE -o cov/zash \
-	    $(COMMON) src/sys_posix.c $(LDLIBS)
+	gcc $(CPPFLAGS) $(CSTD) -Werror -O0 --coverage -DZASH_COVERAGE -o cov/zash \
+	    $(UNITY) $(LDLIBS)
 	-sh tests/run.sh cov/zash
 	gcov -o cov cov/zash-*.gcda >cov/gcov.log 2>&1; mv ./*.gcov cov/; \
 	cd cov && \
@@ -1020,7 +1092,8 @@ man:
 other-docs: spec doc
 
 tidy: compdb
-	$(CLANG_TIDY) $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c tools/codegen.c
+	$(CLANG_TIDY) -p build $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c \
+	    tools/mk2ninja.c tools/codegen.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
@@ -1064,11 +1137,12 @@ rpm:
 clean:
 	rm -rf build cov tests/out fuzz/corpus
 	rm -f *.o src/*.o src/*.ebc.s *.txt *.amblist
-	rm -f zash* fuzz-* compile_commands.json
+	rm -f zash* fuzz-* compile_commands.json build.ninja .ninja_*
 
-.PHONY: fuzz cbmc zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb format tidy \
+.PHONY: zash-posix zashcheck-posix zashfmt-posix debug attach listings \
+        fuzz cbmc zos-lint mvs-paths-linux-asan all check conform conform-build conform-freebsd conform-netbsd asan valgrind bench compdb ninja format tidy \
         doc docs spec man other-docs coverage install dist rpm clean \
-        zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-leakcheck zos-storage zos-debug \
+        zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-stackcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \
         zos-codegen zos-codegen-opt zos-codegen-diff zos-codegen-dump zos-codegen-bench \

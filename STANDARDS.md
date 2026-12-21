@@ -44,8 +44,12 @@ Warnings are treated as fatal defects. Code must compile warning-free under both
 
 Required compiler warning flags:
 ```text
--Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wpedantic
+-Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wpedantic -Werror
 ```
+
+Every compile command in the Makefile carries `-Werror`, and so does every one in the `build.ninja` made from it, test helpers and tools included: a warning stops the build on both platforms.
+
+Optimised code is compiled with `-O3`, never `-O2`. The sanitizer builds (`-O1`) and the debug and coverage builds (`-O0`) stay low so that their reports name the frames and lines of the source.
 
 Required platform and feature macros on z/OS:
 ```text
@@ -290,6 +294,8 @@ Prohibited non-standard constructs:
 * Do not use GNU extensions such as `:=`, `?=`, `ifeq`, `endif`, or `$(shell ...)`.
 * Do not use pattern rules (such as `%.o: %.c`).
 
+`tools/mk2ninja.c` (`make ninja`) reads the same subset and nothing more, so a construct it rejects does not belong in the Makefile.
+
 Use standard inference rules:
 
 ```makefile
@@ -314,3 +320,12 @@ A build writes files, and where they land decides whether `clean` can be trusted
 * Nothing under version control lives in a directory `clean` removes: a generator script goes next to what it generates (`docs/spec-pdf.sh` beside `docs/zash-spec.typ`), because `rm -rf build` has to stay safe to run at any time.
 * In-source builds are not prohibited: `make` is run from the source root and owns the build state there. This section fixes where the output goes and that `clean` removes all of it, not how the build is invoked.
 * The usual cure is an out-of-tree build -- one object directory, `clean` is one `rm -rf`, the source tree stays pristine. POSIX make cannot express it without the extensions 7.1 forbids (`VPATH`, `%.o: %.c`), the inference rule writes `$@` beside its prerequisite by definition, and a recursive `cd build && make -f ../Makefile` costs every target its relative paths. The naming discipline above gets the same guarantee -- one `rm -rf` plus one glob at the end -- while keeping the flat, portable makefile, and that is why the rule is about names.
+
+### 7.3 Unity Build
+The builds of the shell compile one file, `src/unity.c`, which `#include`s the platform layer and then the other sources. Only `zash-dbg` and `zash-rdbg` compile the sources separately, because the z/OS listing formatter cannot take them all at once.
+
+* File-scope names, `static` ones included, are unique across `src/`. The compiler reports two functions or types of one name. It does not report two uninitialized objects: `static int depth;` in two files is one object, shared without a warning.
+* A new source file goes into `src/unity.c` and into `COMMON` or `MVSSRC` in the Makefile. `make zos-lint` fails when the lists differ.
+* Every source still compiles by itself and includes what it uses. `make zos-lint`, `make tidy` and the fuzz targets build the files separately.
+* A macro a `.c` file defines for its own use is `#undef`ed when it is done with, or has a name no other file uses.
+* `src/unity.c` is committed, not written by a recipe: text a z/OS shell writes is EBCDIC, and the sources are ISO8859-1.

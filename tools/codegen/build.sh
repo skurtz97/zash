@@ -17,6 +17,10 @@
 #   sources, src/     the files in order, and a copy of them
 #   about             the commit, the compiler and its flags
 #
+# The files are compiled one by one, although zash ships as a unity build:
+# the listing formatter runs out of memory on the whole shell.  So calls
+# from one file to another are not inlined here as they are in `make zos`.
+#
 # Neither the record nor -g1 changes an instruction; codegen compares the
 # two compilations and stops if they differ.
 #
@@ -89,7 +93,7 @@ rm -f "$out/vars.mk" "$out/vars" "$out/vars.err"
 {
     echo "$mode $cc $flags"
     $cc --version
-    cksum $srcs src/*.h src/zos_os31.S
+    cksum $srcs src/*.h src/zos_os31.[sS]
     (cd "$here" && cksum build.sh calls.c)
 } >"$out/stamp.new"
 if [ -f "$out/stamp" ] && cmp -s "$out/stamp" "$out/stamp.new"; then

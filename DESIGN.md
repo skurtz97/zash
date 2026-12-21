@@ -157,9 +157,18 @@ One directory, one module per file, each with a narrow header.
 | `complete.c` | completion candidates for the built-in editor |
 | `mvsfmt.c`, `mvsfmt.h` | big-endian decoders for IGGCSI00, PDS directories, TIOT, and EBCDIC/ASCII helpers (z/OS, simulated-MVS test, and tool builds only) |
 | `sys_posix.c`, `sys_zos.c`, `sys.h` | the platform layer (`spawn()`, file tagging, catalog, BPXWDYN, MVS/DD I/O); Linux MVS test simulator lives in `tests/tools/mvs_sim.c` |
-| `zos_os31.S` | `RMODE 31` HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
+| `zos_os31.s` | `RMODE 31` HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
 | `main.c` | startup, options, exit |
+| `unity.c` | `#include`s the sources above: the one file a build of zash compiles |
 | `zashcheck.c` | the portability checker, a separate program ([zashcheck](#zashcheck)) |
+
+zash is a unity build: the builds of the shell compile `unity.c` alone, so the compiler can inline across files on z/OS as well, without link-time
+optimisation. The files stay separate modules all the same. `make zos-lint`,
+`make tidy` and the fuzz targets compile them one by one, so each still has
+to include what it uses. The price is that an edit to any file compiles all
+of them. The exceptions are `zash-dbg` and `zash-rdbg` on z/OS: IBM's listing
+formatter runs out of memory on the whole shell at once, so those two compile
+the files separately and `make listings` matches them.
 
 Everything except `sys_zos.c` compiles and runs on Linux. That is a
 design constraint, not a convenience: it is what lets the sanitizers and
@@ -608,7 +617,7 @@ each case above and compares it with what zash did before.
 ## The z/OS layer
 
 `sys_zos.c` is the only C file that knows about z/OS, paired with
-`zos_os31.S` for AMODE 31 OS-linkage calls. It provides:
+`zos_os31.s` for AMODE 31 OS-linkage calls. It provides:
 
 - `sys_spawn()`: `spawn()` with `fd_map` taken from the fd plan and a
   `struct inheritance` for signal defaults and process group.
@@ -773,7 +782,7 @@ that is not all wildcard.
 
 The catalog search interface (`IGGCSI00`) and dynamic allocation
 (`BPXWDY2`) are AMODE 31 services. Because zash is 64-bit XPLINK, both
-are called through `src/zos_os31.S` (`ZASHOS31`), a small `RMODE 31`
+are called through `src/zos_os31.s` (`ZASHOS31`), a small `RMODE 31`
 HLASM thunk. `fetch()` in AMODE 64 cannot load an AMODE 31 MVS module,
 so the thunk does it: it validates that the caller's block is below the
 bar (`__malloc31`), switches to AMODE 31 with `SAM31`, `LOAD`s the module
@@ -926,7 +935,7 @@ Policy:
    cannot drift.
 4. The choice is made at build time. The default build is pure C.
 
-The only assembler file in the tree is `src/zos_os31.S` (`ZASHOS31`),
+The only assembler file in the tree is `src/zos_os31.s` (`ZASHOS31`),
 an AMODE 64-to-31 `BASSM` thunk required for calling AMODE 31 OS-linkage
 services (`IGGCSI00`, `BPXWDY2`) from the 64-bit XPLINK shell. No hot-path
 C routine has been rewritten in HLASM; the policy above stands for any
@@ -957,7 +966,7 @@ pretend otherwise.
 Linux sanitizer coverage stands in for z/OS: the bug classes involved
 (out-of-bounds access, use after free, signed overflow, uninitialised
 memory) do not depend on the platform, and all but one source file is
-shared. What Linux cannot cover is `sys_zos.c` and `zos_os31.S`, which
+shared. What Linux cannot cover is `sys_zos.c` and `zos_os31.s`, which
 rely on `make zos-check`, `make zos-heapcheck`, and `make zos-leakcheck`
 on z/OS.
 
@@ -1312,6 +1321,16 @@ what was turned down is under
    z/OS programs can open `/dev/fd/N` on an inherited pipe. Then measure
    it against `$( )` and a temporary file, and against bash, and drop it
    if it does not win.
+6. **Known bug: Zowe CLI loses the output of a command.** With zash as the
+   login shell, `zowe zos-ssh issue command 'echo hello'` prints only
+   `ESC[?2004`; the exit status is right. Zowe types the command into an
+   interactive shell and looks for a marker at the start of a line. The
+   line editor turns bracketed paste off (`raw_off()` in
+   `src/edit_builtin.c`) after the newline that ends the input, so the
+   marker comes after `ESC[?2004l` and is not found. With `TERM=dumb`,
+   where there is no line editing, it is. To try first: send the sequence
+   before that newline. Until then use `--exec`, which needs no terminal
+   (Zowe CLI 8.43, 2026-12-20).
 
 [docs/mvs-redirection.md](docs/mvs-redirection.md) lists what data set
 redirection does not do yet.

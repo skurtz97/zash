@@ -132,6 +132,7 @@ make asan            # build zash-asan (ASan + UBSan) and run the tests
 make valgrind        # run the tests under Valgrind
 make bench           # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
 make compdb          # write compile_commands.json for clangd
+make ninja           # write build.ninja: then ninja, ninja check, ninja asan ...
 make format tidy     # clang-format, clang-tidy
 make install         # copy ./zash and man pages into $(DESTDIR)$(PREFIX)
 make man             # check man/zash.1 and man/zashbuiltins.1 with groff -mdoc
@@ -151,6 +152,7 @@ make mvs-paths-linux-asan  # Linux: the suite with the z/OS code paths
                            # compiled in, under ASan and UBSan
 make zos-debug       # z/OS: unoptimised ./zash-dbg for dbx
 make zos-dbx         # z/OS: run ./zash-dbg under dbx
+make zos-dump        # z/OS: open a system dump in dbx (DUMP=file or data set)
 make zos-amblist     # z/OS: CSECT map of the program object
 make listing         # z/OS: formatted Open XL listing for sys_zos.c
 ```
@@ -159,9 +161,17 @@ Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The
 Makefile is one flat, plain `.POSIX` makefile with no GNU extensions, so
 any `make` can read it. On z/OS the default build, `make` or `make zash`, is
 the 64-bit ASCII `./zash` (EBCDIC builds are deprecated and removed). Variant builds
-(sanitizers, the z/OS modes) are single compile-and-link commands over the
-source list; the only places that re-enter `make` are the switchovers on z/OS
-(`all`, `check`) and the LaTeX pass inside `doc`.
+(sanitizers, the z/OS modes) are single compile-and-link commands. They
+compile one file, `src/unity.c`, which includes the other sources
+([DESIGN.md](DESIGN.md#source-layout) has the two exceptions). The only places that re-enter
+`make` are the switchovers on z/OS (`all`, `check`) and the LaTeX pass
+inside `doc`.
+
+With [Ninja](https://ninja-build.org/), run `make ninja` once. It compiles
+`tools/mk2ninja.c`, which converts the Makefile into `build.ninja` with
+every target in it, and Ninja converts it again when the Makefile changes.
+Macros are fixed at that point: to set one, run the converter by hand, as in
+`build/mk2ninja CC=clang-21`.
 
 `make doc` needs Doxygen, and for the PDF a working `pdflatex` with the
 packages Doxygen's LaTeX output uses (the Fedora list is a comment above
@@ -567,7 +577,8 @@ What is left is on z/OS: publishing the zopen port, building the RPM
 there, and `zashcheck` diagnostics for tagged and untagged pipes. On both
 systems, `zashfmt` has to leave a quoted string inside `$( )` alone, and
 process substitution is to be added if it can be done without the fork
-that makes it slow elsewhere.
+that makes it slow elsewhere. A known bug: Zowe CLI's `issue command`
+needs `--exec` when zash is the login shell.
 [DESIGN.md](DESIGN.md#roadmap) has the detail and the open questions, and
 [what was declined](DESIGN.md#deferred-or-declined) and why.
 

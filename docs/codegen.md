@@ -40,6 +40,12 @@ keeps, for every file, the compiler's listing, its optimisation record
 compares the two and stops if they differ. AMBLIST's map of the program
 gives each function its place in it.
 
+The files are compiled one by one, because IBM's listing formatter runs out
+of memory on the whole shell. The zash that ships is a unity build
+(`src/unity.c`), which also inlines across files. So the reports show the
+code within a file, not that inlining, and `bench` compares two builds made
+the separate way.
+
 ## Reading the reports
 
 - **show** prints the source line, what the compiler said about it, and
@@ -84,5 +90,7 @@ _CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP),DYNDUMP(HLQ,FORCE,TDUMP)' \
 - A system dump names the failing function but not its callers; the
   CEEDUMP has those.
 - The build has to be the one that crashed. The tool compares the code in
-  the dump with the listing and refuses if they differ.
+  the dump with the listing and refuses if they differ. An installed zash is
+  a unity build and can differ: reproduce the crash with
+  `build/codegen/now/zash`, which `make zos-codegen` leaves.
 - A system dump of zash is over 100 MB. Delete it (`drm`) when done.

@@ -1,8 +1,9 @@
 # The same stop, but the callee address is branched to 8 so LE takes a
 # program check while the thunk frame is current.  Run by `make zos-dump-live`,
 # which sets TERMTHDACT(UADUMP) and _CEE_DMPTARG=build/dump, so the CEEDUMP
-# it leaves behind has ZASHOS31 in the traceback and the 72-byte save area
-# in its storage.
+# it leaves behind has the call of the thunk, os31_call_guarded, in the
+# traceback and the 72-byte save area in its storage.  The build has no guard
+# around the call, or zash would survive the program check.
 #
 # BASR is at stub+0x80 (build/dump/zos_os31.lst); R15 holds the callee.
 
