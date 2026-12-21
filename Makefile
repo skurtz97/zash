@@ -56,7 +56,7 @@
 #   make zos-dump         z/OS: read an SVC or SYSMDUMP dump (DUMP=file)
 #   make zos-amblist      z/OS: map the program object's CSECTs with AMBLIST
 #   make dump             z/OS: assembly evidence + save-chain/SAVSTACK checks
-#   make listing          z/OS: formatted Open XL listing for sys_zos.c, in build/listing/
+#   make listing          z/OS: the release build's assembly as HLASM, zash.lst
 #   make zos-thunkcheck   z/OS: dbx proof of the SAVSTACK/save-chain contract
 #   make world            z/OS: every build, each with its listing (see below)
 
@@ -94,8 +94,8 @@ ZICONV    = /bin/iconv
 # Target IBM z/Architecture generation (z13, z14, z15, z16).  Override with
 # `make ZARCH=z13` or `ZARCH=z14` when building for older mainframes.
 ZARCH     = z15
-ZCFLAGS   = $(CSTD) $(WARN) -O3 -m64 -march=$(ZARCH) -mzvector \
-            -fzos-le-char-mode=ascii
+ZOPTFLAGS = -O3 -m64 -march=$(ZARCH) -mzvector -fzos-le-char-mode=ascii
+ZCFLAGS   = $(CSTD) $(WARN) $(ZOPTFLAGS)
 
 # _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
 # (_XOPEN_SOURCE 700 is not accepted).  _EXT: IBM extensions (fetch()).
@@ -273,8 +273,8 @@ zash-rdbg: $(ZOSSRC) src/zos_os31.dbg.o $(HDRS)
 # One listing per build, beside its binary: every translation unit's compiler
 # listing concatenated in link order, then the HLASM thunk's own assembler
 # listing.  Offsets are section-relative; `make zos-amblist` maps a dump
-# address to the CSECT, and thence to the listing.  Release-Release gets no
-# listing, because it carries no debug data to line up against.
+# address to the CSECT, and thence to the listing.  Release-Release has its
+# own target, `listing`.
 # z/OS make has no pattern rules, hence the two shell loops.  Not a unity
 # build: the formatter needs more than 2 GB for the whole shell at once.
 listings: zos-debug zash-rdbg
@@ -301,8 +301,8 @@ listings: zos-debug zash-rdbg
 #   Debug-Debug      -O0 -g3   zash-dbg   dbx steps source
 #   Release-Debug    -O3 -g1   zash-rdbg  optimised, still debuggable
 #   Release-Release  -O3 -g0   zash       what ships: no debug data
-world: zos zos-zashcheck zos-zashfmt listings
-	@ls -l zash zash-rdbg zash-dbg zash-dbg.lst zash-rdbg.lst
+world: listing zos-zashcheck zos-zashfmt listings
+	@ls -l zash zash-rdbg zash-dbg zash.lst zash-dbg.lst zash-rdbg.lst
 
 # make zos-dbx ARGS='-c "echo hi"'
 #
@@ -336,16 +336,27 @@ zos-amblist: zos src/zos_os31.o
 	echo ' $(AMBLIST_STMT)' | amblist ./zash > build/zash.amblist
 	echo ' LISTOBJ' | amblist src/zos_os31.o > build/zos_os31.amblist
 
-# Formatted Open XL listing for the file that calls AMODE 31 code:
-# -mzos-listing=json writes the JSON intermediate, and
-# ibm-clang-listing-formatter turns it into object code plus pseudo assembly.
-listing:
+# The release build's assembly, the whole shell in one file, zash.lst: HLASM
+# with the C line above the instructions made from it, an index of the
+# functions in front and the stub at the end.  tools/asmlist.c makes it from
+# the compiler's own assembly and holds it against zash, so it is the code
+# that ships: optimised, inlined.  -g1 adds the C lines and no instruction.
+listing: zos build/asmlist
 	@mkdir -p $(LISTDIR)
-	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -fzos-le-char-mode=ascii \
-	    -mzos-listing=json -mzos-listing-file-name=$(LISTDIR)/sys_zos.json \
-	    -c src/sys_zos.c -o $(LISTDIR)/sys_zos.o
-	$(ZLISTFMT) -o $(LISTDIR)/sys_zos.lst $(LISTDIR)/sys_zos.json
-	@echo '$(LISTDIR)/sys_zos.lst'
+	$(ZCC) $(ZCPPFLAGS) $(ZCFLAGS) -S -g1 -fverbose-asm $(UNITY) \
+	    -o $(LISTDIR)/unity.s
+	_BPXK_AUTOCVT=ON ./build/asmlist zash.lst $(LISTDIR)/unity.s zash \
+	    src/zos_os31.s '$(ZCC) $(CSTD) $(ZOPTFLAGS)'
+	@ls -l zash.lst
+
+build/asmlist: tools/asmlist.c tools/zstrnlen.h
+	@mkdir -p build
+	@if uname -s | grep -q OS/390; then \
+	    $(ZCC) $(ZCPPFLAGS) $(CSTD) -O3 -m64 $(WARN) \
+	        -fzos-le-char-mode=ascii -o $@ tools/asmlist.c; \
+	else \
+	    $(CC) $(CPPFLAGS) $(CSTD) -O3 $(WARN) -o $@ tools/asmlist.c; \
+	fi
 
 # Assembly evidence for the ZASHOS31 thunk, from its HLASM listing: the
 # 31-bit save chain is terminated and CEELCA_SAVSTACK set before the callee
@@ -883,8 +894,10 @@ compdb:
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf ',\n{"directory":"%s","file":"tools/zashfmt.c","command":"%s %s -Isrc %s -c tools/zashfmt.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
-	printf ',\n{"directory":"%s","file":"tools/mk2ninja.c","command":"%s %s %s -c tools/mk2ninja.c"}' \
-	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
+	for f in tools/mk2ninja.c tools/asmlist.c; do \
+	    printf ',\n{"directory":"%s","file":"%s","command":"%s %s %s -c %s"}' \
+	        "$$(pwd)" "$$f" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)" "$$f"; \
+	done; \
 	printf ',\n{"directory":"%s","file":"tools/zashcheck.c","command":"%s %s -Isrc -DZASH_CHECK %s -c tools/zashcheck.c"}' \
 	    "$$(pwd)" "$(CC)" "$(CPPFLAGS)" "$(CSTD) $(WARN)"; \
 	printf '\n]\n'; } > build/compile_commands.json
@@ -905,7 +918,7 @@ build/mk2ninja: tools/mk2ninja.c
 	fi
 
 format:
-	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c
+	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c tools/*.h
 
 # Line coverage of the test suite, with GCC and gcov.  One compile command;
 # the counters land in cov/.  Prints a per-file summary; `gcov` leaves the
@@ -1005,7 +1018,7 @@ other-docs: spec doc
 
 tidy: compdb
 	$(CLANG_TIDY) -p build $(COMMON) $(MVSSRC) src/sys_$(SYS).c tools/tool_stubs.c tools/zashfmt.c tools/zashcheck.c \
-	    tools/mk2ninja.c
+	    tools/mk2ninja.c tools/asmlist.c
 
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
