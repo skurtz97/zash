@@ -125,10 +125,10 @@ LLDB = lldb
 DBGFLAGS = -O0 -g3 -fno-omit-frame-pointer 
 # dbx is what z/OS has; lldb and gdb are not there.  (`NAME = value` is
 # make syntax, as everywhere else in this file; z/OS make rejects `?=`.)
-DBX = dbx
-# dbx is a wrapper that loads dbx64.dll from /usr/lib; a zopen LIBPATH
-# replaces that directory, so 64-bit targets call dbx64 with it restored.
-DBX64 = LIBPATH=/usr/lib:$$LIBPATH /bin/dbx64
+# It loads dbx64.dll from /usr/lib.  zopen sets a LIBPATH without that
+# directory, and dbx then ends with "CEE3501S The module dbx64.dll was not
+# found", so put it back.
+DBX = LIBPATH=/usr/lib:$$LIBPATH /bin/dbx
 # dbx needs -g and read/write load; no optimisation or inlining.
 # Release-Debug: optimised, but still names functions and lines in a dump.
 ZRELDBGFLAGS = -O3 -g1 -m64
@@ -320,9 +320,7 @@ world: zos zos-zashcheck zos-zashfmt listings
 # next, print, dump, catch SIGNAL, and multproc on|parent|child to follow
 # a fork or spawn.  Break by function or address here: with ibm-clang's
 # debug info dbx reports `st at "file":line` as source not found, though
-# next and where do report file and line.  A dump taken by the system is
-# read with `make zos-dump DUMP=file` (dbx reads SVC and SYSMDUMP dumps,
-# not SYSUDUMP or CEEDUMP).
+# next and where do report file and line.
 zos-dbx: $(BIN)
 	$(DBX) ./$(BIN) $(ARGS)
 
@@ -331,10 +329,14 @@ zos-attach: $(BIN)
 	@if [ -z "$(PID)" ]; then echo 'usage: make zos-attach PID=pid' >&2; exit 2; fi
 	$(DBX) -a $(PID) ./$(BIN)
 
-# make zos-dump DUMP=/tmp/sysmdu
-zos-dump: $(BIN)
+# make zos-dump DUMP=/tmp/sysmdu, or DUMP=HLQ.DATA.SET
+#
+# dbx reads SVC, SYSMDUMP and LE's DYNDUMP dumps, not SYSUDUMP or CEEDUMP.
+# It takes the program from the path in the dump, so run this where the
+# program was started.
+zos-dump:
 	@if [ -z "$(DUMP)" ]; then echo 'usage: make zos-dump DUMP=file' >&2; exit 2; fi
-	$(DBX) -C $(DUMP) ./$(BIN)
+	@$(SCRIPTSH) tools/dbxdump.sh "$(DUMP)"
 
 # Map the CSECTs, AMODE/RMODE and entry points of the built program object.
 # amblist reads the control statement on stdin and needs a leading blank;
@@ -413,7 +415,7 @@ zos-thunkcheck: zos-debug build/os31.ebc
 	@test -f zos_os31.ebc.dbg || { \
 	    echo 'FAIL zos_os31.ebc.dbg missing: dbx needs the `as -g` side file'; \
 	    exit 1; }
-	-$(DBX64) -c build/os31.ebc ./zash-dbg < /dev/null > $(THUNKLOG) 2>&1
+	-$(DBX) -c build/os31.ebc ./zash-dbg < /dev/null > $(THUNKLOG) 2>&1
 	@n=$$(grep -c 'stopped in ZASHOS31' $(THUNKLOG)); \
 	 g=$$(grep -c 'is not defined' $(THUNKLOG)); \
 	 if [ $$n -eq 2 ] && [ $$g -eq 0 ]; then \
@@ -423,12 +425,19 @@ zos-thunkcheck: zos-debug build/os31.ebc
 	 fi
 
 # Same stop, but it branches the callee address to 8 and lets LE take the
-# program check, so build/dump/ gets a CEEDUMP whose traceback is the thunk
-# and whose storage shows the frame ESPIE walked.
-zos-dump-live: zos-debug build/os31dump.ebc
-	@rm -f $(DUMPDIR)/CEEDUMP.*
-	_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP)' _CEE_DMPTARG=$$(pwd)/$(DUMPDIR) \
-	    $(DBX64) -c build/os31dump.ebc ./zash-dbg < /dev/null
+# program check, so build/dump/ gets a CEEDUMP whose traceback ends at the
+# call of the thunk and whose storage shows the frame ESPIE walked.  zash guards these calls and
+# would survive the program check, hence a debug build without the guard.
+build/zash-unguarded: $(ZOSSRC) src/zos_os31.dbg.o $(HDRS)
+	@mkdir -p build
+	$(ZCC) $(ZCPPFLAGS) -DZASH_OS31_UNGUARDED $(CSTD) $(WARN) $(ZDBGFLAGS) \
+	    -march=$(ZARCH) -mzvector -fzos-le-char-mode=ascii \
+	    -o $@ $(ZOSSRC) src/zos_os31.dbg.o $(LDLIBS)
+
+zos-dump-live: build/zash-unguarded build/os31dump.ebc
+	@mkdir -p $(DUMPDIR) && rm -f $(DUMPDIR)/CEEDUMP.*
+	-_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP)' _CEE_DMPTARG=$$(pwd)/$(DUMPDIR) \
+	    $(DBX) -c build/os31dump.ebc build/zash-unguarded < /dev/null
 	@ls -l $(DUMPDIR)/CEEDUMP.*
 
 # HLASM reads its source as EBCDIC records split at X'15'; the file in git
