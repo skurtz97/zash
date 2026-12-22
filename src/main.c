@@ -316,6 +316,9 @@ void exit_shell(int status) {
 
 /**
  * @brief Open a script on a descriptor above the ones scripts can name.
+ *
+ * A script can name only descriptors 0 to SYS_NFD - 1 (10 of them) directly,
+ * so the script's own descriptor is moved above that range.
  */
 static int open_script(const char *path) {
     int fd = sys_open(path, O_RDONLY, 0);
