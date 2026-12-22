@@ -20,5 +20,3 @@ __pycache__/
 /log.STABLE/
 /install/
 /.zoslib_hooks/
-# Scratch notes; anything worth keeping is rewritten in docs/ (docs/README.md)
-/notes/
