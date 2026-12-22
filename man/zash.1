@@ -288,10 +288,23 @@ Setting
 to the empty string disables the
 .Ev ENV
 file and the zashrc fallbacks.
-.It Pa /etc/zashrc , ~/.zashrc
-Read, in that order, by an interactive shell when
+.It Pa /etc/zashrc , Aq prefix Pa /etc/zashrc , ~/.zashrc
+Read by an interactive shell when
 .Ev ENV
 is unset (and the shell was not started set-ID).
+If
+.Pa /etc/zashrc
+does not exist,
+.Nm
+checks
+.Pa ../etc/zashrc
+relative to the shell binary (and its symlink target), so relocatable
+installs such as zopen supply defaults without replacing
+.Pa /etc/profile
+or writing to
+.Pa /etc .
+.Pa ~/.zashrc
+is read afterwards.
 .El
 .Sh SPECIAL PARAMETERS
 .Bl -tag -width Ds
@@ -839,7 +852,7 @@ Read by a login shell.
 Read by a login shell.
 .It Pa $ENV
 Read by an interactive shell.
-.It Pa /etc/zashrc , ~/.zashrc
+.It Pa /etc/zashrc , Aq prefix Pa /etc/zashrc , ~/.zashrc
 Read by an interactive shell when
 .Ev ENV
 is unset.
