@@ -13,6 +13,20 @@ Fast, 64-bit ASCII POSIX.1-2024 Almquist and Korn shell written in C23 for z/OS 
 - Run the applicable format, tidy, and lint checks before finishing (`make format`, `make tidy`, `make zos-lint`, and the focused build/tests for what you changed).
 - If a shortcut conflicts with @STANDARDS.md, @STANDARDS.md wins.
 
+## z/OS documentation
+
+zash builds against two C libraries: glibc on Linux, and the z/OS XL C/C++ runtime (Language Environment) on z/OS. On z/OS it also calls lower-level services directly: BPX callable services, MVS assembler services, and HLASM.
+
+- For anything that is or might be z/OS-specific, search the IBM manuals in `~/docs/mainframe/txt` (plain text, so grep them) before you write code or state a fact. Do not rely on memory or on Linux/glibc behaviour. This covers libc function semantics, errno values, `#define`s and feature macros, file tagging and CCSIDs, `_BPXK_*`/`_TAG_*`/`_CEE_*` environment variables, `__e2a`/`__a2e`-style conversion, spawn/fork/exec, signals, terminals, pipes, BPX services, LE options, Open XL compiler flags, and HLASM.
+- Start with these:
+  - C runtime: `z-os-3-2-0-c-c-runtime-library-reference-library-functions.txt`, `z-os-xl-c-c-runtime-library-reference-bpxbd00_v3r2.txt`, `z-os-c-c-runtime-library-programming-guide-cbcpg01_v3r2.txt`
+  - UNIX System Services: `z-os-unix-system-services-programming-assembler-callable-services-reference-bpxb100_v3r2.txt`, `z-os-unix-system-services-command-reference-bpxa500_v3r2.txt`, `z-os-unix-system-services-planning-bpxb200_v3r2.txt`, `z-os-unix-system-services-messages-and-codes-bpxa800_v3r2.txt`
+  - Language Environment: `z-os-language-environment-programming-guide-for-64-bit-virtual-addressing-mode-ceeam00_v3r2.txt`, `z-os-language-environment-programming-reference-ceea300_v3r2.txt`
+  - Compiler: `ibm-open-xl-c-c-2-2-for-z-os-compiler-reference-openxlccpp-compiler-reference.txt`
+  - Assembler and MVS services: `high-level-assembler-for-z-os-z-vm-z-vse-hlasm-v1r6-language-reference-asmr1024.txt`, `z-os-mvs-programming-assembler-services-*`, `mvs-programming-callable-services-for-high-level-languages-ieac100_v3r2.txt`
+- For a feature that must behave the same on both systems, check the z/OS manual as well as the Linux man page, and handle any difference behind `SYS_MVS` / `__MVS__`.
+- When a manual and the behaviour on `cbt` disagree, `cbt` is the truth. Record the difference in DESIGN.md.
+
 ## Workflow
 
 - Build & test (Linux): `make`, `make check`, `make zos-lint`, `make asan`, `make tidy`, `make format`
