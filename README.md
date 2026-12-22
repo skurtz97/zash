@@ -582,10 +582,9 @@ for tags and character sets.
 ## Roadmap
 
 Linux is feature-complete for the first release (see [Status](#status)).
-What is left is on z/OS: publishing the zopen port, building the RPM
-there, and `zashcheck` diagnostics for tagged and untagged pipes. On both
-systems, process substitution is to be added if it can be done without the
-fork that makes it slow elsewhere. A known bug: `zowe zos-ssh issue command`
+What is left is on z/OS: publishing the zopen port and building the RPM
+there. On both systems, process substitution is to be added if it can be done
+without the fork that makes it slow elsewhere. A known bug: `zowe zos-ssh issue command`
 needs `--exec` when zash is the login shell.
 [DESIGN.md](DESIGN.md#roadmap) has the detail and the open questions, and
 [what was declined](DESIGN.md#deferred-or-declined) and why.

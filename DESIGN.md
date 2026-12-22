@@ -1319,9 +1319,7 @@ what was turned down is under
    never been built: on the z/OS 3.1 system used for testing `rpmbuild`
    ends at once with `CEE3561S`, a function missing from the C++ run-time
    (2026-12-18).
-3. **Pipe tags in `zashcheck`.** Diagnostics for scripts that depend on
-   whether a pipe is tagged.
-4. **Process substitution, `<(list)` and `>(list)`, if it can be fast.**
+3. **Process substitution, `<(list)` and `>(list)`, if it can be fast.**
    The usual way forks a subshell for each one, and on z/OS a `fork()`
    costs much more than a `spawn()`. It is only worth having with a plan
    like the one for `$( )` ([what each construct
@@ -1342,7 +1340,7 @@ what was turned down is under
    z/OS programs can open `/dev/fd/N` on an inherited pipe. Then measure
    it against `$( )` and a temporary file, and against bash, and drop it
    if it does not win.
-5. **Known bug: Zowe CLI loses the output of a command.** With zash as the
+4. **Known bug: Zowe CLI loses the output of a command.** With zash as the
    login shell, `zowe zos-ssh issue command 'echo hello'` prints only
    `ESC[?2004`; the exit status is right. Zowe types the command into an
    interactive shell and looks for a marker at the start of a line. The

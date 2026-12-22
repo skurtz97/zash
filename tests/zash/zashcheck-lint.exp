@@ -51,6 +51,10 @@
 (standard input):51: ZSC151: ZOAU commands expect bare dataset names (e.g. SYS1.PARMLIB), not //'DSN'
 (standard input):52: ZSC152: quote dataset wildcards for ZOAU commands (e.g. 'USER.*') so the shell does not glob local files
 (standard input):53: ZSC153: STEPLIB uses bare colon-separated dataset names, not //'DSN'
+(standard input):54: ZSC154: _TAG_REDIR_OUT=BIN does not keep binary data intact through a pipe between z/OS and ASCII programs; keep both ends in one character set
+(standard input):55: ZSC155: after set +o pipetag this pipe is not converted; text between the shell and a z/OS (EBCDIC) program is garbled
+(standard input):56: ZSC155: after set +o pipetag this pipe is not converted; text between the shell and a z/OS (EBCDIC) program is garbled
+(standard input):57: ZSC156: with _TAG_REDIR_OUT=BIN set this pipe is not converted; text between the shell and a z/OS (EBCDIC) program is garbled
 bad=1
 clean=0
 (standard input):1: ZSC103: declare/export and assign separately to avoid masking command substitution exit status

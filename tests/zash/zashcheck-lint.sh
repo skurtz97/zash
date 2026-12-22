@@ -1,8 +1,8 @@
-# zashcheck -t lint / -W: ShellCheck-style bug and z/OS pitfall checks (ZSC101..ZSC150).
+# zashcheck -t lint / -W: ShellCheck-style bug and z/OS pitfall checks (ZSC101..ZSC156).
 C=${ZASHCHECK:-$TESTS/../zashcheck}
 [ -x "$C" ] || exit 77
 
-# 1. Positive triggers for ZSC101..ZSC150
+# 1. Positive triggers for ZSC101..ZSC156
 "$C" -t lint <<'IN'
 [ -n $x ]
 cd /tmp
@@ -57,6 +57,10 @@ sed -i 's/a/b/' file
 dcp "//'SYS1.PARMLIB'" OUT.DATA
 dls USER.*
 STEPLIB="//'CEE.SCEERUN'" cmd
+_TAG_REDIR_OUT=BIN gzip -c f | /bin/cat >f.gz
+set +o pipetag; /bin/ls | while read -r f; do echo "$f"; done
+v="$(/bin/uname)"
+set -o pipetag; export _TAG_REDIR_OUT=BIN; echo hi | /bin/tr a-z A-Z
 IN
 echo "bad=$?"
 
@@ -102,6 +106,24 @@ sed 's/a/b/' file > file.tmp
 dcp SYS1.PARMLIB OUT.DATA
 dls 'USER.*'
 STEPLIB=CEE.SCEERUN:CBC.SCCNCMP cmd
+_TAG_REDIR_OUT=BIN gzip -c f >f.gz
+_TAG_REDIR_OUT=BIN gzip -c f >f.gz | wc -c
+/bin/ls | while read -r f; do echo "$f"; done
+echo hi | /bin/tr a-z A-Z
+set +o pipetag
+/bin/cat f.gz | gzip -d >f
+echo hi >&2 | /bin/cat
+v="$(uname 2>/dev/null >&2)"
+set -o pipetag
+v="$(/bin/uname)"
+(set +o pipetag)
+g() { set +o pipetag; }
+echo hi | /bin/tr a-z A-Z
+export _TAG_REDIR_OUT=TXT
+echo hi | /bin/tr a-z A-Z
+_TAG_REDIR_OUT=BIN
+unset _TAG_REDIR_OUT
+echo hi | /bin/tr a-z A-Z
 IN
 echo "clean=$?"
 
