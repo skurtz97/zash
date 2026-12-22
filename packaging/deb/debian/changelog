@@ -1,3 +1,12 @@
+zash (0.8.4-1) unstable; urgency=medium
+
+  * Release 0.8.4: vectorized string scanning (z15+ vector facility on z/OS,
+    SSE4.2/AVX2 on x86-64 builds for x86-64-v2/v3), HEAPPOOLS64(ON) built in
+    on z/OS for 5-14% less CPU in interpreter-bound scripts, and
+    make zos-dasm for an ASMDASM disassembly of the shell.
+
+ -- Sean Kurtz <seankurtz75@gmail.com>  Tue, 22 Dec 2026 15:00:00 -0600
+
 zash (0.8.3-1) unstable; urgency=medium
 
   * Release 0.8.3: zashcheck reports z/OS pipe tag pitfalls (ZSC154-ZSC156),
