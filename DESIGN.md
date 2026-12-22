@@ -1340,16 +1340,6 @@ what was turned down is under
    z/OS programs can open `/dev/fd/N` on an inherited pipe. Then measure
    it against `$( )` and a temporary file, and against bash, and drop it
    if it does not win.
-4. **Known bug: Zowe CLI loses the output of a command.** With zash as the
-   login shell, `zowe zos-ssh issue command 'echo hello'` prints only
-   `ESC[?2004`; the exit status is right. Zowe types the command into an
-   interactive shell and looks for a marker at the start of a line. The
-   line editor turns bracketed paste off (`raw_off()` in
-   `src/edit_builtin.c`) after the newline that ends the input, so the
-   marker comes after `ESC[?2004l` and is not found. With `TERM=dumb`,
-   where there is no line editing, it is. To try first: send the sequence
-   before that newline. Until then use `--exec`, which needs no terminal
-   (Zowe CLI 8.43, 2026-12-20).
 
 [docs/mvs-redirection.md](docs/mvs-redirection.md) lists what data set
 redirection does not do yet.
