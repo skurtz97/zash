@@ -15,6 +15,7 @@
 #include "parser.h"
 #include "sys.h"
 #include "var.h"
+#include "vector.h"
 
 /**
  * @brief Size of the read buffer of a file or terminal input.
@@ -260,10 +261,11 @@ int input_fill(void) {
         /* NUL bytes in a script are dropped, as dash and FreeBSD sh drop
          * them: no word can hold one.  Not from a seekable stdin, whose
          * read-ahead input_sync() measures in bytes read. */
-        char *nul = in->seekable ? nullptr : memchr(in->buf, '\0', (size_t)n);
+        const char *nul =
+            in->seekable ? nullptr : simd_memchr(in->buf, '\0', (size_t)n);
         if (!nul)
             break;
-        char *w = nul;
+        char *w = in->buf + (size_t)(nul - in->buf);
         for (const char *r = nul; r < in->buf + n; r++) {
             if (*r)
                 *w++ = *r;

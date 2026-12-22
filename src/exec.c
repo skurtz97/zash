@@ -28,6 +28,7 @@
 #include "interact.h"
 #include "parser.h"
 #include "sys.h"
+#include "vector.h"
 
 /* POSIX may leave PIPE_BUF undefined when the limit varies by file (z/OS
    does); _POSIX_PIPE_BUF is the guaranteed minimum. */
@@ -266,7 +267,7 @@ static bool jobname_char(char c) {
 static bool env_has(char **envp, const char *name) {
     size_t n = strlen(name);
     for (; *envp; envp++) {
-        if (!strncmp(*envp, name, n))
+        if (!simd_strncmp(*envp, name, n))
             return true;
     }
     return false;
@@ -303,7 +304,7 @@ static char **zos_environ(char **envp, const char *name, bool foreground) {
     char *add[2];
     int nadd = 0;
     if (opt.jobnames && !env_has(envp, "_BPX_JOBNAME=")) {
-        const char *base = strrchr(name, '/');
+        const char *base = simd_strrchr(name, '/');
         base = base ? base + 1 : name;
         char *text = arena_alloc(&scratch, sizeof "_BPX_JOBNAME=" + 8);
         memcpy(text, "_BPX_JOBNAME=", sizeof "_BPX_JOBNAME=" - 1);
@@ -366,7 +367,7 @@ char *path_search(const char *name, const char *path, bool executable) {
     bool denied = false;
     size_t nlen = strlen(name);
     for (const char *p = path;;) {
-        const char *colon = strchr(p, ':');
+        const char *colon = simd_strchr(p, ':');
         size_t dlen = colon ? (size_t)(colon - p) : strlen(p);
         char *full = arena_alloc(&scratch, dlen + nlen + 2);
         if (dlen) {
@@ -408,7 +409,7 @@ static const char *path_override;
  */
 UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags) {
     *ci = (cmdinfo){.kind = C_NOTFOUND};
-    if (strchr(name, '/')) {
+    if (simd_strchr(name, '/')) {
         ci->kind = C_EXTERNAL;
         ci->path = name;
         return;
@@ -685,7 +686,7 @@ static pid_t fork_shell(void) {
  * @param len  How many.
  */
 static bool is_binary(const char *data, size_t len) {
-    const char *nul = memchr(data, '\0', len);
+    const char *nul = simd_memchr(data, '\0', len);
     if (!nul)
         return false;
     bool letter = false;
@@ -728,10 +729,10 @@ static char **script_argv(const char *path, char **argv) {
     int k = 0;
     if (head[0] == '#' && head[1] == '!') {
         char *p = head + 2;
-        p[strcspn(p, "\n")] = '\0';
+        p[simd_strcspn(p, "\n")] = '\0';
         p += strspn(p, " \t");
         char *interp = p;
-        p += strcspn(p, " \t");
+        p += simd_strcspn(p, " \t");
         if (*p) {
             *p++ = '\0';
             p += strspn(p, " \t");
@@ -768,14 +769,14 @@ static int exec_error(const char *name, int errnum) {
 
 /** @brief An environment with `text` (`NAME=value`) in place of any NAME. */
 static char **env_put(char **envp, const char *text) {
-    size_t nlen = (size_t)(strchr(text, '=') - text) + 1;
+    size_t nlen = (size_t)(simd_strchr(text, '=') - text) + 1;
     size_t n = 0;
     while (envp[n])
         n++;
     char **env = arena_alloc(&scratch, (n + 2) * sizeof *env);
     size_t k = 0;
     for (size_t i = 0; i < n; i++) {
-        if (strncmp(envp[i], text, nlen) != 0)
+        if (simd_strncmp(envp[i], text, nlen) != 0)
             env[k++] = envp[i];
     }
     size_t len = strlen(text) + 1;
@@ -842,7 +843,7 @@ static const char *exec_lookup(char **argv) {
     find_command(argv[0], &ci, FC_NOFUNC);
     if (ci.kind == C_EXTERNAL)
         return ci.path;
-    if (strchr(argv[0], '/'))
+    if (simd_strchr(argv[0], '/'))
         return nullptr;
     const char *search = var_get("PATH");
     return path_search(argv[0], search ? search : default_path, true);
@@ -974,7 +975,7 @@ static const char *xtrace_prefix(void) {
     const char *ps4 = var_get("PS4");
     if (!ps4)
         return "+ ";
-    if (!strpbrk(ps4, "$`\\"))
+    if (!simd_strpbrk(ps4, "$`\\"))
         return ps4;
     bool saved = opt.xtrace;
     opt.xtrace = false;
@@ -1087,7 +1088,7 @@ static bool guarded_prep(node *n, simple_cmd *sc) {
  * @brief Perform one expanded `name=value` assignment.
  */
 static void assign_text(const char *text, unsigned flags) {
-    size_t nlen = (size_t)(strchr(text, '=') - text);
+    size_t nlen = (size_t)(simd_strchr(text, '=') - text);
     var_set_n(text, nlen, text + nlen + 1, flags);
 }
 
@@ -1115,7 +1116,7 @@ static void assign_all(const simple_cmd *sc, int flags) {
 static void assign_temp(const simple_cmd *sc) {
     for (int i = 0; i < sc->nassign; i++) {
         const char *text = sc->atext[i];
-        size_t nlen = (size_t)(strchr(text, '=') - text);
+        size_t nlen = (size_t)(simd_strchr(text, '=') - text);
         var_save(var_find(text, nlen, true), var_scope);
         var_set_n(text, nlen, text + nlen + 1, V_EXPORT);
     }
@@ -1148,7 +1149,7 @@ static bool tag_prefix_begin(const simple_cmd *sc, tag_mode saved[3]) {
             continue;
         for (int k = 0; k < 3; k++) {
             size_t n = strlen(name[k]);
-            if (!strncmp(a, name[k], n)) {
+            if (!simd_strncmp(a, name[k], n)) {
                 tag_redir[k] = tag_value(a + n);
                 any = true;
             }
@@ -1744,7 +1745,7 @@ static int run_assignments(simple_cmd *sc) {
 static bool prefix_readonly(const simple_cmd *sc) {
     for (int i = 0; i < sc->nassign; i++) {
         const char *text = sc->atext[i];
-        size_t nlen = (size_t)(strchr(text, '=') - text);
+        size_t nlen = (size_t)(simd_strchr(text, '=') - text);
         const var *v = var_find(text, nlen, false);
         if (v && (v->flags & V_READONLY)) {
             sh_warn("%.*s: is read only", (int)nlen, text);
@@ -2729,9 +2730,9 @@ UNITY_STATIC char *cmdsub_run(node *n, size_t *lenp) {
      * A NUL cannot live in a shell string.  Drop it, as ash and dash do,
      * instead of cutting the output short at the first one.
      */
-    char *nul = sb.len ? memchr(sb.s, '\0', sb.len) : nullptr;
+    const char *nul = sb.len ? simd_memchr(sb.s, '\0', sb.len) : nullptr;
     if (nul) {
-        char *to = nul;
+        char *to = sb.s + (size_t)(nul - sb.s);
         for (const char *from = nul; from < sb.s + sb.len; from++)
             if (*from)
                 *to++ = *from;

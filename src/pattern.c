@@ -15,7 +15,7 @@
 #include <sys/stat.h>
 
 #include "expand.h"
-#include "zvec.h"
+#include "vector.h"
 
 /** @brief Is `c` within the range `lo`-`hi` of a bracket expression? */
 static bool in_range(unsigned char lo, unsigned char hi, unsigned char c) {
@@ -558,7 +558,7 @@ typedef struct globber {
  */
 static bool has_meta(const char *s, size_t n) {
     for (size_t i = 0; i < n;) {
-        i += zvec_find_any8(s + i, n - i, '\\', '*', '?', '[', '+', '@', '!',
+        i += simd_find_any8(s + i, n - i, '\\', '*', '?', '[', '+', '@', '!',
                             '!');
         if (i >= n)
             return false;

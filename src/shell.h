@@ -16,9 +16,11 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/types.h>
 
 #include "linkage.h"
+#include "vector.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 /**

@@ -16,6 +16,7 @@
 #include "expand.h"
 #include "parser.h"
 #include "sys.h"
+#include "vector.h"
 
 /**
  * @brief Number of hash buckets for variables.
@@ -537,18 +538,18 @@ UNITY_STATIC char **var_environ_with(char **extra, int nextra) {
     char **env = arena_alloc(&scratch, (n + (size_t)nextra + 1) * sizeof *env);
     size_t k = 0;
     for (int i = 0; i < nextra; i++) {
-        size_t nlen = (size_t)(strchr(extra[i], '=') - extra[i]) + 1;
+        size_t nlen = (size_t)(simd_strchr(extra[i], '=') - extra[i]) + 1;
         bool shadowed = false;
         for (int j = i + 1; j < nextra && !shadowed; j++)
-            shadowed = strncmp(extra[i], extra[j], nlen) == 0;
+            shadowed = simd_strncmp(extra[i], extra[j], nlen) == 0;
         if (!shadowed)
             env[k++] = extra[i];
     }
     for (size_t i = 0; i < n; i++) {
-        size_t nlen = (size_t)(strchr(base[i], '=') - base[i]) + 1;
+        size_t nlen = (size_t)(simd_strchr(base[i], '=') - base[i]) + 1;
         bool shadowed = false;
         for (int j = 0; j < nextra && !shadowed; j++)
-            shadowed = !strncmp(base[i], extra[j], nlen);
+            shadowed = !simd_strncmp(base[i], extra[j], nlen);
         if (!shadowed)
             env[k++] = base[i];
     }
@@ -791,7 +792,7 @@ ZOS_INFO(ZOS_GETTER)
  * @brief Give a variable a default value unless the environment supplied one.
  */
 static void set_default(char *text) {
-    size_t nlen = (size_t)(strchr(text, '=') - text);
+    size_t nlen = (size_t)(simd_strchr(text, '=') - text);
     if (!var_find(text, nlen, false))
         var_link(text, nlen, V_NOFREE);
 }

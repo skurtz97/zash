@@ -22,7 +22,7 @@
 #include "shell.h"
 #include "sys.h"
 #include "var.h"
-#include "zvec.h"
+#include "vector.h"
 
 /**
  * @brief What an expansion is producing.
@@ -83,7 +83,7 @@ static void glob_add(void *ctx, const char *path) {
 }
 
 /* The characters special in a pattern, so that a quoted one must be
- * escaped: thirteen, padded to the 16 bytes zvec_find_set16() compares.
+ * escaped: thirteen, padded to the 16 bytes simd_find_set16() compares.
  * is_pattern_char() and emit_quoted()'s scan both read this one table. */
 static const unsigned char pattern_chars[16] = {
     '*', '?', '[', ']', '\\', '!', '^', '-',
@@ -326,7 +326,7 @@ static void put_field_bytes(expansion *x, const char *s, size_t n,
     x->mask.len += n;
     x->have = true;
     x->sep = SEP_NONE;
-    if (unquoted && !x->glob && zvec_has_any4(s, n, '*', '?', '[', '('))
+    if (unquoted && !x->glob && simd_has_any4(s, n, '*', '?', '[', '('))
         x->glob = true;
 }
 
@@ -346,7 +346,7 @@ static void emit_quoted(expansion *x, const char *s, size_t n) {
         break;
     case X_PATTERN:
         for (size_t i = 0; i < n;) {
-            size_t span = zvec_find_set16(s + i, n - i, pattern_chars);
+            size_t span = simd_find_set16(s + i, n - i, pattern_chars);
             if (span > 0) {
                 sb_put(&x->text, s + i, span);
                 i += span;
@@ -379,7 +379,7 @@ static void emit_split(expansion *x, const char *s, size_t n) {
             size_t j;
             if (ifs_default) {
                 j = i + 1 +
-                    zvec_find_any4(s + i + 1, n - (i + 1), ' ', '\t', '\n',
+                    simd_find_any4(s + i + 1, n - (i + 1), ' ', '\t', '\n',
                                    '\n');
             } else {
                 j = i + 1;
@@ -657,14 +657,8 @@ static const char *param_value(const param *pm, char *buf, size_t size) {
 static size_t find_first(const char *s, size_t n, const char *lit, size_t ll) {
     if (!ll)
         return 0;
-    for (const char *q = s; ll <= (size_t)(s + n - q); q++) {
-        q = memchr(q, lit[0], (size_t)(s + n - q) - ll + 1);
-        if (!q)
-            break;
-        if (!memcmp(q, lit, ll))
-            return (size_t)(q - s);
-    }
-    return n + 1;
+    const char *q = simd_memmem(s, n, lit, ll);
+    return q ? (size_t)(q - s) : n + 1;
 }
 
 /**
@@ -712,7 +706,7 @@ static const char *trim_literal(const char *val, size_t n, const char *pat,
         return val;
     const char *lit = star_first ? pat + 1 : pat;
     size_t ll = pl - 1;
-    if (zvec_find_any8(lit, ll, '*', '?', '[', '\\', '(', '(', '(', '(') < ll)
+    if (simd_find_any8(lit, ll, '*', '?', '[', '\\', '(', '(', '(', '(') < ll)
         return val;
     *done = true;
     *lenp = n;
@@ -1149,7 +1143,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
     if (!pl && (t->op == PS_REPL || t->op == PS_REPLALL))
         return val;
     bool lit =
-        zvec_find_any8(pat, pl, '*', '?', '[', '\\', '(', '(', '(', '(') == pl;
+        simd_find_any8(pat, pl, '*', '?', '[', '\\', '(', '(', '(', '(') == pl;
     strbuf sb;
     sb_init(&sb, &scratch);
     if (t->op == PS_REPLL) {
@@ -1197,7 +1191,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
                 m = pl;
             } else {
                 if (lead) {
-                    const char *q = memchr(val + i, pat[0], n - i);
+                    const char *q = simd_memchr(val + i, pat[0], n - i);
                     if (!q)
                         break;
                     i = (size_t)(q - val);
