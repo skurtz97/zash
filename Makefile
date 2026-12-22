@@ -56,6 +56,7 @@
 #   make zos-attach       z/OS: dbx -a $(PID)
 #   make zos-dump         z/OS: read an SVC or SYSMDUMP dump (DUMP=file)
 #   make zos-amblist      z/OS: map the program object's CSECTs with AMBLIST
+#   make zos-dasm         z/OS: disassemble ./zash with ASMDASM, build/dasm/
 #   make dump             z/OS: assembly evidence + save-chain/SAVSTACK checks
 #   make listing          z/OS: the release build's assembly as HLASM, zash.lst
 #   make zos-thunkcheck   z/OS: dbx proof of the SAVSTACK/save-chain contract
@@ -340,6 +341,15 @@ zos-amblist: zos src/zos_os31.o
 	mkdir -p build
 	echo ' $(AMBLIST_STMT)' | amblist ./zash > build/zash.amblist
 	echo ' LISTOBJ' | amblist src/zos_os31.o > build/zos_os31.amblist
+
+# Disassemble what the binder made of the shell, the C code and the ZASHOS31
+# thunk, with the HLASM Toolkit's ASMDASM run through ZOAU's mvscmd: the
+# object code as it ships, where `make listing` is the compiler's assembly.
+# The program object goes through a PDSE made for the run and deleted after
+# it.  ASMDASM_STEPLIB names the Toolkit's library if not ASM.SASMMOD2.
+DASMDIR = build/dasm
+zos-dasm: zos
+	@$(SCRIPTSH) tools/dasm.sh ./zash $(DASMDIR)
 
 # The release build's assembly, the whole shell in one file, zash.lst: HLASM
 # with the C line above the instructions made from it, an index of the
@@ -1061,6 +1071,6 @@ clean:
         fuzz prove zos-lint mvs-paths-linux-asan all check conform asan valgrind bench compdb ninja format format-check tidy \
         doc docs spec man other-docs coverage install dist rpm deb clean \
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-stackcheck zos-leakcheck zos-storage zos-debug \
-        zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
+        zos-dbx zos-attach zos-dump zos-amblist zos-dasm dump listing zos-thunkcheck \
         world \
         zos-dump-live
