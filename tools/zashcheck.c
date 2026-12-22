@@ -27,6 +27,7 @@
 #include "sys.h"
 #include "var.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -256,8 +257,19 @@ static bool status_checked;
 static const char *for_vars[FOR_VAR_MAX];
 static size_t nfor_vars;
 
+/**
+ * @brief What the script has done so far to the tags zash puts on its pipes
+ *        (docs/tagging.md, P1 to P3; sys_zos.c, pipe_tag()).
+ */
+typedef struct pipe_tagging {
+    bool notag; /**< `set +o pipetag`: pipes untagged and unconverted */
+    bool bin;   /**< `_TAG_REDIR_OUT=BIN` in the shell: deferred binary tag */
+} pipe_tagging;
+static pipe_tagging tagging;
+
 static void walk(const node *n);
 static void walk_parts(const wpart *p, int line, bool glob);
+static void lint_cmdsub_tags(const node *n, int line);
 
 /**
  * @brief Report what an arithmetic expression uses that the targets lack.
@@ -335,11 +347,15 @@ static void walk_parts(const wpart *p, int line, bool glob) {
             walk_parts(pm->arg2, line, false);
             break;
         }
-        case P_CMDSUB:
+        case P_CMDSUB: {
+            lint_cmdsub_tags(p->u.cmd, line);
+            pipe_tagging saved = tagging;
             subshell_depth++;
             walk(p->u.cmd);
             subshell_depth--;
+            tagging = saved;
             break;
+        }
         case P_ARITH:
             walk_arith(p->u.arith, line);
             break;
@@ -896,8 +912,7 @@ static void lint_test(const char *name, const word *args, int line) {
                        "ZSC122: avoid deprecated -a/-o in [ ... ]; use "
                        "[ ... ] && [ ... ] or ||");
         }
-        bool is_str_cmp =
-            streq(op, "=") || streq(op, "==") || streq(op, "!=");
+        bool is_str_cmp = streq(op, "=") || streq(op, "==") || streq(op, "!=");
         bool is_num_cmp = is_numeric_test_op(op);
         if (prev && a->next && (is_str_cmp || is_num_cmp)) {
             const word *rhs = a->next;
@@ -959,6 +974,205 @@ static void lint_rm(const word *args, int line) {
             report(line, LACKS_LINT,
                    "ZSC135: use \"${var:?}/...\" with rm -rf to avoid "
                    "deleting / if var is empty");
+    }
+}
+
+/* ---- pipe tags (z/OS) ------------------------------------------------ */
+
+/** @brief zash's builtins (src/builtin.c), the z/OS ones included. */
+static const char *const zash_builtins[] = {
+    ".",       ":",         "[",        "alias",    "alloc",   "autoload",
+    "bg",      "bind",      "break",    "builtin",  "cd",      "chdir",
+    "command", "complete",  "continue", "dirs",     "echo",    "eval",
+    "exec",    "exit",      "export",   "false",    "fc",      "fg",
+    "free",    "functions", "getopts",  "hash",     "integer", "jobs",
+    "kill",    "let",       "local",    "popd",     "print",   "printf",
+    "pushd",   "pwd",       "read",     "readonly", "return",  "set",
+    "setvar",  "shift",     "steplib",  "tag",      "test",    "times",
+    "trap",    "true",      "type",     "typeset",  "ulimit",  "umask",
+    "unalias", "unset",     "wait",     "whence",   "withdd",
+};
+
+/** @brief Builtins whose output is text zash writes, in ISO8859-1. */
+static const char *const text_writers[] = {
+    "echo", "print", "printf", "pwd", "type", "whence",
+};
+
+/** @brief Is @p v `BIN` in either case, as tag_value() reads it? */
+static bool is_bin_value(const char *v) {
+    for (size_t i = 0; i < 3; i++) {
+        if (!v[i] || tolower((unsigned char)v[i]) != "bin"[i])
+            return false;
+    }
+    return !v[3];
+}
+
+/**
+ * @brief Does @p w assign `_TAG_REDIR_OUT`?
+ * @param w   The word.
+ * @param bin Set to whether the value is a literal `BIN`.
+ */
+static bool assigns_tag_out(const word *w, bool *bin) {
+    static const char name[] = "_TAG_REDIR_OUT=";
+    static constexpr size_t name_len = sizeof name - 1;
+    char buf[64];
+    const char *t = word_text(w, buf, sizeof buf);
+    const wpart *p = w ? w->parts : nullptr;
+    if (t ? !STR_PREFIX(t, "_TAG_REDIR_OUT=")
+          : !p || p->kind != P_LIT || p->u.lit.len < name_len ||
+                memcmp(p->u.lit.s, name, name_len) != 0)
+        return false;
+    *bin = t && is_bin_value(t + name_len);
+    return true;
+}
+
+/** @brief Does a list of redirections move descriptor @p fd? */
+static bool redirects_fd(const redir *r, int fd) {
+    for (; r; r = r->next) {
+        if (r->fd == fd)
+            return true;
+    }
+    return false;
+}
+
+/** @brief Who is at one end of a pipe, as far as the text shows. */
+typedef enum pipe_end : uint8_t {
+    END_UNKNOWN,
+    END_SHELL,    /**< zash reads or writes the text itself */
+    END_EXTERNAL, /**< a program, which may be EBCDIC */
+} pipe_end;
+
+/**
+ * @brief Who writes into (or reads from) a pipe at this pipeline stage.
+ *
+ * Only what is certain counts as the shell: a text-writing builtin, `read`,
+ * or a `while read` loop, with that end not redirected.  A function or a
+ * compound command may run either, and is unknown.
+ *
+ * @param n      The stage.
+ * @param writer The stage writes into the pipe (else it reads from it).
+ */
+static pipe_end stage_end(const node *n, bool writer) {
+    int fd = writer ? 1 : 0;
+    if (!n || redirects_fd(n->redirs, fd))
+        return END_UNKNOWN;
+    if (n->kind == N_WHILE || n->kind == N_UNTIL)
+        return !writer && cond_uses_read(n->u.loop.cond) ? END_SHELL
+                                                         : END_UNKNOWN;
+    if (n->kind != N_SIMPLE)
+        return END_UNKNOWN;
+    char buf[64];
+    const char *name = word_text(n->u.simple.args, buf, sizeof buf);
+    if (!name || is_func(name, n->lineno))
+        return END_UNKNOWN;
+    if (!in_list(zash_builtins, ARRAY_LEN(zash_builtins), name))
+        return END_EXTERNAL;
+    bool shell = writer ? in_list(text_writers, ARRAY_LEN(text_writers), name)
+                        : streq(name, "read");
+    return shell ? END_SHELL : END_UNKNOWN;
+}
+
+/** @brief Why pipes are not converted at this point, or nullptr. */
+static const char *untagged_pipes(void) {
+    if (tagging.bin)
+        return "ZSC156: with _TAG_REDIR_OUT=BIN set this pipe is not "
+               "converted; text between the shell and a z/OS (EBCDIC) "
+               "program is garbled";
+    if (tagging.notag)
+        return "ZSC155: after set +o pipetag this pipe is not converted; "
+               "text between the shell and a z/OS (EBCDIC) program is garbled";
+    return nullptr;
+}
+
+/**
+ * @brief Report a pipeline whose text depends on how its pipes are tagged
+ *        (ZSC154/155/156).
+ *
+ * A `_TAG_REDIR_OUT=BIN` prefix on a stage does not keep binary data
+ * intact between programs of the two character sets (docs/tagging.md,
+ * "Limits").  With pipe tagging off or replaced by a binary tag, nothing
+ * converts the text that crosses between the shell and a program.
+ */
+static void lint_pipe_tags(const node *n) {
+    int nc = n->u.pipe.n;
+    for (int i = 0; i + 1 < nc; i++) {
+        const node *st = n->u.pipe.cmds[i];
+        if (st->kind != N_SIMPLE || !st->u.simple.args ||
+            redirects_fd(st->redirs, 1))
+            continue;
+        bool bin = false;
+        for (const word *a = st->u.simple.assigns; a; a = a->next) {
+            if (assigns_tag_out(a, &bin) && bin) {
+                report(st->lineno, LACKS_LINT,
+                       "ZSC154: _TAG_REDIR_OUT=BIN does not keep binary data "
+                       "intact through a pipe between z/OS and ASCII "
+                       "programs; keep both ends in one character set");
+                break;
+            }
+        }
+    }
+    const char *why = untagged_pipes();
+    for (int i = 0; why && i + 1 < nc; i++) {
+        pipe_end w = stage_end(n->u.pipe.cmds[i], true);
+        pipe_end r = stage_end(n->u.pipe.cmds[i + 1], false);
+        if ((w == END_SHELL && r == END_EXTERNAL) ||
+            (w == END_EXTERNAL && r == END_SHELL)) {
+            report(n->u.pipe.cmds[i]->lineno, LACKS_LINT, why);
+            break;
+        }
+    }
+}
+
+/** @brief Report `$(program)` read through a pipe that is not converted. */
+static void lint_cmdsub_tags(const node *n, int line) {
+    const char *why = untagged_pipes();
+    if (!why || !n)
+        return;
+    if (n->kind == N_PIPE)
+        n = n->u.pipe.cmds[n->u.pipe.n - 1];
+    if (stage_end(n, true) == END_EXTERNAL)
+        report(line, LACKS_LINT, why);
+}
+
+/**
+ * @brief Follow what a simple command does to pipe tagging:
+ *        `set +o pipetag`, `set -o pipetag`, and `_TAG_REDIR_OUT` set
+ *        or unset in the shell (not as a prefix, which lasts for its
+ *        command).
+ */
+static void track_pipe_tags(const node *n, const char *name, const word *args) {
+    char buf[64];
+    bool bin = false;
+    if (!name) {
+        for (const word *a = n->u.simple.assigns; a; a = a->next) {
+            if (assigns_tag_out(a, &bin))
+                tagging.bin = bin;
+        }
+    } else if (streq(name, "export") || streq(name, "readonly") ||
+               streq(name, "typeset") || streq(name, "local")) {
+        for (const word *a = args; a; a = a->next) {
+            if (assigns_tag_out(a, &bin))
+                tagging.bin = bin;
+        }
+    } else if (streq(name, "unset")) {
+        for (const word *a = args; a; a = a->next) {
+            const char *s = word_text(a, buf, sizeof buf);
+            if (s && streq(s, "_TAG_REDIR_OUT"))
+                tagging.bin = false;
+        }
+    } else if (streq(name, "set")) {
+        for (const word *w = args; w; w = w->next) {
+            const char *a = word_text(w, buf, sizeof buf);
+            if (!a || (a[0] != '-' && a[0] != '+') || streq(a, "--"))
+                break;
+            if (!strchr(a, 'o') || !w->next)
+                continue;
+            bool off = a[0] == '+';
+            w = w->next;
+            const char *o = word_text(w, buf, sizeof buf);
+            if (o && streq(o, "pipetag"))
+                tagging.notag = off;
+        }
     }
 }
 
@@ -1031,6 +1245,7 @@ static void lint_simple(const node *n, const char *name, const word *args,
         }
     }
 
+    track_pipe_tags(n, name, args);
     if (!name)
         return;
 
@@ -1186,8 +1401,8 @@ static void lint_simple(const node *n, const char *name, const word *args,
         for (const word *a = args; a && a->next; a = a->next) {
             const char *s = word_text(a, fbuf, sizeof fbuf);
             if (s &&
-                (streq(s, "-name") || streq(s, "-iname") ||
-                 streq(s, "-path") || streq(s, "-wholename")) &&
+                (streq(s, "-name") || streq(s, "-iname") || streq(s, "-path") ||
+                 streq(s, "-wholename")) &&
                 has_unquoted_glob(a->next)) {
                 report(line, LACKS_LINT,
                        "ZSC147: quote the pattern after find -name/-path so "
@@ -1204,8 +1419,7 @@ static void lint_simple(const node *n, const char *name, const word *args,
             const char *s = word_text(a, sbuf, sizeof sbuf);
             if (!s || s[0] != '-' || streq(s, "--"))
                 break;
-            if (STR_PREFIX(s, "-i") ||
-                streq(s, "--in-place")) {
+            if (STR_PREFIX(s, "-i") || streq(s, "--in-place")) {
                 report(line, LACKS_LINT,
                        "ZSC150: sed -i is non-POSIX and unavailable on z/OS "
                        "(write to a temp file and mv)");
@@ -1435,7 +1649,7 @@ static void walk(const node *n) {
     case N_SIMPLE:
         walk_simple(n);
         break;
-    case N_PIPE:
+    case N_PIPE: {
         if (n->u.pipe.n >= 2 && is_useless_cat(n->u.pipe.cmds[0]))
             report(n->u.pipe.cmds[0]->lineno, LACKS_LINT,
                    "ZSC111: useless use of cat in pipeline; redirect input or "
@@ -1471,11 +1685,15 @@ static void walk(const node *n) {
                 }
             }
         }
+        lint_pipe_tags(n);
+        pipe_tagging saved = tagging;
         subshell_depth++;
         for (int i = 0; i < n->u.pipe.n; i++)
             walk(n->u.pipe.cmds[i]);
         subshell_depth--;
+        tagging = saved;
         break;
+    }
     case N_AND:
     case N_OR: {
         if (n->kind == N_OR && n->u.bin.left && n->u.bin.left->kind == N_AND) {
@@ -1508,11 +1726,14 @@ static void walk(const node *n) {
         break;
     }
     case N_BG:
-    case N_SUBSHELL:
+    case N_SUBSHELL: {
+        pipe_tagging saved = tagging;
         subshell_depth++;
         walk(n->u.body);
         subshell_depth--;
+        tagging = saved;
         break;
+    }
     case N_GROUP:
         walk(n->u.body);
         break;
@@ -1609,13 +1830,16 @@ static void walk(const node *n) {
         }
         break;
     }
-    case N_FUNC:
+    case N_FUNC: {
         if (n->u.func.ksh)
             report(line, LACKS_POSIX, "function name { } definition");
+        pipe_tagging saved = tagging;
         walk_func_depth++;
         walk(n->u.func.body);
         walk_func_depth--;
+        tagging = saved;
         break;
+    }
     case N_ARITH:
         report(line, LACKS_BOTH, "(( )) arithmetic command");
         walk_arith(n->u.arith->u.arith, line);
@@ -1659,6 +1883,7 @@ static void walk(const node *n) {
     walk_read_depth = 0;
     status_checked = false;
     nfor_vars = 0;
+    tagging = (pipe_tagging){};
     arena *pa = arena_new();
     volatile int status = 0;
 

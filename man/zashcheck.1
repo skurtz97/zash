@@ -1,6 +1,6 @@
 .\" SPDX-License-Identifier: MIT
 .\" SPDX-FileCopyrightText: 2026 Sean Kurtz
-.Dd December 4, 2026
+.Dd December 21, 2026
 .Dt ZASHCHECK 1
 .Os
 .Sh NAME
@@ -56,8 +56,8 @@ The options are:
 .It Fl h , Fl -help
 Print the usage summary and exit.
 .It Fl W , Fl -lint
-Enable 53 ShellCheck-style bug and z/OS pitfall checks
-.Pq Cm ZSC101 Ns \[en] Ns Cm ZSC153
+Enable 56 ShellCheck-style bug and z/OS pitfall checks
+.Pq Cm ZSC101 Ns \[en] Ns Cm ZSC156
 in addition to the selected portability target, covering:
 .Bl -bullet -compact
 .It
@@ -181,6 +181,30 @@ plus ZOAU and
 .Ev STEPLIB
 pitfalls
 .Pq Cm ZSC151 Ns \[en] Ns Cm ZSC153 .
+.It
+z/OS pipe tags: a
+.Ev _TAG_REDIR_OUT Ns = Ns Cm BIN
+prefix on a pipeline stage, which does not keep binary data intact
+between a z/OS and an ASCII program
+.Pq Cm ZSC154 ;
+and, after
+.Ic set Cm +o pipetag
+.Pq Cm ZSC155
+or with
+.Ev _TAG_REDIR_OUT Ns = Ns Cm BIN
+set in the shell
+.Pq Cm ZSC156 ,
+a pipe or
+.Ql $(...)
+between the shell and an external command, which is then not converted:
+text from a z/OS (EBCDIC) program reaches the shell unconverted, and the
+shell's text reaches the program unconverted.
+The shell's end is a text-writing builtin
+.Pq Ic echo , print , printf , pwd , type , whence ,
+.Ic read
+or a
+.Ic while read
+loop; a function, a compound command or a redirected end is not counted.
 .El
 .It Fl t Cm posix | ibm | all | lint
 Report only what that target lacks, or
