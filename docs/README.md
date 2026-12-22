@@ -15,7 +15,6 @@ and on what date, so a later reader can tell whether it still holds.
 | [zos-workflow.md](zos-workflow.md) | Working on a z/OS system from Linux: Zowe, ssh, ISPF, TSO |
 | [review-2026-11-27.md](review-2026-11-27.md) | Code review of 2026-11-27 |
 | `zash-spec.*`, `spec-pdf.sh` | The specification and its generator |
-| `celq-lpa.jcl`, `celq-lpa.rexx` | Putting the 64-bit C run-time in the LPA |
 
 ## docs/ or notes/
 

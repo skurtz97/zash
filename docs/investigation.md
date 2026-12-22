@@ -214,8 +214,8 @@ lists with `LPA=01` (so `LPALST01`, which names `CEE.SCEELPA`) and
 `MLPA=01` (so `IEALPA01`), and picks the PROGxx members with
 `PROG=(A0,E0,L0,LE,ZW)`.
 
-For re-applying it to the running system, `notes/celq-lpa.rexx` issues
-the one `SETPROG` through SDSF's `ISFSLASH`, and `notes/celq-lpa.jcl`
+For re-applying it to the running system, `rexx/celq-lpa.rexx` issues
+the one `SETPROG` through SDSF's `ISFSLASH`, and `jcl/celq-lpa.jcl`
 runs that exec in batch; from a z/OS shell the same command goes through
 `opercmd`. A `COMMNDxx` member that issues the same `SETPROG` at IPL
 would work too, but the PROGxx statement is processing that the IPL is
