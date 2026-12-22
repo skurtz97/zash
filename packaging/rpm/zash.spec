@@ -5,7 +5,7 @@
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
 # standard prefix) and preserves USS file tags set by `make install`.
 
-%{!?zash_version:%global zash_version 0.8.3}
+%{!?zash_version:%global zash_version 0.8.4}
 %{!?zash_release:%global zash_release 1}
 
 %ifos os390
@@ -115,6 +115,11 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Tue Dec 22 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.4-1
+- Release 0.8.4: vectorized string scanning (z15+ vector facility on z/OS,
+  SSE4.2/AVX2 on x86-64 builds for x86-64-v2/v3), HEAPPOOLS64(ON) built in
+  on z/OS for 5-14% less CPU in interpreter-bound scripts, and
+  make zos-dasm for an ASMDASM disassembly of the shell
 * Mon Dec 21 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.3-1
 - Release 0.8.3: zashcheck reports z/OS pipe tag pitfalls (ZSC154-ZSC156),
   zashfmt keeps multi-line quoted strings in $( ) as written, set -o gmacs
