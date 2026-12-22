@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    if command -v add-shell >/dev/null 2>&1; then
+        add-shell /usr/bin/zash
+    elif [ -f /etc/shells ]; then
+        grep -qxF /usr/bin/zash /etc/shells || echo /usr/bin/zash >>/etc/shells
+    fi
+fi
+
+#DEBHELPER#

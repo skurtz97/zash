@@ -1037,6 +1037,9 @@ dist:
 rpm:
 	sh packaging/rpm/build.sh
 
+deb:
+	sh packaging/deb/build.sh
+
 # Everything a build writes is under build/, docs/, cov/, tests/out/,
 # fuzz/corpus/, named zash*, or a .o/.txt in the tree root, so clean
 # deletes by those patterns instead of naming targets: a new variant or a
@@ -1050,7 +1053,7 @@ clean:
 
 .PHONY: zash-posix zashcheck-posix zashfmt-posix debug attach listings \
         fuzz prove zos-lint mvs-paths-linux-asan all check conform asan valgrind bench compdb ninja format format-check tidy \
-        doc docs spec man other-docs coverage install dist rpm clean \
+        doc docs spec man other-docs coverage install dist rpm deb clean \
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-stackcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
         world \

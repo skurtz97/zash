@@ -57,3 +57,45 @@ sudo dnf install --nogpgcheck build/rpm/RPMS/*/zash-[0-9]*.rpm
 # or:
 sudo rpm -Uvh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
 ```
+
+## Debian / Ubuntu (`.deb`)
+
+Files live under [packaging/deb/](deb/) using a standard `debian/` source
+package layout (`3.0 (quilt)`), sharing [zashrc](zashrc) and
+[skel.zashrc](skel.zashrc) with the RPM package:
+
+- `debian/` -- `control`, `rules`, `changelog`, `copyright`, `postinst`,
+  `postrm`, `docs`, and `source/format`.
+- `build.sh` -- creates `build/deb/zash_<version>.orig.tar.gz` from git and
+  runs `dpkg-buildpackage` into `build/deb/` (removed by `make clean`).
+
+The package installs `/usr/bin/zash{,check,fmt}`, manual pages under
+`/usr/share/man/man1/`, default interactive startup files at `/etc/zashrc`
+and `/etc/skel/.zashrc` (as Debian `conffiles`), and registers `/usr/bin/zash`
+in `/etc/shells` on install (removed on remove/purge).
+
+### Building locally
+
+With `dpkg-buildpackage` and `debhelper` installed (e.g.
+`sudo apt install debhelper dpkg-dev fakeroot clang make`):
+
+```sh
+make deb                               # source + binary .deb under build/deb/
+sh packaging/deb/build.sh --source     # source package only
+sh packaging/deb/build.sh --no-check   # skip test suite
+```
+
+### Building in a clean Debian container (without installing host `dpkg-dev`)
+
+```sh
+podman run --rm -v "$PWD:/src:Z" -w /src docker.io/library/debian:trixie \
+    sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev fakeroot lintian clang make git && make deb'
+```
+
+Artifacts land in `build/deb/`. Install locally with:
+
+```sh
+sudo apt install ./build/deb/zash_[0-9]*.deb
+# or:
+sudo dpkg -i build/deb/zash_[0-9]*.deb
+```

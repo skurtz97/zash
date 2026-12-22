@@ -1,0 +1,2 @@
+# Interactive shells ship a commented starter template for new user accounts.
+zash: package-contains-file-in-etc-skel [etc/skel/.zashrc]

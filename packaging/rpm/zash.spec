@@ -68,8 +68,8 @@ for p in zash zashbuiltins zashcheck zashfmt; do
 done
 %else
 mkdir -p %{buildroot}%{_sysconfdir}/skel
-install -m 0644 packaging/rpm/zashrc %{buildroot}%{_sysconfdir}/zashrc
-install -m 0644 packaging/rpm/skel.zashrc %{buildroot}%{_sysconfdir}/skel/.zashrc
+install -m 0644 packaging/zashrc %{buildroot}%{_sysconfdir}/zashrc
+install -m 0644 packaging/skel.zashrc %{buildroot}%{_sysconfdir}/skel/.zashrc
 %endif
 
 %check
