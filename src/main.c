@@ -17,6 +17,15 @@
 #include "interact.h"
 #include "parser.h"
 
+#ifdef __MVS__
+/* Language Environment's heap pools for the shell's many small, short-lived
+ * allocations.  HEAPPOOLS64 is OFF by default; ON took 5-14% off the CPU of
+ * interpreter-bound benchmarks on z16 (docs/notes/le-runopts-ab-2026-12-22.md).
+ * LE's suggested cell sizes and a larger LIBHEAP64 gained nothing more, and
+ * start-up did not change.  _CEE_RUNOPTS still overrides it (zos-heapcheck). */
+#pragma runopts(HEAPPOOLS64(ON))
+#endif
+
 #ifndef environ /* z/OS <stdlib.h> defines it as a macro */
 extern char **environ;
 #endif

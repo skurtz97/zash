@@ -241,7 +241,9 @@ address-space limit either.
 The start-up figure does not appear in `make bench`, which measures CPU
 and not wall time, but it is what a `#!` script or a `zash -c` pays.
 LE's `HEAP64`/`HEAPPOOLS64`/`STACK64` settings make no measurable
-difference to either cost, so there is nothing to tune there.
+difference to either cost. `HEAPPOOLS64(ON)` does cut the CPU of a
+script's body by 5-14% where the interpreter dominates, so `src/main.c`
+builds it in with `#pragma runopts` (OFF is LE's default).
 
 [bench/README.md](bench/README.md) has the numbers and the method;
 [docs/investigation.md](docs/investigation.md) has the probe programs

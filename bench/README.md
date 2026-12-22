@@ -287,11 +287,24 @@ the 4 ms was the child loading the runtime, and with it loaded once the
 The probes are kept in `bench/probes/`; [docs/investigation.md](../docs/investigation.md)
 has the reasoning behind them and lists what they leave open.
 
-## LE run-time options: no measurable effect
+## LE run-time options: none moves fork or start; heap pools help the body
 
 The obvious suspect for a 4 ms `fork()` and a 28 ms start is LE's own
 sizing: `HEAP64`, `HEAPPOOLS64`, `STACK64`. None of them moves the
 number.
+
+What `HEAPPOOLS64(ON)` does move is the CPU a script's body costs, which
+the table below does not measure. On cbt the effective default is
+`HEAPPOOLS64(OFF)`, so the `HEAPPOOLS64(OFF)` row below sets the default
+again; `ON` was first measured on 2026-12-22, built in with
+`#pragma runopts`. It took 5-14% off every `run.sh` row that spends its
+time in the interpreter (`strings` 0.101 to 0.087 s, `param` 0.074 to
+0.066 s, `getopts` 0.029 to 0.025 s, `realistic/settle` 0.185 to
+0.160 s); rows dominated by fork, exec, pipes or I/O did not move, nor did
+start-up. LE's suggested cell sizes and a 2M `LIBHEAP64` gained nothing
+over plain `ON`. `src/main.c` now sets `#pragma runopts(HEAPPOOLS64(ON))`;
+the full tables are in
+[docs/notes/le-runopts-ab-2026-12-22.md](../docs/notes/le-runopts-ab-2026-12-22.md).
 
 `fork` is CPU milliseconds per `fork()` + `wait()` (`fk3`, from
 `times()`); `start` is wall-clock milliseconds per start.
@@ -305,9 +318,8 @@ number.
 | `STACK64(1M,1M,64M)` | 4.2 ms | 29.7 ms |
 | all of the small ones together | — | 29.4 ms |
 
-Everything lands inside the run-to-run spread. So there is nothing to
-tune and nothing worth building into the program with a `CELQUOPT`
-module: the cost is not in the sizes LE is asked for.
+Everything lands inside the run-to-run spread: the fork and start cost
+is not in the sizes LE is asked for.
 
 `HEAP64` numbers are in megabytes and must carry an `M`
 (`HEAP64(256K,...)` is rejected). To see the effective options and the
