@@ -168,6 +168,10 @@ Formatting is strictly enforced via `.clang-format` based on LLVM style, and CI 
   * Disallow scattered individual `malloc`/`free` calls across data structures.
 * Recursive Functions: Must be bounded by an explicit stack-depth guard or runtime stack-limit check, never unconstrained.
 * Variable-Length Arrays (VLAs): Stack VLAs (`char buf[n];`) are strictly forbidden even though C23 separates variably-modified pointer types from VLAs.
+* Single-Exit Resource Cleanup (`goto cleanup;`): Mandatory for every C function that acquires resources (heap memory, file descriptors, `FILE *`, `DIR *`, spawn attributes, temporary files/directories) and has more than one exit path:
+  * Initialize every owned resource to a safe sentinel (`nullptr`, `-1`, `false`) before the first fallible operation, and initialize the return status to failure.
+  * On error or early completion, assign the return status and jump with `goto cleanup;` instead of duplicating teardown calls across `return` statements.
+  * At the `cleanup:` label, release every acquired resource in reverse order of acquisition with sentinel checks, then `return` once.
 
 ### 4.3 Parsers of Untrusted Input
 Code that decodes bytes the shell did not write itself is where memory-safety bugs come from: script text (lexer, parser, here-documents), expansion and arithmetic, patterns, `printf` formats, history and completion input, MVS names, and anything read back from z/OS (catalog and CSI records, PDS directories, the TIOT, `__amrc`). Every such parser has to have been fuzzed or reviewed before a release that changes it.
