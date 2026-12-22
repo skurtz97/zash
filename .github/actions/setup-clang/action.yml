@@ -3,12 +3,16 @@
 # the same front end the z/OS build uses.  Ubuntu 24.04 does not package
 # clang 21; it comes from apt.llvm.org, whose signing key is checked
 # against its published fingerprint before apt trusts it.  With
-# tidy: true it also installs clang-tidy-21 and exports CLANG_TIDY.
+# tidy: true it also installs clang-tidy-21 and exports CLANG_TIDY; with
+# format: true it installs clang-format-21 and exports CLANG_FORMAT.
 name: Set up Clang 21
-description: Export CC (and optionally CLANG_TIDY) as clang 21, the version IBM Open XL 2.2 is built on.
+description: Export CC (and optionally CLANG_TIDY or CLANG_FORMAT) as clang 21, the version IBM Open XL 2.2 is built on.
 inputs:
   tidy:
     description: Also install clang-tidy-21 and export CLANG_TIDY.
+    default: "false"
+  format:
+    description: Also install clang-format-21 and export CLANG_FORMAT.
     default: "false"
 runs:
   using: composite
@@ -16,6 +20,7 @@ runs:
     - shell: bash
       env:
         WANT_TIDY: ${{ inputs.tidy }}
+        WANT_FORMAT: ${{ inputs.format }}
       run: |
         set -euo pipefail
         v=21
@@ -44,10 +49,16 @@ runs:
         if [ "$WANT_TIDY" = true ]; then
           pkgs="$pkgs clang-tidy-$v"
         fi
+        if [ "$WANT_FORMAT" = true ]; then
+          pkgs="$pkgs clang-format-$v"
+        fi
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends $pkgs
         "clang-$v" --version
         echo "CC=clang-$v" >> "$GITHUB_ENV"
         if [ "$WANT_TIDY" = true ]; then
           echo "CLANG_TIDY=clang-tidy-$v" >> "$GITHUB_ENV"
+        fi
+        if [ "$WANT_FORMAT" = true ]; then
+          echo "CLANG_FORMAT=clang-format-$v" >> "$GITHUB_ENV"
         fi

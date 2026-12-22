@@ -55,4 +55,65 @@ eof-backslash=0,0
 limit-exact=read
 limit-over=2
 limit-over=refused
+--- cmdsub-quote rc=0
+if true; then
+    x=$(printf '%s' '
+    one
+        two')
+    echo "$x"
+fi
+(
+    y=$(printf '%s' "
+    three")
+    echo "$y"
+)
+echo out
+--- nested-quote rc=0
+if true; then
+    a="$(printf '%s' '
+    four')"
+    b=$(x=$(printf '%s' "
+    five"); printf '%s' "$x")
+    c="$(printf '%s' "$(printf '%s' '
+    six')")"
+    d=$(printf '%s' $'it\'s
+    seven')
+    e=`printf '%s' '
+    eight'`
+    printf '[%s]\n' "$a" "$b" "$c" "$d" "$e"
+fi
+--- cmdsub-body rc=0
+if true; then
+    x=$( # a comment's quote opens nothing
+    if true; then
+        printf '%s' '
+    nine'
+    fi
+    )
+    y="$(cat <<EOF
+    ten
+EOF
+    )"
+    echo "$x" "$y"
+fi
+--- cmdsub-parens rc=0
+if true; then
+    f=$(case a in a) echo eleven;; esac)
+    (( g = 1 << 4 ))
+    h=$(echo $(( 2 << 1 )); (echo sub); cat <<<'here')
+    echo "$f" "$g" "$h"
+fi
+--- string-blanks rc=0
+if true; then
+    echo "ten  
+    eleven"
+fi
+1
+--- splice rc=0
+if true; then
+    echo a\
+b c \
+        d
+fi
+lex-max=verbatim
 [status 0]

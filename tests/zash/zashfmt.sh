@@ -122,3 +122,114 @@ case $(cat fmt16.err) in
 *) echo "limit-over=read: $(cat fmt16.err)" ;;
 esac
 rm -f fmt16 fmt16.err
+
+# 9. Quoted strings and expansions that span lines (DESIGN.md, roadmap 4).
+#    Each script is formatted, the output shown, formatted again to prove it
+#    stable, and run before and after: the formatter must not change what a
+#    script prints.
+fmtcheck() {
+    "$F" "$name.in" >"$name.out"
+    echo "--- $name rc=$?"
+    cat "$name.out"
+    "$F" "$name.out" | cmp -s - "$name.out" || echo "$name: not stable"
+    "$TSH" "$name.in" >"$name.want" 2>&1
+    "$TSH" "$name.out" >"$name.got" 2>&1
+    cmp -s "$name.want" "$name.got" || echo "$name: output changed"
+}
+
+# The string's lines are left alone, and the block stack picks up again
+# after the `)`: inside if, and inside a subshell the `)` must not close.
+name=cmdsub-quote
+cat >"$name.in" <<'IN'
+if true; then
+x=$(printf '%s' '
+    one
+        two')
+echo "$x"
+fi
+(
+y=$(printf '%s' "
+    three")
+echo "$y"
+)
+echo out
+IN
+fmtcheck
+
+# Outer double quotes, nested substitutions, $'...' with \' and `...`.
+name=nested-quote
+cat >"$name.in" <<'IN'
+if true; then
+a="$(printf '%s' '
+    four')"
+b=$(x=$(printf '%s' "
+    five"); printf '%s' "$x")
+c="$(printf '%s' "$(printf '%s' '
+    six')")"
+d=$(printf '%s' $'it\'s
+    seven')
+e=`printf '%s' '
+    eight'`
+printf '[%s]\n' "$a" "$b" "$c" "$d" "$e"
+fi
+IN
+fmtcheck
+
+# A body that spans lines is code: indented, with its own blocks, comments
+# and here-documents, and its `)` goes back to the enclosing level.
+name=cmdsub-body
+cat >"$name.in" <<'IN'
+if true; then
+x=$( # a comment's quote opens nothing
+if true; then
+printf '%s' '
+    nine'
+fi
+)
+y="$(cat <<EOF
+    ten
+EOF
+)"
+echo "$x" "$y"
+fi
+IN
+fmtcheck
+
+# Inside $( ): a case pattern's `)`, `(( ))`, `$(( ))` and `<<<` neither close
+# the substitution nor start a here-document.
+name=cmdsub-parens
+cat >"$name.in" <<'IN'
+if true; then
+f=$(case a in a) echo eleven;; esac)
+(( g = 1 << 4 ))
+h=$(echo $(( 2 << 1 )); (echo sub); cat <<<'here')
+echo "$f" "$g" "$h"
+fi
+IN
+fmtcheck
+
+# Trailing blanks inside a string are part of it.
+name=string-blanks
+printf 'if true; then\necho "ten  \n    eleven"\nfi\n' >"$name.in"
+fmtcheck
+grep -c 'ten  $' "$name.out"
+
+# A line after a backslash that ends a word continues that word: indenting
+# it would split the word in two.
+name=splice
+printf 'if true; then\necho a\\\nb c \\\nd\nfi\n' >"$name.in"
+fmtcheck
+
+# Past LEX_MAX open contexts the formatter gives up on the rest of the file
+# and copies it unchanged.
+name=lex-max
+i=0 open='' close=''
+while [ $i -lt 70 ]; do
+    open="$open\"\$(" close=")\"$close" i=$((i + 1))
+done
+{
+    printf 'x=%secho %s\n' "$open" "'"
+    printf "    kept'%s\n" "$close"
+    printf 'if true; then\necho left\nfi\n'
+} >"$name.in"
+"$F" -s "$name.in" | cmp -s - "$name.in" && echo "lex-max=verbatim"

@@ -22,6 +22,7 @@
 #   make ninja            write build.ninja: then `ninja`, `ninja check`, any
 #                         target here, built by Ninja
 #   make format           clang-format the sources
+#   make format-check     check the sources with clang-format --dry-run
 #   make tidy             clang-tidy the sources (runs compdb first)
 #   make debug            ./zash-debug under lldb (ARGS='-c "echo hi"')
 #   make attach           lldb -p $(PID)
@@ -899,6 +900,9 @@ build/mk2ninja: tools/mk2ninja.c
 format:
 	$(CLANG_FORMAT) -i src/*.c src/*.h tools/*.c tools/*.h
 
+format-check:
+	$(CLANG_FORMAT) --dry-run --Werror src/*.c src/*.h tools/*.c tools/*.h
+
 # Line coverage of the test suite, with GCC and gcov.  One compile command;
 # the counters land in cov/.  Prints a per-file summary; `gcov` leaves the
 # annotated sources in cov/*.gcov.
@@ -1045,7 +1049,7 @@ clean:
 	rm -f zash* fuzz-* compile_commands.json build.ninja .ninja_*
 
 .PHONY: zash-posix zashcheck-posix zashfmt-posix debug attach listings \
-        fuzz prove zos-lint mvs-paths-linux-asan all check conform asan valgrind bench compdb ninja format tidy \
+        fuzz prove zos-lint mvs-paths-linux-asan all check conform asan valgrind bench compdb ninja format format-check tidy \
         doc docs spec man other-docs coverage install dist rpm clean \
         zos zos-zashcheck zos-zashfmt zos-check zos-heapcheck zos-stackcheck zos-leakcheck zos-storage zos-debug \
         zos-dbx zos-attach zos-dump zos-amblist dump listing zos-thunkcheck \
