@@ -5,7 +5,7 @@
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
 # standard prefix) and preserves USS file tags set by `make install`.
 
-%{!?zash_version:%global zash_version 0.8.2}
+%{!?zash_version:%global zash_version 0.8.3}
 %{!?zash_release:%global zash_release 1}
 
 %ifos os390
@@ -109,6 +109,10 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Mon Dec 21 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.3-1
+- Release 0.8.3: zashcheck reports z/OS pipe tag pitfalls (ZSC154-ZSC156),
+  zashfmt keeps multi-line quoted strings in $( ) as written, set -o gmacs
+  turns on the line editor, and RPM builds use -O3 with fatal warnings
 * Sun Dec 20 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.2-1
 - Release 0.8.2: unity build at -O3 with internal linkage, faster start-up
   with a long HISTFILE, an LE-conforming AMODE 31 stub on z/OS, make ninja,
