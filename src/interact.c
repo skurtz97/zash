@@ -11,6 +11,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
+#include <poll.h>
 #include <pwd.h>
 #include <stdlib.h>
 #include <string.h>
@@ -306,21 +307,35 @@ UNITY_STATIC const char *expand_quietly(const char *raw, bool escapes) {
 }
 
 /**
+ * @brief Is a complete line already waiting on the terminal?
+ *
+ * In canonical mode, POLLIN is only ready when a complete line terminated
+ * by newline or EOF is already buffered and echoed by the terminal driver;
+ * uncommitted partial keystrokes do not trigger POLLIN on Linux or z/OS.
+ */
+static bool tty_line_queued(int fd) {
+    struct pollfd pfd = {.fd = fd, .events = POLLIN};
+    return poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN) != 0;
+}
+
+/**
  * @brief Read a line from the terminal with a plain read().
  *
- * Used when line editing is off or the terminal cannot support it. The
- * terminal driver does the editing.
+ * Used when line editing is off, the terminal cannot support it, or a
+ * complete line is already queued in canonical mode. The terminal driver
+ * does the editing.
  *
- * @param in     The terminal input.
- * @param prompt Prompt to print first.
+ * @param in       The terminal input.
+ * @param prompt   Prompt to print first.
+ * @param one_line Stop at the first newline so queued lines stay separate.
  * @return Number of bytes read into in->buf. 0 at end of input.
  */
-static size_t plain_read(input_src *in, const char *prompt) {
+static size_t plain_read(input_src *in, const char *prompt, bool one_line) {
     out_puts(&out2, prompt);
     out_flush(&out2);
     /* Not a terminal (`sh -i <file`): read one line, a byte at a time, so
      * that commands reading the same input start after it. */
-    bool by_byte = in->bytewise || in->seekable;
+    bool by_byte = in->bytewise || in->seekable || one_line;
     size_t len = 0;
     while (len < TTY_BUFSZ) {
         ssize_t n = read(in->fd, in->buf + len, by_byte ? 1 : TTY_BUFSZ);
@@ -412,17 +427,21 @@ bool interact_read(input_src *in) {
     size_t len;
     /* gmacs is an editing mode too, a variant of emacs as in ksh. */
     if ((opt.emacs || opt.vi || opt.gmacs) && edit_usable()) {
-        const char *line = edit_readline(prompt, &len);
-        if (!line) {
-            arena_release(&scratch, mark);
-            return false;
+        if (tty_line_queued(in->fd)) {
+            len = plain_read(in, prompt, true);
+        } else {
+            const char *line = edit_readline(prompt, &len);
+            if (!line) {
+                arena_release(&scratch, mark);
+                return false;
+            }
+            if (len + 2 > TTY_BUFSZ)
+                in->buf = xrealloc(in->buf, len + 2);
+            memcpy(in->buf, line, len);
+            in->buf[len++] = '\n';
         }
-        if (len + 2 > TTY_BUFSZ)
-            in->buf = xrealloc(in->buf, len + 2);
-        memcpy(in->buf, line, len);
-        in->buf[len++] = '\n';
     } else {
-        len = plain_read(in, prompt);
+        len = plain_read(in, prompt, false);
     }
     if (!len) {
         arena_release(&scratch, mark);

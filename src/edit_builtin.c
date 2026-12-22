@@ -133,12 +133,19 @@ static void raw_on(void) {
     }
 }
 
-/** @brief Give the terminal back the modes it had before raw_on(). */
-static void raw_off(void) {
+/**
+ * @brief Give the terminal back the modes it had before raw_on().
+ * @param nl Also emit a trailing newline after disabling bracketed paste.
+ */
+static void raw_off(bool nl) {
     if (ed.raw) {
         ob_putc(CH_ESC);
         ob_puts("[?2004l");
-        ob_flush();
+    }
+    if (nl)
+        ob_putc('\n');
+    ob_flush();
+    if (ed.raw) {
         tcsetattr(0, TCSADRAIN, &ed.saved);
         ed.raw = false;
     }
@@ -921,8 +928,7 @@ static bool search_history(void) {
  * exception.  If it does return (a trap action ran), editing resumes.
  */
 static void interrupted(void) {
-    raw_off();
-    ob_flush();
+    raw_off(false);
     trap_poll();
     raw_on();
 }
@@ -990,9 +996,7 @@ static void paste(void) {
  * @return true if the edited text replaced the line and should run.
  */
 static bool edit_in_editor(void) {
-    ob_puts("\n");
-    ob_flush();
-    raw_off();
+    raw_off(true);
     alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
     parser_save(pstate);
     int saved_status = exitstatus;
@@ -1270,9 +1274,7 @@ UNITY_STATIC char *edit_readline(const char *prompt, size_t *len) {
     ed.pos = ed.len;
     if (!eof)
         refresh();
-    ob_puts("\n");
-    ob_flush();
-    raw_off();
+    raw_off(true);
     if (eof)
         return nullptr;
     ed.buf[ed.len] = '\0';
