@@ -1321,17 +1321,7 @@ what was turned down is under
    (2026-12-18).
 3. **Pipe tags in `zashcheck`.** Diagnostics for scripts that depend on
    whether a pipe is tagged.
-4. **Quoted strings in `$( )` under `zashfmt`.** It takes the indentation
-   off the lines of a quoted string that spans lines inside a command
-   substitution, so the formatted script can print something else:
-
-   ```sh
-   x=$(printf '%s' '
-       one')
-   ```
-
-   The same string outside of `$( )` is left alone (2026-12-20).
-5. **Process substitution, `<(list)` and `>(list)`, if it can be fast.**
+4. **Process substitution, `<(list)` and `>(list)`, if it can be fast.**
    The usual way forks a subshell for each one, and on z/OS a `fork()`
    costs much more than a `spawn()`. It is only worth having with a plan
    like the one for `$( )` ([what each construct
@@ -1352,7 +1342,7 @@ what was turned down is under
    z/OS programs can open `/dev/fd/N` on an inherited pipe. Then measure
    it against `$( )` and a temporary file, and against bash, and drop it
    if it does not win.
-6. **Known bug: Zowe CLI loses the output of a command.** With zash as the
+5. **Known bug: Zowe CLI loses the output of a command.** With zash as the
    login shell, `zowe zos-ssh issue command 'echo hello'` prints only
    `ESC[?2004`; the exit status is right. Zowe types the command into an
    interactive shell and looks for a marker at the start of a line. The

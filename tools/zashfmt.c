@@ -29,6 +29,8 @@
 
 /** @brief Maximum nesting depth of compound blocks tracked by zashfmt. */
 static constexpr size_t BLK_MAX = 128;
+/** @brief Maximum nesting of quotes and expansions tracked across lines. */
+static constexpr size_t LEX_MAX = 128;
 /** @brief Maximum pending here-documents queued on a single line. */
 static constexpr size_t HDOC_MAX = 16;
 /** @brief Maximum length of a here-document delimiter word. */
@@ -46,13 +48,38 @@ typedef struct fmt_opts {
     bool skip_syntax; /**< -s: skip parser syntax validation */
 } fmt_opts;
 
-/** @brief Persistent multi-line quote state. */
-typedef enum quote_state : uint8_t {
-    QS_NONE,
-    QS_SQUOTE, /**< inside '...' */
-    QS_DQUOTE, /**< inside "..." */
-    QS_ANSI,   /**< inside $'...' */
-} quote_state;
+/**
+ * @brief Lexical contexts a line can leave open for the next one.
+ *
+ * The body of a command substitution is code and is indented like any other
+ * line.  Every other kind is text whose spacing belongs to the script, so a
+ * line that starts inside one is copied verbatim.
+ */
+typedef enum lex_kind : uint8_t {
+    LX_SQUOTE, /**< '...' */
+    LX_DQUOTE, /**< "..." */
+    LX_ANSI,   /**< $'...' */
+    LX_BQUOTE, /**< `...` */
+    LX_PARAM,  /**< ${...} */
+    LX_ARITH,  /**< one parenthesis of $((...)) or ((...)) */
+    LX_CMDSUB, /**< $(...) */
+} lex_kind;
+
+/** @brief One open lexical context. */
+typedef struct lex_frame {
+    lex_kind kind;
+    size_t blk_depth; /**< block depth at `$(`, restored at its `)` */
+    size_t parens;    /**< open `(` in a `$(` body that began no subshell */
+} lex_frame;
+
+/** @brief What an unquoted `)` in code closes. */
+typedef enum paren_kind : uint8_t {
+    PK_NONE,     /**< nothing tracked */
+    PK_GROUP,    /**< a `(` in a `$(` body that began no subshell */
+    PK_SUBSHELL, /**< ( ... ) */
+    PK_PATTERN,  /**< a case pattern in a `$(` body */
+    PK_CMDSUB,   /**< $( ... ) */
+} paren_kind;
 
 /** @brief Compound block kinds tracked on the indent stack. */
 typedef enum blk_kind : uint8_t {
@@ -73,14 +100,17 @@ typedef struct hdoc_entry {
 
 /** @brief Persistent state across lines of one script. */
 typedef struct fmt_state {
-    quote_state qs;
+    lex_frame lex[LEX_MAX];
+    size_t lex_depth;
+    bool lex_lost; /**< nesting passed LEX_MAX: the rest is copied verbatim */
     blk_kind stack[BLK_MAX];
     size_t depth;
     hdoc_entry hdocs[HDOC_MAX];
     size_t hdoc_head;
     size_t hdoc_tail;
     bool in_hdoc;
-    bool cont; /**< previous line ended with \, |, &&, or || */
+    bool cont;   /**< previous line ended with \, |, &&, or || */
+    bool splice; /**< that \ ends a word, which the next line continues */
     bool saw_content;
     bool pending_blank;
 } fmt_state;
@@ -123,19 +153,63 @@ typedef struct fmt_state {
     return ok;
 }
 
+/* ---- lexical context helpers ----------------------------------------- */
+
+/** @brief Open context @p k; past LEX_MAX, stop formatting altogether. */
+static void lex_push(fmt_state *st, lex_kind k) {
+    if (st->lex_depth == LEX_MAX) {
+        st->lex_lost = true;
+        return;
+    }
+    st->lex[st->lex_depth++] = (lex_frame){.kind = k, .blk_depth = st->depth};
+}
+
+/** @brief Close the innermost context. */
+static void lex_pop(fmt_state *st) {
+    if (st->lex_depth > 0)
+        st->lex_depth--;
+}
+
+/** @brief True outside every context or directly in a `$(` body. */
+static bool lex_in_code(const fmt_state *st) {
+    return !st->lex_lost &&
+           (st->lex_depth == 0 || st->lex[st->lex_depth - 1].kind == LX_CMDSUB);
+}
+
+/** @brief The `$(` whose body the scanner is in, or nullptr at top level. */
+static lex_frame *lex_cmdsub(fmt_state *st) {
+    if (st->lex_depth == 0 || st->lex[st->lex_depth - 1].kind != LX_CMDSUB)
+        return nullptr;
+    return &st->lex[st->lex_depth - 1];
+}
+
 /* ---- block stack helpers --------------------------------------------- */
+
+/**
+ * @brief Lowest block depth code may pop to: a `$(` body cannot close a
+ *        block that was open before its `$(`.
+ */
+static size_t blk_floor(const fmt_state *st) {
+    for (size_t i = st->lex_depth; i > 0; i--) {
+        if (st->lex[i - 1].kind == LX_CMDSUB)
+            return st->lex[i - 1].blk_depth;
+    }
+    return 0;
+}
 
 static void blk_push(fmt_state *st, blk_kind k) {
     if (st->depth < BLK_MAX)
         st->stack[st->depth++] = k;
 }
 
+/** @brief True if the innermost block that code may close is a @p k. */
 static bool blk_top_is(const fmt_state *st, blk_kind k) {
-    return st->depth > 0 && st->stack[st->depth - 1] == k;
+    return st->depth > blk_floor(st) && st->stack[st->depth - 1] == k;
 }
 
+/** @brief Close the innermost @p k block code may close, and those in it. */
 static void blk_pop_matching(fmt_state *st, blk_kind k) {
-    for (size_t i = st->depth; i > 0; i--) {
+    for (size_t i = st->depth; i > blk_floor(st); i--) {
         if (st->stack[i - 1] == k) {
             st->depth = i - 1;
             return;
@@ -210,45 +284,98 @@ static size_t parse_hdoc_delim(fmt_state *st, const char *s, size_t len,
 }
 
 /**
- * @brief Skip a balanced `$(...)`, `$((...))`, or `${...}` expansion on one
- *        line, updating @p p in place.
+ * @brief Open the expansion that starts at `s[i]`, if one does.
+ * @return Index past its opening characters, or @p i when none starts there.
  */
-static size_t skip_dollar_group(const char *s, size_t len, size_t i, char open,
-                                char close) {
-    int depth = 1;
-    i++; /* past open */
-    while (i < len && depth > 0) {
-        char c = s[i];
-        if (c == '\\' && i + 1 < len) {
-            i += 2;
-            continue;
-        }
-        if (c == '\'') {
-            i++;
-            while (i < len && s[i] != '\'')
-                i++;
-            if (i < len)
-                i++;
-            continue;
-        }
-        if (c == '"') {
-            i++;
-            while (i < len && s[i] != '"') {
-                if (s[i] == '\\' && i + 1 < len)
-                    i++;
-                i++;
-            }
-            if (i < len)
-                i++;
-            continue;
-        }
-        if (c == open)
-            depth++;
-        else if (c == close)
-            depth--;
-        i++;
+static size_t lex_open(fmt_state *st, const char *s, size_t len, size_t i) {
+    if (s[i] == '`') {
+        lex_push(st, LX_BQUOTE);
+        return i + 1;
     }
-    return i;
+    if (s[i] != '$' || i + 1 == len)
+        return i;
+    if (s[i + 1] == '{') {
+        lex_push(st, LX_PARAM);
+        return i + 2;
+    }
+    if (s[i + 1] != '(')
+        return i;
+    if (i + 2 < len && s[i + 2] == '(') {
+        lex_push(st, LX_ARITH);
+        lex_push(st, LX_ARITH);
+        return i + 3;
+    }
+    lex_push(st, LX_CMDSUB);
+    return i + 2;
+}
+
+/**
+ * @brief Step over one character, or one escape, of the innermost context
+ *        when that context is not code, opening and closing the contexts
+ *        nested in it.
+ * @return Index of the next character to scan.
+ */
+static size_t lex_step(fmt_state *st, const char *s, size_t len, size_t i) {
+    lex_kind k = st->lex[st->lex_depth - 1].kind;
+    char c = s[i];
+    if (k == LX_SQUOTE) {
+        if (c == '\'')
+            lex_pop(st);
+        return i + 1;
+    }
+    if (c == '\\' && i + 1 < len)
+        return i + 2;
+    if ((k == LX_ANSI && c == '\'') || (k == LX_BQUOTE && c == '`') ||
+        (k == LX_DQUOTE && c == '"') || (k == LX_PARAM && c == '}') ||
+        (k == LX_ARITH && c == ')')) {
+        lex_pop(st);
+        return i + 1;
+    }
+    if (k == LX_ANSI || k == LX_BQUOTE)
+        return i + 1;
+    if (k == LX_ARITH && c == '(') {
+        lex_push(st, LX_ARITH);
+        return i + 1;
+    }
+    if (k != LX_DQUOTE && (c == '\'' || c == '"')) {
+        lex_push(st, c == '\'' ? LX_SQUOTE : LX_DQUOTE);
+        return i + 1;
+    }
+    size_t next = lex_open(st, s, len, i);
+    return next > i ? next : i + 1;
+}
+
+/** @brief Classify the `)` that code would meet next, without closing it. */
+static paren_kind paren_target(fmt_state *st) {
+    const lex_frame *f = lex_cmdsub(st);
+    if (f && f->parens > 0)
+        return PK_GROUP;
+    if (blk_top_is(st, BK_SUBSHELL))
+        return PK_SUBSHELL;
+    if (!f)
+        return PK_NONE;
+    return blk_top_is(st, BK_CASE) ? PK_PATTERN : PK_CMDSUB;
+}
+
+/**
+ * @brief Close what an unquoted `)` in code closes.  Closing a `$(` drops
+ *        any block its body left open, so the lines after it are indented
+ *        as they were before it.
+ */
+static paren_kind close_paren(fmt_state *st) {
+    paren_kind pk = paren_target(st);
+    lex_frame *f = lex_cmdsub(st);
+    if (pk == PK_SUBSHELL) {
+        st->depth--;
+    } else if (f && pk == PK_GROUP) {
+        f->parens--;
+    } else if (f && pk == PK_PATTERN) {
+        blk_push(st, BK_CASE_ARM);
+    } else if (f && pk == PK_CMDSUB) {
+        st->depth = f->blk_depth;
+        lex_pop(st);
+    }
+    return pk;
 }
 
 /**
@@ -320,8 +447,8 @@ static size_t first_token(const char *s, size_t len) {
 }
 
 /**
- * @brief Scan a trimmed code line to update quote state, here-doc queue,
- *        block stack, and trailing line-continuation state.
+ * @brief Scan a line to update the open quotes and expansions, here-doc
+ *        queue, block stack, and trailing line-continuation state.
  * @param st              Formatter state.
  * @param s               Trimmed line (no leading/trailing horizontal space).
  * @param len             Byte length of @p s.
@@ -332,49 +459,25 @@ static size_t first_token(const char *s, size_t len) {
  */
 static void scan_line(fmt_state *st, const char *s, size_t len,
                       bool skip_first_clos, bool case_arm_opened) {
-    bool cmd_pos = !st->cont;
+    bool cmd_pos = !st->cont && lex_in_code(st);
     bool first_tok = true;
     bool in_case_hdr = false;
     bool trailing_cont = false;
+    bool splice = false;
     bool past_case_pat = !case_arm_opened;
 
     for (size_t i = 0; i < len;) {
-        char c = s[i];
+        if (st->lex_lost)
+            return;
+        if (!lex_in_code(st)) {
+            size_t opened_at = st->lex_depth;
+            i = lex_step(st, s, len, i);
+            if (st->lex_depth > opened_at && lex_in_code(st))
+                cmd_pos = true; /* a `$(` body begins with a command */
+            continue;
+        }
 
-        if (st->qs == QS_SQUOTE) {
-            if (c == '\'')
-                st->qs = QS_NONE;
-            i++;
-            continue;
-        }
-        if (st->qs == QS_ANSI) {
-            if (c == '\\' && i + 1 < len) {
-                i += 2;
-                continue;
-            }
-            if (c == '\'')
-                st->qs = QS_NONE;
-            i++;
-            continue;
-        }
-        if (st->qs == QS_DQUOTE) {
-            if (c == '\\' && i + 1 < len) {
-                i += 2;
-                continue;
-            }
-            if (c == '$' && i + 1 < len && s[i + 1] == '(') {
-                i = skip_dollar_group(s, len, i + 1, '(', ')');
-                continue;
-            }
-            if (c == '$' && i + 1 < len && s[i + 1] == '{') {
-                i = skip_dollar_group(s, len, i + 1, '{', '}');
-                continue;
-            }
-            if (c == '"')
-                st->qs = QS_NONE;
-            i++;
-            continue;
-        }
+        char c = s[i];
 
         if (c == ' ' || c == '\t') {
             i++;
@@ -386,6 +489,7 @@ static void scan_line(fmt_state *st, const char *s, size_t len,
         if (c == '\\') {
             if (i + 1 == len) {
                 trailing_cont = true;
+                splice = i > 0 && s[i - 1] != ' ' && s[i - 1] != '\t';
                 break;
             }
             i += 2;
@@ -394,56 +498,36 @@ static void scan_line(fmt_state *st, const char *s, size_t len,
             continue;
         }
 
-        if (c == '\'') {
-            st->qs = QS_SQUOTE;
-            cmd_pos = false;
-            trailing_cont = false;
-            i++;
-            continue;
-        }
-        if (c == '"') {
-            st->qs = QS_DQUOTE;
+        if (c == '\'' || c == '"') {
+            lex_push(st, c == '\'' ? LX_SQUOTE : LX_DQUOTE);
             cmd_pos = false;
             trailing_cont = false;
             i++;
             continue;
         }
         if (c == '$' && i + 1 < len && s[i + 1] == '\'') {
-            st->qs = QS_ANSI;
+            lex_push(st, LX_ANSI);
             cmd_pos = false;
             trailing_cont = false;
             i += 2;
             continue;
         }
-        if (c == '$' && i + 1 < len && s[i + 1] == '(') {
-            i = skip_dollar_group(s, len, i + 1, '(', ')');
-            cmd_pos = false;
+        size_t opened = lex_open(st, s, len, i);
+        if (opened > i) {
+            cmd_pos = lex_in_code(st); /* a `$(` body begins with a command */
             trailing_cont = false;
-            continue;
-        }
-        if (c == '$' && i + 1 < len && s[i + 1] == '{') {
-            i = skip_dollar_group(s, len, i + 1, '{', '}');
-            cmd_pos = false;
-            trailing_cont = false;
-            continue;
-        }
-        if (c == '`') {
-            i++;
-            while (i < len && s[i] != '`') {
-                if (s[i] == '\\' && i + 1 < len)
-                    i++;
-                i++;
-            }
-            if (i < len)
-                i++;
-            cmd_pos = false;
-            trailing_cont = false;
+            i = opened;
             continue;
         }
 
-        /* Here-document redirection `<<` or `<<-` (not `<<<`). */
-        if (c == '<' && i + 1 < len && s[i + 1] == '<' &&
-            !(i + 2 < len && s[i + 2] == '<')) {
+        /* Here-string `<<<`, which queues no here-document. */
+        if (c == '<' && i + 2 < len && s[i + 1] == '<' && s[i + 2] == '<') {
+            i += 3;
+            trailing_cont = false;
+            continue;
+        }
+        /* Here-document redirection `<<` or `<<-`. */
+        if (c == '<' && i + 1 < len && s[i + 1] == '<') {
             bool strip = (i + 2 < len && s[i + 2] == '-');
             i = parse_hdoc_delim(st, s, len, i + (strip ? 3 : 2), strip);
             trailing_cont = false;
@@ -501,11 +585,17 @@ static void scan_line(fmt_state *st, const char *s, size_t len,
 
         /* Subshell / function-def / case-pattern parentheses. */
         if (c == '(') {
-            if (cmd_pos && !(i + 1 < len && s[i + 1] == '(')) {
-                blk_push(st, BK_SUBSHELL);
-                cmd_pos = true;
-            } else {
+            if (cmd_pos && i + 1 < len && s[i + 1] == '(') {
+                lex_push(st, LX_ARITH);
+                lex_push(st, LX_ARITH);
                 cmd_pos = false;
+                i++;
+            } else if (cmd_pos) {
+                blk_push(st, BK_SUBSHELL);
+            } else {
+                lex_frame *f = lex_cmdsub(st);
+                if (f)
+                    f->parens++;
             }
             trailing_cont = false;
             first_tok = false;
@@ -516,12 +606,10 @@ static void scan_line(fmt_state *st, const char *s, size_t len,
             if (!past_case_pat) {
                 past_case_pat = true;
                 cmd_pos = true;
-            } else if (!(first_tok && skip_first_clos) &&
-                       blk_top_is(st, BK_SUBSHELL)) {
-                st->depth--;
+            } else if (first_tok && skip_first_clos) {
                 cmd_pos = false;
             } else {
-                cmd_pos = false;
+                cmd_pos = close_paren(st) == PK_PATTERN;
             }
             trailing_cont = false;
             first_tok = false;
@@ -612,6 +700,7 @@ static void scan_line(fmt_state *st, const char *s, size_t len,
     }
 
     st->cont = trailing_cont;
+    st->splice = splice;
 }
 
 /** @brief Append @p level units of indentation to @p out. */
@@ -641,7 +730,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     strbuf out;
     sb_init(&out, a);
 
-    fmt_state st = {.qs = QS_NONE};
+    fmt_state st = {};
     size_t pos = 0;
     size_t lineno = 0;
 
@@ -685,8 +774,8 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
             continue;
         }
 
-        /* 2. Continuing inside a multi-line string literal: emit verbatim. */
-        if (st.qs != QS_NONE) {
+        /* 2. Continuing inside a multi-line string or expansion: verbatim. */
+        if (!lex_in_code(&st)) {
             if (st.pending_blank) {
                 sb_putc(&out, '\n');
                 st.pending_blank = false;
@@ -695,7 +784,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
             sb_putc(&out, '\n');
             st.saw_content = true;
             scan_line(&st, line, line_len, false, false);
-            if (st.qs == QS_NONE && st.hdoc_head < st.hdoc_tail)
+            if (lex_in_code(&st) && st.hdoc_head < st.hdoc_tail)
                 st.in_hdoc = true;
             continue;
         }
@@ -715,6 +804,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
             if (st.saw_content)
                 st.pending_blank = true;
             st.cont = false;
+            st.splice = false;
             continue;
         }
 
@@ -725,7 +815,7 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
         st.saw_content = true;
 
         /* 4. Comment lines (preserve shebang at column 0). */
-        if (trim[0] == '#') {
+        if (trim[0] == '#' && !st.splice) {
             if (!(lineno == 1 && tlen >= 2 && trim[1] == '!')) {
                 size_t lvl = visual_depth(&st, opts) + (st.cont ? 1 : 0);
                 put_indent(&out, lvl, opts);
@@ -756,8 +846,9 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
             blk_pop_matching(&st, BK_BRACE);
             skip_first_clos = true;
         } else if (tok_eq(trim, ftok_len, ")")) {
-            if (blk_top_is(&st, BK_SUBSHELL)) {
-                st.depth--;
+            paren_kind pk = paren_target(&st);
+            if (pk == PK_SUBSHELL || pk == PK_CMDSUB) {
+                (void)close_paren(&st);
                 skip_first_clos = true;
             }
         } else if (tok_eq(trim, ftok_len, "elif") ||
@@ -775,20 +866,25 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
             lvl--;
         if (st.cont && !skip_first_clos && !mid_dedent)
             lvl++;
-        put_indent(&out, lvl, opts);
+        if (st.splice)
+            sb_put(&out, line, l); /* indenting would split the word */
+        else
+            put_indent(&out, lvl, opts);
         sb_put(&out, trim, tlen);
 
         if (case_arm_opened)
             blk_push(&st, BK_CASE_ARM);
 
         scan_line(&st, trim, tlen, skip_first_clos, case_arm_opened);
+        if (!lex_in_code(&st))
+            sb_put(&out, trim + tlen, line_len - l - tlen); /* the string's */
 
         /* Don't turn an unterminated literal trailing `\` at EOF into `\\\n`.
          */
         if (has_nl || !st.cont)
             sb_putc(&out, '\n');
 
-        if (st.qs == QS_NONE && st.hdoc_head < st.hdoc_tail)
+        if (lex_in_code(&st) && st.hdoc_head < st.hdoc_tail)
             st.in_hdoc = true;
     }
 
