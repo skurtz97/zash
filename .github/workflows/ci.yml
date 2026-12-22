@@ -131,16 +131,13 @@ jobs:
     name: Linux DEB package
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/${{ github.repository_owner }}/zash-toolchain:clang21
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
+      image: docker.io/library/debian:trixie
     steps:
       - name: Install DEB build tools
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential debhelper dpkg-dev fakeroot lintian
+            build-essential debhelper dpkg-dev fakeroot lintian clang make git python3
 
       - uses: actions/checkout@v7
         with:
