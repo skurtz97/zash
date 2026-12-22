@@ -10,6 +10,7 @@
 #include "parser.h"
 
 #include "charset.h"
+#include "vector.h"
 
 #include <assert.h>
 #include <ctype.h>
@@ -1147,9 +1148,9 @@ static void read_word(int escaped) {
         } else {
             tok.kw = keyword_lookup(s);
             /* "[" alone is not a pattern: keep the test command cheap. */
-            const char *open = strchr(s, '[');
-            if (s[0] != '~' && !strpbrk(s, "*?") &&
-                !(open && strchr(open, ']')))
+            const char *open = simd_strchr(s, '[');
+            if (s[0] != '~' && !simd_strpbrk(s, "*?") &&
+                !(open && simd_strchr(open, ']')))
                 w->plain = s;
         }
     }
@@ -1194,7 +1195,8 @@ static void lex_token(void) {
         do { /* to the newline, a buffer at a time */
             input_src *in = input;
             if (in->p < in->end) {
-                const char *nl = memchr(in->p, '\n', (size_t)(in->end - in->p));
+                const char *nl =
+                    simd_memchr(in->p, '\n', (size_t)(in->end - in->p));
                 in->p = nl ? nl : in->end;
             }
         } while ((c = pgetc()) != '\n' && c != PEOF);
@@ -1430,7 +1432,8 @@ static void read_heredoc_body(heredoc *h) {
             /* The rest of the line, as far as the buffer holds it. */
             input_src *in = input;
             if (in->p < in->end) {
-                const char *nl = memchr(in->p, '\n', (size_t)(in->end - in->p));
+                const char *nl =
+                    simd_memchr(in->p, '\n', (size_t)(in->end - in->p));
                 const char *e = nl ? nl : in->end;
                 sb_put(&sb, in->p, (size_t)(e - in->p));
                 in->p = e;

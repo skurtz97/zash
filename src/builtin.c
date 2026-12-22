@@ -24,6 +24,7 @@
 #include "sys.h"
 #include "parser.h"
 #include "interact.h"
+#include "vector.h"
 
 /* ---- trivial ones ---------------------------------------------------- */
 
@@ -196,7 +197,7 @@ static int b_dot(int argc, char **argv) {
     if (i >= argc)
         sh_error(".: file name required");
     const char *file = argv[i];
-    if (!strchr(file, '/')) {
+    if (!simd_strchr(file, '/')) {
         const char *path = var_get("PATH");
         file = path_search(file, path ? path : "", false);
     }
@@ -886,7 +887,7 @@ static int b_getopts(int argc, char **argv) {
     char opt_name[2] = {c, '\0'};
     const char *result = opt_name;
     const char *optval = nullptr;
-    const char *spec = c == ':' ? nullptr : strchr(optstring, c);
+    const char *spec = c == ':' ? nullptr : simd_strchr(optstring, c);
     bool took_arg = false;
 
     if (!spec) {
@@ -950,7 +951,7 @@ static bool pwd_valid(const char *pwd) {
     for (const char *p = pwd; *p;) {
         while (*p == '/')
             p++;
-        size_t n = strcspn(p, "/");
+        size_t n = simd_strcspn(p, "/");
         if ((n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.'))
             return false;
         p += n;
@@ -1020,7 +1021,7 @@ static char *normalize_path(const char *path) {
     for (const char *p = path; *p;) {
         while (*p == '/')
             p++;
-        size_t len = strcspn(p, "/");
+        size_t len = simd_strcspn(p, "/");
         if (len == 2 && p[0] == '.' && p[1] == '.') {
             if (sb.len && !is_directory(sb_cstr(&sb)))
                 return nullptr;
@@ -1064,7 +1065,7 @@ static const char *cdpath_search(const char *dest, bool *print) {
     if (!cdpath || dest[0] == '/' || dest[0] == '.')
         return dest;
     for (const char *p = cdpath;;) {
-        size_t len = strcspn(p, ":");
+        size_t len = simd_strcspn(p, ":");
         if (len) {
             char *dir = arena_strndup(&scratch, p, len);
             char *full = join_path(dir, dest);
@@ -1123,7 +1124,7 @@ static int b_cd(int argc, char **argv) {
         /* ksh88: `cd old new` replaces first occurrence of `old` in PWD. */
         const char *sub_old = argv[i];
         const char *sub_new = argv[i + 1];
-        const char *at = strstr(old, sub_old);
+        const char *at = simd_strstr(old, sub_old);
         if (!at) {
             sh_warn("cd: bad substitution");
             return fail;
@@ -1336,7 +1337,7 @@ static int dstack_cd(const char *dir) {
 static void dstack_put(const char *dir, bool long_form) {
     const char *home = var_get("HOME");
     size_t hl = home ? strlen(home) : 0;
-    if (!long_form && hl > 1 && !strncmp(dir, home, hl) &&
+    if (!long_form && hl > 1 && !simd_strncmp(dir, home, hl) &&
         (dir[hl] == '/' || !dir[hl]))
         out_printf(&out1, "~%s", dir + hl);
     else

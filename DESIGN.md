@@ -168,7 +168,7 @@ tools live in `tools/`.
 | `zos_os31.s` | LE-conforming XPLINK HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
 | `main.c` | startup, options, exit |
 | `linkage.h` | linkage in the unity and separate-file builds |
-| `zvec.h` | vector and byte-search helpers |
+| `vector.h` | vector and byte-search helpers |
 | `unity.c` | `#include`s the C sources in `src/`: the one file a build of zash compiles |
 | `tools/zashcheck.c` | the portability checker, a separate program ([zashcheck](#zashcheck)) |
 | `tools/zashfmt.c` | the formatter, a separate program |

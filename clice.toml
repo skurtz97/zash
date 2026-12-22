@@ -52,7 +52,7 @@ patterns = [
     "tools/tool_stubs.c",
     "tools/zashfmt.c",
     "tests/tools/csi.c",
-    "tests/tools/zvec-test.c",
+    "tests/tools/simd-test.c",
 ]
 append = ["-Isrc"]
 

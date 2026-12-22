@@ -1,0 +1,206 @@
+/**
+ * @file simd-test.c
+ * @brief Exhaustive unit test for src/vector.h (runs both scalar and z15+
+ *        hardware SIMD paths across alignments 0..15, lengths 0..96, and
+ *        4 KB page boundaries).
+ */
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#define ZASH_ZVEC_NO_OVERRIDE
+#include "vector.h"
+
+/** @brief Verify NUL-terminated helpers against libc across alignments. */
+static void test_cstr_helpers(void) {
+    char buf[160] = {};
+    for (size_t align = 0; align < 16; align++) {
+        for (size_t len = 0; len <= 96; len++) {
+            char *p = buf + align;
+            memset(p, 'a', len);
+            p[len] = '\0';
+
+            assert(simd_strlen(p) == len);
+            assert(simd_strchr(p, 'z') == nullptr);
+            assert(simd_strchr(p, '\0') == p + len);
+            assert(simd_strrchr(p, 'z') == nullptr);
+            assert(simd_strrchr(p, '\0') == p + len);
+            assert(simd_memchr(p, 'z', len) == nullptr);
+            assert(simd_strcmp(p, p) == 0);
+            assert(simd_strncmp(p, p, len + 5) == 0);
+            assert(simd_strcspn(p, "xyz") == len);
+            assert(simd_strcspn(p, "") == len);
+            assert(simd_strspn(p, "ab") == len);
+            assert(simd_strspn(p, "") == 0);
+            assert(simd_strpbrk(p, "xyz") == nullptr);
+            assert(simd_strstr(p, "") == p);
+            assert(simd_strstr(p, "xyz") == nullptr);
+            assert(simd_memmem(p, len, "xyz", 3) == nullptr);
+
+            for (size_t pos = 0; pos < len; pos++) {
+                p[pos] = 'z';
+                assert(simd_strchr(p, 'z') == p + pos);
+                assert(simd_strrchr(p, 'z') == p + pos);
+                assert(simd_memchr(p, 'z', len) == p + pos);
+                assert(simd_strcspn(p, "xyz") == pos);
+                assert(simd_strspn(p, "ab") == pos);
+                assert(simd_strpbrk(p, "xyz") == p + pos);
+                if (pos > 0) {
+                    p[0] = 'z';
+                    assert(simd_strrchr(p, 'z') == p + pos);
+                    p[0] = 'a';
+                }
+                p[pos] = 'a';
+            }
+
+            /* strcmp / strncmp mismatch at every position. */
+            if (len > 0) {
+                char qbuf[160] = {};
+                char *q = qbuf + ((align + 3) & 15);
+                memcpy(q, p, len + 1);
+                for (size_t pos = 0; pos < len; pos++) {
+                    q[pos] = 'b';
+                    assert(simd_strcmp(p, q) < 0);
+                    assert(simd_strcmp(q, p) > 0);
+                    assert(simd_strncmp(p, q, pos) == 0);
+                    assert(simd_strncmp(p, q, pos + 1) < 0);
+                    q[pos] = 'a';
+                }
+            }
+
+            /* Substring search: 2-byte, 5-byte, and 20-byte needles. */
+            static const char *const needles[] = {
+                "xy",
+                "hello",
+                "0123456789abcdefXYZ!",
+            };
+            for (size_t ni = 0; ni < sizeof needles / sizeof needles[0]; ni++) {
+                const char *nd = needles[ni];
+                size_t nlen = strlen(nd);
+                if (len < nlen)
+                    continue;
+                for (size_t pos = 0; pos + nlen <= len; pos++) {
+                    memcpy(p + pos, nd, nlen);
+                    assert(simd_strstr(p, nd) == p + pos);
+                    assert(simd_memmem(p, len, nd, nlen) == p + pos);
+                    memset(p + pos, 'a', nlen);
+                }
+            }
+        }
+    }
+}
+
+/** @brief Verify VLBB helpers never fault at a 4 KB page boundary. */
+static void test_page_boundary(void) {
+#ifdef MAP_ANONYMOUS
+    long ps = sysconf(_SC_PAGESIZE);
+    if (ps <= 0)
+        return;
+    size_t pgsz = (size_t)ps;
+    char *mem = mmap(nullptr, pgsz * 2, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mem == MAP_FAILED)
+        return;
+    if (mprotect(mem + pgsz, pgsz, PROT_NONE) != 0) {
+        (void)munmap(mem, pgsz * 2);
+        return;
+    }
+#else
+    alignas(4096) static char page[8192];
+    size_t pgsz = 4096;
+    char *mem = page;
+    memset(mem + pgsz, 'q', pgsz); /* poison past 4 KB boundary */
+#endif
+    for (size_t len = 0; len <= 48; len++) {
+        char *p = mem + pgsz - (len + 1);
+        memset(p, 'b', len);
+        p[len] = '\0';
+        assert(simd_strlen(p) == len);
+        assert(simd_strchr(p, 'q') == nullptr);
+        assert(simd_strchr(p, '\0') == p + len);
+        assert(simd_strrchr(p, 'q') == nullptr);
+        assert(simd_memchr(p, 'q', len) == nullptr);
+        assert(simd_strcmp(p, p) == 0);
+        assert(simd_strncmp(p, p, len + 16) == 0);
+        assert(simd_strcspn(p, "qrs") == len);
+        assert(simd_strpbrk(p, "qrs") == nullptr);
+        assert(simd_strstr(p, "qrs") == nullptr);
+        assert(simd_memmem(p, len, "qrs", 3) == nullptr);
+        if (len >= 3) {
+            p[len - 3] = 'q';
+            p[len - 2] = 'r';
+            p[len - 1] = 's';
+            assert(simd_strchr(p, 'q') == p + len - 3);
+            assert(simd_strrchr(p, 'q') == p + len - 3);
+            assert(simd_memchr(p, 'q', len) == p + len - 3);
+            assert(simd_strcspn(p, "qrs") == len - 3);
+            assert(simd_strstr(p, "qrs") == p + len - 3);
+            assert(simd_memmem(p, len, "qrs", 3) == p + len - 3);
+        }
+    }
+#ifdef MAP_ANONYMOUS
+    (void)munmap(mem, pgsz * 2);
+#endif
+}
+
+int main(void) {
+    unsigned char buf[128] = {};
+    const unsigned char c4[4] = {'*', '?', '[', '('};
+    const unsigned char c8[8] = {'\\', '*', '?', '[', '+', '@', '!', '!'};
+
+    for (size_t align = 0; align < 16; align++) {
+        for (size_t len = 0; len <= 96; len++) {
+            char *p = (char *)(buf + align);
+            memset(p, 'a', len);
+
+            assert(simd_find_any4(p, len, c4[0], c4[1], c4[2], c4[3]) == len);
+            assert(!simd_has_any4(p, len, c4[0], c4[1], c4[2], c4[3]));
+            assert(simd_find_any8(p, len, c8[0], c8[1], c8[2], c8[3], c8[4],
+                                  c8[5], c8[6], c8[7]) == len);
+
+            bool fa = true;
+            bool fb = true;
+            simd_has_pair(buf + align, len, 0x15, 0x0a, &fa, &fb);
+            assert(!fa && !fb);
+
+            for (size_t pos = 0; pos < len; pos++) {
+                p[pos] = (char)c4[pos & 3];
+                assert(simd_find_any4(p, len, c4[0], c4[1], c4[2], c4[3]) ==
+                       pos);
+                assert(simd_has_any4(p, len, c4[0], c4[1], c4[2], c4[3]));
+                p[pos] = 'a';
+
+                p[pos] = (char)c8[pos & 7];
+                assert(simd_find_any8(p, len, c8[0], c8[1], c8[2], c8[3], c8[4],
+                                      c8[5], c8[6], c8[7]) == pos);
+                p[pos] = 'a';
+
+                buf[align + pos] = 0x15;
+                simd_has_pair(buf + align, len, 0x15, 0x0a, &fa, &fb);
+                assert(fa && !fb);
+
+                buf[align + pos] = 0x0a;
+                simd_has_pair(buf + align, len, 0x15, 0x0a, &fa, &fb);
+                assert(!fa && fb);
+
+                if (pos + 1 < len) {
+                    buf[align + pos + 1] = 0x15;
+                    simd_has_pair(buf + align, len, 0x15, 0x0a, &fa, &fb);
+                    assert(fa && fb);
+                    buf[align + pos + 1] = 'a';
+                }
+                buf[align + pos] = 'a';
+            }
+        }
+    }
+    test_cstr_helpers();
+    test_page_boundary();
+    printf("simd-test: PASS (backend=%s ZVEC=%d Z15=%d Z16=%d Z17=%d X86V2=%d "
+           "X86V3=%d)\n",
+           ZASH_SIMD_BACKEND, ZASH_HAS_ZVEC, ZASH_HAS_ZVEC_Z15,
+           ZASH_HAS_ZVEC_Z16, ZASH_HAS_ZVEC_Z17, ZASH_HAS_X86_V2,
+           ZASH_HAS_X86_V3);
+    return 0;
+}

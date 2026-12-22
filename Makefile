@@ -153,7 +153,8 @@ SCRIPTSH = zash
 LDLIBS =
 
 HDRS = src/ast.h src/charset.h src/exec.h src/expand.h src/interact.h src/linkage.h \
-       src/mvsfmt.h src/parser.h src/shell.h src/sys.h src/var.h src/zvec.h
+       src/mvsfmt.h src/parser.h src/shell.h src/sys.h src/var.h \
+       src/vector.h src/zvector.h src/x64vector.h
 # zash is a unity build: src/unity.c #includes the sources below, and the
 # builds of the shell compile that one file.  Only zash-dbg and zash-rdbg
 # compile the files one by one, for `listings`.  The lists are unity.c's

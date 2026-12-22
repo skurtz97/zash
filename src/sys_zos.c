@@ -37,7 +37,7 @@
 #include "charset.h"
 #include "mvsfmt.h"
 #include "sys.h"
-#include "zvec.h"
+#include "vector.h"
 
 /* IGGCSI00 and BPXWDY2 are AMODE 31 OS-linkage modules.  Under -m64 they are
  * LOADed and invoked through the AMODE 64 -> 31 thunk ZASHOS31 (src/zos_os31.s)
@@ -319,7 +319,7 @@ static int sniff_ccsid(int fd, bool script) {
         return 0;
     bool nl_e = false;
     bool nl_a = false;
-    zvec_has_pair(buf, (size_t)n, 0x15, 0x0a, &nl_e, &nl_a);
+    simd_has_pair(buf, (size_t)n, 0x15, 0x0a, &nl_e, &nl_a);
     if (nl_e == nl_a)
         return 0;
     return nl_e ? CCSID_EBCDIC : CCSID_LATIN1;
