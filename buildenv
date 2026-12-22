@@ -43,6 +43,9 @@ export ZOPEN_CHECK_TIMEOUT="0"
 export ZOPEN_CHECK_MINIMAL="1"
 
 # The Makefile uses PREFIX, not the autotools prefix variable.
+# `make install` also places a default etc/zashrc (tagged ISO8859-1) under
+# $ZOPEN_INSTALL_DIR/etc/zashrc (symlinked by zopen into usr/local/etc/zashrc);
+# it never touches or replaces /etc/profile.
 export ZOPEN_INSTALL_OPTS="install PREFIX=\$ZOPEN_INSTALL_DIR"
 
 # zopen builds its check PATH from package bins, which leaves out the

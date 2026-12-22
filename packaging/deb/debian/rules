@@ -1,0 +1,33 @@
+#!/usr/bin/make -f
+
+DEB_CFLAGS := $(shell dpkg-buildflags --get CFLAGS)
+DEB_CPPFLAGS := $(shell dpkg-buildflags --get CPPFLAGS)
+DEB_LDFLAGS := $(shell dpkg-buildflags --get LDFLAGS)
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	# STANDARDS.md 1.2: -O3, never -O2, and warnings are fatal.  Both follow
+	# Debian's build flags, the later flag winning, so hardening stays on.
+	$(MAKE) CC=clang CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic $(DEB_CFLAGS) $(DEB_CPPFLAGS) -O3 -Werror" LDFLAGS="$(DEB_LDFLAGS)" zash zashcheck zashfmt
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	ZASH_TEST_SKIP='perf/startup' $(MAKE) check CC=clang
+endif
+
+override_dh_auto_install:
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/zash PREFIX=/usr SYSCONFDIR=/etc
+	chmod 0755 $(CURDIR)/debian/zash/usr/bin/zash \
+		$(CURDIR)/debian/zash/usr/bin/zashcheck \
+		$(CURDIR)/debian/zash/usr/bin/zashfmt
+	chmod 0644 $(CURDIR)/debian/zash/usr/share/man/man1/zash.1 \
+		$(CURDIR)/debian/zash/usr/share/man/man1/zashbuiltins.1 \
+		$(CURDIR)/debian/zash/usr/share/man/man1/zashcheck.1 \
+		$(CURDIR)/debian/zash/usr/share/man/man1/zashfmt.1 \
+		$(CURDIR)/debian/zash/etc/zashrc
+	install -D -m 0644 packaging/skel.zashrc $(CURDIR)/debian/zash/etc/skel/.zashrc
+
+# Clang emits DWARF 5 (.debug_addr), which dwz in Debian does not support.
+override_dh_dwz:

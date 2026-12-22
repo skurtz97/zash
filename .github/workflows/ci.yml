@@ -126,3 +126,35 @@ jobs:
           grep -qxF /usr/bin/zash /etc/shells
           rpm -e zash
           ! grep -qxF /usr/bin/zash /etc/shells
+
+  deb:
+    name: Linux DEB package
+    runs-on: ubuntu-24.04
+    container:
+      image: docker.io/library/debian:trixie
+    steps:
+      - name: Install DEB build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential debhelper dpkg-dev fakeroot lintian clang make git python3
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Build and verify DEB
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make deb
+          lintian build/deb/zash_[0-9]*.deb
+          dpkg -i build/deb/zash_[0-9]*.deb
+          /usr/bin/zash -c 'echo "deb:$((16#FF))"'
+          test -f /etc/zashrc
+          test -f /etc/skel/.zashrc
+          /usr/bin/zash -n /etc/zashrc
+          /usr/bin/zash -n /etc/skel/.zashrc
+          /usr/bin/zashcheck -t lint /etc/zashrc /etc/skel/.zashrc
+          grep -qxF /usr/bin/zash /etc/shells
+          dpkg -r zash
+          ! grep -qxF /usr/bin/zash /etc/shells

@@ -55,7 +55,13 @@ make %{?_smp_mflags} CC=clang CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-p
 %endif
 
 %install
+%if %{is_zos}
 make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
+chmod 0644 %{buildroot}%{_prefix}/etc/zashrc
+%else
+make install DESTDIR=%{buildroot} PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir}
+chmod 0644 %{buildroot}%{_sysconfdir}/zashrc
+%endif
 chmod 0755 %{buildroot}%{_bindir}/zash %{buildroot}%{_bindir}/zashcheck %{buildroot}%{_bindir}/zashfmt
 chmod 0644 %{buildroot}%{_mandir}/man1/zash.1 %{buildroot}%{_mandir}/man1/zashbuiltins.1 %{buildroot}%{_mandir}/man1/zashcheck.1 %{buildroot}%{_mandir}/man1/zashfmt.1
 %if %{is_zos}
@@ -68,8 +74,7 @@ for p in zash zashbuiltins zashcheck zashfmt; do
 done
 %else
 mkdir -p %{buildroot}%{_sysconfdir}/skel
-install -m 0644 packaging/rpm/zashrc %{buildroot}%{_sysconfdir}/zashrc
-install -m 0644 packaging/rpm/skel.zashrc %{buildroot}%{_sysconfdir}/skel/.zashrc
+install -m 0644 packaging/skel.zashrc %{buildroot}%{_sysconfdir}/skel/.zashrc
 %endif
 
 %check
@@ -93,6 +98,7 @@ fi
 
 %if %{is_zos}
 %files -f zos-man.files
+%config(noreplace) %{_prefix}/etc/zashrc
 %else
 %files
 %config(noreplace) %{_sysconfdir}/zashrc

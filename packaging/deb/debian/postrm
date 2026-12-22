@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+case $1 in
+remove | purge)
+    if command -v remove-shell >/dev/null 2>&1; then
+        remove-shell /usr/bin/zash
+    elif [ -f /etc/shells ]; then
+        sed -i '\!^/usr/bin/zash$!d' /etc/shells
+    fi
+    ;;
+esac
+
+#DEBHELPER#

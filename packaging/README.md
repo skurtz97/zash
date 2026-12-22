@@ -22,8 +22,11 @@ Files live under [packaging/rpm/](rpm/):
 On Linux, the package registers `/usr/bin/zash` in `/etc/shells` on install
 and removes it on full uninstall, and installs default interactive startup
 files at `/etc/zashrc` and `/etc/skel/.zashrc` (used when `ENV` is unset;
-`ENV=''` disables both). On z/OS, the package is relocatable
-(`Prefix: /opt/pkg`) and preserves the USS file tags applied by `make install`.
+`ENV=''` disables both). Neither the RPM nor the `.deb` nor zopen replaces
+`/etc/profile`. On z/OS, zopen and the relocatable RPM (`Prefix: /opt/pkg`)
+install the default startup file at `$PREFIX/etc/zashrc` (tagged ISO8859-1),
+which `zash` falls back to when `/etc/zashrc` does not exist, and preserve
+the USS file tags applied by `make install`.
 
 ### Building locally
 
@@ -56,4 +59,46 @@ To install a locally built (unsigned) RPM on Fedora 45+ / RPM 6.0+:
 sudo dnf install --nogpgcheck build/rpm/RPMS/*/zash-[0-9]*.rpm
 # or:
 sudo rpm -Uvh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
+```
+
+## Debian / Ubuntu (`.deb`)
+
+Files live under [packaging/deb/](deb/) using a standard `debian/` source
+package layout (`3.0 (quilt)`), sharing [zashrc](zashrc) and
+[skel.zashrc](skel.zashrc) with the RPM package:
+
+- `debian/` -- `control`, `rules`, `changelog`, `copyright`, `postinst`,
+  `postrm`, `docs`, and `source/format`.
+- `build.sh` -- creates `build/deb/zash_<version>.orig.tar.gz` from git and
+  runs `dpkg-buildpackage` into `build/deb/` (removed by `make clean`).
+
+The package installs `/usr/bin/zash{,check,fmt}`, manual pages under
+`/usr/share/man/man1/`, default interactive startup files at `/etc/zashrc`
+and `/etc/skel/.zashrc` (as Debian `conffiles`), and registers `/usr/bin/zash`
+in `/etc/shells` on install (removed on remove/purge).
+
+### Building locally
+
+With `dpkg-buildpackage` and `debhelper` installed (e.g.
+`sudo apt install debhelper dpkg-dev fakeroot clang make`):
+
+```sh
+make deb                               # source + binary .deb under build/deb/
+sh packaging/deb/build.sh --source     # source package only
+sh packaging/deb/build.sh --no-check   # skip test suite
+```
+
+### Building in a clean Debian container (without installing host `dpkg-dev`)
+
+```sh
+podman run --rm -v "$PWD:/src:Z" -w /src docker.io/library/debian:trixie \
+    sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev fakeroot lintian clang make git && make deb'
+```
+
+Artifacts land in `build/deb/`. Install locally with:
+
+```sh
+sudo apt install ./build/deb/zash_[0-9]*.deb
+# or:
+sudo dpkg -i build/deb/zash_[0-9]*.deb
 ```

@@ -1,0 +1,16 @@
+Source: zash
+Section: shells
+Priority: optional
+Maintainer: Sean Kurtz <seankurtz75@gmail.com>
+Build-Depends: debhelper-compat (= 13), clang
+Standards-Version: 4.7.0
+Homepage: https://github.com/skurtz97/zash
+Rules-Requires-Root: no
+
+Package: zash
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Fast POSIX and Korn shell for Linux and z/OS
+ zash is a small, fast POSIX.1-2024 and Korn shell written in C23 for Linux
+ and IBM z/OS. It includes the zashcheck portability/lint checker, the
+ zashfmt formatter, and manual pages for all tools.
