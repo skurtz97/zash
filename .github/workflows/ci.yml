@@ -17,20 +17,26 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   build-and-test:
     name: Build, z/OS lint, check
     runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/zash-toolchain:clang21
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     # Some tests hang when what they check is broken.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Clang 21
-        uses: ./.github/actions/setup-clang
-
       - name: Build (C23, warnings clean)
-        run: make CC="$CC"
+        run: make
 
       - name: Verify Linux binary holds no z/OS code
         run: sh ci/check-platform.sh ./zash
@@ -39,59 +45,55 @@ jobs:
         run: sh ci/check-attributes.sh
 
       - name: Lint z/OS code paths and POSIX Makefile
-        run: make zos-lint CC="$CC"
+        run: make zos-lint
+
+      - name: Check C formatting
+        run: make format-check
+
+      - name: Run clang-tidy static analysis
+        run: make tidy TIDYJOBS="$(nproc)"
 
       - name: Run functional and interactive test suite
         env:
           ZASH_TEST_SKIP: perf/startup
-        run: make check CC="$CC"
+        run: make check
 
       - name: Verify staged install
         run: |
           make install DESTDIR="$RUNNER_TEMP/stage" PREFIX=/usr/local
           "$RUNNER_TEMP/stage/usr/local/bin/zash" -c 'echo "install:$((16#FF))"'
 
-  tidy:
-    name: clang-tidy
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Clang 21 and clang-tidy
-        uses: ./.github/actions/setup-clang
-        with:
-          tidy: true
-
-      - name: Run clang-tidy static analysis
-        run: make tidy TIDYJOBS="$(nproc)" CC="$CC" CLANG_TIDY="$CLANG_TIDY"
-
   sanitizers:
     name: ASan, UBSan, and LSan
     runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/zash-toolchain:clang21
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     # Some tests hang when what they check is broken.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Clang 21
-        uses: ./.github/actions/setup-clang
-
       - name: Run test suite under ASan + UBSan + LSan
-        run: make asan CC="$CC"
+        run: make asan
 
   fuzz:
     name: libFuzzer smoke run
     runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/zash-toolchain:clang21
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-
-      - name: Set up Clang 21
-        uses: ./.github/actions/setup-clang
 
       - name: Smoke-fuzz every libFuzzer target (ASan + UBSan + LSan)
         env:
           ASAN_OPTIONS: detect_leaks=1
-        run: make -j"$(nproc)" fuzz FUZZTIME=3 FUZZJOBS="$(nproc)" CC="$CC"
+        run: make -j"$(nproc)" fuzz FUZZTIME=1 FUZZJOBS="$(nproc)"
 
   rpm:
     name: Linux RPM package

@@ -19,6 +19,7 @@ On Linux:
 make check           # the test suite
 make asan            # the same under ASan, UBSan and LeakSanitizer
 make format tidy     # clang-format, clang-tidy
+make format-check    # verify formatting; CI enforces it
 sh ci/check-attributes.sh   # z/OS can check out every file
 ```
 

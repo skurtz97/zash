@@ -131,7 +131,7 @@ Naming must adhere to the house `.clang-tidy` rules:
 ## 3. Formatting, Linting, and Documentation
 
 ### 3.1 Clang-Format Specification
-Formatting is strictly enforced via `.clang-format` based on LLVM style:
+Formatting is strictly enforced via `.clang-format` based on LLVM style, and CI runs `make format-check` (`clang-format --dry-run --Werror`):
 * Indentation: 4 spaces (no tabs).
 * Column limit: 80 characters.
 * Braces: Attached (`BreakBeforeBraces: Attach`).
@@ -315,6 +315,7 @@ Target naming conventions:
 * `all`: Default build.
 * `check`: Run the test suite.
 * `format`: Run `clang-format -i` across all C headers and source files.
+* `format-check`: Verify formatting with `clang-format --dry-run --Werror`; CI runs this.
 * `tidy`: Run `clang-tidy` using `.clang-tidy`.
 * `clean`: Remove binaries and intermediate build artifacts -- every one of them, by pattern rather than by an enumerated list of targets (7.2).
 
