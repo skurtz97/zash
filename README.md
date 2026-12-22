@@ -550,8 +550,8 @@ LPA ADD DSNAME(CEE.SCEERUN2) MODNAME(CELQDCPP,CELQDEST,CELQDMNP,CELQDSNF,
 
 The installer may want `CSAMIN=(4M,0)` on that statement: a dynamic LPA
 add takes extended common storage, and this system's LPA runs with no
-floor at all (`D PROG,LPA,CSAMIN` answers `0,0`). `docs/celq-lpa.rexx`
-and `docs/celq-lpa.jcl` issue the command through SDSF if the operator
+floor at all (`D PROG,LPA,CSAMIN` answers `0,0`). `rexx/celq-lpa.rexx`
+and `jcl/celq-lpa.jcl` issue the command through SDSF if the operator
 would rather not type it.
 
 On the machine measured here PLPA is full, so the IPL-time LPA already

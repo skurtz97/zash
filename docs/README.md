@@ -15,15 +15,16 @@ and on what date, so a later reader can tell whether it still holds.
 | [zos-workflow.md](zos-workflow.md) | Working on a z/OS system from Linux: Zowe, ssh, ISPF, TSO |
 | [review-2026-11-27.md](review-2026-11-27.md) | Code review of 2026-11-27 |
 | `zash-spec.*`, `spec-pdf.sh` | The specification and its generator |
-| `celq-lpa.jcl`, `celq-lpa.rexx` | Putting the 64-bit C run-time in the LPA |
+| [notes/](notes/) | Smaller or less settled write-ups (see below) |
 
-## docs/ or notes/
+## docs/ or docs/notes/
 
-`docs/` is for what someone else should be able to read in a year. A
-scratch file, a to-do list, raw benchmark output or a half-finished
-thought goes in `notes/` at the top of the tree instead: it is in
-`.gitignore`, so nothing there is committed by accident. When a note
-turns out to matter, rewrite it here with its date and method.
+`docs/` is for what someone else should be able to read in a year.
+`docs/notes/` is for smaller documents, or ones we are not yet sure
+about: a measurement that has not been acted on, a finding still to be
+confirmed, a to-do list. It is committed like the rest of `docs/`, so a
+note survives a lost session. Each note still gives its date and method.
+When a note turns out to matter, rewrite it here and delete the note.
 
 Files here are plain ASCII (`--` for a dash), because a z/OS checkout
 tags them ISO8859-1 and IBM tools read any other byte as garbage
