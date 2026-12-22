@@ -158,6 +158,7 @@ make zos-debug       # z/OS: unoptimised ./zash-dbg for dbx
 make zos-dbx         # z/OS: run ./zash-dbg under dbx
 make zos-dump        # z/OS: open a system dump in dbx (DUMP=file or data set)
 make zos-amblist     # z/OS: CSECT map of the program object
+make zos-dasm        # z/OS: ASMDASM disassembly of ./zash into build/dasm/
 make listing         # z/OS: zash.lst, the release build's assembly as HLASM
 ```
 
