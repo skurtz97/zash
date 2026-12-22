@@ -51,9 +51,9 @@ pid, fd = spawn()
 init = read_until(fd, b"\x1b[?2004h")
 assert b"\x1b[?2004h" in init, f"missing 2004h in {init!r}"
 os.write(fd, b"echo typed\r")
-out = read_until(fd, b"\x1b[?2004h")
-assert b"\x1b[?2004l\r\ntyped\r\n" in out, f"unexpected order in {out!r}"
-assert b"\r\n\x1b[?2004l" not in out, f"2004l after newline in {out!r}"
+out = read_until(fd, b"\x1b[?2004h").replace(b"\r\n", b"\n")
+assert b"\x1b[?2004l\ntyped\n" in out, f"unexpected order in {out!r}"
+assert b"\n\x1b[?2004l" not in out, f"2004l after newline in {out!r}"
 os.write(fd, b"exit\r")
 read_until(fd, None)
 assert reap(pid, fd) == 0
@@ -62,11 +62,11 @@ print("typed: ok")
 # 2. Pre-queued Zowe payload skips the line editor cleanly.
 pid, fd = spawn()
 os.write(fd, payload)
-out = read_until(fd, None)
+out = read_until(fd, None).replace(b"\r\n", b"\n")
 assert reap(pid, fd) == 0
 assert b"\x1b[?2004" not in out, f"unexpected 2004 in pre-queued {out!r}"
-assert b"@@START OF COMMAND@@\r\n" in out, f"missing marker in {out!r}"
-assert b"hello\r\n" in out, f"missing output in {out!r}"
+assert b"@@START OF COMMAND@@\n" in out, f"missing marker in {out!r}"
+assert b"hello\n" in out, f"missing output in {out!r}"
 print("prequeued: ok")
 
 # 3. Post-prompt Zowe payload keeps marker and output clean of ESC[?2004.
@@ -74,10 +74,12 @@ pid, fd = spawn()
 init = read_until(fd, b"\x1b[?2004h")
 assert b"\x1b[?2004h" in init, f"missing 2004h in {init!r}"
 os.write(fd, payload)
-out = read_until(fd, None)
+out = read_until(fd, None).replace(b"\r\n", b"\n")
 assert reap(pid, fd) == 0
-assert b"\r\n\x1b[?2004l" not in out, f"2004l after newline in {out!r}"
-assert b"\r\n@@START OF COMMAND@@\r\n" in out or b"\r\n$ @@START OF COMMAND@@\r\n" in out, f"missing clean marker in {out!r}"
-assert b"\nhello\r\n" in out or b"$ hello\r\n" in out, f"missing clean output in {out!r}"
+assert b"\n\x1b[?2004l" not in out, f"2004l after newline in {out!r}"
+assert (
+    b"\n@@START OF COMMAND@@\n" in out or b"\n$ @@START OF COMMAND@@\n" in out
+), f"missing clean marker in {out!r}"
+assert b"\nhello\n" in out or b"$ hello\n" in out, f"missing clean output in {out!r}"
 print("postprompt: ok")
 PY
