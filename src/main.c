@@ -342,28 +342,72 @@ static int open_script(const char *path) {
  * shell's builtins must not lock the user out).  `exit` in the file still
  * exits. Parsing errors do not produce a prompt line, because there is
  * no interactive input here.
+ *
+ * @return true if the file could be opened and sourced.
  */
-static void source_file(const char *path) {
+static bool source_file(const char *path) {
     int fd = open_script(path);
     if (fd < 0)
-        return;
+        return false;
     input_push_fd(fd, false);
     run_input(RI_RECOVER);
     input_pop();
+    return true;
+}
+
+/**
+ * @brief Source `HOME`/`dot_name` if `HOME` is set and the file exists.
+ */
+static void source_home_rc(const char *dot_name) {
+    const char *home = var_get("HOME");
+    if (home && *home) {
+        char path[PATH_MAX];
+        int n = snprintf(path, sizeof path, "%s/%s", home, dot_name);
+        if (n > 0 && (size_t)n < sizeof path) /* truncated: another file */
+            (void)source_file(path);
+    }
+}
+
+/**
+ * @brief Source `<dir>/../etc/zashrc` relative to `exe`, if present.
+ * @return true if the file existed and was sourced.
+ */
+static bool source_bindir_zashrc(const char *exe) {
+    const char *slash = strrchr(exe, '/');
+    if (!slash || slash == exe)
+        return false;
+    ptrdiff_t dlen = slash - exe;
+    if (dlen > INT_MAX)
+        return false;
+    char path[PATH_MAX];
+    int n = snprintf(path, sizeof path, "%.*s/../etc/zashrc", (int)dlen, exe);
+    if (n <= 0 || (size_t)n >= sizeof path)
+        return false;
+    return source_file(path);
+}
+
+/**
+ * @brief Fall back to `<prefix>/etc/zashrc` beside the shell binary.
+ *
+ * Relocatable installs (zopen, z/OS RPM) keep `etc/zashrc` under their own
+ * prefix instead of `/etc/zashrc`. Try `shell_path()` directly and then its
+ * symlink target (zopen links `usr/local/bin/zash` into the active package).
+ */
+static void source_prefix_zashrc(void) {
+    const char *sp = shell_path();
+    if (source_bindir_zashrc(sp))
+        return;
+    char resolved[PATH_MAX];
+    if (realpath(sp, resolved) && !streq(resolved, sp))
+        (void)source_bindir_zashrc(resolved);
 }
 
 /**
  * @brief Source `sys_file` and then `HOME`/`dot_name` if present.
  */
 static void read_rc_pair(const char *sys_file, const char *dot_name) {
-    source_file(sys_file);
-    const char *home = var_get("HOME");
-    if (home && *home) {
-        char path[PATH_MAX];
-        int n = snprintf(path, sizeof path, "%s/%s", home, dot_name);
-        if (n > 0 && (size_t)n < sizeof path) /* truncated: another file */
-            source_file(path);
-    }
+    (void)source_file(sys_file);
+    source_home_rc(dot_name);
 }
 
 /**
@@ -525,17 +569,20 @@ int main(int argc, char **argv) {
      * POSIX: ENV is parameter-expanded, and is not used when the real
      * and effective user or group IDs differ (a set-ID shell must not
      * run a file the invoking user chose).  When ENV is unset, fall back
-     * to /etc/zashrc and ~/.zashrc; ENV='' disables both.
+     * to /etc/zashrc (or <prefix>/etc/zashrc beside the binary) and
+     * ~/.zashrc; ENV='' disables all of them.
      */
     if (opt.interactive && !sys_setid()) {
         const char *env = var_get("ENV");
         if (!env) {
-            read_rc_pair("/etc/zashrc", ".zashrc");
+            if (!source_file("/etc/zashrc"))
+                source_prefix_zashrc();
+            source_home_rc(".zashrc");
         } else if (*env) {
             arena_marker mark = arena_mark(&scratch);
             const char *path = expand_quietly(env, false);
             if (*path)
-                source_file(path);
+                (void)source_file(path);
             arena_release(&scratch, mark);
         }
     }

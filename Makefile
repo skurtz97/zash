@@ -107,6 +107,7 @@ ZCPPFLAGS = -D_XOPEN_SOURCE=600 -D_POSIX_C_SOURCE=200809L -D_ALL_SOURCE \
 PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin
 MANDIR = $(PREFIX)/share/man
+SYSCONFDIR = $(PREFIX)/etc
 
 # Test helpers (runtest, ptydrive, sleep, ...).  Set before the first rule
 # that names one as a prerequisite: make expands those as it reads them.
@@ -1007,16 +1008,20 @@ tidy: compdb
 # No prerequisite: on z/OS the generic zash target needs objects that only
 # the Linux build produces.  zopen builds first and then installs.
 install: zashcheck zashfmt
-	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1
+	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1 $(DESTDIR)$(SYSCONFDIR)
 	cp zash $(DESTDIR)$(BINDIR)/zash
 	cp zashcheck $(DESTDIR)$(BINDIR)/zashcheck
 	cp zashfmt $(DESTDIR)$(BINDIR)/zashfmt
 	cp man/zash.1 man/zashbuiltins.1 man/zashcheck.1 man/zashfmt.1 $(DESTDIR)$(MANDIR)/man1/
+	if [ ! -f "$(DESTDIR)$(SYSCONFDIR)/zashrc" ]; then \
+	    cp packaging/zashrc "$(DESTDIR)$(SYSCONFDIR)/zashrc"; \
+	fi
 	@if uname -s | grep OS/390 >/dev/null; then \
 	    chtag -tc ISO8859-1 $(DESTDIR)$(MANDIR)/man1/zash.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zashbuiltins.1 \
 	        $(DESTDIR)$(MANDIR)/man1/zashcheck.1 \
-	        $(DESTDIR)$(MANDIR)/man1/zashfmt.1; \
+	        $(DESTDIR)$(MANDIR)/man1/zashfmt.1 \
+	        "$(DESTDIR)$(SYSCONFDIR)/zashrc"; \
 	    if command -v groff >/dev/null 2>&1; then \
 	        mkdir -p $(DESTDIR)$(MANDIR)/cat1; \
 	        for p in zash zashbuiltins zashcheck zashfmt; do \

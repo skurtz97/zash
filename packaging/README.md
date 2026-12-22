@@ -22,8 +22,11 @@ Files live under [packaging/rpm/](rpm/):
 On Linux, the package registers `/usr/bin/zash` in `/etc/shells` on install
 and removes it on full uninstall, and installs default interactive startup
 files at `/etc/zashrc` and `/etc/skel/.zashrc` (used when `ENV` is unset;
-`ENV=''` disables both). On z/OS, the package is relocatable
-(`Prefix: /opt/pkg`) and preserves the USS file tags applied by `make install`.
+`ENV=''` disables both). Neither the RPM nor the `.deb` nor zopen replaces
+`/etc/profile`. On z/OS, zopen and the relocatable RPM (`Prefix: /opt/pkg`)
+install the default startup file at `$PREFIX/etc/zashrc` (tagged ISO8859-1),
+which `zash` falls back to when `/etc/zashrc` does not exist, and preserve
+the USS file tags applied by `make install`.
 
 ### Building locally
 

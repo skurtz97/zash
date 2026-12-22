@@ -18,15 +18,15 @@ ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 endif
 
 override_dh_auto_install:
-	$(MAKE) install DESTDIR=$(CURDIR)/debian/zash PREFIX=/usr
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/zash PREFIX=/usr SYSCONFDIR=/etc
 	chmod 0755 $(CURDIR)/debian/zash/usr/bin/zash \
 		$(CURDIR)/debian/zash/usr/bin/zashcheck \
 		$(CURDIR)/debian/zash/usr/bin/zashfmt
 	chmod 0644 $(CURDIR)/debian/zash/usr/share/man/man1/zash.1 \
 		$(CURDIR)/debian/zash/usr/share/man/man1/zashbuiltins.1 \
 		$(CURDIR)/debian/zash/usr/share/man/man1/zashcheck.1 \
-		$(CURDIR)/debian/zash/usr/share/man/man1/zashfmt.1
-	install -D -m 0644 packaging/zashrc $(CURDIR)/debian/zash/etc/zashrc
+		$(CURDIR)/debian/zash/usr/share/man/man1/zashfmt.1 \
+		$(CURDIR)/debian/zash/etc/zashrc
 	install -D -m 0644 packaging/skel.zashrc $(CURDIR)/debian/zash/etc/skel/.zashrc
 
 # Clang emits DWARF 5 (.debug_addr), which dwz in Debian does not support.

@@ -1,0 +1,12 @@
+-- direct prefix/bin/zash sources prefix/etc/zashrc
+prefix zashrc read
+$ echo "v=$PREFIX_RC"
+v=from_prefix
+-- ENV='' skips prefix/etc/zashrc
+$ echo "v=${PREFIX_RC:-none}"
+v=none
+-- symlink resolves prefix/etc/zashrc
+prefix zashrc read
+$ echo "v=$PREFIX_RC"
+v=from_prefix
+[status 0]
