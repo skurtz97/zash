@@ -162,7 +162,7 @@ target and option, and an option goes on the same line:
 `lua build.lua check CC=clang-21`. Those that change what is built (`CC`, `CFLAGS`,
 `LDFLAGS` and so on) are kept for later runs until `lua build.lua clean`, so
 `lua build.lua install` installs what was built. `build/options` lists them, and can
-be edited. `TARGET` is the machine: a z16 or later on z/OS, and on x86-64
+be edited. `TARGET` is the machine: z/OS 3.1 or later on a z16 or later, and on x86-64
 Linux a CPU with AVX2 (`x86-64-v3`); `lua build.lua TARGET=` builds for any. The shell itself compiles as one
 file, `src/unity.c`, which includes the other sources. Objects go to
 `build/obj/`, a directory for each kind of build, and clang records which
