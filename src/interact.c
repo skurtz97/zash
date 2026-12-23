@@ -293,6 +293,8 @@ UNITY_STATIC const char *expand_quietly(const char *raw, bool escapes) {
     const char *volatile result = raw;
     int saved_status = exitstatus;
 
+    /* The text may be a variable's, and its expansion may assign to it. */
+    result = raw = arena_strndup(&scratch, raw, strlen(raw));
     parser_save(pstate);
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);

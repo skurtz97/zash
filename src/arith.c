@@ -99,7 +99,8 @@ static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
         exc_raise(exc_code);
     }
     exc_catch(&jl);
-    intmax_t v = arith_eval(s);
+    /* A copy: the expression may assign to the variable it is the value of. */
+    intmax_t v = arith_eval(arena_strndup(&scratch, s, strlen(s)));
     exc_handler = prev;
     depth--;
     return v;
