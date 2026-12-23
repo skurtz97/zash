@@ -67,9 +67,10 @@ static const char empty_string[] = "";
 static void field_add(expansion *x, const char *s) {
     if (x->argc + 1 >= x->cap) {
         int cap = x->cap ? x->cap * 2 : 16;
-        x->argv =
-            arena_grow(&scratch, x->argv, (size_t)x->cap * sizeof *x->argv,
-                       (size_t)cap * sizeof *x->argv);
+        size_t size = (size_t)cap * sizeof *x->argv;
+        x->argv = x->cap ? arena_grow(&scratch, x->argv,
+                                      (size_t)x->cap * sizeof *x->argv, size)
+                         : arena_alloc(&scratch, size);
         x->cap = cap;
     }
     x->argv[x->argc++] = (char *)s;
@@ -88,6 +89,11 @@ static void glob_add(void *ctx, const char *path) {
 static const unsigned char pattern_chars[16] = {
     '*', '?', '[', ']', '\\', '!', '^', '-',
     '+', '@', '(', ')', '|',  '*', '*', '*',
+};
+
+/* The bytes that make simple_field() leave a value to the ordinary way. */
+static const bool is_pattern_byte[256] = {
+    ['*'] = true, ['?'] = true, ['['] = true, ['\\'] = true, ['('] = true,
 };
 
 /**
@@ -1025,6 +1031,35 @@ static bool is_decl_name(const word *w) {
     return false;
 }
 
+/**
+ * @brief The field a word makes when it is nothing but `$x`, `"$x"`, `$1` or
+ *        `"$1"`, copied straight from the value.
+ *
+ * Unquoted, only a value of up to 32 bytes that neither splits nor could be
+ * a pattern, as numbers and most names are.
+ *
+ * @return The field, or nullptr: the word takes the ordinary way.
+ */
+static char *simple_field(const wpart *p) {
+    if (!p || p->kind != P_PARAM || p->next)
+        return nullptr;
+    param *pm = p->u.param;
+    if (pm->op != PS_NORMAL || pm->rare || pm->type == PT_SPECIAL)
+        return nullptr;
+    const char *val = param_value(pm, nullptr, 0);
+    if (!val)
+        return nullptr;
+    if (p->quoted)
+        return arena_strndup(&scratch, val, strlen(val));
+    size_t n = 0;
+    for (; val[n]; n++) {
+        if (n == 32 || ifs_class[(unsigned char)val[n]] != IFS_NONE ||
+            is_pattern_byte[(unsigned char)val[n]])
+            return nullptr;
+    }
+    return n ? arena_strndup(&scratch, val, n) : nullptr;
+}
+
 /** @brief Is this a declaration utility's command, or `command export ...`? */
 static bool is_declaration(const word *name) {
     while (name && name->plain && streq(name->plain, "command"))
@@ -1056,6 +1091,11 @@ UNITY_STATIC char **expand_words(const word *list, int *argc, bool command) {
         }
         if (w->plain) {
             field_add(&x, w->plain);
+            continue;
+        }
+        char *field = simple_field(w->parts);
+        if (field) {
+            field_add(&x, field);
             continue;
         }
         expand_word(&x, w->parts);
