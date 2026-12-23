@@ -12,19 +12,21 @@ Per `STANDARDS.md` §4.4, passing `lua build.lua prove` is required for every re
 - **Local run:** `lua build.lua prove` (runs `sh formal/run.sh -j 4` by default; override parallelism with `PROOFJOBS=N` or prover path with `ESBMC=/path/to/esbmc`).
 - **Solver:** `Bitwuzla` (`--bitwuzla`) is required by default in `formal/run.sh`. With Z3 alone, five proofs time out at 300 s that Bitwuzla solves in 25 s or less.
 
-### Current Proof Inventory (39 Proofs Across 7 Modules)
+### Current Proof Inventory (47 Proofs Across 9 Modules)
 
 | Harness | Target source | Proofs | What is proved |
 |---|---|---|---|
-| `formal/util.c` | `src/util.c` | 9 (`checked_math`, `fmt_int`, `is_name`, `arena_alloc`, `arena_release`, `arena_grow`, `arena_grow_empty`, `sb_reserve`, `strbuf`) | `ckd_add`/`ckd_sub`/`ckd_mul` exactness; `fmt_int` buffer bounds on extremes (`0`, `±1`, `INTMAX_MIN/MAX`); `is_name`/`name_len` agreement; bump-arena alignment, non-overlap, mark/release restoration, in-place/moved growth, and `SIZE_MAX` wrap safety; `strbuf` capacity/NUL-termination and byte preservation across growth. |
+| `formal/util.c` | `src/util.c` | 9 (`checked_math`, `fmt_int`, `is_name`, `arena_alloc`, `arena_release`, `arena_grow`, `arena_grow_empty`, `sb_reserve`, `strbuf`) | `ckd_add`/`ckd_sub`/`ckd_mul` exactness; `fmt_int` buffer bounds on extremes (`0`, `±1`, `INTMAX_MIN/MAX`); `is_name`/`name_len` agreement; bump-arena alignment, non-overlap, mark/release restoration, in-place/moved growth, empty-arena allocation, and `SIZE_MAX` wrap safety; `strbuf` capacity/NUL-termination and byte preservation across growth. |
 | `formal/arith.c` | `src/arith.c` | 4 (`operators`, `power`, `scan_decimal`, `scan_base`) | All binary operators on arbitrary `intmax_t` (`INTMAX_MIN / -1` wraps, `x % -1 == 0`, `x / 0` only when `noeval`, comparisons return `0`/`1`); `**` termination for any exponent; decimal and `base#digits` (`2..64`) scanner bounds and digit consumption. |
 | `formal/edit.c` | `src/edit_builtin.c` | 16 (`edit_insert`, `edit_limit`, `edit_move`, `edit_yank`, `edit_erase`, `edit_delete`, `edit_kill_end`, `edit_kill_start`, `edit_kill_word`, `edit_kill_next`, `edit_case`, `edit_blanks`, `edit_swap_chars`, `edit_swap_words`, `edit_last_word`, `edit_history`) | Inductive invariant: starting from any valid editor state (`pos <= len < cap`, valid `buf` and `kill` buffers), every editing key leaves the state valid, stays within `EDIT_LINE_MAX`, and performs no out-of-bounds `memcpy`/`memmove`. |
 | `formal/mvsfmt.c` | `src/mvsfmt.c` | 7 (`mvs_name`, `mvs_split`, `tiot_parse`, `csi_parse`, `csi_long`, `pds_block`, `pds_block_end`) | Arbitrary untrusted binary records from MVS TIOT, Catalog Search Interface (CSI, including entries ≥ 256 bytes), and PDS directory blocks (including max-length entries at block end) never read out of bounds or emit names exceeding `MVS_DSN_MAX` / 8-byte member limits. |
+| `formal/pattern.c` | `src/pattern.c` | 4 (`in_class`, `match_bracket`, `find_extglob_end`, `has_meta`) | Named character-class lookup, bracket-expression parsing (`[a-z]`, `[!...]`, `[=a=]`, `[.a.]`) return/end-pointer bounds, extended-glob `(...)` delimiter matching, and metacharacter scanning on arbitrary bytes (including embedded NULs and trailing backslashes). |
+| `formal/printf.c` | `src/printf.c` | 4 (`out_escaped`, `read_number`, `put_int_bits`, `put_int_dec`) | Backslash-escape decoding and `\c` echo-mode invariant, width/precision parser bounds against `WIDTH_MAX`, and hand-written integer formatting (`o`/`x`/`X`/`d`/`u`) buffer bounds and minimum-width guarantees. |
 | `formal/history.c` | `src/history.c` | 1 (`hx_words`) | Word splitting stays within the entry string, never exceeds table capacity, and produces non-empty ordered slices. |
 | `formal/interact.c` | `src/interact.c` | 1 (`esc_seq`) | ANSI/OSC escape sequence length scanner (`esc_seq_len`) always returns `1 <= n <= strlen(s)` so `prompt_width()` never steps past NUL. |
 | `formal/sys_zos.c` | `src/sys_zos.c` | 1 (`le_size`) | Language Environment `STACK64` size parser (`K`/`M`/`G` suffixes) never overflows and returns either `0` or the exact mathematical value. |
 
-*(Total: 39 proof functions across 7 files; all 39 pass in ~1m 20s with `-j 4` under Bitwuzla.)*
+*(Total: 47 proof functions across 9 files; all 47 hold under Bitwuzla.)*
 
 ---
 
