@@ -120,11 +120,11 @@ option("CC", zos and "ibm-clang" or "clang", "the compiler", true)
 -- -march is the oldest machine the build runs on, -mtune the one it is for.
 local target = ""
 if zos then
-    -- -mvx: the vector facility.  -fzvector: its intrinsics, for zvector.h.
-    -- The program needs z/OS 3.1 or later.
+    -- The program needs z/OS 3.1 or later.  -mvx is the vector facility, and
+    -- -mzvector, also spelled -fzvector, its intrinsics for zvector.h.
     target = "-m64 -march=z16 -mtune=z16 -mzos-target=zosv3r1 " ..
-        "-fzos-extensions -fzos-le-char-mode=ascii -mvx -fzvector " ..
-        "-fvectorize -fslp-vectorize"
+        "-fzos-extensions -fzos-le-char-mode=ascii -mvx -mzvector " ..
+        "-fzvector -fvectorize -fslp-vectorize"
 elseif machine == "x86_64" then
     -- v3 has AVX2, for x64vector.h.
     target = "-m64 -march=x86-64-v3 -mtune=native"
@@ -187,6 +187,10 @@ opt.SYSCONFDIR = opt.SYSCONFDIR or opt.PREFIX .. "/etc"
 -- ---- flags -----------------------------------------------------------------
 
 local cc = words(opt.CC, opt.TARGET)
+-- z/OS: the macros inline assembler can use.  They change r0, r1, r14 and
+-- r15; the compiler warns unless that is said.  Linking takes neither flag.
+local asmlib = zos and [[-mzos-asmlib="//'SYS1.MACLIB'" ]] ..
+    "-mzos-asm-implicit-clobber-reg=r0,r1,r14,r15" or ""
 local strict = words(opt.CPPFLAGS, std, warn)
 local asan = words(strict, "-O1 -g -fsanitize=address,undefined",
     "-fno-omit-frame-pointer -fno-sanitize-recover=undefined")
@@ -221,7 +225,7 @@ local variants = {
 -- depfile has Ninja read them there.  The other rules read no headers.
 local rules = [[
 rule cc
-  command = $cc $flags -Isrc -MMD -MF $out.d -c -o $out $in
+  command = $cc $asmlib $flags -Isrc -MMD -MF $out.d -c -o $out $in
   depfile = $out.d
   description = CC $out
 rule link
@@ -428,6 +432,7 @@ local function configure()
         "# Written by build.lua.",
         "builddir = build",
         "cc = " .. ninja_escape(cc),
+        "asmlib = " .. asmlib,
         "tidy = " .. ninja_escape(opt.CLANG_TIDY),
         rules .. table.concat(edges, "\n"),
         "",
@@ -617,7 +622,12 @@ local function checked(shell, ...)
             "ZASH_TEST_SKIP=" .. q(pass[2] or ""),
         })) and ok
     end
-    print("dumps in build/dump: " .. capture("ls build/dump | wc -l"))
+    -- A test asks for leak reports, which are dumps at a normal end.
+    for _, dump in ipairs(glob("build/dump/* 2>/dev/null")) do
+        if not read(dump):find("Normal termination occurred", 1, true) then
+            print("dump of a crash: " .. dump)
+        end
+    end
     if not ok then die("the suite failed") end
 end
 
