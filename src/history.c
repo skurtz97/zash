@@ -219,11 +219,8 @@ static int hist_open(const char *path, int flags, mode_t mode) {
         goto fail;
     return fd;
 
-fail:;
-    int errnum = errno;
-    close(fd);
-    errno = errnum;
-    return -1;
+fail:
+    return close_err(fd);
 }
 
 /**

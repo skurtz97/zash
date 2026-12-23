@@ -213,12 +213,9 @@ UNITY_STATIC int sys_pipe(int fd[2]) {
     }
     return 0;
 
-fail:;
-    int errnum = errno;
-    close(fd[0]);
-    close(fd[1]);
-    errno = errnum;
-    return -1;
+fail:
+    (void)close_err(fd[0]);
+    return close_err(fd[1]);
 }
 
 /**

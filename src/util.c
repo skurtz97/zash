@@ -1081,7 +1081,7 @@ bool parse_long(const char *s, long *out) {
  *        error that made it fail.
  * @return -1, for the caller to return.
  */
-UNITY_STATIC int close_err(int fd) {
+int close_err(int fd) {
     int saved = errno;
     close(fd);
     errno = saved;

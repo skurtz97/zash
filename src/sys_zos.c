@@ -1723,13 +1723,10 @@ MVS_STATIC int sys_mvs_open_out(const char *path, bool append, bool noclobber,
     *out = h;
     return wfd;
 
-fail:;
-    int errnum = errno;
+fail:
     if (wfd >= 0)
-        close(wfd);
-    close(tfd);
-    errno = errnum;
-    return -1;
+        (void)close_err(wfd);
+    return close_err(tfd);
 }
 
 /**
@@ -1941,12 +1938,9 @@ UNITY_STATIC int sys_pipe(int fd[2]) {
     pipe_tag(fd);
     return 0;
 
-fail:;
-    int errnum = errno;
-    close(fd[0]);
-    close(fd[1]);
-    errno = errnum;
-    return -1;
+fail:
+    (void)close_err(fd[0]);
+    return close_err(fd[1]);
 }
 
 /**
