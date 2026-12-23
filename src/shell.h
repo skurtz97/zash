@@ -206,7 +206,7 @@ static inline void sb_put(strbuf *b, const char *s, size_t n) {
     if (!n)
         return; /* `s` may be null: memcpy(p, nullptr, 0) is undefined */
     if (b->len + n < b->cap) {
-        memcpy(b->s + b->len, s, n);
+        simd_copy(b->s + b->len, s, n);
         b->len += n;
         return;
     }

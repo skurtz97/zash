@@ -161,6 +161,13 @@ static inline int simd_strncmp(const char *a, const char *b, size_t n) {
 
 #endif
 
+#if !ZASH_HAS_ZVEC
+/** @brief Copy `n` bytes, 1 or more, that do not overlap. */
+static inline void simd_copy(char *d, const char *s, size_t n) {
+    memcpy(d, s, n);
+}
+#endif
+
 /**
  * @brief Return true if `s[0..n-1]` contains any of `c0..c3`.
  */

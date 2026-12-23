@@ -169,6 +169,20 @@ static inline void simd_has_pair(const unsigned char *buf, size_t n,
 }
 
 /**
+ * @brief Copy `n` bytes, 1 or more, that do not overlap.
+ *
+ * Up to 16, the usual word, in one load and one store of that length; a
+ * memcpy() of unknown length is a loop of MVC and an EXRL.
+ */
+static inline void simd_copy(char *d, const char *s, size_t n) {
+    if (n <= 16)
+        vec_store_len(vec_load_len((const unsigned char *)s, (unsigned)n - 1),
+                      (unsigned char *)d, (unsigned)n - 1);
+    else
+        memcpy(d, s, n);
+}
+
+/**
  * @brief Return the length of NUL-terminated string `s` using `VLBB` + `VFAEB`.
  */
 static inline size_t simd_strlen(const char *s) {
