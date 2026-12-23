@@ -24,11 +24,8 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
 
     char *pat = malloc(plen + 1);
     char *str = malloc(slen + 1);
-    if (!pat || !str) {
-        free(pat);
-        free(str);
-        return 0;
-    }
+    if (!pat || !str)
+        goto cleanup;
     if (plen)
         memcpy(pat, data, plen);
     pat[plen] = '\0';
@@ -37,6 +34,8 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     str[slen] = '\0';
 
     (void)pat_match(pat, str, str + slen);
+
+cleanup:
     free(str);
     free(pat);
     return 0;
