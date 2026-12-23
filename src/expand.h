@@ -16,9 +16,10 @@ enum : unsigned {
 
 /* All results are allocated in `scratch`. */
 UNITY_STATIC char **expand_words(const word *list, int *argc, bool command);
-UNITY_STATIC char *expand_string(const wpart *parts, unsigned flags);
-UNITY_STATIC char *expand_pattern(const wpart *parts);
+UNITY_STATIC char *expand_string(wpart *parts, unsigned flags);
+UNITY_STATIC char *expand_pattern(wpart *parts);
 UNITY_STATIC char *expand_assign(const word *w); /* "name=value" */
+UNITY_STATIC intmax_t expand_arith_value(wpart *p);
 UNITY_STATIC char *expand_assign_value(const word *w);
 
 /* pattern.c */
@@ -29,6 +30,7 @@ UNITY_STATIC void glob_expand(const char *pat,
 
 /* arith.c */
 UNITY_STATIC intmax_t arith_eval(const char *expr);
+UNITY_STATIC intmax_t arith_eval_kept(const char *expr, uint64_t *key);
 void arith_unwind(void);
 
 #endif

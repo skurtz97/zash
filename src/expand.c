@@ -55,7 +55,7 @@ typedef struct expansion {
     int cap;
 } expansion;
 
-static void expand_parts(expansion *x, const wpart *p);
+static void expand_parts(expansion *x, wpart *p);
 
 static const char empty_string[] = "";
 
@@ -792,7 +792,7 @@ static const char *trim(const char *val, const char *pat, param_op op,
     return val;
 }
 
-static void expand_word(expansion *x, const wpart *p);
+static void expand_word(expansion *x, wpart *p);
 
 /**
  * @brief A parameter's value, safe to keep while `word` is expanded.
@@ -939,60 +939,70 @@ static void expand_param(expansion *x, param *pm, bool quoted) {
 /* ---- parts ----------------------------------------------------------- */
 
 /**
- * @brief Expand `$((...))`: expand the expression text, evaluate it, emit the
- * number.
+ * @brief The value of `$((...))` or `((...))`: expand the text, evaluate it.
  */
-static void expand_arith(expansion *x, const wpart *p) {
-    char buf[INT_BUFSZ];
-    const wpart *t = p->u.arith;
+UNITY_STATIC intmax_t expand_arith_value(wpart *p) {
+    wpart *t = p->u.arith;
     /* Text with nothing to expand in it is evaluated where it is. */
-    const char *expr =
-        t && t->kind == P_LIT && !t->next ? t->u.lit.s : expand_string(t, 0);
-    const char *s = fmt_int(arith_eval(expr), buf);
+    if (t && t->kind == P_LIT && !t->next)
+        return arith_eval_kept(t->u.lit.s, &p->u.arith_key);
+    return arith_eval(expand_string(t, 0));
+}
+
+/**
+ * @brief Expand `$((...))`: emit the number.
+ */
+static void expand_arith(expansion *x, wpart *p) {
+    char buf[INT_BUFSZ];
+    const char *s = fmt_int(expand_arith_value(p), buf);
     emit(x, s, (size_t)(buf + INT_BUFSZ - 1 - s), p->quoted);
+}
+
+/** @brief Expand one part of a word into the current field or string. */
+static void expand_part(expansion *x, wpart *p) {
+    switch (p->kind) {
+    case P_LIT:
+        if (p->quoted)
+            emit_quoted(x, p->u.lit.s, p->u.lit.len);
+        else
+            emit_lit(x, p->u.lit.s, p->u.lit.len);
+        break;
+    case P_PARAM:
+        /* The rarer operators are dispatched here, not in
+         * expand_param(), which stays small enough to be inlined. */
+        if (__builtin_expect(p->u.param->rare, 0)) {
+            if (p->u.param->indirect)
+                expand_indirect(x, p->u.param, p->quoted);
+            else
+                expand_param_more(x, p->u.param, p->quoted);
+        } else {
+            expand_param(x, p->u.param, p->quoted);
+        }
+        break;
+    case P_CMDSUB: {
+        size_t len;
+        const char *s = cmdsub_run(p->u.cmd, &len);
+        emit(x, s, len, p->quoted);
+        break;
+    }
+    case P_ARITH:
+        expand_arith(x, p);
+        break;
+    }
 }
 
 /**
  * @brief Expand a list of word parts into the current field or string.
  */
-static void expand_parts(expansion *x, const wpart *p) {
-    for (; p; p = p->next) {
-        switch (p->kind) {
-        case P_LIT:
-            if (p->quoted)
-                emit_quoted(x, p->u.lit.s, p->u.lit.len);
-            else
-                emit_lit(x, p->u.lit.s, p->u.lit.len);
-            break;
-        case P_PARAM:
-            /* The rarer operators are dispatched here, not in
-             * expand_param(), which stays small enough to be inlined. */
-            if (__builtin_expect(p->u.param->rare, 0)) {
-                if (p->u.param->indirect)
-                    expand_indirect(x, p->u.param, p->quoted);
-                else
-                    expand_param_more(x, p->u.param, p->quoted);
-            } else {
-                expand_param(x, p->u.param, p->quoted);
-            }
-            break;
-        case P_CMDSUB: {
-            size_t len;
-            const char *s = cmdsub_run(p->u.cmd, &len);
-            emit(x, s, len, p->quoted);
-            break;
-        }
-        case P_ARITH:
-            expand_arith(x, p);
-            break;
-        }
-    }
+static void expand_parts(expansion *x, wpart *p) {
+    for (; p; p = p->next)
+        expand_part(x, p);
 }
 
 /**
  * @brief Expand a word, handling a leading tilde-prefix.
  */
-static void expand_word(expansion *x, const wpart *p) {
+static void expand_word(expansion *x, wpart *p) {
     if (p && p->kind == P_LIT && !p->quoted && p->u.lit.s[0] == '~') {
         size_t used =
             expand_tilde(x, p->u.lit.s, p->u.lit.len, false, !p->next);
@@ -1114,7 +1124,7 @@ UNITY_STATIC char **expand_words(const word *list, int *argc, bool command) {
  * @param flags XS_TILDE to expand a leading `~`.
  * @return The string, in scratch memory.
  */
-UNITY_STATIC char *expand_string(const wpart *parts, unsigned flags) {
+UNITY_STATIC char *expand_string(wpart *parts, unsigned flags) {
     expansion x = {.mode = X_SINGLE};
     sb_init(&x.text, &scratch);
     if (flags & XS_TILDE)
@@ -1128,7 +1138,7 @@ UNITY_STATIC char *expand_string(const wpart *parts, unsigned flags) {
  * @brief Expand word parts to a pattern for pat_match(): characters that were
  * quoted are backslash-escaped so that they match literally.
  */
-UNITY_STATIC char *expand_pattern(const wpart *parts) {
+UNITY_STATIC char *expand_pattern(wpart *parts) {
     expansion x = {.mode = X_PATTERN};
     sb_init(&x.text, &scratch);
     /* `${v#~}` and `case $d in ~/x)`: a tilde-prefix is expanded, and
@@ -1143,7 +1153,7 @@ UNITY_STATIC char *expand_pattern(const wpart *parts) {
 static char *assign_expand(const word *w, bool with_name) {
     expansion x = {.mode = X_SINGLE};
     sb_init(&x.text, &scratch);
-    const wpart *p = w->parts;
+    wpart *p = w->parts;
     size_t skip = w->assign_len + 1;
     if (with_name)
         sb_put(&x.text, p->u.lit.s, skip);
@@ -1152,9 +1162,7 @@ static char *assign_expand(const word *w, bool with_name) {
         if (p->kind == P_LIT && !p->quoted) {
             emit_assign_lit(&x, p->u.lit.s, p->u.lit.len, false, !p->next);
         } else {
-            wpart one = *p;
-            one.next = nullptr;
-            expand_parts(&x, &one);
+            expand_part(&x, p);
         }
     }
     return sb_cstr(&x.text);

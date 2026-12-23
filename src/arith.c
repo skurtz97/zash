@@ -1083,6 +1083,8 @@ static constexpr size_t acache_text_max = 120;
 
 /** @brief One cached expression. */
 typedef struct acache {
+    uint64_t key; /**< a number no other text in any slot has had, times
+                   *   #acache_slots, plus the slot: arith_eval_kept() */
     uint64_t hash;
     uint64_t cand; /**< hash of the last other text that came here */
     size_t len;
@@ -1093,6 +1095,7 @@ typedef struct acache {
 } acache;
 
 static acache acache_tab[acache_slots];
+static uint64_t acache_serial;
 
 /** @brief Clear busy flags across all cache slots on exception unwind. */
 void arith_unwind(void) {
@@ -1116,13 +1119,20 @@ static NOINLINE void cache_compile(acache *e) {
     }
 }
 
+/** @brief Run a slot's steps, during which it is not to be replaced. */
+static intmax_t run_slot(acache *e) {
+    e->busy++;
+    intmax_t v = run(e->text, e->code, e->n);
+    e->busy--;
+    return v;
+}
+
 /**
- * @brief Evaluate an arithmetic expression.
- *
- * @param expr The expression text, already expanded.
- * @return Its value.  A syntax error or division by zero raises EXC_ERROR.
+ * @brief Evaluate an expression by its text, compiled if it came here before.
+ * @param expr The text.
+ * @param key  Gets the key of its slot if it has one, or nullptr.
  */
-UNITY_STATIC intmax_t arith_eval(const char *expr) {
+static intmax_t eval_text(const char *expr, uint64_t *key) {
     size_t len = 0; /* strnlen() is POSIX.1-2008, which z/OS does not claim */
     while (len <= acache_text_max && expr[len])
         len++;
@@ -1155,12 +1165,36 @@ UNITY_STATIC intmax_t arith_eval(const char *expr) {
         e->hash = h;
         e->len = len;
         memcpy(e->text, expr, len + 1);
+        e->key = ++acache_serial * acache_slots + h % acache_slots;
         cache_compile(e);
     }
     if (!e->n)
         return interpret(expr);
-    e->busy++;
-    intmax_t v = run(e->text, e->code, e->n);
-    e->busy--;
-    return v;
+    if (key)
+        *key = e->key;
+    return run_slot(e);
+}
+
+/**
+ * @brief Evaluate an arithmetic expression.
+ *
+ * @param expr The expression text, already expanded.
+ * @return Its value.  A syntax error or division by zero raises EXC_ERROR.
+ */
+UNITY_STATIC intmax_t arith_eval(const char *expr) {
+    return eval_text(expr, nullptr);
+}
+
+/**
+ * @brief arith_eval() for a text that is the same at every call.
+ *
+ * @param expr The text.
+ * @param key  0 at first, and kept with the text.  While the slot with that
+ *             key holds this text there is nothing to look up.
+ */
+UNITY_STATIC intmax_t arith_eval_kept(const char *expr, uint64_t *key) {
+    acache *e = &acache_tab[*key % acache_slots];
+    if (*key && e->key == *key)
+        return run_slot(e);
+    return eval_text(expr, key);
 }

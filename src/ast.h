@@ -45,8 +45,11 @@ typedef struct wpart {
             size_t len;
         } lit;
         param *param;
-        node *cmd;           /**< P_CMDSUB; nullptr for an empty $() */
-        struct wpart *arith; /**< P_ARITH: the expression text */
+        node *cmd; /**< P_CMDSUB; nullptr for an empty $() */
+        struct {
+            struct wpart *arith; /**< P_ARITH: the expression text */
+            uint64_t arith_key;  /**< arith_eval_kept()'s, or 0 */
+        };
     } u;
 } wpart;
 
