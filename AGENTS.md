@@ -35,3 +35,4 @@ zash builds against two C libraries: glibc on Linux, and the z/OS XL C/C++ runti
 - The build is `build.lua`, which needs Lua 5.4 and Ninja: `lua build.lua TARGET NAME=value`. `lua build.lua help` lists the targets; `STANDARDS.md` 7.1 has its rules.
 - Platform separation: z/OS-only code stays in `src/sys_zos.c` or behind `SYS_MVS` / `#ifdef __MVS__`; verify with `ci/check-platform.sh ./zash`.
 - Can use Zowe CLI to perform complicated actions on z/OS.
+- `cbt` has `sudo` (zopen's, no password). Use it for what needs UID 0, such as `sudo /usr/sbin/chmount -w /usr/local` before an install there and `-r` after it, and not for building or testing.
