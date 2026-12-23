@@ -625,10 +625,12 @@ static const char *special_value(char c, char *buf, size_t size) {
  * @brief Current value of a parameter of any kind.
  * @return The value, or nullptr if the parameter is unset.
  */
-static const char *param_value(const param *pm, char *buf, size_t size) {
+static const char *param_value(param *pm, char *buf, size_t size) {
     switch (pm->type) {
     case PT_VAR:
-        return var_get_n(pm->name, pm->nlen);
+        if (!pm->var)
+            pm->var = var_find(pm->name, pm->nlen, false);
+        return pm->var ? var_value_of(pm->var) : nullptr;
     case PT_POS:
         if (pm->pos == 0)
             return arg0;
@@ -813,8 +815,8 @@ static void expand_arg(expansion *x, const param *pm, bool quoted) {
 }
 
 /* The rarer parameter expansions, out of line at the end of the file. */
-static void expand_indirect(expansion *x, const param *pm, bool quoted);
-static void expand_param_more(expansion *x, const param *pm, bool quoted);
+static void expand_indirect(expansion *x, param *pm, bool quoted);
+static void expand_param_more(expansion *x, param *pm, bool quoted);
 
 /**
  * @brief Expand one parameter expansion, with its operator.
@@ -822,7 +824,7 @@ static void expand_param_more(expansion *x, const param *pm, bool quoted);
  * @param pm     The parameter.
  * @param quoted Whether it is inside double quotes.
  */
-static void expand_param(expansion *x, const param *pm, bool quoted) {
+static void expand_param(expansion *x, param *pm, bool quoted) {
     char buf[32];
     const char *val;
     bool all =
@@ -936,7 +938,11 @@ static void expand_param(expansion *x, const param *pm, bool quoted) {
  */
 static void expand_arith(expansion *x, const wpart *p) {
     char buf[INT_BUFSZ];
-    const char *s = fmt_int(arith_eval(expand_string(p->u.arith, 0)), buf);
+    const wpart *t = p->u.arith;
+    /* Text with nothing to expand in it is evaluated where it is. */
+    const char *expr =
+        t && t->kind == P_LIT && !t->next ? t->u.lit.s : expand_string(t, 0);
+    const char *s = fmt_int(arith_eval(expr), buf);
     emit(x, s, (size_t)(buf + INT_BUFSZ - 1 - s), p->quoted);
 }
 
@@ -1019,6 +1025,13 @@ static bool is_decl_name(const word *w) {
     return false;
 }
 
+/** @brief Is this a declaration utility's command, or `command export ...`? */
+static bool is_declaration(const word *name) {
+    while (name && name->plain && streq(name->plain, "command"))
+        name = name->next;
+    return name && is_decl_name(name);
+}
+
 /**
  * @brief Expand command words into an argument vector.
  *
@@ -1036,13 +1049,8 @@ UNITY_STATIC char **expand_words(const word *list, int *argc, bool command) {
     expansion x = {.mode = X_FIELDS};
     sb_init(&x.text, &scratch);
     sb_init(&x.mask, &scratch);
-    /* `command export v=$w` is a declaration too. */
-    const word *name = command ? list : nullptr;
-    while (name && name->plain && streq(name->plain, "command"))
-        name = name->next;
-    bool decl = name && is_decl_name(name);
     for (const word *w = list; w; w = w->next) {
-        if (decl && w->assign_len) {
+        if (w->assign_len && command && is_declaration(list)) {
             field_add(&x, expand_assign(w));
             continue;
         }
@@ -1090,14 +1098,15 @@ UNITY_STATIC char *expand_pattern(const wpart *parts) {
 }
 
 /**
- * @brief Expand an assignment word to `name=value`.
+ * @brief Expand an assignment word, to its value or to `name=value`.
  */
-UNITY_STATIC char *expand_assign(const word *w) {
+static char *assign_expand(const word *w, bool with_name) {
     expansion x = {.mode = X_SINGLE};
     sb_init(&x.text, &scratch);
     const wpart *p = w->parts;
     size_t skip = w->assign_len + 1;
-    sb_put(&x.text, p->u.lit.s, skip);
+    if (with_name)
+        sb_put(&x.text, p->u.lit.s, skip);
     emit_assign_lit(&x, p->u.lit.s + skip, p->u.lit.len - skip, true, !p->next);
     for (p = p->next; p; p = p->next) {
         if (p->kind == P_LIT && !p->quoted) {
@@ -1109,6 +1118,20 @@ UNITY_STATIC char *expand_assign(const word *w) {
         }
     }
     return sb_cstr(&x.text);
+}
+
+/**
+ * @brief Expand an assignment word to `name=value`.
+ */
+UNITY_STATIC char *expand_assign(const word *w) {
+    return assign_expand(w, true);
+}
+
+/**
+ * @brief Expand the value alone of an assignment word.
+ */
+UNITY_STATIC char *expand_assign_value(const word *w) {
+    return assign_expand(w, false);
 }
 
 /* ---- the rarer parameter expansions ---------------------------------- */
@@ -1336,11 +1359,11 @@ static void expand_list(expansion *x, char which, bool quoted, char **p, int n,
  * expand_parts(), already recursive, so that expand_param() is not and
  * stays inlined there.
  */
-static NOINLINE void expand_indirect(expansion *x, const param *pm,
-                                     bool quoted) {
+static NOINLINE void expand_indirect(expansion *x, param *pm, bool quoted) {
     char buf[32];
     param to = *pm;
     to.indirect = false;
+    to.var = nullptr;
     to.rare = to.op >= PS_SUBSTR;
     const char *ref = param_value(pm, buf, sizeof buf);
     if (!ref) {
@@ -1379,8 +1402,7 @@ static NOINLINE void expand_indirect(expansion *x, const param *pm,
  * @brief `${x:off:len}` and the `${x/p/r}` forms, kept out of line so that
  *        the common expansions pay nothing for them.
  */
-static NOINLINE void expand_param_more(expansion *x, const param *pm,
-                                       bool quoted) {
+static NOINLINE void expand_param_more(expansion *x, param *pm, bool quoted) {
     char buf[32];
     if (pm->type == PT_SPECIAL && (pm->special == '@' || pm->special == '*')) {
         if (pm->op != PS_SUBSTR) {

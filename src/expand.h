@@ -19,6 +19,7 @@ UNITY_STATIC char **expand_words(const word *list, int *argc, bool command);
 UNITY_STATIC char *expand_string(const wpart *parts, unsigned flags);
 UNITY_STATIC char *expand_pattern(const wpart *parts);
 UNITY_STATIC char *expand_assign(const word *w); /* "name=value" */
+UNITY_STATIC char *expand_assign_value(const word *w);
 
 /* pattern.c */
 UNITY_STATIC bool pat_match(const char *pat, const char *s, const char *send);

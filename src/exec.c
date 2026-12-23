@@ -406,15 +406,22 @@ static const char *path_override;
  * @param ci    Receives the answer.
  * @param flags FC_NOFUNC to skip functions, FC_DEFPATH to search the
  *              default PATH.
+ * @param known Where the caller keeps the entry of this name, or nullptr.
  */
-UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags) {
+UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags,
+                               struct cmdent **known) {
     *ci = (cmdinfo){.kind = C_NOTFOUND};
-    if (simd_strchr(name, '/')) {
-        ci->kind = C_EXTERNAL;
-        ci->path = name;
-        return;
+    cmdent *e = known ? *known : nullptr;
+    if (!e) {
+        if (simd_strchr(name, '/')) {
+            ci->kind = C_EXTERNAL;
+            ci->path = name;
+            return;
+        }
+        e = cmd_lookup(name, false);
+        if (known)
+            *known = e;
     }
-    cmdent *e = cmd_lookup(name, false);
     if (e) {
         if (e->bi && (e->bi->flags & BI_SPECIAL)) {
             ci->kind = C_BUILTIN;
@@ -840,7 +847,7 @@ static char **env_put(char **envp, const char *text) {
 static const char *exec_lookup(char **argv) {
     errno = 0; /* path_search leaves EACCES here for a found, unrun file */
     cmdinfo ci;
-    find_command(argv[0], &ci, FC_NOFUNC);
+    find_command(argv[0], &ci, FC_NOFUNC, nullptr);
     if (ci.kind == C_EXTERNAL)
         return ci.path;
     if (simd_strchr(argv[0], '/'))
@@ -1037,7 +1044,10 @@ static void simple_prep(node *n, simple_cmd *sc) {
         xtrace(sc);
     unsigned flags = 0;
     for (;;) {
-        find_command(sc->argv[0], &sc->cmd, flags);
+        /* The name as written is the same every time this command runs. */
+        word *first = n->u.simple.args;
+        find_command(sc->argv[0], &sc->cmd, flags,
+                     sc->argv[0] == first->plain ? &first->known.cmd : nullptr);
         if (sc->cmd.kind != C_BUILTIN || sc->cmd.bi->fn != builtin_command) {
             path_override = nullptr;
             return;
@@ -1095,9 +1105,13 @@ static void assign_text(const char *text, unsigned flags) {
 /**
  * @brief Perform assignments that stand alone, each seeing the ones before it.
  */
-static void assign_words(const word *assigns) {
-    for (const word *w = assigns; w; w = w->next)
-        assign_text(expand_assign(w), 0);
+static void assign_words(word *assigns) {
+    for (word *w = assigns; w; w = w->next) {
+        const char *value = expand_assign_value(w);
+        if (!w->known.var)
+            w->known.var = var_find(w->parts->u.lit.s, w->assign_len, true);
+        var_assign(w->known.var, value, 0);
+    }
 }
 
 /**
@@ -1876,7 +1890,7 @@ static bool subshell_in_process(const node *n) {
         b->u.simple.assigns || !b->u.simple.args || !b->u.simple.args->plain)
         return false;
     cmdinfo ci;
-    find_command(b->u.simple.args->plain, &ci, 0);
+    find_command(b->u.simple.args->plain, &ci, 0, &b->u.simple.args->known.cmd);
     if (ci.kind != C_BUILTIN)
         return false;
     if (ci.bi->flags & BI_CD)

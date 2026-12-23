@@ -130,11 +130,7 @@ UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create) {
  */
 UNITY_STATIC const char *var_get_n(const char *name, size_t nlen) {
     const var *v = var_find(name, nlen, false);
-    if (!v || (v->flags & V_UNSET))
-        return nullptr;
-    if (v->flags & V_DYNAMIC)
-        return v->get();
-    return v->text + nlen + 1;
+    return v ? var_value_of(v) : nullptr;
 }
 
 /**
@@ -331,19 +327,16 @@ static const char *fit_value(var *v, const char *value) {
  * the value of the expression. A dynamic one is handed the value.  While
  * a capturing scope is active the old value is saved first.
  *
- * @param name  Name (not NUL-terminated).
- * @param nlen  Its length.
+ * @param v     Its record.
  * @param value New value.
  * @param flags Flags to add (V_EXPORT, V_READONLY).
  */
-UNITY_STATIC void var_set_n(const char *name, size_t nlen, const char *value,
-                            unsigned flags) {
-    var *v = var_find(name, nlen, true);
+UNITY_STATIC void var_assign(var *v, const char *value, unsigned flags) {
     char num[INT_BUFSZ];
     /* One test covers every unusual kind of variable. */
     if (v->flags & (V_READONLY | V_INTEGER | V_DYNAMIC)) {
         if (v->flags & V_READONLY)
-            sh_error("%.*s: is read only", (int)nlen, name);
+            sh_error("%.*s: is read only", (int)v->nlen, v->text);
         if ((v->flags & V_DYNAMIC) && v->set) {
             v->set(value);
             return;
@@ -365,9 +358,17 @@ UNITY_STATIC void var_set_n(const char *name, size_t nlen, const char *value,
     if (var_reuse(v, value, keep | flags))
         return;
     size_t cap;
-    char *text = make_text(name, nlen, value, &cap);
+    char *text = make_text(v->text, v->nlen, value, &cap);
     var_replace(v, text, cap, keep | flags | (v->flags & V_NOFREE));
     v->flags &= ~V_NOFREE;
+}
+
+/**
+ * @brief var_assign() for a variable given by name, made if there is none.
+ */
+UNITY_STATIC void var_set_n(const char *name, size_t nlen, const char *value,
+                            unsigned flags) {
+    var_assign(var_find(name, nlen, true), value, flags);
 }
 
 /**

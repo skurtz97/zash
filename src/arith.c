@@ -118,8 +118,9 @@ static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
  * @param nlen Its length.
  * @return The value.
  */
-static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
-    const char *s = var_get_n(name, nlen);
+static intmax_t value_of(const arith *a, const var *v, const char *name,
+                         size_t nlen) {
+    const char *s = v ? var_value_of(v) : nullptr;
     if (!s) {
         /* set -u: an unset variable is an error here as in "$x", as in
          * bash, ksh and FreeBSD sh (dash reads 0); not in a branch that
@@ -132,21 +133,26 @@ static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
         return 0;
     /* The usual case: a short run of decimal digits. */
     if (s[0] != '0' || !s[1]) {
-        intmax_t v = 0;
-        int n = 0;
-        while (is_digit(s[n]) && n < 18)
-            v = v * 10 + (s[n++] - '0');
-        if (n && !s[n])
-            return v;
+        intmax_t n = 0;
+        int i = 0;
+        while (is_digit(s[i]) && i < 18)
+            n = n * 10 + (s[i++] - '0');
+        if (i && !s[i])
+            return n;
     }
     char *end;
     errno = 0;
-    intmax_t v = strtoimax(s, &end, 0);
+    intmax_t n = strtoimax(s, &end, 0);
     while (isspace((unsigned char)*end))
         end++;
     if (*end || errno)
-        v = var_value_expr(a, s, errno != 0);
-    return v;
+        n = var_value_expr(a, s, errno != 0);
+    return n;
+}
+
+/** @brief value_of() for a variable given by name. */
+static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
+    return value_of(a, var_find(name, nlen, false), name, nlen);
 }
 
 /**
@@ -675,6 +681,7 @@ typedef struct ainsn {
         intmax_t num;
         const char *name; /**< in the cached copy of the text */
     } u;
+    var *var; /**< the variable's record, once found: never freed */
 } ainsn;
 
 /** @brief How many values each step reads from the stack. */
@@ -927,6 +934,23 @@ static int short_circuits(int bop, intmax_t x) {
     return (bop == OP_LAND && x == 0) || (bop == OP_LOR && x != 0) ? 1 : 0;
 }
 
+/** @brief The value of the variable a step names. */
+static intmax_t step_value(const arith *a, ainsn *i) {
+    if (!i->var)
+        i->var = var_find(i->u.name, i->nlen, false);
+    return value_of(a, i->var, i->u.name, i->nlen);
+}
+
+/** @brief Assign to the variable a step names. */
+static void step_assign(const arith *a, ainsn *i, intmax_t v) {
+    if (a->noeval)
+        return;
+    char buf[INT_BUFSZ];
+    if (!i->var)
+        i->var = var_find(i->u.name, i->nlen, true);
+    var_assign(i->var, fmt_int(v, buf), 0);
+}
+
 /**
  * @brief Run a compiled expression.
  * @param expr Its text, for error messages.
@@ -934,11 +958,11 @@ static int short_circuits(int bop, intmax_t x) {
  * @param n    How many.
  * @return Its value.
  */
-static intmax_t run(const char *expr, const ainsn *code, int n) {
+static intmax_t run(const char *expr, ainsn *code, int n) {
     arith a = {.p = expr, .expr = expr};
     intmax_t st[astack_max] = {0};
     size_t sp = 0;
-    for (const ainsn *i = code; i < code + n; i++) {
+    for (ainsn *i = code; i < code + n; i++) {
         /* compile() made sure of it (c_emit()). */
         if (sp < aop_needs[i->op] || sp > astack_max)
             UNREACHABLE();
@@ -947,35 +971,35 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
             st[sp++] = i->u.num;
             break;
         case A_VAR:
-            st[sp++] = var_value(&a, i->u.name, i->nlen);
+            st[sp++] = step_value(&a, i);
             break;
         case A_POSTINC:
         case A_POSTDEC: {
-            intmax_t v = var_value(&a, i->u.name, i->nlen);
-            assign(&a, i->u.name, i->nlen,
-                   i->op == A_POSTINC ? wrap_add(v, 1) : wrap_sub(v, 1));
+            intmax_t v = step_value(&a, i);
+            step_assign(&a, i,
+                        i->op == A_POSTINC ? wrap_add(v, 1) : wrap_sub(v, 1));
             st[sp++] = v;
             break;
         }
         case A_PREINC:
         case A_PREDEC: {
-            intmax_t v = var_value(&a, i->u.name, i->nlen);
+            intmax_t v = step_value(&a, i);
             v = i->op == A_PREINC ? wrap_add(v, 1) : wrap_sub(v, 1);
-            assign(&a, i->u.name, i->nlen, v);
+            step_assign(&a, i, v);
             st[sp++] = v;
             break;
         }
         case A_ASSIGN:
             if (sp < 1)
                 UNREACHABLE();
-            assign(&a, i->u.name, i->nlen, st[sp - 1]);
+            step_assign(&a, i, st[sp - 1]);
             break;
         case A_OPASSIGN: {
             if (sp < 1)
                 UNREACHABLE();
-            intmax_t v = apply(&a, (binop)i->bop,
-                               var_value(&a, i->u.name, i->nlen), st[sp - 1]);
-            assign(&a, i->u.name, i->nlen, v);
+            intmax_t v =
+                apply(&a, (binop)i->bop, step_value(&a, i), st[sp - 1]);
+            step_assign(&a, i, v);
             st[sp - 1] = v;
             break;
         }

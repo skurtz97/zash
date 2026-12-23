@@ -13,6 +13,8 @@
 #include "shell.h"
 
 /* The tree types refer to one another. */
+struct var;
+struct cmdent;
 typedef struct node node;
 typedef struct word word;
 typedef struct wpart wpart;
@@ -82,14 +84,16 @@ typedef struct param {
     size_t nlen;
     param_type type;
     param_op op;
-    bool colon;    /**< the ":" form: treat empty as unset */
-    bool indirect; /**< `${!x}`: the value names the parameter to use */
-    bool rare;     /**< indirect, or an operator from PS_SUBSTR on: one test
-                    *   keeps them off the common path */
-    char special;  /**< PT_SPECIAL: one of @ * # ? - $ ! */
-    int pos;       /**< PT_POS */
-    wpart *arg;    /**< the word, pattern or offset */
-    wpart *arg2;   /**< the replacement or length, or nullptr */
+    bool colon;      /**< the ":" form: treat empty as unset */
+    bool indirect;   /**< `${!x}`: the value names the parameter to use */
+    bool rare;       /**< indirect, or an operator from PS_SUBSTR on: one test
+                      *   keeps them off the common path */
+    char special;    /**< PT_SPECIAL: one of @ * # ? - $ ! */
+    int pos;         /**< PT_POS */
+    wpart *arg;      /**< the word, pattern or offset */
+    wpart *arg2;     /**< the replacement or length, or nullptr */
+    struct var *var; /**< PT_VAR: its record, once found; records are never
+                      *   freed */
 } param;
 
 /**
@@ -100,6 +104,10 @@ typedef struct word {
     wpart *parts;
     const char *plain; /**< set when the word is this exact string as written */
     size_t assign_len; /**< length of NAME when the word looks like NAME=... */
+    union {
+        struct var *var;    /**< an assignment's variable, once found */
+        struct cmdent *cmd; /**< a plain command name's entry, once found */
+    } known;                /**< neither kind of record is ever freed */
 } word;
 
 /**

@@ -89,7 +89,7 @@ WEAK int eval_string_caught(const char *, int *caught) {
     abort();
 }
 
-WEAK void find_command(const char *, cmdinfo *ci, unsigned) {
+WEAK void find_command(const char *, cmdinfo *ci, unsigned, struct cmdent **) {
     memset(ci, 0, sizeof *ci);
 }
 
