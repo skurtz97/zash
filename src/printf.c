@@ -179,7 +179,7 @@ typedef struct pf_spec {
 
 /** @brief Widths and precisions stop at 1 MiB, so that `%999999999s` cannot
  *         use up the memory. */
-static constexpr intmax_t width_max = 1 << 20;
+static constexpr intmax_t WIDTH_MAX = 1 << 20;
 
 /**
  * @brief Read a width or a precision, or take it from the arguments for `*`.
@@ -196,12 +196,12 @@ static const char *read_number(printf_state *pf, const char *f, intmax_t *out) {
         f++;
     } else {
         for (; is_digit(*f); f++) {
-            if (v <= width_max)
+            if (v <= WIDTH_MAX)
                 v = v * 10 + (*f - '0');
         }
     }
     *out = v;
-    if (v <= width_max && v >= -width_max)
+    if (v <= WIDTH_MAX && v >= -WIDTH_MAX)
         return f;
     sh_warn("printf: field width or precision too large");
     pf->status = 1;

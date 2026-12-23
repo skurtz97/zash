@@ -80,12 +80,12 @@ static bool eat(arith *a, char c) {
  * @return The value of the expression.
  */
 /** @brief How deep one variable's value may refer to another's. */
-static constexpr int var_expr_max = 1024;
+static constexpr int VAR_EXPR_MAX = 1024;
 
 static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
                                         bool range) {
     static int depth;
-    if (range || depth >= var_expr_max)
+    if (range || depth >= VAR_EXPR_MAX)
         arith_error(a, range ? "number out of range"
                              : "expression recursion too deep");
     if (a->noeval)
@@ -688,14 +688,14 @@ static const uint8_t aop_needs[] = {
 };
 
 /** @brief Longest compiled expression, in steps. */
-static constexpr int acode_max = 256;
+static constexpr int ACODE_MAX = 256;
 /** @brief Deepest stack it may use. */
-static constexpr int astack_max = 64;
+static constexpr int ASTACK_MAX = 64;
 
 /** @brief State of one compilation. */
 typedef struct acomp {
     const char *p;
-    ainsn code[acode_max];
+    ainsn code[ACODE_MAX];
     int n;
     int depth; /**< stack depth after the steps so far */
     bool bad;  /**< leave this expression to interpret() */
@@ -711,8 +711,8 @@ static void c_assign(acomp *c);
  * interpret().
  */
 static void c_emit(acomp *c, aop op, int bop, int delta) {
-    if (c->n == acode_max || c->depth < aop_needs[op] ||
-        c->depth + delta > astack_max) {
+    if (c->n == ACODE_MAX || c->depth < aop_needs[op] ||
+        c->depth + delta > ASTACK_MAX) {
         c->bad = true;
         return;
     }
@@ -954,11 +954,11 @@ static void step_assign(const arith *a, ainsn *i, intmax_t v) {
  */
 static intmax_t run(const char *expr, ainsn *code, int n) {
     arith a = {.p = expr, .expr = expr};
-    intmax_t st[astack_max]; /* not cleared: a step reads what one pushed */
+    intmax_t st[ASTACK_MAX]; /* not cleared: a step reads what one pushed */
     size_t sp = 0;
     for (ainsn *i = code; i < code + n; i++) {
         /* compile() made sure of it (c_emit()). */
-        if (sp < aop_needs[i->op] || sp > astack_max)
+        if (sp < aop_needs[i->op] || sp > ASTACK_MAX)
             UNREACHABLE();
         switch (i->op) {
         case A_NUM:
@@ -1071,29 +1071,29 @@ static intmax_t run(const char *expr, ainsn *code, int n) {
  */
 
 /** @brief Slots in the cache. */
-static constexpr unsigned acache_slots = 64;
+static constexpr unsigned ACACHE_SLOTS = 64;
 /** @brief Longer texts are not cached. */
-static constexpr size_t acache_text_max = 120;
+static constexpr size_t ACACHE_TEXT_MAX = 120;
 
 /** @brief One cached expression. */
 typedef struct acache {
     uint64_t key; /**< a number no other text in any slot has had, times
-                   *   #acache_slots, plus the slot: arith_eval_kept() */
+                   *   #ACACHE_SLOTS, plus the slot: arith_eval_kept() */
     uint64_t hash;
     uint64_t cand; /**< hash of the last other text that came here */
     size_t len;
     unsigned busy;
     int n; /**< steps, or 0: the text is left to interpret() */
     ainsn *code;
-    char text[acache_text_max + 1]; /**< the steps' names point in here */
+    char text[ACACHE_TEXT_MAX + 1]; /**< the steps' names point in here */
 } acache;
 
-static acache acache_tab[acache_slots];
+static acache acache_tab[ACACHE_SLOTS];
 static uint64_t acache_serial;
 
 /** @brief Clear busy flags across all cache slots on exception unwind. */
 void arith_unwind(void) {
-    for (unsigned i = 0; i < acache_slots; i++)
+    for (unsigned i = 0; i < ACACHE_SLOTS; i++)
         acache_tab[i].busy = 0;
 }
 
@@ -1128,9 +1128,9 @@ static intmax_t run_slot(acache *e) {
  */
 static intmax_t eval_text(const char *expr, uint64_t *key) {
     size_t len = 0; /* strnlen() is POSIX.1-2008, which z/OS does not claim */
-    while (len <= acache_text_max && expr[len])
+    while (len <= ACACHE_TEXT_MAX && expr[len])
         len++;
-    if (len > acache_text_max)
+    if (len > ACACHE_TEXT_MAX)
         return interpret(expr);
     /* Eight bytes a step: a text that changes each time pays this and
      * nothing else. */
@@ -1147,7 +1147,7 @@ static intmax_t eval_text(const char *expr, uint64_t *key) {
         h = (h ^ w) * 0xff51afd7ed558ccdu;
     }
     h ^= h >> 29;
-    acache *e = &acache_tab[h % acache_slots];
+    acache *e = &acache_tab[h % ACACHE_SLOTS];
     if (e->hash != h || e->len != len || memcmp(e->text, expr, len)) {
         if (e->busy || e->cand != h) {
             e->cand = h;
@@ -1159,7 +1159,7 @@ static intmax_t eval_text(const char *expr, uint64_t *key) {
         e->hash = h;
         e->len = len;
         memcpy(e->text, expr, len + 1);
-        e->key = ++acache_serial * acache_slots + h % acache_slots;
+        e->key = ++acache_serial * ACACHE_SLOTS + h % ACACHE_SLOTS;
         cache_compile(e);
     }
     if (!e->n)
@@ -1187,7 +1187,7 @@ UNITY_STATIC intmax_t arith_eval(const char *expr) {
  *             key holds this text there is nothing to look up.
  */
 UNITY_STATIC intmax_t arith_eval_kept(const char *expr, uint64_t *key) {
-    acache *e = &acache_tab[*key % acache_slots];
+    acache *e = &acache_tab[*key % ACACHE_SLOTS];
     if (*key && e->key == *key)
         return run_slot(e);
     return eval_text(expr, key);

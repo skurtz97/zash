@@ -2027,7 +2027,7 @@ unsigned sys_init(void) {
  * @brief IBM's default STACK64 maximum: the 64-bit stack's ceiling unless
  *        the installation or `_CEE_RUNOPTS` says otherwise.
  */
-static constexpr size_t zos_stack64_default = (size_t)128 << 20;
+static constexpr size_t ZOS_STACK64_DEFAULT = (size_t)128 << 20;
 
 /**
  * @brief Parse an LE size: digits with an optional K, M or G.
@@ -2124,6 +2124,6 @@ size_t sys_stack_size(void) {
         size = (size_t)rl.rlim_cur;
     size_t ceiling = runopts_stack64();
     if (!ceiling)
-        ceiling = zos_stack64_default;
+        ceiling = ZOS_STACK64_DEFAULT;
     return size && size < ceiling ? size : ceiling;
 }

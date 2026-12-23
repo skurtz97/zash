@@ -49,7 +49,7 @@ int dot_depth;
  * ksh93's limit.  The stack check (stack_low()) stays underneath, for a
  * small stack and for the recursion that is not counted.
  */
-static constexpr int nest_max = 1024;
+static constexpr int NEST_MAX = 1024;
 /** @brief run_input() levels in progress: `eval`, `.`, scripts. */
 static int input_depth;
 long stat_spawns;
@@ -1659,7 +1659,7 @@ static func *func_autoload(const char *name) {
  * @return The function's exit status.
  */
 static int call_function(func *fn, int argc, char **argv, unsigned flags) {
-    if (func_depth >= nest_max || stack_low())
+    if (func_depth >= NEST_MAX || stack_low())
         sh_error("%s: functions nested too deeply", argv[0]);
     if (fn->autoload && !fn->body) {
         func *loaded = func_autoload(argv[0]);
@@ -3320,7 +3320,7 @@ static bool src_blank(const input_src *in) {
  * have.
  */
 static int evc_run(evc_ent *e, unsigned flags) {
-    if (input_depth >= nest_max || stack_low())
+    if (input_depth >= NEST_MAX || stack_low())
         sh_error("eval or . nested too deeply");
     arena *a = e->a;
     node *n = e->n;
@@ -3358,7 +3358,7 @@ static int evc_run(evc_ent *e, unsigned flags) {
  * @return The status of the last command.
  */
 UNITY_STATIC int run_input(unsigned flags) {
-    if (input_depth >= nest_max || stack_low())
+    if (input_depth >= NEST_MAX || stack_low())
         sh_error("eval or . nested too deeply");
     int caught = 0;
     alignas(max_align_t) char pstate[PARSER_STATE_SIZE];

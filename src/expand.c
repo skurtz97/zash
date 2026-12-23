@@ -108,15 +108,15 @@ typedef struct mvs_glob_ctx {
     const char *pat; /**< uppercased pattern for pat_match() */
     const char *dsn; /**< PDS name for member matches, or nullptr */
     bool dd;         /**< true for //DD:* matches */
-    size_t count;    /**< matches emitted so far (capped at mvs_glob_max) */
+    size_t count;    /**< matches emitted so far (capped at MVS_GLOB_MAX) */
 } mvs_glob_ctx;
 
-static constexpr size_t mvs_glob_max = 256;
+static constexpr size_t MVS_GLOB_MAX = 256;
 
 static void mvs_glob_cb(const char *name, char type, void *arg) {
     (void)type;
     mvs_glob_ctx *c = arg;
-    if (c->count >= mvs_glob_max)
+    if (c->count >= MVS_GLOB_MAX)
         return;
     size_t nlen = strlen(name);
     if (!pat_match(c->pat, name, name + nlen))

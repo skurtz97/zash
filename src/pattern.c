@@ -170,7 +170,7 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
  * repetition) is kept in a hash table keyed by where it was asked: the
  * group's place in the pattern and the stretch of the string.  That makes
  * the work polynomial.  The table is made only once a match has done
- * memo_after group steps, so the everyday match (and the many short ones
+ * MEMO_AFTER group steps, so the everyday match (and the many short ones
  * `${x##+(a)}` makes) never pays for it, and a pattern without an extended
  * group pays one test per call.
  */
@@ -186,12 +186,12 @@ typedef struct memo_slot {
 } memo_slot;
 
 /** @brief Group steps one match may take before it gets a table. */
-static constexpr unsigned memo_after = 4096;
+static constexpr unsigned MEMO_AFTER = 4096;
 /** @brief Slots in a new table; it doubles when half full. */
-static constexpr size_t memo_initial = 1024;
+static constexpr size_t MEMO_INITIAL = 1024;
 /** @brief The table stops growing here (about 20 MB, and only for a match
  *         that needs it: `+(+(a))b` against 1000 a's). */
-static constexpr size_t memo_most = (size_t)1 << 20;
+static constexpr size_t MEMO_MOST = (size_t)1 << 20;
 
 /** @brief The table of the pat_match() in progress, if it has one. */
 static struct {
@@ -227,14 +227,14 @@ static memo_slot *memo_find(uint8_t kind, const char *pat, const char *pend,
 
 /**
  * @brief Is there a table to use?  Makes one once the match in progress
- *        has taken memo_after steps without.
+ *        has taken MEMO_AFTER steps without.
  */
 static bool memo_on(void) {
     if (memo.slot)
         return true;
-    if (!memo.armed || ++memo.steps < memo_after)
+    if (!memo.armed || ++memo.steps < MEMO_AFTER)
         return false;
-    memo.cap = memo_initial;
+    memo.cap = MEMO_INITIAL;
     memo.used = 0;
     memo.slot = xmalloc(memo.cap * sizeof *memo.slot);
     memset(memo.slot, 0, memo.cap * sizeof *memo.slot);
@@ -270,14 +270,14 @@ static void memo_grow(void) {
 /**
  * @brief Store an answer.
  *
- * A half-full table doubles until memo_most; past that it is emptied and
+ * A half-full table doubles until MEMO_MOST; past that it is emptied and
  * filled again, because a table that stopped storing would let the search
  * go exponential again.
  */
 static void memo_put(uint8_t kind, const char *pat, const char *pend,
                      const char *s, const char *send, bool result) {
     if (memo.used * 2 >= memo.cap) {
-        if (memo.cap < memo_most) {
+        if (memo.cap < MEMO_MOST) {
             memo_grow();
         } else {
             memset(memo.slot, 0, memo.cap * sizeof *memo.slot);
