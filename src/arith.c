@@ -960,7 +960,7 @@ static void step_assign(const arith *a, ainsn *i, intmax_t v) {
  */
 static intmax_t run(const char *expr, ainsn *code, int n) {
     arith a = {.p = expr, .expr = expr};
-    intmax_t st[astack_max] = {0};
+    intmax_t st[astack_max]; /* not cleared: a step reads what one pushed */
     size_t sp = 0;
     for (ainsn *i = code; i < code + n; i++) {
         /* compile() made sure of it (c_emit()). */

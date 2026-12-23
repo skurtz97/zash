@@ -325,6 +325,52 @@ static const char *fit_value(var *v, const char *value) {
     return p;
 }
 
+/** @brief The kinds of variable that change or refuse a value. */
+static constexpr unsigned v_special = V_READONLY | V_INTEGER | V_DYNAMIC |
+                                      V_UPPER | V_LOWER | V_LJUST | V_RJUST |
+                                      V_ZFILL;
+
+/** @brief Store a value in a new block: the old one is too small, or not ours.
+ */
+static NOINLINE void var_store_new(var *v, const char *value, unsigned flags) {
+    size_t cap;
+    char *text = make_text(v->text, v->nlen, value, &cap);
+    var_replace(v, text, cap, flags | (v->flags & V_NOFREE));
+    v->flags &= ~V_NOFREE;
+}
+
+/** @brief Store a variable's final value. */
+static inline void var_store(var *v, const char *value, unsigned flags) {
+    var_capture(v);
+    flags |= v->flags & ~(V_UNSET | V_NOFREE | V_DYNAMIC);
+    if (opt.allexport)
+        flags |= V_EXPORT;
+    if (!var_reuse(v, value, flags))
+        var_store_new(v, value, flags);
+}
+
+/** @brief var_assign() for a variable of an unusual kind (#v_special). */
+static NOINLINE void var_assign_special(var *v, const char *value,
+                                        unsigned flags) {
+    char num[INT_BUFSZ];
+    if (v->flags & V_READONLY)
+        sh_error("%.*s: is read only", (int)v->nlen, v->text);
+    if ((v->flags & V_DYNAMIC) && v->set) {
+        v->set(value);
+        return;
+    }
+    if (v->flags & V_INTEGER) {
+        intmax_t n = arith_eval(value);
+        value = v->base >= 2 && v->base != 10 ? fmt_int_base(n, v->base)
+                                              : fmt_int(n, num);
+    }
+    if (v->flags & (V_UPPER | V_LOWER))
+        value = fold_value(v, value);
+    if (v->flags & (V_LJUST | V_RJUST | V_ZFILL))
+        value = fit_value(v, value);
+    var_store(v, value, flags);
+}
+
 /**
  * @brief Assign to a variable.
  *
@@ -337,35 +383,10 @@ static const char *fit_value(var *v, const char *value) {
  * @param flags Flags to add (V_EXPORT, V_READONLY).
  */
 UNITY_STATIC void var_assign(var *v, const char *value, unsigned flags) {
-    char num[INT_BUFSZ];
-    /* One test covers every unusual kind of variable. */
-    if (v->flags & (V_READONLY | V_INTEGER | V_DYNAMIC)) {
-        if (v->flags & V_READONLY)
-            sh_error("%.*s: is read only", (int)v->nlen, v->text);
-        if ((v->flags & V_DYNAMIC) && v->set) {
-            v->set(value);
-            return;
-        }
-        if (v->flags & V_INTEGER) {
-            intmax_t n = arith_eval(value);
-            value = v->base >= 2 && v->base != 10 ? fmt_int_base(n, v->base)
-                                                  : fmt_int(n, num);
-        }
-    }
-    if (v->flags & (V_UPPER | V_LOWER))
-        value = fold_value(v, value);
-    if (v->flags & (V_LJUST | V_RJUST | V_ZFILL))
-        value = fit_value(v, value);
-    var_capture(v);
-    unsigned keep = v->flags & ~(V_UNSET | V_NOFREE | V_DYNAMIC);
-    if (opt.allexport)
-        flags |= V_EXPORT;
-    if (var_reuse(v, value, keep | flags))
-        return;
-    size_t cap;
-    char *text = make_text(v->text, v->nlen, value, &cap);
-    var_replace(v, text, cap, keep | flags | (v->flags & V_NOFREE));
-    v->flags &= ~V_NOFREE;
+    if (v->flags & v_special)
+        var_assign_special(v, value, flags);
+    else
+        var_store(v, value, flags);
 }
 
 /**

@@ -1067,7 +1067,7 @@ static char *simple_field(const wpart *p) {
 }
 
 /** @brief Is this a declaration utility's command, or `command export ...`? */
-static bool is_declaration(const word *name) {
+static NOINLINE bool is_declaration(const word *name) {
     while (name && name->plain && streq(name->plain, "command"))
         name = name->next;
     return name && is_decl_name(name);
