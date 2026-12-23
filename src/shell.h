@@ -132,10 +132,11 @@ typedef struct arena_chunk arena_chunk;
  */
 typedef struct arena {
     arena_chunk *head;
-    arena_chunk *spare; /**< one released chunk, kept for reuse */
+    arena_chunk *spare; /**< released chunks, kept for reuse */
     char *next;
     char *end;
     int refs;
+    int nspare;
 } arena;
 
 /**

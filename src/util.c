@@ -159,10 +159,14 @@ static size_t align_up(size_t n) {
     return (n + ARENA_ALIGN - 1) & ~(ARENA_ALIGN - 1);
 }
 
+/** @brief How many released chunks an arena keeps: a recursive function goes
+ *         up and down over several. */
+static constexpr int arena_spares = 8;
+
 /**
  * @brief Release a chunk the arena no longer needs.
  *
- * One ordinary-sized chunk is kept in `a->spare` instead of being freed.
+ * A few ordinary-sized chunks are kept in `a->spare` instead of being freed.
  * Without it, a loop whose body happens to straddle a chunk boundary would
  * malloc() and free() a chunk on every iteration.
  *
@@ -170,10 +174,13 @@ static size_t align_up(size_t n) {
  * @param c The chunk, already unlinked from the arena.
  */
 static void arena_drop_chunk(arena *a, arena_chunk *c) {
-    if (!a->spare && c->end - (char *)c == (ptrdiff_t)ARENA_CHUNK)
+    if (a->nspare < arena_spares && c->end - (char *)c == ARENA_CHUNK) {
+        c->prev = a->spare;
         a->spare = c;
-    else
+        a->nspare++;
+    } else {
         free(c);
+    }
 }
 
 /**
@@ -188,7 +195,8 @@ static void arena_add_chunk(arena *a, size_t need) {
         out_of_memory();
     if (need <= size && a->spare) {
         c = a->spare;
-        a->spare = nullptr;
+        a->spare = c->prev;
+        a->nspare--;
     } else {
         if (size < need)
             size = need;
@@ -410,11 +418,18 @@ void arena_unref(arena *a) {
     if (--a->refs > 0)
         return;
     arena_release(a, (arena_marker){nullptr, nullptr});
-    free(a->spare);
+    while (a->spare) {
+        arena_chunk *c = a->spare;
+        a->spare = c->prev;
+        free(c);
+    }
     free(a);
 }
 
 /* ---- string builder -------------------------------------------------- */
+
+/** @brief Size of a string builder's first block; a multiple of 8. */
+static constexpr int sb_first = 32;
 
 /**
  * @brief Make room in a string builder.
@@ -425,11 +440,18 @@ void sb_reserve(strbuf *b, size_t extra) {
     /* len never passes cap, so this cannot wrap. */
     if (extra < b->cap - b->len)
         return;
+    /* A new builder's first bytes: most never need more than these. */
+    if (!b->cap && extra < sb_first && b->a->end - b->a->next >= sb_first) {
+        b->s = b->a->next;
+        b->a->next += sb_first;
+        b->cap = sb_first;
+        return;
+    }
     /* A size_t 1: with an int the compiler adds in 65 bits. */
     size_t need;
     if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, (size_t)1))
         out_of_memory();
-    size_t cap = 32;
+    size_t cap = sb_first;
     if (b->cap && ckd_mul(&cap, b->cap, (size_t)2))
         cap = need;
     if (cap < need)
