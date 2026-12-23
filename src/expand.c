@@ -787,6 +787,18 @@ static const char *trim(const char *val, const char *pat, param_op op,
 static void expand_word(expansion *x, const wpart *p);
 
 /**
+ * @brief A parameter's value, safe to keep while `word` is expanded.
+ *
+ * The word can assign to the parameter, `${x%$((x=5))}`, and that frees or
+ * overwrites the text `val` points to.  Literal text cannot.
+ */
+static const char *keep_value(const char *val, const wpart *word) {
+    if (!word || (word->kind == P_LIT && !word->next))
+        return val;
+    return arena_strndup(&scratch, val, strlen(val));
+}
+
+/**
  * @brief Expand the word of `${x-word}` and friends.
  *
  * When the expansion is unquoted, literal text in the word is subject to
@@ -906,6 +918,7 @@ static void expand_param(expansion *x, const param *pm, bool quoted) {
     case PS_TRIMLL:
     case PS_TRIMR:
     case PS_TRIMRR:
+        val = keep_value(val, pm->arg);
         val = trim(val, expand_pattern(pm->arg), pm->op, &len);
         break;
     default:
@@ -1394,6 +1407,9 @@ static NOINLINE void expand_param_more(expansion *x, const param *pm,
             sh_error("%s: parameter not set", pm->name);
         val = "";
     }
+    /* Either word can assign to the parameter, and an offset is an
+     * expression even when it is literal text: see keep_value(). */
+    val = arena_strndup(&scratch, val, strlen(val));
     size_t len;
     if (pm->op == PS_SUBSTR) {
         size_t from;
