@@ -5,7 +5,7 @@
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
 # standard prefix) and preserves USS file tags set by `lua build.lua install`.
 
-%{!?zash_version:%global zash_version 0.8.4}
+%{!?zash_version:%global zash_version 0.8.5}
 %{!?zash_release:%global zash_release 1}
 
 %ifos os390
@@ -117,6 +117,11 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Tue Dec 22 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.5-1
+- Release 0.8.5: up to half the CPU time gone from interpreter-bound scripts on
+  z/OS (no heap calls per assignment, names looked up once), a use-after-free
+  fixed in expansions whose word assigns to their own parameter, and build.lua
+  in place of the Makefile
 * Tue Dec 22 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.4-1
 - Release 0.8.4: vectorized string scanning (z15+ vector facility on z/OS,
   SSE4.2/AVX2 on x86-64 builds for x86-64-v2/v3), HEAPPOOLS64(ON) built in
