@@ -157,22 +157,27 @@ lua build.lua zos-dasm       # z/OS: ASMDASM disassembly of ./zash into build/da
 ```
 
 The build is one program, `build.lua`, and needs Lua 5.4 or later and
-[Ninja](https://ninja-build.org); zopen has both for z/OS. `lua build.lua help` lists every
-target and option, and an option goes on the same line:
-`lua build.lua check CC=clang-21`. Those that change what is built (`CC`, `CFLAGS`,
-`LDFLAGS` and so on) are kept for later runs until `lua build.lua clean`, so
-`lua build.lua install` installs what was built. `build/options` lists them, and can
-be edited. `TARGET` is the machine: z/OS 3.1 or later on a z16 or later, and on x86-64
-Linux a CPU with AVX2 (`x86-64-v3`); `lua build.lua TARGET=` builds for any. The shell itself compiles as one
-file, `src/unity.c`, which includes the other sources. Objects go to
-`build/obj/`, a directory for each kind of build, and clang records which
-headers each one used, so an edit rebuilds what it affects.
+[Ninja](https://ninja-build.org); zopen has both for z/OS. `./build.lua help`
+lists every target and option, and an option goes on the same line:
+`./build.lua check CC=clang-21`. Those that change what is built (`CC`,
+`TARGET`, `CFLAGS`, `LDFLAGS` and so on) are kept for later runs until
+`./build.lua clean`, so `./build.lua install` installs what was built.
+`build/options` lists them, and can be edited.
 
-`lua build.lua doc` needs Doxygen, and for the PDF a working `pdflatex` with the
-packages Doxygen's LaTeX output uses (`build.lua` has
-the Fedora list); without `pdflatex` it builds
-`build/docs/html` and says so. `lua build.lua docs` also needs `pandoc` and a
-Chrome/Chromium to turn the two Markdown documents into HTML and PDF.
+By default the programs need z/OS 3.1 on a z16, or, on x86-64 Linux, a CPU
+with AVX2 (`x86-64-v3`). `TARGET` holds the flags for that: on Linux,
+`TARGET=` builds for any x86-64 CPU.
+
+The shell itself compiles as one file, `src/unity.c`, which includes the
+other sources. Objects go to `build/obj/`, a directory for each kind of
+build, and clang records which headers each one used, so an edit rebuilds
+what it affects.
+
+`lua build.lua doc` needs Doxygen, and for the PDF a working `pdflatex` with
+the packages Doxygen's LaTeX output uses (`build.lua` has the Fedora list);
+without `pdflatex` it builds `build/docs/html` and says so.
+`lua build.lua docs` also needs `pandoc` and a Chrome/Chromium to turn the
+two Markdown documents into HTML and PDF.
 `lua build.lua prove` needs ESBMC built with Bitwuzla, and `lua build.lua fuzz` needs
 Clang's libFuzzer and sanitizers.
 
@@ -244,7 +249,8 @@ The project is tested at several levels:
   against using them together, so `lua build.lua zos-heapcheck` runs the whole
   suite twice: once validating the heap on every request (`HEAPCHK`, heap
   pools off, new and freed storage filled), once with a check zone after
-  every element (`HEAPZONES`). `tests/zos/fuzz.sh` runs its own cases
+  every element (`HEAPZONES`). `scripts/bigdata` and `zos/tag-chars`, whose
+  values are huge, run only in the second. `tests/zos/fuzz.sh` runs its own cases
   under the first.
   `check` also puts a bundled `sleep` first in `PATH`, because
   `/bin/sleep` rejects a fractional interval and four tests of job ordering

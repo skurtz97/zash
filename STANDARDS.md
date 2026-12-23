@@ -57,9 +57,16 @@ Required platform and feature macros on z/OS:
 ```
 Note: z/OS exposes SUSv4 and POSIX 2008 symbols through `-D_POSIX_C_SOURCE=200809L`; setting `_XOPEN_SOURCE=700` is rejected by z/OS system headers.
 
+Required target flags on z/OS, for z/OS 3.1 or later on a z16 or later:
+```text
+-m64 -march=z16 -mtune=z16 -mzos-target=zosv3r1 -fzos-extensions -fzos-le-char-mode=ascii
+-mvx -mzvector -fzvector -fvectorize -fslp-vectorize
+```
+Compiling, but not linking, also takes `-mzos-asmlib="//'SYS1.MACLIB'"` and `-mzos-asm-implicit-clobber-reg=r0,r1,r14,r15`: macros of that library change those registers, and the compiler warns unless the list is given.
+
 ### 1.3 Addressing Mode Architecture
 * Programs are built 64-bit (`-m64`) XPLINK or 31-bit (`-m32`) XPLINK depending on architectural requirements.
-* If 64-bit mode is selected, ensure the 64-bit Language Environment runtime libraries (`CEE.SCEERUN2`, including `CELQLIB`, etc.) are placed in the dynamic LPA (`SETPROG LPA,ADD...`) to eliminate per-process DLL relocation overhead.
+* If 64-bit mode is selected, ensure the 64-bit Language Environment runtime libraries (`CEE.SCEERUN2`, including `CELQLIB`, etc.) are in the LPA to eliminate per-process DLL relocation overhead.
 * 24-bit and 31-bit system routines (such as AMODE 31 system macros or catalog services) called from 64-bit code must be bridged through dedicated thunk layers and separate assembler stubs.
 
 ### 1.4 Target Platform and Verification

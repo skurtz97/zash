@@ -192,9 +192,8 @@ lose to the run-time load rather than to anything zash does.
 
 ### Decision: build 64-bit
 
-With the widths equal, the build is 64-bit: `-m64` in `ZCFLAGS` and
-`ZDBGFLAGS`, and `make` and `make zash` on z/OS land on `zos-ascii`, the
-64-bit ASCII build. A rerun of `bench/run.sh` and `bench/startup.sh` at
+With the widths equal, the build is 64-bit: `-m64` is in the
+default `TARGET` of `build.lua` on z/OS. A rerun of `bench/run.sh` and `bench/startup.sh` at
 64-bit after the LPA change has zash ahead of `/bin/sh` in every row it
 measured, and starting in 1.35 ms against 2.22 (`-c :`, 200 starts); the
 31-bit build had no row it won on start-up either way.
@@ -393,7 +392,7 @@ Nothing to do, and the old conclusion here was the wrong one to keep.
 This section was written when the 28 ms looked like LE itself; Section 1 then
 showed it was the run-time load, and with the CELQ modules in the LPA a
 64-bit `zash -c :` costs 1.34 ms against 1.37 in the 31-bit build. The
-`-m32` this file used to recommend is gone from `ZCFLAGS`.
+`-m32` this file used to recommend is gone from the build.
 
 Re-measured at the end, with Open XL C/C++ 2.2 (clang 21.1), `-std=c23`,
 64-bit and the C run-time LPA-resident: `bench/run.sh` puts zash behind
