@@ -223,8 +223,8 @@ The project is tested at several levels:
   suite on Linux.
 - Valgrind runs the whole suite on Linux, including leak checking.
 - Selected tests from FreeBSD and NetBSD run in every `lua build.lua check`. The
-  whole FreeBSD suite and the 39 ESBMC proofs run on a release's pull
-  request and tag, not on every push.
+  whole FreeBSD suite is run by hand (`lua build.lua conform`). The 39 ESBMC
+  proofs run on a release's pull request and tag, not on every push.
 - The 21 libFuzzer targets run under ASan/UBSan. CI smoke-fuzzes each one;
   a parser changed for a release also gets a longer run.
 - Process accounting tests assert the exact process count of a
