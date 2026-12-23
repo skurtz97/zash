@@ -3,7 +3,7 @@
 zash is modelled on FreeBSD's `sh`, and this measures how close it is.
 The tests in it that found something our own had missed are copied into
 `tests/freebsd` and run in every `lua build.lua check` (`tests/README.md`); the
-whole suite runs for a release.
+whole suite is run by hand.
 
 FreeBSD's `bin/sh/tests` holds about 500 small scripts, each named for the
 exit status it must have (`parser/alias8.0` must exit 0), with expected
@@ -46,9 +46,8 @@ listed test pass, take it out of the list in the same change, and add a
 test under `tests/posix`, `tests/zash` or `tests/freebsd`: `lua build.lua check`,
 which runs for every merge, is what keeps the fix.
 
-`.github/workflows/release.yml` runs it on Linux for a release: on its pull
-request and on its tag.  On z/OS, run the z/OS workflow by hand before the
-release (`gh workflow run zos.yml`): the runs a merge starts leave it out.
+No workflow runs it for a merge or a release.  The z/OS workflow includes it
+when started by hand (`gh workflow run zos.yml`).
 
 ## Results
 

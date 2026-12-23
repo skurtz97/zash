@@ -1,7 +1,7 @@
 # What a release needs and a merge does not: the ESBMC proofs in formal/.
-# They run on
-# the pull request that makes the release (branch release/X), so that a
-# failure is found before the tag, and again on the tag itself.  By hand: gh workflow run release.yml --ref BRANCH
+# They run on the pull request that makes the release (branch release/X), so
+# that a failure is found before the tag, and again on the tag itself.
+# By hand: gh workflow run release.yml --ref BRANCH
 name: Release
 
 on:
