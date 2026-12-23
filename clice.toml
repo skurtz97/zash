@@ -65,7 +65,7 @@ lint = false
 
 [[rules]]
 configuration = "linux"
-patterns = ["src/sys_zos.c", "src/unity.c"]
+patterns = ["src/sys_posix.c", "src/unity.c"]
 background_index = false
 lint = false
 
@@ -114,7 +114,7 @@ query_toolchain = true
 
 [[rules]]
 configuration = "zos"
-patterns = ["src/sys_posix.c", "src/unity.c"]
+patterns = ["src/sys_zos.c", "src/unity.c"]
 background_index = false
 lint = false
 
@@ -126,9 +126,11 @@ patterns = ["src/**", "tools/**", "tests/tools/**"]
 default_command = [
     "clang",
     "--target=s390x-ibm-zos",
+    "-fzos-extensions",
+    "-fzos-le-char-mode=ascii",
     "-m64",
     "-march=z15",
-    "-mzvector",
+    "-mvx",
     "--sysroot=../sysroots/zos-v3r1",
     "-isystem", "../sysroots/zos-v3r1/usr/include",
     "-std=c23",

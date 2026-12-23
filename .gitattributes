@@ -6,8 +6,3 @@
 
 # Not representable in ISO8859-1.
 bench/README.md zos-working-tree-encoding=UTF-8
-docs/zash-spec.html zos-working-tree-encoding=UTF-8
-docs/zash-spec.txt zos-working-tree-encoding=UTF-8
-docs/zash-spec.typ zos-working-tree-encoding=UTF-8
-
-*.pdf binary
