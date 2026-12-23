@@ -92,6 +92,33 @@ static void test_cstr_helpers(void) {
     }
 }
 
+/** Needles for simd_find_set16(), NUL among them. */
+static const unsigned char any16[16] = "qrstuvwxyz*?[(";
+
+/** @brief A byte just past the end, or a NUL needle, must not be found. */
+static void test_find_bounds(void) {
+    char buf[80];
+    for (size_t align = 0; align < 16; align++) {
+        for (size_t len = 0; len <= 48; len++) {
+            char *p = buf + align;
+            memset(buf, '*', sizeof buf);
+            memset(p, 'a', len);
+            assert(simd_find_any4(p, len, '*', '\0', '?', '[') == len);
+            assert(simd_find_any8(p, len, '*', '\0', '?', '[', '(', '+', '@',
+                                  '!') == len);
+            assert(simd_find_set16(p, len, any16) == len);
+            for (size_t pos = 0; pos < len; pos++) {
+                p[pos] = pos & 1 ? '*' : '\0';
+                assert(simd_find_any4(p, len, '*', '\0', '?', '[') == pos);
+                assert(simd_find_any8(p, len, '*', '\0', '?', '[', '(', '+',
+                                      '@', '!') == pos);
+                assert(simd_find_set16(p, len, any16) == pos);
+                p[pos] = 'a';
+            }
+        }
+    }
+}
+
 /** @brief Verify VLBB helpers never fault at a 4 KB page boundary. */
 static void test_page_boundary(void) {
 #ifdef MAP_ANONYMOUS
@@ -113,6 +140,20 @@ static void test_page_boundary(void) {
     char *mem = page;
     memset(mem + pgsz, 'q', pgsz); /* poison past 4 KB boundary */
 #endif
+    /* The bounded searches, on bytes that end where the page does. */
+    for (size_t len = 0; len <= 48; len++) {
+        const char *p = mem + pgsz - len;
+        memset(mem + pgsz - 48, 'b', 48);
+        assert(simd_find_any4(p, len, 'q', '\0', 'r', 's') == len);
+        assert(simd_find_any8(p, len, 'q', '\0', 'r', 's', 't', 'u', 'v',
+                              'w') == len);
+        assert(simd_find_set16(p, len, any16) == len);
+        if (len) {
+            mem[pgsz - 1] = '\0';
+            assert(simd_find_any4(p, len, 'q', '\0', 'r', 's') == len - 1);
+            assert(simd_find_set16(p, len, any16) == len - 1);
+        }
+    }
     for (size_t len = 0; len <= 48; len++) {
         char *p = mem + pgsz - (len + 1);
         memset(p, 'b', len);
@@ -196,6 +237,7 @@ int main(void) {
         }
     }
     test_cstr_helpers();
+    test_find_bounds();
     test_page_boundary();
     printf("simd-test: PASS (backend=%s ZVEC=%d Z15=%d Z16=%d Z17=%d X86V2=%d "
            "X86V3=%d)\n",

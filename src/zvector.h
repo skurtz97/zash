@@ -50,32 +50,44 @@
 #endif
 
 /**
+ * @brief Return the index of the first byte in `s[0..n-1]` that occurs in
+ *        `needles`, or `n` if none does.
+ *
+ * What is left after the whole vectors, which is all of a usual word, is
+ * loaded by its length (VLL) and not looked at byte by byte.  The load reads
+ * nothing past `n` and fills with zeros; a needle of 0 finds those too, so an
+ * index past the end counts as none.
+ */
+static inline size_t zv_find(const char *s, size_t n,
+                             vector unsigned char needles) {
+    const unsigned char *p = (const unsigned char *)s;
+    size_t i = 0;
+    ZASH_NO_UNROLL
+    for (; n - i >= 16; i += 16) {
+        unsigned idx =
+            vec_extract(vec_find_any_eq_idx(vec_xl(0, p + i), needles), 7);
+        if (idx < 16)
+            return i + idx;
+    }
+    size_t rest = n - i;
+    if (!rest)
+        return n;
+    vector unsigned char chunk = vec_load_len(p + i, (unsigned)rest - 1);
+    unsigned idx = vec_extract(vec_find_any_eq_idx(chunk, needles), 7);
+    return idx < rest ? i + idx : n;
+}
+
+/**
  * @brief Return the index of the first byte in `s[0..n-1]` equal to any of
  *        `c0..c3`, or `n` if none match.
  */
 static inline size_t simd_find_any4(const char *s, size_t n, unsigned char c0,
                                     unsigned char c1, unsigned char c2,
                                     unsigned char c3) {
-    size_t i = 0;
-    if (n >= 16) {
-        const vector unsigned char needles = {
-            c0, c1, c2, c3, c0, c1, c2, c3, c0, c1, c2, c3, c0, c1, c2, c3,
-        };
-        for (; i + 16 <= n; i += 16) {
-            vector unsigned char chunk =
-                vec_xl(0, (const unsigned char *)(s + i));
-            vector unsigned char res = vec_find_any_eq_idx(chunk, needles);
-            unsigned idx = vec_extract(res, 7);
-            if (idx < 16)
-                return i + idx;
-        }
-    }
-    for (; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if (c == c0 || c == c1 || c == c2 || c == c3)
-            return i;
-    }
-    return n;
+    const vector unsigned char needles = {
+        c0, c1, c2, c3, c0, c1, c2, c3, c0, c1, c2, c3, c0, c1, c2, c3,
+    };
+    return zv_find(s, n, needles);
 }
 
 /**
@@ -87,27 +99,10 @@ static inline size_t simd_find_any8(const char *s, size_t n, unsigned char c0,
                                     unsigned char c3, unsigned char c4,
                                     unsigned char c5, unsigned char c6,
                                     unsigned char c7) {
-    size_t i = 0;
-    if (n >= 16) {
-        const vector unsigned char needles = {
-            c0, c1, c2, c3, c4, c5, c6, c7, c0, c1, c2, c3, c4, c5, c6, c7,
-        };
-        for (; i + 16 <= n; i += 16) {
-            vector unsigned char chunk =
-                vec_xl(0, (const unsigned char *)(s + i));
-            vector unsigned char res = vec_find_any_eq_idx(chunk, needles);
-            unsigned idx = vec_extract(res, 7);
-            if (idx < 16)
-                return i + idx;
-        }
-    }
-    for (; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if (c == c0 || c == c1 || c == c2 || c == c3 || c == c4 || c == c5 ||
-            c == c6 || c == c7)
-            return i;
-    }
-    return n;
+    const vector unsigned char needles = {
+        c0, c1, c2, c3, c4, c5, c6, c7, c0, c1, c2, c3, c4, c5, c6, c7,
+    };
+    return zv_find(s, n, needles);
 }
 
 /**
@@ -116,23 +111,7 @@ static inline size_t simd_find_any8(const char *s, size_t n, unsigned char c0,
  */
 static inline size_t simd_find_set16(const char *s, size_t n,
                                      const unsigned char set[static 16]) {
-    size_t i = 0;
-    if (n >= 16) {
-        const vector unsigned char needles = vec_xl(0, set);
-        for (; i + 16 <= n; i += 16) {
-            vector unsigned char chunk =
-                vec_xl(0, (const unsigned char *)(s + i));
-            vector unsigned char res = vec_find_any_eq_idx(chunk, needles);
-            unsigned idx = vec_extract(res, 7);
-            if (idx < 16)
-                return i + idx;
-        }
-    }
-    for (; i < n; i++) {
-        if ((memchr)(set, (unsigned char)s[i], 16))
-            return i;
-    }
-    return n;
+    return zv_find(s, n, vec_xl(0, set));
 }
 
 /**
