@@ -13,7 +13,7 @@
 # Builds what it times in a work directory under TMPDIR, so nothing is
 # left behind and nothing in the source tree has to be rebuilt.
 here=$(cd "$(dirname "$0")" && pwd)
-spawn=${SPAWN:-$here/../build/zos-tools/spawn}
+spawn=${SPAWN:-$here/../build/helpers/spawn}
 n=${BENCH_N:-40}
 [ "$(uname -s)" = OS/390 ] || { echo 'le-init: z/OS only'; exit 77; }
 [ -x "$spawn" ] || { echo "le-init: $spawn is not built; run lua build.lua bench" >&2; exit 2; }

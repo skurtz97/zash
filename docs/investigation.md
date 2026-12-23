@@ -129,7 +129,7 @@ and the same for `CELQDCPP`, `CELQDEST`, `CELQDMNP`, `CELQDSNF`,
 now answers `D P CELQLIB 148C9011 148C9000 009CC6D0 023730D8`, about
 10 MB resident, and the whole set is about 14 MB.
 
-What that changed, measured in one sitting (`build/zos-tools/spawn`,
+What that changed, measured in one sitting (`build/helpers/spawn`,
 40 starts, milliseconds per start; zsh from `bench/startup.sh`):
 
 | | before | after |
@@ -153,7 +153,7 @@ all and did not move.
 ### Side by side: 31 and 64 bits
 
 The rerun at 200 starts a row, three rounds in one sitting
-(`build/zos-tools/spawn`, milliseconds per start, wall then the CPU the
+(`build/helpers/spawn`, milliseconds per start, wall then the CPU the
 child was charged), confirms the drop and puts the widths next to each
 other. "Before" is the same machine and compiler with the `CELQ` modules
 still on the linklist; the 8 and 64 MB fork figures in that column are
@@ -371,8 +371,8 @@ echo 'int main(void) { return 0; }' > tiny.c
 ibm-clang -O2 -m32 -o c32 tiny.c
 ibm-clang -O2 -m64 -o c64 tiny.c
 # 40 starts each, one child at a time, wall clock and child CPU
-build/zos-tools/spawn ./c32 40      # z/OS 29.00: 1.5 ms wall, ~0 CPU
-build/zos-tools/spawn ./c64 40      # 5.8 ms wall, 1.25 ms CPU
+build/helpers/spawn ./c32 40      # z/OS 29.00: 1.5 ms wall, ~0 CPU
+build/helpers/spawn ./c64 40      # 5.8 ms wall, 1.25 ms CPU
 ```
 
 What to ask: before the runtime was made LPA-resident, a 64-bit start

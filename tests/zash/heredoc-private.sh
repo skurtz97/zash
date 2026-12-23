@@ -8,7 +8,7 @@
 # (16384).  fdstat (tests/tools/fdstat.c) prints what fstat() says about
 # descriptor 0: on z/OS /dev/fd/0 is a device of its own, so `ls -lL`
 # cannot show it.
-fdstat=${TESTS:-.}/../build/zos-tools/fdstat
+fdstat=${TESTS:-.}/../build/helpers/fdstat
 [ -x "$fdstat" ] || exit 77
 
 mkdir tmp

@@ -126,6 +126,9 @@ version. That stays the reference, and it is what Linux builds use.
 
 ## Building
 
+`./build.lua` builds everything: `zash`, `zashcheck` and `zashfmt`. The rest
+is for tests and development:
+
 ```sh
 lua build.lua                       # Linux, clang, -std=c23
 lua build.lua zash                  # Linux: the same build, named exactly

@@ -40,12 +40,12 @@ builds come out as `zash`, in the order given.
 
 A row that differs by a few percent in one run needs repeating before
 it means anything. Alternate the two builds so drift hits both alike,
-and run only that row. `build/zos-tools/cpu` writes the CPU time in
+and run only that row. `build/helpers/cpu` writes the CPU time in
 microseconds to the file named as its first argument; its standard
 output is the script's, not the time:
 
 ```sh
-cpu=$PWD/build/zos-tools/cpu w=$HOME/tmp/one; mkdir -p "$w"; cd "$w"
+cpu=$PWD/build/helpers/cpu w=$HOME/tmp/one; mkdir -p "$w"; cd "$w"
 for i in 1 2 3 4 5 6 7 8; do
   for z in new:$HOME/src/zash/zash old:$HOME/tmp/zash-old/zash; do
     rm -f us; "$cpu" us "${z#*:}" < ~/src/zash/bench/printf.sh >/dev/null 2>&1

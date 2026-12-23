@@ -1,8 +1,9 @@
 #!/usr/bin/env lua
--- The build of zash: lua build.lua [NAME=value ...] [TARGET ...]
+-- The build of zash: ./build.lua [NAME=value ...] [TARGET ...]
 --
--- Needs Lua 5.4 or later, and Ninja.  `lua build.lua help` lists the
--- targets and the options.  A target is a file or a task:
+-- `./build.lua` alone builds everything a user runs; `./build.lua help` lists
+-- the targets and the options.  Needs Lua 5.4 or later, and Ninja.  A target
+-- is a file or a task:
 --
 --   file  Ninja makes it, with the commands this program writes to
 --         build/build.ninja, and rebuilds only what changed: clang tells
@@ -26,9 +27,18 @@ local function try(command)
     return (os.execute(command))
 end
 
-local function run(command)
+-- Say what is run, run it, and tell whether it worked.
+local function attempt(command)
     print(command)
-    if not try(command) then os.exit(1) end
+    return try(command)
+end
+
+local function run(command)
+    if not attempt(command) then die("that command failed") end
+end
+
+local function have(command)
+    return try("command -v " .. command .. " >/dev/null 2>&1")
 end
 
 local function read(path)
@@ -40,7 +50,7 @@ end
 local function write(path, text)
     if read(path) == text then return end
     local file <close> = assert(io.open(path, "w"))
-    file:write(text)
+    assert(file:write(text))
 end
 
 -- One argument for the shell.
@@ -158,13 +168,15 @@ for _, word in ipairs(arg) do
     if not name then
         goals[#goals + 1] = word
     elseif known[name] then
-        opt[name] = value
+        -- build/options has a line for each.
+        opt[name] = known[name].kept and value:gsub("%s+", " ") or value
         known[name].remembered = false
     else
         die("no option " .. name .. "; `lua build.lua help` lists them")
     end
 end
-if #goals == 0 then goals = { "all" } end
+local easy = #goals == 0
+if easy then goals = { "all" } end
 
 opt.BINDIR = opt.BINDIR or opt.PREFIX .. "/bin"
 opt.MANDIR = opt.MANDIR or opt.PREFIX .. "/share/man"
@@ -229,8 +241,9 @@ local edges, defined = {}, {}
 
 local function ninja_escape(text) return (text:gsub("%$", "$$$$")) end
 
+-- `out` can name a second file the command writes: "FILE | OTHER".
 local function edge(out, rule, inputs, vars, also)
-    defined[out] = true
+    for file in out:gmatch("[^%s|]+") do defined[file] = true end
     local lines = { ("build %s: %s %s%s"):format(out, rule, words(inputs),
         also and " | " .. words(also) or "") }
     for name, value in pairs(vars or {}) do
@@ -275,7 +288,7 @@ local unity = { "src/unity.c" }
 local stub, stub_listing = {}, "build/obj/zos_os31.lst"
 if zos then
     stub = { "build/obj/zos_os31.o" }
-    edge(stub[1], "as", { "src/zos_os31.s" }, { listing = stub_listing })
+    edge(stub[1] .. " | " .. stub_listing, "as", { "src/zos_os31.s" }, { listing = stub_listing })
 end
 
 program("zash", "release", unity, stub)
@@ -289,7 +302,7 @@ program("zash-spc", "canary", unity, stub)
 
 -- ---- the test helpers ------------------------------------------------------
 
-local helpers = "build/zos-tools/"
+local helpers = "build/helpers/"
 local function helper(name)
     program(helpers .. name, "tool", { "tests/tools/" .. name .. ".c" })
     return helpers .. name
@@ -388,8 +401,11 @@ end
 
 -- ---- running Ninja ---------------------------------------------------------
 
+local configured = false
 local function configure()
-    try("mkdir -p build")
+    if configured then return end
+    configured = true
+    if not try("mkdir -p build") then die("cannot write here") end
     -- A default is written as a comment: read back, it would hide a change
     -- of that default in this file.
     local kept = { "# The options of this build.  Those set, here or on the " ..
@@ -418,6 +434,11 @@ end
 
 local function make(files)
     if #files == 0 then return end
+    if not have(opt.NINJA) then
+        die("needs Ninja (ninja-build.org); NINJA=PATH names another one")
+    elseif not have(opt.CC:match("%S+") or "''") then
+        die("no compiler " .. opt.CC .. "; CC=NAME names another one")
+    end
     configure()
     if not try(words(opt.NINJA, "-f build/build.ninja",
         opt.V ~= "" and "-v" or {}, opt.JOBS ~= "" and "-j " .. opt.JOBS or {},
@@ -439,10 +460,14 @@ local function zos_task(name, help, needs, fn)
         function() die(name .. " needs z/OS") end)
 end
 
--- The test suite, with these variables in its environment.
+-- The command for the test suite, with these variables in its environment.
+local function suite_command(shell, environment)
+    return words(environment or {}, ('PATH=%s:"$PATH"'):format(
+        q(top .. "/build/helpers")), "./build/helpers/runtest", shell)
+end
+
 local function suite(shell, environment)
-    run(words(environment or {}, ('PATH=%s:"$PATH"'):format(
-        q(top .. "/build/zos-tools")), "./build/zos-tools/runtest", shell))
+    run(suite_command(shell, environment))
 end
 
 task("all", "zash, zashcheck and zashfmt; the default", programs)
@@ -574,22 +599,34 @@ zos_task("zos-thunkcheck", "prove the stub's save chain from its listing",
 local heapchk = "HEAPCHK(ON) HEAPPOOLS(OFF) HEAPPOOLS64(OFF) STORAGE(FE,DE,NONE)"
 local heapzones = "HEAPZONES(32,ABEND,32,ABEND)"
 
-local function checked(shell, runopts)
-    suite(shell, { "_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP)," .. runopts .. "'",
-        "_CEE_DMPTARG=" .. q(top .. "/build/dump") })
+-- HEAPCHK walks the whole heap at every request, which takes these two, with
+-- their large values, many minutes.  HEAPZONES runs them.
+local huge = "scripts/bigdata zos/tag-chars"
+
+-- One run of the suite for each { run-time options, tests to skip }.  A
+-- failure does not stop the next run, which looks for something else.
+local function checked(shell, ...)
+    run("rm -rf build/dump && mkdir -p build/dump")
+    local ok = true
+    for _, pass in ipairs({ ... }) do
+        ok = attempt(suite_command(shell, {
+            "_CEE_RUNOPTS='TRAP(ON),TERMTHDACT(UADUMP)," .. pass[1] .. "'",
+            "_CEE_DMPTARG=" .. q(top .. "/build/dump"),
+            "ZASH_TEST_SKIP=" .. q(pass[2] or ""),
+        })) and ok
+    end
+    print("dumps in build/dump: " .. capture("ls build/dump | wc -l"))
+    if not ok then die("the suite failed") end
 end
 
 zos_task("zos-heapcheck", "the suite under HEAPCHK, then HEAPZONES",
     tasks.check.needs, function()
-        run("mkdir -p build/dump && rm -f build/dump/CEEDUMP.*")
-        checked("./zash", heapchk)
-        checked("./zash", heapzones)
+        checked("./zash", { heapchk, huge }, { heapzones })
     end)
 
 zos_task("zos-stackcheck", "the suite with stack canaries and HEAPCHK",
     join("zash-spc", suite_tools), function()
-        run("mkdir -p build/dump && rm -f build/dump/CEEDUMP.*")
-        checked("./zash-spc", heapchk)
+        checked("./zash-spc", { heapchk, huge })
     end)
 
 -- zash/limits runs out of storage here: every live allocation costs an entry.
@@ -616,7 +653,7 @@ end)
 local function reference()
     run("mkdir -p build/docs && rm -rf build/docs/html build/docs/latex")
     run("doxygen Doxyfile")
-    if not try("command -v pdflatex >/dev/null") then
+    if not have("pdflatex") then
         return print("no pdflatex: build/docs/html only")
     end
     run("make -C build/docs/latex >build/docs/latex.log 2>&1")
@@ -700,7 +737,7 @@ task("clean", "remove everything the build and the tests write", {}, function()
 end)
 
 task("help", "this list", {}, function()
-    print("usage: lua build.lua [NAME=value ...] [TARGET ...]\n\ntargets:")
+    print("usage: ./build.lua [NAME=value ...] [TARGET ...]\n\ntargets:")
     for _, name in ipairs(task_order) do
         print(("  %-21s %s"):format(name, tasks[name].help))
     end
@@ -714,6 +751,12 @@ end)
 
 -- ---- main ------------------------------------------------------------------
 
+for _, goal in ipairs(goals) do
+    if not tasks[goal] and not defined[goal] then
+        die("no target " .. goal .. "; `./build.lua help` lists them")
+    end
+end
+
 local files = {}
 for _, goal in ipairs(goals) do
     local t = tasks[goal]
@@ -726,3 +769,8 @@ for _, goal in ipairs(goals) do
     end
 end
 make(files)
+
+if easy then
+    print("Built " .. table.concat(programs, ", ") .. ".  Next: ./build.lua " ..
+        "check, ./build.lua install, or ./build.lua help.")
+end

@@ -36,7 +36,7 @@ case ${TSH:-} in
 *asan* | *mvslint*) exit 77 ;;
 esac
 
-now=${TESTS:-.}/../build/zos-tools/now
+now=${TESTS:-.}/../build/helpers/now
 if [ ! -x "$now" ]; then
     echo "perf/startup: $now is not built; lua build.lua check builds it" >&2
     exit 77
