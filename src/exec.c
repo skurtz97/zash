@@ -105,14 +105,14 @@ static const char default_path[] = "/bin:/usr/bin";
  * One hash table answers "what is this command name?": it holds builtins,
  * functions and the paths of external commands already found in PATH.
  */
-typedef struct cmdent {
+struct cmdent {
     struct cmdent *next;
     const builtin *bi;
     func *fn;
     char *path;
     unsigned hash; /**< full hash of name: rules out collisions cheaply */
     char name[];
-} cmdent;
+};
 
 static cmdent *ctab[CTAB_SIZE];
 static arena cmd_arena; /**< the entries, which are never freed */
@@ -460,7 +460,7 @@ static inline bool command_of(const cmdent *e, cmdinfo *ci, unsigned flags) {
 /** @brief find_command() for a name whose entry is not known, or does not
  *         say. */
 static NOINLINE void find_unknown(const char *name, cmdinfo *ci, unsigned flags,
-                                  struct cmdent **known) {
+                                  cmdent **known) {
     if (!known || !*known) {
         if (simd_strchr(name, '/')) {
             ci->kind = C_EXTERNAL;
@@ -489,7 +489,7 @@ static NOINLINE void find_unknown(const char *name, cmdinfo *ci, unsigned flags,
  * @param known Where the caller keeps the entry of this name, or nullptr.
  */
 UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags,
-                               struct cmdent **known) {
+                               cmdent **known) {
     *ci = (cmdinfo){.kind = C_NOTFOUND};
     if (known && *known && command_of(*known, ci, flags))
         return;
