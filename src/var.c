@@ -53,6 +53,11 @@ shparam shellparam;
  * @brief Field-splitting class of every byte value, rebuilt when IFS changes.
  */
 unsigned char ifs_class[256];
+/**
+ * @brief The bytes that neither split an unquoted value nor can be part of a
+ *        pattern; not the NUL.  Rebuilt with #ifs_class.
+ */
+bool plain_byte[256];
 char ifs_first = ' ';
 bool ifs_default = true;
 
@@ -660,9 +665,14 @@ static void ifs_changed(const char *value) {
     if (!value)
         value = " \t\n";
     memset(ifs_class, IFS_NONE, sizeof ifs_class);
+    memset(plain_byte, true, sizeof plain_byte);
+    plain_byte[0] = false;
+    for (const char *p = "*?[\\("; *p; p++)
+        plain_byte[(unsigned char)*p] = false;
     for (const char *p = value; *p; p++) {
         bool space = *p == ' ' || *p == '\t' || *p == '\n';
         ifs_class[(unsigned char)*p] = space ? IFS_SPACE : IFS_HARD;
+        plain_byte[(unsigned char)*p] = false;
     }
     ifs_first = value[0];
     ifs_default = streq(value, " \t\n");

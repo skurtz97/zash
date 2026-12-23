@@ -336,7 +336,8 @@ UNITY_STATIC void *arena_grow(arena *a, void *p, size_t oldn, size_t newn) {
  */
 char *arena_strndup(arena *a, const char *s, size_t n) {
     char *p = arena_alloc(a, n + 1);
-    memcpy(p, s, n);
+    if (n)
+        simd_copy(p, s, n);
     p[n] = '\0';
     return p;
 }

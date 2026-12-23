@@ -95,11 +95,6 @@ static const unsigned char pattern_chars[16] = {
     '+', '@', '(', ')', '|',  '*', '*', '*',
 };
 
-/* The bytes that make simple_field() leave a value to the ordinary way. */
-static const bool is_pattern_byte[256] = {
-    ['*'] = true, ['?'] = true, ['['] = true, ['\\'] = true, ['('] = true,
-};
-
 /**
  * @brief Is `c` special in a pattern, so that a quoted one must be escaped?
  */
@@ -1066,12 +1061,9 @@ static char *simple_field(const wpart *p) {
     if (p->quoted)
         return arena_strndup(&scratch, val, strlen(val));
     size_t n = 0;
-    for (; val[n]; n++) {
-        if (n == 32 || ifs_class[(unsigned char)val[n]] != IFS_NONE ||
-            is_pattern_byte[(unsigned char)val[n]])
-            return nullptr;
-    }
-    return n ? arena_strndup(&scratch, val, n) : nullptr;
+    while (n < 32 && plain_byte[(unsigned char)val[n]])
+        n++;
+    return n && !val[n] ? arena_strndup(&scratch, val, n) : nullptr;
 }
 
 /** @brief Is this a declaration utility's command, or `command export ...`? */

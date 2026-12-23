@@ -121,6 +121,7 @@ UNITY_STATIC void var_hidden_restore(var_hidden *h);
  */
 enum : unsigned char { IFS_NONE, IFS_SPACE, IFS_HARD };
 extern unsigned char ifs_class[256];
+extern bool plain_byte[256];
 extern char ifs_first;   /**< separator for "$*"; '\0' if IFS is empty */
 extern bool ifs_default; /**< true when IFS is the default " \t\n" */
 
