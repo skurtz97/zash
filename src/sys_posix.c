@@ -122,8 +122,10 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
     posix_spawn_file_actions_t fa;
     posix_spawnattr_t attr;
     bool need_fa = false;
-    pid_t pid;
-    int rc;
+    bool have_fa = false;
+    bool have_attr = false;
+    pid_t pid = -1;
+    int rc = 0;
 
     for (int i = 0; i < SYS_NFD && !need_fa; i++)
         need_fa = rq->fdmap[i] != i;
@@ -134,10 +136,9 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
 
     if (need_fa) {
         rc = posix_spawn_file_actions_init(&fa);
-        if (rc) {
-            errno = rc;
-            return -1;
-        }
+        if (rc)
+            goto cleanup;
+        have_fa = true;
 #if HAVE_SPAWN_TCSETPGRP
         /*
          * Runs in the child after it has joined its process group and
@@ -150,16 +151,15 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
 #endif
         if (!rc)
             rc = add_fd_actions(&fa, rq->fdmap);
-        if (rc) {
-            posix_spawn_file_actions_destroy(&fa);
-            errno = rc;
-            return -1;
-        }
+        if (rc)
+            goto cleanup;
     }
-    bool need_attr = rq->sigdfl || rq->sigmask || rq->pgroup >= 0;
-    if (need_attr) {
+    if (rq->sigdfl || rq->sigmask || rq->pgroup >= 0) {
         short flags = 0;
-        posix_spawnattr_init(&attr);
+        rc = posix_spawnattr_init(&attr);
+        if (rc)
+            goto cleanup;
+        have_attr = true;
         if (rq->sigdfl) {
             posix_spawnattr_setsigdefault(&attr, rq->sigdfl);
             flags |= POSIX_SPAWN_SETSIGDEF;
@@ -174,12 +174,14 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
         }
         posix_spawnattr_setflags(&attr, flags);
     }
-    rc = posix_spawn(&pid, rq->path, need_fa ? &fa : nullptr,
-                     need_attr ? &attr : nullptr, rq->argv, rq->envp);
-    if (need_fa)
-        posix_spawn_file_actions_destroy(&fa);
-    if (need_attr)
+    rc = posix_spawn(&pid, rq->path, have_fa ? &fa : nullptr,
+                     have_attr ? &attr : nullptr, rq->argv, rq->envp);
+
+cleanup:
+    if (have_attr)
         posix_spawnattr_destroy(&attr);
+    if (have_fa)
+        posix_spawn_file_actions_destroy(&fa);
     if (rc) {
         errno = rc;
         return -1;
@@ -201,24 +203,22 @@ UNITY_STATIC int sys_pipe(int fd[2]) {
     for (int i = 0; i < 2; i++) {
         if (fd[i] < SYS_NFD) {
             int high = fcntl(fd[i], F_DUPFD_CLOEXEC, SYS_NFD);
-            if (high < 0) {
-                int perr = errno;
-                close(fd[0]);
-                close(fd[1]);
-                errno = perr;
-                return -1;
-            }
+            if (high < 0)
+                goto fail;
             close(fd[i]);
             fd[i] = high;
         } else if (fcntl(fd[i], F_SETFD, FD_CLOEXEC) < 0) {
-            int perr = errno;
-            close(fd[0]);
-            close(fd[1]);
-            errno = perr;
-            return -1;
+            goto fail;
         }
     }
     return 0;
+
+fail:;
+    int errnum = errno;
+    close(fd[0]);
+    close(fd[1]);
+    errno = errnum;
+    return -1;
 }
 
 /**
