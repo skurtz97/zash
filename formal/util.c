@@ -114,22 +114,9 @@ static bool sound(const arena *a) {
            OFFSET(a->end) <= OBJECT_SIZE(a->head);
 }
 
-/**
- * @brief An arena in use.
- *
- * An empty one has null pointers, and arena_alloc() subtracts them.  C23
- * leaves that undefined and every compiler gives 0, so it is not proved.
- */
-static arena used_arena(void) {
-    arena a = {.refs = 1};
-    arena_add_chunk(&a, 1);
-    return a;
-}
-
-/* Three blocks of any size, SIZE_MAX included. */
+/* Three blocks of any size, SIZE_MAX included, starting from an empty arena. */
 void check_arena_alloc(void) {
-    arena a = used_arena();
-    PROVE(sound(&a), "a new chunk is in order");
+    arena a = {.refs = 1};
     char *p[3];
     size_t n[3];
     for (int i = 0; i < 3; i++) {
@@ -148,7 +135,7 @@ void check_arena_alloc(void) {
 
 /* Released memory is used again, and what is older than the mark stays. */
 void check_arena_release(void) {
-    arena a = used_arena();
+    arena a = {.refs = 1};
     size_t kept = nondet_size_t();
     size_t gone = nondet_size_t();
     size_t next = nondet_size_t();
@@ -170,7 +157,7 @@ void check_arena_release(void) {
 }
 
 void check_arena_grow(void) {
-    arena a = used_arena();
+    arena a = {.refs = 1};
     size_t oldn = nondet_size_t();
     size_t newn = nondet_size_t();
     one_byte = true;
@@ -192,7 +179,7 @@ void check_arena_grow(void) {
 
 /* A block of no bytes has the address the next one will have. */
 void check_arena_grow_empty(void) {
-    arena a = used_arena();
+    arena a = {.refs = 1};
     size_t newn = nondet_size_t();
     char *p = arena_alloc(&a, 0);
     char *q = arena_grow(&a, p, 0, newn);
@@ -209,7 +196,7 @@ static bool sb_sound(const strbuf *b) {
 
 /* A builder of any size, and any request: also one that wraps. */
 void check_sb_reserve(void) {
-    arena a = used_arena();
+    arena a = {.refs = 1};
     strbuf b;
     sb_init(&b, &a);
     one_byte = true;
@@ -229,7 +216,7 @@ void check_sb_reserve(void) {
 
 /* One append to a builder of up to 81 bytes that is in order. */
 void check_strbuf(void) {
-    arena a = used_arena();
+    arena a = {.refs = 1};
     strbuf b;
     sb_init(&b, &a);
     size_t room = nondet_size_t();

@@ -228,7 +228,7 @@ void *arena_alloc(arena *a, size_t n) {
     if (n > SIZE_MAX / 2) /* align_up() must not wrap */
         out_of_memory();
     n = align_up(n);
-    if ((size_t)(a->end - a->next) < n)
+    if (!a->head || (size_t)(a->end - a->next) < n)
         arena_add_chunk(a, n);
     void *p = a->next;
     a->next += n;
@@ -465,7 +465,8 @@ void sb_reserve(strbuf *b, size_t extra) {
     if (extra < b->cap - b->len)
         return;
     /* A new builder's first bytes: most never need more than these. */
-    if (!b->cap && extra < sb_first && b->a->end - b->a->next >= sb_first) {
+    if (!b->cap && extra < sb_first && b->a->head &&
+        b->a->end - b->a->next >= sb_first) {
         b->s = b->a->next;
         b->a->next += sb_first;
         b->cap = sb_first;
