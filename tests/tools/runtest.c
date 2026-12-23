@@ -103,23 +103,26 @@ static bool read_file_all(const char *path, bool transcript, buf *b) {
 #else
     (void)transcript;
 #endif
+    bool ok = false;
     char tmp[8192];
     for (;;) {
         ssize_t n = read(fd, tmp, sizeof tmp);
         if (n < 0) {
             if (errno == EINTR)
                 continue;
-            close(fd);
-            return false;
+            goto cleanup;
         }
         if (n == 0)
             break;
         buf_put(b, tmp, (size_t)n);
     }
-    close(fd);
     if (!b->data)
         buf_put(b, "", 0);
-    return true;
+    ok = true;
+
+cleanup:
+    close(fd);
+    return ok;
 }
 
 /** @brief Find an executable `name` on PATH into `out`. */
