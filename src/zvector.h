@@ -485,6 +485,7 @@ static inline const char *simd_strrchr(const char *s, int c) {
     }
 }
 
+#if ZASH_HAS_ZVEC_Z15
 /**
  * @brief Most digits simd_read_decimal() and simd_write_decimal() take: what
  *        one vector register holds, less the sign's place in packed decimal.
@@ -548,6 +549,7 @@ static inline char *simd_write_decimal(intmax_t v, char buf[static 24]) {
         *--p = '-';
     return p;
 }
+#endif
 
 #if !defined(ZASH_ZVEC_NO_OVERRIDE)
 /* Route standard C string searches and comparisons through inline z/Arch

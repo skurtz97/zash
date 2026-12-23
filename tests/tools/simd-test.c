@@ -187,7 +187,7 @@ static void test_page_boundary(void) {
 #endif
 }
 
-#if ZASH_HAS_ZVEC
+#if ZASH_HAS_ZVEC_Z15
 /** @brief Check one number both ways against the C library. */
 static void check_decimal(intmax_t v) {
     char want[32] = {};
@@ -317,7 +317,7 @@ int main(void) {
     test_cstr_helpers();
     test_find_bounds();
     test_page_boundary();
-#if ZASH_HAS_ZVEC
+#if ZASH_HAS_ZVEC_Z15
     test_decimal();
 #endif
     printf("simd-test: PASS (backend=%s ZVEC=%d Z15=%d Z16=%d Z17=%d X86V2=%d "

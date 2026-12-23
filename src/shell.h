@@ -475,7 +475,7 @@ UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]);
  * @return false if `s` is anything else, for strtoimax() to judge.
  */
 static inline bool short_decimal(const char *s, intmax_t *v) {
-#if ZASH_HAS_ZVEC
+#if ZASH_HAS_ZVEC_Z15
     /* One digit is faster without the vectors, more so when it was just
      * stored: a vector load waits for the bytes it takes from a store. */
     if (is_digit(s[0]) && !s[1]) {

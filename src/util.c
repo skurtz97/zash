@@ -1152,7 +1152,7 @@ static NOINLINE char *fmt_pairs(intmax_t v, char buf[static INT_BUFSZ]) {
  * @return Pointer to the first character, inside `buf`.
  */
 UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
-#if ZASH_HAS_ZVEC
+#if ZASH_HAS_ZVEC_Z15
     static constexpr intmax_t MOST = 999'999'999'999'999;
     if (v >= 0 && v <= 9) {
         buf[INT_BUFSZ - 2] = (char)('0' + v);

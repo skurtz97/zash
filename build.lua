@@ -120,9 +120,10 @@ option("CC", zos and "ibm-clang" or "clang", "the compiler", true)
 -- -march is the oldest machine the build runs on, -mtune the one it is for.
 local target = ""
 if zos then
-    -- The program needs z/OS 3.1 or later.  -mvx is the vector facility, and
-    -- -mzvector, also spelled -fzvector, its intrinsics for zvector.h.
-    target = "-m64 -march=z16 -mtune=z16 -mzos-target=zosv3r1 " ..
+    -- The program needs z/OS 3.1 or later and IBM z15 (arch13) or later.
+    -- -mvx is the vector facility, and -mzvector, also spelled -fzvector,
+    -- its intrinsics for zvector.h.
+    target = "-m64 -march=z15 -mtune=z15 -mzos-target=zosv3r1 " ..
         "-fzos-extensions -fzos-le-char-mode=ascii -mvx -mzvector " ..
         "-fzvector -fvectorize -fslp-vectorize"
 elseif machine == "x86_64" then
