@@ -95,6 +95,18 @@ static char *make_text(const char *name, size_t nlen, const char *value,
 }
 
 /**
+ * @brief Add an unset variable: the rare half of var_find(), kept out of it
+ *        so that a lookup saves few registers.
+ */
+static NOINLINE var *var_create(const char *name, size_t nlen) {
+    size_t cap;
+    char *text = make_text(name, nlen, "", &cap);
+    var *v = var_link(text, nlen, V_UNSET);
+    v->cap = cap;
+    return v;
+}
+
+/**
  * @brief Look up a variable.
  * @param name   Name (not NUL-terminated).
  * @param nlen   Its length.
@@ -106,13 +118,7 @@ UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create) {
         if (v->nlen == nlen && !memcmp(v->text, name, nlen))
             return v;
     }
-    if (!create)
-        return nullptr;
-    size_t cap;
-    char *text = make_text(name, nlen, "", &cap);
-    var *v = var_link(text, nlen, V_UNSET);
-    v->cap = cap;
-    return v;
+    return create ? var_create(name, nlen) : nullptr;
 }
 
 /**
