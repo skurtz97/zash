@@ -11,7 +11,7 @@ L00001   VLBB  24,0(2),6
          VCVBG 2,24,0,8
          SRST  2,3
 EOF
-MIN_VEC=5 sh "$check" good.s
+MIN_VEC=5 "$TSH" "$check" good.s
 echo "good=$?"
 
 cat > bad.s <<'EOF'
@@ -22,5 +22,5 @@ cat > bad.s <<'EOF'
          CLST  2,3
          VEVAL 24,25,26,27,0
 EOF
-MIN_VEC=5 sh "$check" bad.s 2>/dev/null
+MIN_VEC=5 "$TSH" "$check" bad.s 2>/dev/null
 echo "bad=$?"

@@ -571,7 +571,7 @@ zos_task("zos-dasm", "ASMDASM disassembly of ./zash, build/dasm/", { "zash" },
 zos_task("zos-dasmcheck", "check build/dasm/zash.s for SIMD regressions",
     { "zash" }, function()
         run("./zash tools/dasm.sh ./zash build/dasm")
-        run("sh tools/dasm-check.sh build/dasm/zash.s")
+        run("./zash tools/dasm-check.sh build/dasm/zash.s")
     end)
 
 -- STANDARDS.md 6.4: the stub ends the 31-bit save chain and sets

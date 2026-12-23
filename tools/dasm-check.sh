@@ -1,9 +1,9 @@
-#!/bin/sh
+#!/usr/bin/env zash
 # Check ASMDASM disassembly of zash's C code (build/dasm/zash.s) for vector
 # regressions: unexpected millicoded SRST/CLST loops, missing vector
 # instructions, or instructions newer than IBM z15.
 #
-#   sh tools/dasm-check.sh [ASMFILE]
+#   zash tools/dasm-check.sh [ASMFILE]
 #
 # Thresholds may be overridden via environment variables:
 #   MIN_VEC   minimum vector instruction count (default 1000)
