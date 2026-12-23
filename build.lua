@@ -568,6 +568,12 @@ task("compdb", database .. ", for clangd", {}, configure)
 zos_task("zos-dasm", "ASMDASM disassembly of ./zash, build/dasm/", { "zash" },
     function() run("./zash tools/dasm.sh ./zash build/dasm") end)
 
+zos_task("zos-dasmcheck", "check build/dasm/zash.s for SIMD regressions",
+    { "zash" }, function()
+        run("./zash tools/dasm.sh ./zash build/dasm")
+        run("sh tools/dasm-check.sh build/dasm/zash.s")
+    end)
+
 -- STANDARDS.md 6.4: the stub ends the 31-bit save chain and sets
 -- CEELCA_SAVSTACK before the call, and clears it after.
 zos_task("zos-thunkcheck", "prove the stub's save chain from its listing",
