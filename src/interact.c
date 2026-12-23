@@ -424,6 +424,7 @@ bool interact_read(input_src *in) {
         sh_warn("set -o vi: the line editor has emacs keys only");
     }
 
+    bool ok = false;
     arena_marker mark = arena_mark(&scratch);
     const char *prompt = prompt_text(which);
     size_t len;
@@ -433,10 +434,8 @@ bool interact_read(input_src *in) {
             len = plain_read(in, prompt, true);
         } else {
             const char *line = edit_readline(prompt, &len);
-            if (!line) {
-                arena_release(&scratch, mark);
-                return false;
-            }
+            if (!line)
+                goto cleanup;
             if (len + 2 > TTY_BUFSZ)
                 in->buf = xrealloc(in->buf, len + 2);
             memcpy(in->buf, line, len);
@@ -445,23 +444,24 @@ bool interact_read(input_src *in) {
     } else {
         len = plain_read(in, prompt, false);
     }
-    if (!len) {
-        arena_release(&scratch, mark);
-        return false;
-    }
+    if (!len)
+        goto cleanup;
     bool record = true;
     if (opt.histexpand && (len = expand_history(in, len)) == 0) {
         in->buf[0] = '\n';
         len = 1;
         record = false;
     }
-    arena_release(&scratch, mark);
     prompt_state = 2;
     if (record)
         hist_add(in->buf, len, which == 2);
     in->p = in->buf;
     in->end = in->buf + len;
-    return true;
+    ok = true;
+
+cleanup:
+    arena_release(&scratch, mark);
+    return ok;
 }
 
 /**
