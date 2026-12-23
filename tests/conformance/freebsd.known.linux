@@ -7,6 +7,3 @@ builtins/command3.0                linux-env
 builtins/command5.0                linux-env
 builtins/hash1.0                   linux-env
 builtins/hash2.0                   linux-env
-
-# ---- todo: not reviewed; passes on z/OS
-builtins/cd4.0                     stdout differs (cd -Pe)

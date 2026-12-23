@@ -13,10 +13,12 @@ lua build.lua zos-heapcheck         # z/OS: the same tests under LE HEAPCHK, the
 | Directory | Contents | Expected output comes from |
 |---|---|---|
 | `posix/` | behaviour every POSIX shell agrees on | dash: `sh tests/regen.sh posix dash` |
+| `scripts/` | realistic scripts combining many features | dash: `sh tests/regen.sh scripts dash` |
 | `zash/` | behaviour specific to zash | zash, reviewed by hand |
 | `freebsd/` | tests from FreeBSD's `sh` that ours lacked | FreeBSD |
 | `netbsd/` | the same from NetBSD's `sh` | NetBSD |
 | `proc/` | how many spawns and forks a script costs | zash, reviewed by hand |
+| `perf/` | performance guards (start-up cost targets) | zash, reviewed by hand |
 | `interactive/` | the editor, completion, history, prompts and job control on a pseudo-terminal, on every platform | zash, reviewed by hand |
 | `linux/` | Linux-only (`/dev/full`, error text) | zash on Linux |
 | `zos/` | z/OS-only (`spawn()`, BPX variables, address spaces) | written by hand |
