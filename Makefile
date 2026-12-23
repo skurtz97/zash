@@ -96,7 +96,7 @@ ZICONV    = /bin/iconv
 # Target IBM z/Architecture generation (z13, z14, z15, z16).  Override with
 # `make ZARCH=z13` or `ZARCH=z14` when building for older mainframes.
 ZARCH     = z15
-ZOPTFLAGS = -O3 -m64 -march=$(ZARCH) -mzvector -fzos-le-char-mode=ascii
+ZOPTFLAGS = -O3 -m64 -march=z15 -mvx -fzos-le-char-mode=ascii
 ZCFLAGS   = $(CSTD) $(WARN) $(ZOPTFLAGS)
 
 # _POSIX_C_SOURCE=200809L: z/OS exposes SUSv4 names only through it
