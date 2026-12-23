@@ -115,6 +115,7 @@ typedef struct cmdent {
 } cmdent;
 
 static cmdent *ctab[CTAB_SIZE];
+static arena cmd_arena; /**< the entries, which are never freed */
 
 /**
  * @brief Find a name in the command table.
@@ -134,7 +135,7 @@ static cmdent *cmd_lookup(const char *name, bool create) {
     if (!create)
         return nullptr;
     size_t len = strlen(name) + 1;
-    cmdent *e = xmalloc(sizeof *e + len);
+    cmdent *e = arena_alloc(&cmd_arena, sizeof *e + len);
     *e = (cmdent){.next = *bucket, .hash = h};
     memcpy(e->name, name, len);
     *bucket = e;
