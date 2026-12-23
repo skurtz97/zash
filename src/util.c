@@ -357,13 +357,15 @@ void arena_unref(arena *a) {
  * @param extra Bytes about to be appended. Room for a NUL is added.
  */
 void sb_reserve(strbuf *b, size_t extra) {
-    size_t need;
-    if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, 1))
-        out_of_memory();
-    if (need <= b->cap)
+    /* len never passes cap, so this cannot wrap. */
+    if (extra < b->cap - b->len)
         return;
+    /* A size_t 1: with an int the compiler adds in 65 bits. */
+    size_t need;
+    if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, (size_t)1))
+        out_of_memory();
     size_t cap = 32;
-    if (b->cap && ckd_mul(&cap, b->cap, 2))
+    if (b->cap && ckd_mul(&cap, b->cap, (size_t)2))
         cap = need;
     if (cap < need)
         cap = need;
@@ -1085,7 +1087,7 @@ char *read_fd_all(int fd, size_t max, bool reject_over, size_t *out_len) {
                 return nullptr;
             }
             size_t next;
-            if (ckd_mul(&next, cap, 2) || next > limit)
+            if (ckd_mul(&next, cap, (size_t)2) || next > limit)
                 next = limit;
             cap = next;
             buf = xrealloc(buf, cap);
