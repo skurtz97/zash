@@ -15,6 +15,11 @@
 #include <vecintrin.h>
 
 #define ZASH_HAS_ZVEC 1
+
+/* For the loops over strings of unknown length: few of them fill one vector,
+ * and four copies of the loop at every call only take instruction cache. */
+#define ZASH_NO_UNROLL _Pragma("clang loop unroll(disable)")
+
 #define ZASH_HAS_X86_V2 0
 #define ZASH_HAS_X86_V3 0
 
@@ -167,8 +172,12 @@ static inline void simd_has_pair(const unsigned char *buf, size_t n,
  * @brief Return the length of NUL-terminated string `s` using `VLBB` + `VFAEB`.
  */
 static inline size_t simd_strlen(const char *s) {
+    /* A literal's length is known: this macro hides that from the compiler. */
+    if (__builtin_constant_p(__builtin_strlen(s)))
+        return __builtin_strlen(s);
     const vector unsigned char zero = vec_splats((unsigned char)0);
     const unsigned char *p = (const unsigned char *)s;
+    ZASH_NO_UNROLL
     for (;;) {
         size_t avail = (size_t)__lcbb(p, 4096);
         vector unsigned char chunk = vec_load_bndry(p, 4096);
@@ -187,6 +196,7 @@ static inline const char *simd_strchr(const char *s, int c) {
     unsigned char uc = (unsigned char)c;
     const vector unsigned char needles = vec_splats(uc);
     const unsigned char *p = (const unsigned char *)s;
+    ZASH_NO_UNROLL
     for (;;) {
         size_t avail = (size_t)__lcbb(p, 4096);
         vector unsigned char chunk = vec_load_bndry(p, 4096);
@@ -221,6 +231,7 @@ static inline size_t simd_strcspn(const char *s, const char *reject) {
         set[k] = r0;
     const vector unsigned char needles = vec_xl(0, set);
     const unsigned char *p = (const unsigned char *)s;
+    ZASH_NO_UNROLL
     for (;;) {
         size_t avail = (size_t)__lcbb(p, 4096);
         vector unsigned char chunk = vec_load_bndry(p, 4096);
@@ -253,6 +264,7 @@ static inline size_t simd_strspn(const char *s, const char *accept) {
     const vector unsigned char needles = vec_xl(0, set);
     const vector unsigned char zero = vec_splats((unsigned char)0);
     const unsigned char *p = (const unsigned char *)s;
+    ZASH_NO_UNROLL
     for (;;) {
         size_t avail = (size_t)__lcbb(p, 4096);
         vector unsigned char chunk = vec_load_bndry(p, 4096);
@@ -392,6 +404,7 @@ static inline const char *simd_strstr(const char *haystack,
     vector unsigned char len_vec = vec_splats((unsigned char)0);
     len_vec = vec_insert((unsigned char)vlen, len_vec, 7);
     const unsigned char *p = (const unsigned char *)haystack;
+    ZASH_NO_UNROLL
     for (;;) {
         size_t avail = (size_t)__lcbb(p, 4096);
         if (avail < 16) {
@@ -434,6 +447,9 @@ static inline const char *simd_strstr(const char *haystack,
 static inline int simd_strcmp(const char *a, const char *b) {
     const unsigned char *pa = (const unsigned char *)a;
     const unsigned char *pb = (const unsigned char *)b;
+    if (*pa != *pb) /* most strings compared differ here */
+        return (int)*pa - (int)*pb;
+    ZASH_NO_UNROLL
     for (;;) {
         size_t ca = (size_t)__lcbb(pa, 4096);
         size_t cb = (size_t)__lcbb(pb, 4096);
