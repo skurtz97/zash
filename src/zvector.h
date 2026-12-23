@@ -161,6 +161,15 @@ static inline void simd_copy(char *d, const char *s, size_t n) {
         memcpy(d, s, n);
 }
 
+/** @brief Set `n` bytes, 1 or more, to `c`: up to 16 in one store. */
+static inline void simd_fill(char *d, char c, size_t n) {
+    if (n <= 16)
+        vec_store_len(vec_splats((unsigned char)c), (unsigned char *)d,
+                      (unsigned)n - 1);
+    else
+        memset(d, c, n);
+}
+
 /**
  * @brief Return the length of NUL-terminated string `s` using `VLBB` + `VFAEB`.
  */

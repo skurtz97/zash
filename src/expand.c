@@ -327,7 +327,8 @@ static void put_field_bytes(expansion *x, const char *s, size_t n,
                             bool unquoted) {
     sb_put(&x->text, s, n);
     sb_reserve(&x->mask, n);
-    memset(x->mask.s + x->mask.len, unquoted, n);
+    if (n)
+        simd_fill(x->mask.s + x->mask.len, unquoted, n);
     x->mask.len += n;
     x->have = true;
     x->sep = SEP_NONE;

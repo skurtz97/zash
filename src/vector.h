@@ -168,6 +168,11 @@ static inline void simd_copy(char *d, const char *s, size_t n) {
      * `cap` of 0 no `n` is under. */
     memcpy(d, s, n); // NOLINT(clang-analyzer-core.NonNullParamChecker): above
 }
+
+/** @brief Set `n` bytes, 1 or more, to `c`. */
+static inline void simd_fill(char *d, char c, size_t n) {
+    memset(d, c, n);
+}
 #endif
 
 /**
