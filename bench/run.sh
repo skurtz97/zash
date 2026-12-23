@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compare CPU time (user+sys, including children) across shells.
 #
-#   sh bench/run.sh ./zash [shell[=label] ...]
+#   ./zash bench/run.sh ./zash [shell[=label] ...]
 #
 # A column is named after the shell's last path component, or after the
 # label given as `path=label`, so a shell that is not called what it is

@@ -24,9 +24,8 @@
 #
 # ASMDASM reads a program object only as a PDSE member, so PROGRAM is copied
 # into a PDSE made for the run and deleted after it.  It goes under the
-# user's HLQ, named like dbxdump.sh's dump directory.  Output comes back as
-# untagged IBM-1047 records; it is converted to ISO8859-1 and tagged, like
-# every other text file in the tree.
+# user's HLQ.  Output comes back as untagged IBM-1047 records; it is
+# converted to ISO8859-1 and tagged, like every other text file in the tree.
 set -eu
 
 [ $# -eq 2 ] || {

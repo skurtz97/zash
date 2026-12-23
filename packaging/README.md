@@ -30,7 +30,7 @@ the USS file tags applied by `make install`.
 
 ### Building locally
 
-With `rpmbuild` installed (e.g. `sudo dnf install rpm-build clang make` on Fedora):
+With `rpmbuild` installed (e.g. `sudo dnf install rpm-build clang lua ninja-build` on Fedora):
 
 ```sh
 make rpm                    # source + binary RPM under build/rpm/
@@ -48,7 +48,7 @@ make dist
 
 ```sh
 podman run --rm -v "$PWD:/src:Z" -w /src registry.fedoraproject.org/fedora:latest \
-    sh -c 'dnf install -y rpm-build rpmlint clang make git-core && make rpm'
+    sh -c 'dnf install -y rpm-build rpmlint clang lua ninja-build git-core && lua build.lua rpm'
 ```
 
 Artifacts land in `build/rpm/RPMS/` and `build/rpm/SRPMS/`.
@@ -80,7 +80,7 @@ in `/etc/shells` on install (removed on remove/purge).
 ### Building locally
 
 With `dpkg-buildpackage` and `debhelper` installed (e.g.
-`sudo apt install debhelper dpkg-dev fakeroot clang make`):
+`sudo apt install debhelper dpkg-dev fakeroot clang lua5.4 ninja-build`):
 
 ```sh
 make deb                               # source + binary .deb under build/deb/
@@ -92,7 +92,7 @@ sh packaging/deb/build.sh --no-check   # skip test suite
 
 ```sh
 podman run --rm -v "$PWD:/src:Z" -w /src docker.io/library/debian:trixie \
-    sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev fakeroot lintian clang make git && make deb'
+    sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev fakeroot lintian clang lua5.4 ninja-build git && lua build.lua deb'
 ```
 
 Artifacts land in `build/deb/`. Install locally with:

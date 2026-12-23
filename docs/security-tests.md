@@ -16,8 +16,8 @@ What the tests that guard zash's security cover, written down on
 | 21 libFuzzer targets under ASan and UBSan, plus LSan in CI | `make fuzz` (`FUZZTIME=3` in CI, 60 s each by hand) | every push and pull request |
 | Resource exhaustion and isolation | `tests/zash/security.sh` | with `make check` |
 | Data never becomes code | `tests/zash/data-as-code.sh` | with `make check` |
-| Permissions and data as data | `tests/zos/security.sh` | `make zos-check` |
-| RACF: data sets, UNIX files, set-ID | `racf-datasets`, `racf-unix`, `racf-setid` in `make zos-check`, as ZASHTST | on z/OS when the surrogate is available |
+| Permissions and data as data | `tests/zos/security.sh` | `make check` |
+| RACF: data sets, UNIX files, set-ID | `racf-datasets`, `racf-unix`, `racf-setid` in `make check`, as ZASHTST | on z/OS when the surrogate is available |
 | LE heap checks, HEAPCHK then HEAPZONES | `make zos-heapcheck` | by hand on z/OS |
 | LE leak report | `make zos-leakcheck` | by hand on z/OS |
 | Seeded fuzz of the z/OS-only paths | `tests/zos/fuzz.sh` | by hand on z/OS |
@@ -65,7 +65,7 @@ The old file is `git show 874a554^:tests/zash/security.sh` (and
 `security.exp`). Its expected output was reviewed by hand, not taken
 from another shell. #142 (2026-12-13) brought all eleven checks back as
 `tests/zash/data-as-code.sh`, beside the resource-exhaustion tests. It
-runs with `make check` on Linux and `make zos-check` on z/OS.
+runs with `make check` on Linux and on z/OS.
 
 ## Loose ends
 

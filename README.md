@@ -84,7 +84,7 @@ show on the POSIX test corpus.
    They are accepted only where they cost other scripts nothing.
 5. 64-bit ASCII (zopen-compliant) is the only supported z/OS build; the
    EBCDIC build was removed.
-6. Small and readable. One directory, a plain POSIX Makefile, every
+6. Small and readable. One directory, one build program, every
    function documented.
 7. Heavily tested. See [Testing](#testing).
 
@@ -137,54 +137,44 @@ make asan            # build zash-asan (ASan + UBSan) and run the tests
 make valgrind        # run the tests under Valgrind
 make bench           # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
 make compdb          # write compile_commands.json for clangd
-make ninja           # write build.ninja: then ninja, ninja check, ninja asan ...
 make format tidy     # clang-format, clang-tidy
 make install         # copy all three programs and the man pages into $(DESTDIR)$(PREFIX)
 make man             # check all four man pages with groff -mdoc
 make doc             # the source reference: build/docs/html, build/docs/zash-reference.pdf
 make docs            # that, plus HTML and PDF of this file and DESIGN.md
-make spec            # docs/zash-spec.pdf, typeset with typst
-make other-docs      # spec and doc: the documentation tools z/OS lacks
-
-make                 # default release build: ./zash, ./zashcheck, ./zashfmt
-make zos             # z/OS release build: 64-bit ASCII ./zash
-make zos-check       # z/OS: functional tests only, no sanitizers
-make zos-heapcheck   # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
-make zos-storage     # z/OS: heap and stack use, from LE's storage report
 make zos-lint        # z/OS code paths compiled on Linux, against shims
 make mvs-paths-linux-asan  # Linux: the suite with the z/OS code paths
                            # compiled in, under ASan and UBSan
-make zos-debug       # z/OS: unoptimised ./zash-dbg for dbx
-make zos-dbx         # z/OS: run ./zash-dbg under dbx
-make zos-dump        # z/OS: open a system dump in dbx (DUMP=file or data set)
-make zos-amblist     # z/OS: CSECT map of the program object
-make zos-dasm        # z/OS: ASMDASM disassembly of ./zash into build/dasm/
-make listing         # z/OS: zash.lst, the release build's assembly as HLASM
+
+lua build.lua                # z/OS: ./zash, ./zashcheck, ./zashfmt, 64-bit ASCII
+lua build.lua check          # z/OS: functional tests only, no sanitizers
+lua build.lua zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
+lua build.lua zos-storage    # z/OS: heap and stack use, from LE's storage report
+lua build.lua zos-dasm       # z/OS: ASMDASM disassembly of ./zash into build/dasm/
+lua build.lua listing        # z/OS: zash.lst, the release build's assembly as HLASM
+lua build.lua zos-amblist    # z/OS: CSECT map of the program object
 ```
 
-Set `CC`, `CLANG_FORMAT` and `CLANG_TIDY` to pick tool versions. The
-Makefile is one flat, plain `.POSIX` makefile with no GNU extensions, so
-any `make` can read it. On z/OS the default build, `make` or `make zash`, is
-the 64-bit ASCII `./zash` (EBCDIC builds are deprecated and removed). Variant builds
-(sanitizers, the z/OS modes) are single compile-and-link commands. They
-compile one file, `src/unity.c`, which includes the other sources
-([DESIGN.md](DESIGN.md#source-layout) has the two exceptions). Recursive
-`make` is used for the host switchovers and the LaTeX pass inside `doc`.
-
-With [Ninja](https://ninja-build.org/), run `make ninja` once. It compiles
-`tools/mk2ninja.c`, which converts the Makefile into `build.ninja` with
-every target in it, and Ninja converts it again when the Makefile changes.
-Macros are fixed at that point: to set one, run the converter by hand, as in
-`build/mk2ninja CC=clang-21`.
+The build is one program, `build.lua`, and needs Lua 5.4 or later and
+[Ninja](https://ninja-build.org); zopen has both for z/OS. `make TARGET` is
+short for `lua build.lua TARGET` where `make` is GNU make. `make help` lists
+every target and option, and an option goes on the same line:
+`make check CC=clang-21`. Those that change what is built (`CC`, `CFLAGS`,
+`LDFLAGS` and so on) are kept for later runs until `make clean`, so
+`make install` installs what was built. `build/options` lists them, and can
+be edited. `TARGET` is the machine: a z16 or later on z/OS, and on x86-64
+Linux a CPU with AVX2 (`x86-64-v3`); `make TARGET=` builds for any. The shell itself compiles as one
+file, `src/unity.c`, which includes the other sources. Objects go to
+`build/obj/`, a directory for each kind of build, and clang records which
+headers each one used, so an edit rebuilds what it affects.
 
 `make doc` needs Doxygen, and for the PDF a working `pdflatex` with the
-packages Doxygen's LaTeX output uses (the Fedora list is a comment above
-the `doc` target in the Makefile); without `pdflatex` it builds
+packages Doxygen's LaTeX output uses (`build.lua` has
+the Fedora list); without `pdflatex` it builds
 `build/docs/html` and says so. `make docs` also needs `pandoc` and a
-Chrome/Chromium to turn the two Markdown documents into HTML and PDF, and
-`make spec` needs `typst` (the CLI, or the Python package from
-`pip install typst`). `make prove` needs ESBMC built with Bitwuzla, and
-`make fuzz` needs Clang's libFuzzer and sanitizers.
+Chrome/Chromium to turn the two Markdown documents into HTML and PDF.
+`make prove` needs ESBMC built with Bitwuzla, and `make fuzz` needs
+Clang's libFuzzer and sanitizers.
 
 On z/OS the tree is its own zopen port (`buildenv`, with
 `ZOPEN_DEV_TYPE=LOCAL`), so `zopen build -gp` builds this checkout, runs
@@ -246,7 +236,7 @@ The project is tested at several levels:
 - Interactive tests drive the shell through a pseudo-terminal using the
   bundled C23 PTY driver (`tests/tools/ptydrive.c`): emacs-style editor
   keys, completion, history, prompts and job control.
-- On z/OS `make zos-check` runs the same behavioural and
+- On z/OS `check` runs the same behavioural and
   process-accounting tests, plus a z/OS-only group (`tests/zos/`), via the
   parallel C23 test runner (`tests/tools/runtest.c`). There is no ASan,
   UBSan or Valgrind there, but Language Environment has two heap
@@ -256,15 +246,13 @@ The project is tested at several levels:
   pools off, new and freed storage filled), once with a check zone after
   every element (`HEAPZONES`). `tests/zos/fuzz.sh` runs its own cases
   under the first.
-  `zos-check` also puts a bundled `sleep` first in `PATH`, because
+  `check` also puts a bundled `sleep` first in `PATH`, because
   `/bin/sleep` rejects a fractional interval and four tests of job ordering
   need one.
-- A debugger is `lldb` on Linux (`make debug`, `make attach`) and
-  `dbx` on z/OS (`make zos-debug`, `make zos-dbx`). `make zos-amblist`
-  maps the CSECTs of the program object when a module-level question
-  comes up. Break by function (`st in main`) or by address. On a build
-  from ibm-clang, `st at "file":line` does not resolve the source. `next`
-  and `where` report file and line correctly. The tests use nothing
+- The debugger is `lldb` on Linux (`make debug`, `make attach`). On z/OS,
+  `zos-dasm` disassembles the shell as it ships, `listing`
+  puts the C lines beside the compiler's assembly, and `zos-amblist`
+  maps the CSECTs of the program object. The tests use nothing
   beyond POSIX utilities (`awk`, `sed`, `tr`, `wc`, `sort`, `cat`,
   `grep`, `sleep`).
 
@@ -329,9 +317,7 @@ history and `fc`). It builds warning-free with Clang as
 C23 and passes its suite plain, under ASan/UBSan, and under Valgrind.
 
 On z/OS it builds 64-bit ASCII with Open XL, passes its suite (including
-the `zos/` group) plain and under both LE heap checkers, and debugs with
-`dbx`. `make zos-debug`, `zos-dbx`, `zos-heapcheck` and `zos-amblist` are the
-entry points. `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
+the `zos/` group) plain and under both LE heap checkers. `tag`, `alloc`/`free`, `set -o jobnames`/`shareas`/`msgid`,
 the `ZOS_*` variables, and completion, redirection, globbing and file
 tests on data set and DD names all work there:
 `[ -e "//'SKURTZ.JCL(TEST)'" ]` and `[ -e //DD:SYSIN ]` answer as the PDS
@@ -408,7 +394,7 @@ two that look most like the scripts this shell is for.
 Running an external command costs zash about what it costs dash on
 Linux, where `fork()` is cheap. On z/OS it is not, and that is where the
 gap opens. The same benchmarks on z/OS (ASCII build), run
-as `sh bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. The `z/OS sh`
+as `./zash bench/run.sh $(pwd)/zash /bin/sh bash zsh oksh`. The `z/OS sh`
 column is IBM's `/bin/sh`. It is not ksh93 (its usage string is
 `sh [-abCefhikKLmnprtuvx]`, and it rejects `${.sh.version}`), so `[[ ]]`,
 `let` and `typeset -i` are measured against it, and the `(( ))` command,

@@ -103,11 +103,11 @@ run_sha() {
 
     ok=1
     if [ "$PLATFORM" = zos ]; then
-        if ! make zos-check; then
+        if ! lua build.lua check; then
             ok=0
         fi
     else
-        if ! (make && make zos-lint && ZASH_TEST_SKIP='perf/startup' make check && make asan); then
+        if ! ZASH_TEST_SKIP='perf/startup' lua build.lua all zos-lint check asan; then
             ok=0
         fi
     fi

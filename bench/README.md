@@ -16,8 +16,8 @@ On z/OS (ASCII build), from the source directory:
 ```sh
 make build/zos-tools/cpu build/zos-tools/now
 export PATH=/bin:/usr/bin:$PATH TMPDIR=$HOME/tmp _BPXK_AUTOCVT=ON
-sh bench/run.sh ./zash /bin/sh bash zsh oksh
-sh bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
+./zash bench/run.sh ./zash /bin/sh bash zsh oksh
+./zash bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
 ```
 
 Git tags the scripts it checks out ISO8859-1 on z/OS. One copied there
@@ -313,10 +313,10 @@ the full tables are in
 | --- | --- | --- |
 | defaults | 4.4 ms | 29.4 ms |
 | `HEAPPOOLS64(OFF)` | 4.2 ms | 29.4 ms |
-| `HEAP64(256M,256M,KEEP,16M,16M,KEEP,4M,4M,FREE),HEAPPOOLS64(OFF)` | 4.4 ms | — |
-| `STACK64(1M,1M,4M)` | — | 29.3 ms |
+| `HEAP64(256M,256M,KEEP,16M,16M,KEEP,4M,4M,FREE),HEAPPOOLS64(OFF)` | 4.4 ms | -- |
+| `STACK64(1M,1M,4M)` | -- | 29.3 ms |
 | `STACK64(1M,1M,64M)` | 4.2 ms | 29.7 ms |
-| all of the small ones together | — | 29.4 ms |
+| all of the small ones together | -- | 29.4 ms |
 
 Everything lands inside the run-to-run spread: the fork and start cost
 is not in the sizes LE is asked for.
@@ -361,7 +361,7 @@ Measure it with `bench/le-init.sh` -- z/OS only, since it builds the
 
 ```sh
 make bench                                    # builds build/zos-tools/spawn
-sh bench/le-init.sh
+./zash bench/le-init.sh
 ```
 
 What is still open, and the measurement that had to be thrown away to
@@ -474,7 +474,7 @@ falling-out is the IBM shell's. The groups:
 | charset, collate.ascii, test-ops | `[ a \< b ]` fails with `FSUM6807 expression syntax error` | required by POSIX since 1992 |
 | functions, func-edge | arithmetic that spans a newline is `FSUM7425 unknown operator` | whitespace, as in every other shell |
 | readcmd | no `fc`, so `$(fc ...)` is `FSUM7351 not found` | `fc` is a POSIX special builtin |
-| invoke | a script read from standard input loses its backquotes | — |
+| invoke | a script read from standard input loses its backquotes | -- |
 | builtins, control | `echo -n` prints `-n` as text | `-n` is unspecified but universal |
 | heredoc | an unterminated here-document at end of file is an error | dash ends it silently, bash warns |
 | arith, arith-edge | `9223372036854775807 + 1` is a fatal error | overflow is undefined; zash wraps |
@@ -564,7 +564,7 @@ no such thing.
 
 ## Address mode: 64-bit now
 
-zash is built 64-bit (AMODE 64) XPLINK, which is what the z/OS Makefile
+zash is built 64-bit (AMODE 64) XPLINK, which is what build.lua
 targets do. It was 31-bit for a while, because at that time the 64-bit
 start and `fork()` costs above were paid by every process; they were the
 start-up load of the 64-bit runtime, and [the LPA change](#is-it-the-address-mode-or-the-c-runtime)
@@ -597,9 +597,9 @@ except `zz-fgcd`, which is 0.08 against `sh` 0.05 and was 0.84 before.
 (Measured again on 2026-12-05 with the current tree, `zz-fgcd` reads
 0.01 against 0.05, and no row is lost to `sh`: see the tables in
 [README.md](../README.md#status).)
-Nothing else moves: `report` 0.18 → 0.17, `deploy` 0.15 → 0.16, `spawn`
-0.47 → 0.49, `cmdsub` 0.04 → 0.04, `strings` 0.28 → 0.27, `printf`
-1.17 → 1.19.
+Nothing else moves: `report` 0.18 -> 0.17, `deploy` 0.15 -> 0.16, `spawn`
+0.47 -> 0.49, `cmdsub` 0.04 -> 0.04, `strings` 0.28 -> 0.27, `printf`
+1.17 -> 1.19.
 
 The `-m32` column is the earlier run, taken before the last speed-ups;
 the `-m64` column and the `sh` column are from one later run on the same
@@ -677,8 +677,7 @@ zash, the compiler or the C run-time, not noise.
 
 ### Where is the shell spending CPU?
 
-`dbx` works on z/OS and is the target of `make zos-debug` and
-`make zos-dbx`. The costs above are not CPU: nearly all of the 28 ms is
+The costs above are not CPU: nearly all of the 28 ms is
 a wait, so a profile taken inside zash will not show them. That is why
 the probes here are separate programs rather than shell built-ins.
 

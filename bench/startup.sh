@@ -1,7 +1,7 @@
 #!/bin/sh
 # Start-up cost: wall time for one start of a shell.
 #
-#   sh bench/startup.sh ./zash [shell[=label] ...]
+#   ./zash bench/startup.sh ./zash [shell[=label] ...]
 #
 # run.sh measures the CPU a script's body costs; this measures what a
 # process costs before it runs anything, and it has to be wall time: the

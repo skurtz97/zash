@@ -14,7 +14,6 @@ and on what date, so a later reader can tell whether it still holds.
 | [login-shell.md](login-shell.md) | zash as a z/OS login shell: RACF `PROGRAM` against a profile switch |
 | [zos-workflow.md](zos-workflow.md) | Working on a z/OS system from Linux: Zowe, ssh, ISPF, TSO |
 | [review-2026-11-27.md](review-2026-11-27.md) | Code review of 2026-11-27 |
-| `zash-spec.*`, `spec-pdf.sh` | The specification and its generator |
 | [notes/](notes/) | Smaller or less settled write-ups (see below) |
 
 ## docs/ or docs/notes/

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build and test a commit natively on z/OS from a Linux machine, the way
-# it is done by hand: send the commit as a git bundle, build with the
-# system's make and Open XL, run make check and make conform, report the
+# it is done by hand: send the commit as a git bundle, build with
+# build.lua and Open XL, run the test suite and conform, report the
 # counts.  The runner job in .github/workflows/zos.yml calls this.
 #
 #   ci/zos/run.sh [REV]   build and test REV (default HEAD)
@@ -19,7 +19,7 @@
 #                ends every process it owns.  Otherwise only those whose
 #                command line names ZOS_DIR, which misses a test's own
 #                processes.
-# ZOS_CONFORM    1 to run FreeBSD's sh suite too (make conform), as before a
+# ZOS_CONFORM    1 to run FreeBSD's sh suite too (conform), as before a
 #                release.
 # ZOS_TIMEOUT    minutes one stage may take (default 60), then `clean`.
 # ZOS_LOGS       local directory to copy the stage logs to.
@@ -94,15 +94,15 @@ clean() {
         exit 0" || :
 }
 
-# Run `make ARGS` in the checkout; its output goes to NAME.log there.
-# The exit status is make's.
+# Run `lua build.lua ARGS` in the checkout; its output goes to NAME.log there.
+# The exit status is build.lua's.
 stage() {
     status=0
     timeout -k 30 "${limit}m" ssh -o ControlMaster=no -o BatchMode=yes \
         -S "$ctl" "$host" \
         "echo \$\$ >'$dir/stage.pid' && cd '$dir/src' &&
          export TMPDIR=\"\$HOME/$dir/tmp\" &&
-         make $2 >'../$1.log' 2>&1" || status=$?
+         lua build.lua $2 >'../$1.log' 2>&1" || status=$?
     if [ "$status" = 124 ] || [ "$status" = 137 ]; then
         echo "$1: over $limit minutes; ending its processes" >&2
         clean
@@ -167,7 +167,7 @@ if stage build ""; then
     summary "| build ($uname) | ok, ${warnings:-0} warnings |"
     if stage check check; then :; else failed=1; fi
     line=$(zos "grep 'zash tests:' '$dir/check.log' | tail -1" || :)
-    summary "| make check | ${line#zash tests: } |"
+    summary "| check | ${line#zash tests: } |"
     if [ "${ZOS_CONFORM:-0}" = 1 ]; then
         if stage conform conform; then :; else failed=1; fi
         line=$(zos "grep '^freebsd sh tests:' '$dir/conform.log' | tail -1" || :)

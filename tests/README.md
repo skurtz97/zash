@@ -1,11 +1,10 @@
 # Tests
 
 ```sh
-make check        # Linux: functional tests against ./zash
+make check        # functional tests against ./zash, on Linux and z/OS
 make asan         # Linux: the same tests against an ASan + UBSan build
 make mvs-paths-linux-asan  # Linux: simulated-MVS build (tests/tools/mvs_sim.c) under ASan + UBSan
 make valgrind     # Linux: the same tests under Valgrind
-make zos-check    # z/OS: functional tests only (no sanitizers there)
 make zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 
 ./build/zos-tools/runtest -v ./zash pipes   # one group or name pattern, verbose

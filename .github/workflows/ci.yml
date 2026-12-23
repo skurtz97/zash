@@ -39,7 +39,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Build (C23, warnings clean)
-        run: make
+        run: lua build.lua V=1
 
       - name: Verify Linux binary holds no z/OS code
         run: sh ci/check-platform.sh ./zash
@@ -47,23 +47,23 @@ jobs:
       - name: Check that z/OS can check out every file
         run: sh ci/check-attributes.sh
 
-      - name: Lint z/OS code paths and POSIX Makefile
-        run: make zos-lint
+      - name: Lint z/OS code paths
+        run: lua build.lua zos-lint
 
       - name: Check C formatting
-        run: make format-check
+        run: lua build.lua format-check
 
       - name: Run clang-tidy static analysis
-        run: make tidy TIDYJOBS="$(nproc)"
+        run: lua build.lua tidy
 
       - name: Run functional and interactive test suite
         env:
           ZASH_TEST_SKIP: perf/startup
-        run: make check
+        run: lua build.lua check
 
       - name: Verify staged install
         run: |
-          make install DESTDIR="$RUNNER_TEMP/stage" PREFIX=/usr/local
+          lua build.lua install DESTDIR="$RUNNER_TEMP/stage" PREFIX=/usr/local
           "$RUNNER_TEMP/stage/usr/local/bin/zash" -c 'echo "install:$((16#FF))"'
 
   sanitizers:
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Run test suite under ASan + UBSan + LSan
-        run: make asan
+        run: lua build.lua asan
 
   fuzz:
     name: libFuzzer smoke run
@@ -96,7 +96,7 @@ jobs:
       - name: Smoke-fuzz every libFuzzer target (ASan + UBSan + LSan)
         env:
           ASAN_OPTIONS: detect_leaks=1
-        run: make -j"$(nproc)" fuzz FUZZTIME=1 FUZZJOBS="$(nproc)"
+        run: lua build.lua fuzz FUZZTIME=1 FUZZJOBS="$(nproc)"
 
   rpm:
     name: Linux RPM package
@@ -105,7 +105,7 @@ jobs:
       image: registry.fedoraproject.org/fedora:latest
     steps:
       - name: Install RPM build tools
-        run: dnf install -y rpm-build clang make git-core
+        run: dnf install -y rpm-build clang lua ninja-build git-core
 
       - uses: actions/checkout@v7
         with:
@@ -114,8 +114,7 @@ jobs:
       - name: Build and verify RPM
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          make dist
-          make rpm
+          lua build.lua dist rpm
           rpm -ivh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
           /usr/bin/zash -c 'echo "rpm:$((16#FF))"'
           test -f /etc/zashrc
@@ -137,7 +136,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential debhelper dpkg-dev fakeroot lintian clang make git python3
+            build-essential debhelper dpkg-dev fakeroot lintian clang lua5.4 ninja-build git python3
 
       - uses: actions/checkout@v7
         with:
@@ -146,7 +145,7 @@ jobs:
       - name: Build and verify DEB
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          make deb
+          lua build.lua deb
           lintian build/deb/zash_[0-9]*.deb
           dpkg -i build/deb/zash_[0-9]*.deb
           /usr/bin/zash -c 'echo "deb:$((16#FF))"'

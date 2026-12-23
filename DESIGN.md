@@ -181,9 +181,7 @@ to include what it uses. A function that crosses files but belongs to the
 shell alone is marked `UNITY_STATIC` (`src/linkage.h`): `static` in the unity
 build, visible in the others. Without a marker a function is one `zashcheck`
 or `zashfmt` uses as well. The price is that an edit to any file compiles all
-of them. The exceptions are `zash-dbg` and `zash-rdbg` on z/OS: IBM's listing
-formatter runs out of memory on the whole shell at once, so those two compile
-the files separately and `make listings` matches them.
+of them.
 
 Everything except `sys_zos.c` compiles and runs on Linux. That is a
 design constraint, not a convenience: it is what lets the sanitizers and
@@ -919,7 +917,7 @@ procps elsewhere):
 
 ### Checking z/OS code off z/OS
 
-z/OS has dbx but no ASan, UBSan or Valgrind. As much of the z/OS code as
+z/OS has no ASan, UBSan or Valgrind. As much of the z/OS code as
 possible is therefore made to run, or at least compile, on Linux:
 
 - `make zos-lint`: `sys_zos.c` compiled with all warnings against
@@ -939,7 +937,7 @@ possible is therefore made to run, or at least compile, on Linux:
 
 What none of this covers: the real control blocks, the real IGGCSI00,
 the glue, the tagging system calls. Those are tested only on z/OS, by
-`make zos-check`, which CI runs there on every push to `main` that
+`make check`, which CI runs there on every push to `main` that
 changes more than documentation.
 
 ## HLASM
@@ -983,16 +981,16 @@ Tests are written with the code, not after it.
 | differential runs against dash, bash, ksh93 and mksh | disagreements on POSIX and ksh behaviour (`tests/posix/` expectations come from dash) | Linux |
 | `clang-tidy` (`make tidy`), `gcc -fanalyzer`, clang static analyzer | defects without a test | Linux |
 
-`make zos-check` is the z/OS entry point: the same runner, functionality
-only. There is no ASan, UBSan or Valgrind on z/OS, and the target does not
+`make check` is the entry point on z/OS as well: the same runner,
+functionality only. There is no ASan, UBSan or Valgrind on z/OS, and the target does not
 pretend otherwise.
 
 Linux sanitizer coverage stands in for z/OS: the bug classes involved
 (out-of-bounds access, use after free, signed overflow, uninitialised
 memory) do not depend on the platform, and all but one C source file is
 shared. What Linux cannot cover is `sys_zos.c` and `zos_os31.s`, which
-rely on `make zos-check`, `make zos-heapcheck`, and `make zos-leakcheck`
-on z/OS.
+rely on `make check`, `make zos-heapcheck` and `make zos-leakcheck` on
+z/OS.
 
 Rules:
 
@@ -1004,11 +1002,11 @@ Rules:
   made with, the test normalises it rather than skipping: `wc` pads its
   count (a `| tr -d ' '` after it), EBCDIC `tr` ranges are not contiguous
   and `tr -c` with a class does not strip punctuation (splitting is done
-  with `sed`). `make zos-check` also puts a bundled `sleep`
-  (`tests/tools/zos-sleep.c`) first in `PATH`,
+  with `sed`). `make check` also puts a bundled `sleep`
+  (`tests/tools/sleep.c`) first in `PATH`,
   because `/bin/sleep` rejects a fractional interval and four tests of
   job ordering need one.
-- The `tests/zos/` suite runs on z/OS via `make zos-check` (using the
+- The `tests/zos/` suite runs on z/OS via `make check` (using the
   parallel C23 runner `tests/tools/runtest.c`), and what the suite
   misses is marked `VERIFY` in the source. `tests/zos/tso.sh`,
   `tests/zos/datasets.sh` and `tests/zos/builtins.sh` still carry that mark.

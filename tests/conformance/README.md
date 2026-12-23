@@ -64,7 +64,7 @@ At the pinned commit, tests passed of 518:
 
 ## z/OS
 
-With zopen's `git`, `TMPDIR=$HOME/tmp gmake conform` fetches the tests
+With zopen's `git`, `TMPDIR=$HOME/tmp lua build.lua conform` fetches the tests
 there as on Linux; `fetch-freebsd.sh` tags them ISO8859-1, since zopen's
 git tags a checkout UTF-8.  Without git, fetch on Linux and copy the
 tests to the same place in the z/OS tree:
@@ -75,7 +75,7 @@ tests to the same place in the z/OS tree:
 mkdir -p build/conformance/freebsd/bin/sh
 (cd build/conformance/freebsd/bin/sh && tar xof ~/fbsd-tests.tar)
 chtag -R -tc ISO8859-1 build/conformance
-TMPDIR=$HOME/tmp gmake conform
+TMPDIR=$HOME/tmp lua build.lua conform
 ```
 
 The run takes about 10 seconds there.  It also passes under both of LE's

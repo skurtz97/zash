@@ -42,7 +42,7 @@ jobs:
           rm esbmc.zip
 
       - name: Prove
-        run: make prove PROOFJOBS="$(nproc)" ESBMC="$RUNNER_TEMP/esbmc/release/bin/esbmc"
+        run: ESBMC="$RUNNER_TEMP/esbmc/release/bin/esbmc" sh formal/run.sh -j "$(nproc)"
 
   conform:
     name: FreeBSD sh test suite
@@ -57,7 +57,7 @@ jobs:
 
       - name: Run the suite
         run: |
-          make conform CC="$CC" 2>&1 | tee "$RUNNER_TEMP/conform.log"
+          lua build.lua conform CC="$CC" 2>&1 | tee "$RUNNER_TEMP/conform.log"
           status=${PIPESTATUS[0]}
           {
             echo '### FreeBSD sh test suite'

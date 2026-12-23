@@ -1,7 +1,7 @@
 #!/bin/sh
 # What a 64-bit start costs before `main`, and which part of it is LE.
 #
-#   sh bench/le-init.sh
+#   ./zash bench/le-init.sh
 #
 # z/OS only: it needs ibm-clang for the C rows and `as`/`ld` for the
 # HLASM rows, which have no C runtime at all.  The two HLASM rows and the

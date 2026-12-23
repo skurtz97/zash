@@ -19,7 +19,7 @@ GENERATE_LATEX         = YES
 LATEX_BATCHMODE        = YES
 QUIET                  = YES
 GENERATE_TREEVIEW      = YES
-WARN_LOGFILE           = docs/doxygen-warnings.txt
+WARN_LOGFILE           = build/docs/doxygen-warnings.txt
 WARN_IF_UNDOCUMENTED   = YES
 WARN_NO_PARAMDOC       = NO
 # Two files are alternative implementations of one interface and would be

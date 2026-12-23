@@ -56,7 +56,6 @@ patterns = [
 ]
 append = ["-Isrc"]
 
-# `make tidy` does not check these either.
 [[rules]]
 patterns = ["tests/tools/**", "fuzz/**"]
 lint = false
@@ -118,7 +117,7 @@ patterns = ["src/sys_zos.c", "src/unity.c"]
 background_index = false
 lint = false
 
-# ZCFLAGS and ZCPPFLAGS of the Makefile.  __CHARSET_LIB=1 stands for
+# CFLAGS and CPPFLAGS of build.lua on z/OS.  __CHARSET_LIB=1 stands for
 # -fzos-le-char-mode=ascii, which only IBM's clang knows.
 [[rules]]
 configuration = "zos"

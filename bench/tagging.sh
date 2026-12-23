@@ -1,7 +1,7 @@
 #!/bin/sh
 # z/OS: what file tagging and conversion cost (n/a elsewhere).
 #
-# Run on z/OS against /bin/sh and bash:  sh bench/run.sh ./zash /bin/sh bash
+# Run on z/OS against /bin/sh and bash:  ./zash bench/run.sh ./zash /bin/sh bash
 # Each part does the same work in every shell; the output is only counts,
 # so it compares equal across shells.  The scratch files are created in
 # the current directory (bench/run.sh runs each bench in a work dir).

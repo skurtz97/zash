@@ -4,7 +4,7 @@
     {
       "label": "zash-debug",
       "type": "shell",
-      "command": "make zash-debug",
+      "command": "lua build.lua zash-debug",
       "group": "build",
       "problemMatcher": {
         "owner": "clang",

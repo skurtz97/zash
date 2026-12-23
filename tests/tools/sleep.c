@@ -1,5 +1,5 @@
 /**
- * @file zos-sleep.c
+ * @file sleep.c
  * @brief A `sleep` that takes fractions, for the z/OS test runs.
  *
  * /bin/sleep on z/OS rejects "0.3" ("Improper sleep interval
