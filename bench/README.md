@@ -14,7 +14,7 @@ On Linux, `lua build.lua bench`: the body benchmarks, then the start-up table.
 On z/OS (ASCII build), from the source directory:
 
 ```sh
-lua build.lua build/zos-tools/cpu build/zos-tools/now
+lua build.lua build/helpers/cpu build/helpers/now
 export PATH=/bin:/usr/bin:$PATH TMPDIR=$HOME/tmp _BPXK_AUTOCVT=ON
 ./zash bench/run.sh ./zash /bin/sh bash zsh oksh
 ./zash bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
@@ -52,7 +52,7 @@ A full run is best run detached
 
 `run.sh` reports CPU seconds, user plus system, to the millisecond. Each
 benchmark runs three times per shell (`BENCH_R`) and the lowest figure
-is kept. The clock is `build/zos-tools/cpu` (`tests/tools/cpu.c`): it
+is kept. The clock is `build/helpers/cpu` (`tests/tools/cpu.c`): it
 forks the shell, waits for it, and takes the difference in
 `getrusage(RUSAGE_CHILDREN)`.
 
@@ -360,7 +360,7 @@ Measure it with `bench/le-init.sh` -- z/OS only, since it builds the
 31-bit, 64-bit and HLASM programs it times:
 
 ```sh
-lua build.lua bench                                    # builds build/zos-tools/spawn
+lua build.lua bench                                    # builds build/helpers/spawn
 ./zash bench/le-init.sh
 ```
 
@@ -376,7 +376,7 @@ LPA and the cost goes away.
 Measured either side of that, 40 starts, milliseconds per start. The
 `fork()` row is CPU time (`fk3`, `times()`, so 0.10 is the one-tick
 floor described above); every other row is wall-clock time
-(`build/zos-tools/spawn`):
+(`build/helpers/spawn`):
 
 | | before | after |
 | --- | --- | --- |

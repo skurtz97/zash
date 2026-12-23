@@ -15,7 +15,7 @@
 # does not is either a zash extension or a zash bug, and the diff says
 # which one to look at.
 #
-# The scripts need the same PATH the suite does on z/OS (build/zos-tools
+# The scripts need the same PATH the suite does on z/OS (build/helpers
 # for sleep); see tests/run.sh.
 here=$(cd "$(dirname "$0")" && pwd)
 tests=$here/../tests

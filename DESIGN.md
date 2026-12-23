@@ -129,8 +129,8 @@ creation and character encoding.
   `lua build.lua doc` runs Doxygen if it is installed, and `lua build.lua docs` renders this
   file and README.md to HTML and PDF in `build/docs/`, which is generated
   and not committed. The PDF comes from the HTML through a headless
-  browser, so no LaTeX installation is needed. The colours are the ones
-  `docs/zash-spec.typ` uses, and the logo lives at `docs/zash-logo.svg`.
+  browser, so no LaTeX installation is needed. The colours are in
+  `docs/style.css`, and the logo is `docs/zash-logo.svg`.
 - `.clang-tidy` and `clice.toml` are provided, and `lua build.lua tidy` and
   `lua build.lua compdb` drive them.
 
@@ -618,8 +618,8 @@ reads 512 bytes a line. A pipe or a terminal is read a byte at a time,
 as before: what is read from a pipe cannot be given back.
 
 A 2000-line `while read` loop makes 13 system calls instead of 10,000.
-On Linux `bench/readloop` went from 44.5 to 25.7 ms of CPU and
-`bench/report` from 35.0 to 25.1 ms.
+On Linux `bench/readloop.sh` went from 44.5 to 25.7 ms of CPU and
+`bench/report.sh` from 35.0 to 25.1 ms.
 
 One thing differs: a shell killed by a signal it does not trap, in the
 middle of a loop of builtins, leaves the offset at the end of the block
@@ -659,7 +659,9 @@ advises against using LE's two heap checkers together: once under
 cells) and `STORAGE(FE,DE,NONE)`, so the heap is validated on every
 request, free areas included, and unwritten storage reads as garbage;
 then under `HEAPZONES(32,ABEND,32,ABEND)`, a check zone after every
-element above and below the bar. `sys_zos.c` hardware verification is complete on z/OS 3.1:
+element above and below the bar. Two tests with huge values,
+`scripts/bigdata` and `zos/tag-chars`, run only under the second: the walk
+takes many minutes over them. `sys_zos.c` hardware verification is complete on z/OS 3.1:
 deferred tags with `_BPXK_AUTOCVT=OFF` writers, `SETCVTON` with `pccsid=0`
 across `spawn()`, explicit `fccsid=1047` on untagged EBCDIC scripts,
 `__ae_autoconvert_state()`, `sys_info()` control-block offsets, TIOT DD

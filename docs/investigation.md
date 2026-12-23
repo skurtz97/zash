@@ -129,7 +129,7 @@ and the same for `CELQDCPP`, `CELQDEST`, `CELQDMNP`, `CELQDSNF`,
 now answers `D P CELQLIB 148C9011 148C9000 009CC6D0 023730D8`, about
 10 MB resident, and the whole set is about 14 MB.
 
-What that changed, measured in one sitting (`build/zos-tools/spawn`,
+What that changed, measured in one sitting (`build/helpers/spawn`,
 40 starts, milliseconds per start; zsh from `bench/startup.sh`):
 
 | | before | after |
@@ -153,7 +153,7 @@ all and did not move.
 ### Side by side: 31 and 64 bits
 
 The rerun at 200 starts a row, three rounds in one sitting
-(`build/zos-tools/spawn`, milliseconds per start, wall then the CPU the
+(`build/helpers/spawn`, milliseconds per start, wall then the CPU the
 child was charged), confirms the drop and puts the widths next to each
 other. "Before" is the same machine and compiler with the `CELQ` modules
 still on the linklist; the 8 and 64 MB fork figures in that column are
@@ -192,9 +192,8 @@ lose to the run-time load rather than to anything zash does.
 
 ### Decision: build 64-bit
 
-With the widths equal, the build is 64-bit: `-m64` in `ZCFLAGS` and
-`ZDBGFLAGS`, and `make` and `make zash` on z/OS land on `zos-ascii`, the
-64-bit ASCII build. A rerun of `bench/run.sh` and `bench/startup.sh` at
+With the widths equal, the build is 64-bit: `-m64` is in the
+default `TARGET` of `build.lua` on z/OS. A rerun of `bench/run.sh` and `bench/startup.sh` at
 64-bit after the LPA change has zash ahead of `/bin/sh` in every row it
 measured, and starting in 1.35 ms against 2.22 (`-c :`, 200 starts); the
 31-bit build had no row it won on start-up either way.
@@ -371,8 +370,8 @@ echo 'int main(void) { return 0; }' > tiny.c
 ibm-clang -O2 -m32 -o c32 tiny.c
 ibm-clang -O2 -m64 -o c64 tiny.c
 # 40 starts each, one child at a time, wall clock and child CPU
-build/zos-tools/spawn ./c32 40      # z/OS 29.00: 1.5 ms wall, ~0 CPU
-build/zos-tools/spawn ./c64 40      # 5.8 ms wall, 1.25 ms CPU
+build/helpers/spawn ./c32 40      # z/OS 29.00: 1.5 ms wall, ~0 CPU
+build/helpers/spawn ./c64 40      # 5.8 ms wall, 1.25 ms CPU
 ```
 
 What to ask: before the runtime was made LPA-resident, a 64-bit start
@@ -393,7 +392,7 @@ Nothing to do, and the old conclusion here was the wrong one to keep.
 This section was written when the 28 ms looked like LE itself; Section 1 then
 showed it was the run-time load, and with the CELQ modules in the LPA a
 64-bit `zash -c :` costs 1.34 ms against 1.37 in the 31-bit build. The
-`-m32` this file used to recommend is gone from `ZCFLAGS`.
+`-m32` this file used to recommend is gone from the build.
 
 Re-measured at the end, with Open XL C/C++ 2.2 (clang 21.1), `-std=c23`,
 64-bit and the C run-time LPA-resident: `bench/run.sh` puts zash behind

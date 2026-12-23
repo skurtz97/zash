@@ -106,8 +106,8 @@ defenses are implemented and verified in the codebase:
   `-DZASH_LINT_MVS`), `sh ci/check-platform.sh ./zash`, `clang-format`, and
   `clang-tidy`.
 - **z/OS:** Native `ibm-clang -m64` build, `lua build.lua check` (including
-  `tests/zos/`), and Language Environment heap checking (`RPTOPTS(ON)
-  HEAPCHK(ON)` via `lua build.lua zos-heapcheck`).
+  `tests/zos/`), and Language Environment heap checking
+  (`HEAPCHK`, then `HEAPZONES`, via `lua build.lua zos-heapcheck`).
 - **Fuzzing:** 21 `libFuzzer` targets under ASan + UBSan (plus LSan in CI)
   for parsers, expansion, arithmetic, patterns, builtins, interactive
   input, history, jobs and the MVS name decoders (`fuzz/`, `lua build.lua fuzz`),

@@ -7,7 +7,7 @@ lua build.lua mvs-paths-linux-asan  # Linux: simulated-MVS build (tests/tools/mv
 lua build.lua valgrind              # Linux: the same tests under Valgrind
 lua build.lua zos-heapcheck         # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 
-./build/zos-tools/runtest -v ./zash pipes   # one group or name pattern, verbose
+./build/helpers/runtest -v ./zash pipes   # one group or name pattern, verbose
 ```
 
 | Directory | Contents | Expected output comes from |
@@ -70,7 +70,7 @@ as skipped, not failed.
 
 `tests/interactive/i-*.sh` run the shell on a pseudo-terminal with the bundled
 C23 driver (`tests/tools/ptydrive.c`, compiled to
-`build/zos-tools/ptydrive`, falling back to `tests/tools/ptydrive.py`).
+`build/helpers/ptydrive`, falling back to `tests/tools/ptydrive.py`).
 The driver types a script of `send`, `wait` and `expect` steps and prints
 what the terminal showed, with control sequences removed and each redrawn
 row reduced to its final state. `$TESTS` is the path of this directory.

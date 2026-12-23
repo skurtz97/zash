@@ -18,9 +18,9 @@
 # (default 5), because on a shared machine the noise only ever adds
 # time: a minimum is what one start costs when nothing else is running.
 # The clock is tests/tools/now.c, built by `lua build.lua bench` as
-# build/zos-tools/now; point BENCH_NOW at another one if need be.
+# build/helpers/now; point BENCH_NOW at another one if need be.
 here=$(cd "$(dirname "$0")" && pwd)
-now=${BENCH_NOW:-$here/../build/zos-tools/now}
+now=${BENCH_NOW:-$here/../build/helpers/now}
 n=${BENCH_N:-100}
 r=${BENCH_R:-5}
 [ -x "$now" ] || { echo "startup: $now is not built; run lua build.lua bench" >&2; exit 2; }
