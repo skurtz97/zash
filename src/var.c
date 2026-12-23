@@ -30,6 +30,8 @@ typedef struct varsave {
     struct varsave *next;
     var *v;
     char *text;
+    size_t cap;
+    size_t self; /* the size of this record's block */
     unsigned flags;
     int width;
     int base;
@@ -80,15 +82,29 @@ static var *var_link(char *text, size_t nlen, unsigned flags) {
 }
 
 /**
- * @brief Build a heap `name=value` string.
+ * @brief Build a `name=value` string in a block of the pool.
+ * @param cap Gets the size of the block.
  */
-static char *make_text(const char *name, size_t nlen, const char *value) {
+static char *make_text(const char *name, size_t nlen, const char *value,
+                       size_t *cap) {
     size_t vlen = strlen(value);
-    char *t = xmalloc(nlen + vlen + 2);
+    char *t = pool_get(nlen + vlen + 2, cap);
     memcpy(t, name, nlen);
     t[nlen] = '=';
     memcpy(t + nlen + 1, value, vlen + 1);
     return t;
+}
+
+/**
+ * @brief Add an unset variable: the rare half of var_find(), kept out of it
+ *        so that a lookup saves few registers.
+ */
+static NOINLINE var *var_create(const char *name, size_t nlen) {
+    size_t cap;
+    char *text = make_text(name, nlen, "", &cap);
+    var *v = var_link(text, nlen, V_UNSET);
+    v->cap = cap;
+    return v;
 }
 
 /**
@@ -103,9 +119,7 @@ UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create) {
         if (v->nlen == nlen && !memcmp(v->text, name, nlen))
             return v;
     }
-    if (!create)
-        return nullptr;
-    return var_link(make_text(name, nlen, ""), nlen, V_UNSET);
+    return create ? var_create(name, nlen) : nullptr;
 }
 
 /**
@@ -144,13 +158,36 @@ static void var_changed(var *v, unsigned old_flags) {
 /**
  * @brief Replace a variable's text, freeing the old one if the table owns it.
  */
-static void var_replace(var *v, char *text, unsigned flags) {
+static void var_replace(var *v, char *text, size_t cap, unsigned flags) {
     unsigned old = v->flags;
     if (!(old & V_NOFREE))
-        free(v->text);
+        pool_put(v->text, v->cap);
     v->text = text;
+    v->cap = cap;
     v->flags = flags;
     var_changed(v, old);
+}
+
+/** @brief A bigger block than this is given up when it is mostly empty. */
+static constexpr size_t var_keep_max = 1024;
+
+/**
+ * @brief Set a value in the block the variable has, if it owns one that fits.
+ *
+ * A counter's new value nearly always does.  `value` may be part of the old
+ * text.
+ */
+static bool var_reuse(var *v, const char *value, unsigned flags) {
+    size_t vlen = strlen(value);
+    size_t need = v->nlen + vlen + 2;
+    if (v->flags & V_NOFREE || need > v->cap ||
+        (v->cap > var_keep_max && need < v->cap / 2))
+        return false;
+    unsigned old = v->flags;
+    memmove(v->text + v->nlen + 1, value, vlen + 1);
+    v->flags = flags;
+    var_changed(v, old);
+    return true;
 }
 
 /** @brief Capturing scopes active: none means no assignment looks. */
@@ -166,9 +203,18 @@ static void var_capture(var *v);
 UNITY_STATIC void var_save(var *v, varscope *s) {
     if (v->save_depth == s->depth)
         return;
-    varsave *r = xmalloc(sizeof *r);
+    size_t self;
+    varsave *r = pool_get(sizeof *r, &self);
     *r = (varsave){
-        s->saved, v, v->text, v->flags, v->width, v->base, v->save_depth,
+        .next = s->saved,
+        .v = v,
+        .text = v->text,
+        .cap = v->cap,
+        .self = self,
+        .flags = v->flags,
+        .width = v->width,
+        .base = v->base,
+        .prev_depth = v->save_depth,
     };
     s->saved = r;
     v->flags |= V_NOFREE; /* the save record owns the old text now */
@@ -316,8 +362,11 @@ UNITY_STATIC void var_set_n(const char *name, size_t nlen, const char *value,
     unsigned keep = v->flags & ~(V_UNSET | V_NOFREE | V_DYNAMIC);
     if (opt.allexport)
         flags |= V_EXPORT;
-    char *text = make_text(name, nlen, value);
-    var_replace(v, text, keep | flags | (v->flags & V_NOFREE));
+    if (var_reuse(v, value, keep | flags))
+        return;
+    size_t cap;
+    char *text = make_text(name, nlen, value, &cap);
+    var_replace(v, text, cap, keep | flags | (v->flags & V_NOFREE));
     v->flags &= ~V_NOFREE;
 }
 
@@ -362,8 +411,9 @@ UNITY_STATIC bool var_unset(const char *name) {
         return false;
     }
     var_capture(v);
-    char *text = make_text(name, nlen, "");
-    var_replace(v, text, V_UNSET | (v->flags & V_NOFREE));
+    size_t cap;
+    char *text = make_text(name, nlen, "", &cap);
+    var_replace(v, text, cap, V_UNSET | (v->flags & V_NOFREE));
     v->flags &= ~V_NOFREE;
     return true;
 }
@@ -460,14 +510,15 @@ UNITY_STATIC void scope_pop(void) {
         unsigned old = v->flags;
         s->saved = r->next;
         if (v->text != r->text && !(v->flags & V_NOFREE))
-            free(v->text);
+            pool_put(v->text, v->cap);
         v->text = r->text;
+        v->cap = r->cap;
         v->flags = r->flags;
         v->width = r->width;
         v->base = r->base;
         v->save_depth = r->prev_depth;
         var_changed(v, old);
-        free(r);
+        pool_put(r, r->self);
     }
     if (s->capture)
         captures--;
@@ -915,14 +966,15 @@ UNITY_STATIC void var_init(char **envp) {
 /* ---- positional parameters ------------------------------------------- */
 
 /**
- * @brief Header of the heap block holding a set of positional parameters.
+ * @brief Header of the block holding a set of positional parameters.
  *
  * It carries a reference count so that a `for` loop iterating over the
  * parameters keeps them alive across a `set --` in the loop body.
  */
 typedef struct paramblk {
-    int refs; /**< number of shparam copies owning this block */
-    char **p; /**< the argument vector, inside the same allocation */
+    int refs;   /**< number of shparam copies owning this block */
+    size_t cap; /* the size of this block */
+    char **p;   /**< the argument vector, inside the same allocation */
 } paramblk;
 
 /**
@@ -934,11 +986,11 @@ UNITY_STATIC void params_hold(shparam *sp) {
 }
 
 /**
- * @brief Free a heap copy of positional parameters.
+ * @brief Drop a copy of positional parameters.
  */
 UNITY_STATIC void params_free(shparam *sp) {
     if (sp->base && --sp->base->refs <= 0)
-        free(sp->base);
+        pool_put(sp->base, sp->base->cap);
     sp->base = nullptr;
 }
 
@@ -950,8 +1002,10 @@ UNITY_STATIC void params_set(char **argv, int n) {
     size_t total = sizeof(paramblk) + bytes;
     for (int i = 0; i < n; i++)
         total += strlen(argv[i]) + 1;
-    paramblk *b = xmalloc(total);
+    size_t cap;
+    paramblk *b = pool_get(total, &cap);
     b->refs = 1;
+    b->cap = cap;
     char **p = (char **)(b + 1);
     b->p = p;
     char *s = (char *)p + bytes;

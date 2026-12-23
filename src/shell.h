@@ -105,6 +105,8 @@ static inline bool streq(const char *a, const char *b) {
 [[nodiscard]] void *xarray_grow(void *p, size_t *cap, size_t need, size_t elem,
                                 size_t min_cap);
 [[nodiscard]] char *xstrdup(const char *s);
+[[nodiscard]] UNITY_STATIC void *pool_get(size_t n, size_t *cap);
+UNITY_STATIC void pool_put(void *p, size_t cap);
 
 /** @brief Ensure heap array `arr` (capacity `cap`) holds at least `need` items.
  */
@@ -206,7 +208,7 @@ static inline void sb_put(strbuf *b, const char *s, size_t n) {
     if (!n)
         return; /* `s` may be null: memcpy(p, nullptr, 0) is undefined */
     if (b->len + n < b->cap) {
-        memcpy(b->s + b->len, s, n);
+        simd_copy(b->s + b->len, s, n);
         b->len += n;
         return;
     }

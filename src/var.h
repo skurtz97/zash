@@ -37,6 +37,7 @@ typedef struct var {
     struct var *next;
     char *text; /* "name=value" */
     size_t nlen;
+    size_t cap; /* bytes at `text`, when it is ours */
     unsigned flags;
     int width;      /**< field width for V_LJUST, V_RJUST and V_ZFILL */
     int base;       /**< output base for V_INTEGER (0 = default base 10) */

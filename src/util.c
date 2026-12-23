@@ -223,6 +223,71 @@ void *arena_alloc(arena *a, size_t n) {
     return p;
 }
 
+/* ---- the block pool --------------------------------------------------- */
+
+/* Blocks for what outlives a command and is then replaced or dropped:
+ * variables' text, scopes' save records, positional parameters.  They are
+ * cut from an arena in five sizes and go back to a free list, so that a
+ * running script does not call malloc() for them. */
+static constexpr size_t pool_min = 32;
+static constexpr size_t pool_max = 512;
+
+typedef struct pool_block {
+    struct pool_block *next;
+} pool_block;
+
+static arena pool_arena;
+static pool_block *pool_free[5]; /* 32, 64, 128, 256, 512 */
+
+/* The sanitizer cannot see a block of a pool used after it is put back. */
+#ifdef __has_feature
+#define POOL_OFF __has_feature(address_sanitizer)
+#else
+#define POOL_OFF 0
+#endif
+
+/** @brief Which free list holds blocks of at least `n` bytes. */
+static size_t pool_class(size_t n) {
+    size_t k = 0;
+    while (pool_min << k < n)
+        k++;
+    return k;
+}
+
+/**
+ * @brief Get a block that lives until pool_put().
+ * @param n   Bytes wanted.
+ * @param cap Gets the size of the block: pool_put() wants it back.
+ */
+UNITY_STATIC void *pool_get(size_t n, size_t *cap) {
+    if (POOL_OFF || n > pool_max) {
+        *cap = n;
+        return xmalloc(n);
+    }
+    size_t k = pool_class(n);
+    *cap = pool_min << k;
+    pool_block *b = pool_free[k];
+    if (!b)
+        return arena_alloc(&pool_arena, *cap);
+    pool_free[k] = b->next;
+    return b;
+}
+
+/** @brief Give back a block of `cap` bytes from pool_get(). */
+UNITY_STATIC void pool_put(void *p, size_t cap) {
+    if (POOL_OFF || cap > pool_max) {
+        free(p);
+        return;
+    }
+    if (!p)
+        return;
+    pool_block *b = p;
+    size_t k = pool_class(cap);
+    b->next = pool_free[k];
+    pool_free[k] = b;
+}
+#undef POOL_OFF
+
 /**
  * @brief Resize an arena allocation.
  *
@@ -357,13 +422,15 @@ void arena_unref(arena *a) {
  * @param extra Bytes about to be appended. Room for a NUL is added.
  */
 void sb_reserve(strbuf *b, size_t extra) {
-    size_t need;
-    if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, 1))
-        out_of_memory();
-    if (need <= b->cap)
+    /* len never passes cap, so this cannot wrap. */
+    if (extra < b->cap - b->len)
         return;
+    /* A size_t 1: with an int the compiler adds in 65 bits. */
+    size_t need;
+    if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, (size_t)1))
+        out_of_memory();
     size_t cap = 32;
-    if (b->cap && ckd_mul(&cap, b->cap, 2))
+    if (b->cap && ckd_mul(&cap, b->cap, (size_t)2))
         cap = need;
     if (cap < need)
         cap = need;
@@ -1085,7 +1152,7 @@ char *read_fd_all(int fd, size_t max, bool reject_over, size_t *out_len) {
                 return nullptr;
             }
             size_t next;
-            if (ckd_mul(&next, cap, 2) || next > limit)
+            if (ckd_mul(&next, cap, (size_t)2) || next > limit)
                 next = limit;
             cap = next;
             buf = xrealloc(buf, cap);
