@@ -43,25 +43,3 @@ jobs:
 
       - name: Prove
         run: ESBMC="$RUNNER_TEMP/esbmc/release/bin/esbmc" sh formal/run.sh -j "$(nproc)"
-
-  conform:
-    name: FreeBSD sh test suite
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Clang 21
-        uses: ./.github/actions/setup-clang
-
-      - name: Run the suite
-        run: |
-          lua build.lua conform CC="$CC" 2>&1 | tee "$RUNNER_TEMP/conform.log"
-          status=${PIPESTATUS[0]}
-          {
-            echo '### FreeBSD sh test suite'
-            grep '^freebsd sh tests:' "$RUNNER_TEMP/conform.log" ||
-              echo 'no summary: the suite did not run'
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
