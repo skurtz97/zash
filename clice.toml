@@ -68,7 +68,7 @@ patterns = ["src/sys_posix.c", "src/unity.c"]
 background_index = false
 lint = false
 
-# The z/OS code that Linux can compile, as `make tidy` does.
+# The z/OS code that Linux can compile, as `lua build.lua tidy` does.
 [[rules]]
 configuration = "linux"
 patterns = ["src/builtin_zos.c", "src/mvsfmt.c", "fuzz/**"]
@@ -84,7 +84,7 @@ configuration = "linux"
 patterns = ["fuzz/zashfmt.c"]
 append = ["-UZASH_LINT_MVS", "-Isrc"]
 
-# For a file build/compile_commands.json (`make compdb`) does not list.
+# For a file build/compile_commands.json (`lua build.lua compdb`) does not list.
 [[rules]]
 configuration = "linux"
 patterns = ["src/**", "tools/**", "tests/tools/**", "fuzz/**"]

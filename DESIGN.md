@@ -97,12 +97,12 @@ creation and character encoding.
   `printf.c`, parts of `sys_*.c`) avoid `setjmp`/`longjmp` and use explicit
   `[[nodiscard]]` integer/boolean return codes, typed enums, and checked
   arithmetic, so that they can be model-checked. Bounded model checking
-  (**ESBMC**, `make prove`, before every release) proves for all inputs up
+  (**ESBMC**, `lua build.lua prove`, before every release) proves for all inputs up
   to a size that these have no undefined behaviour and keep their
   promises: the decoders of `mvsfmt.c`, the arena and string builder, the
   arithmetic operators and the reading of numbers, the line editor's
   editing functions, history words, prompt escapes and `STACK64` sizes
-  (`formal/`). The rest is checked by `clang-tidy` (`make tidy`),
+  (`formal/`). The rest is checked by `clang-tidy` (`lua build.lua tidy`),
   ASan/UBSan/LSan and `libFuzzer` in CI.
 - Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes
   -Wmissing-prototypes -Wconversion -Wpedantic -Werror` (with
@@ -111,7 +111,7 @@ creation and character encoding.
 ### Style
 
 - Formatting: clang-format (`.clang-format`: LLVM base, 4-space indent,
-  80 columns). `make format` applies it.
+  80 columns). `lua build.lua format` applies it.
 - Types are declared as `typedef struct name { ... } name;` and
   `typedef enum name : uint8_t { ... } name;` and are then used by the
   bare name.
@@ -126,13 +126,13 @@ creation and character encoding.
   its definition. A member, constant or macro is documented only where its
   declaration cannot show the meaning, unit or invariant. Prototypes in
   headers are not documented a second time. Longer explanations use Markdown.
-  `make doc` runs Doxygen if it is installed, and `make docs` renders this
+  `lua build.lua doc` runs Doxygen if it is installed, and `lua build.lua docs` renders this
   file and README.md to HTML and PDF in `build/docs/`, which is generated
   and not committed. The PDF comes from the HTML through a headless
   browser, so no LaTeX installation is needed. The colours are the ones
   `docs/zash-spec.typ` uses, and the logo lives at `docs/zash-logo.svg`.
-- `.clang-tidy` and `clice.toml` are provided, and `make tidy` and
-  `make compdb` drive them.
+- `.clang-tidy` and `clice.toml` are provided, and `lua build.lua tidy` and
+  `lua build.lua compdb` drive them.
 
 ## Source layout
 
@@ -175,8 +175,8 @@ tools live in `tools/`.
 | `tools/tool_stubs.c` | shell-core hooks shared by the two standalone tools |
 
 zash is a unity build: the builds of the shell compile `unity.c` alone, so the compiler can inline across files on z/OS as well, without link-time
-optimisation. The files stay separate modules all the same. `make zos-lint`,
-`make tidy` and the fuzz targets compile them one by one, so each still has
+optimisation. The files stay separate modules all the same. `lua build.lua zos-lint`,
+`lua build.lua tidy` and the fuzz targets compile them one by one, so each still has
 to include what it uses. A function that crosses files but belongs to the
 shell alone is marked `UNITY_STATIC` (`src/linkage.h`): `static` in the unity
 build, visible in the others. Without a marker a function is one `zashcheck`
@@ -236,7 +236,7 @@ system's. The three rows zash used to lose on z/OS (`( : ) &`,
 longer losses, which is why the z/OS build is 64-bit. It has no 2 GB
 address-space limit either.
 
-The start-up figure does not appear in `make bench`, which measures CPU
+The start-up figure does not appear in `lua build.lua bench`, which measures CPU
 and not wall time, but it is what a `#!` script or a `zash -c` pays.
 LE's `HEAP64`/`HEAPPOOLS64`/`STACK64` settings make no measurable
 difference to either cost. `HEAPPOOLS64(ON)` does cut the CPU of a
@@ -639,7 +639,7 @@ each case above and compares it with what zash did before.
   TIOT and BPXWDYN (below).
 
 `sys_posix.c` has the same POSIX interface, with none of the z/OS code.
-The Linux test build (`make mvs-paths-linux-asan`) links `builtin_zos.c`,
+The Linux test build (`lua build.lua mvs-paths-linux-asan`) links `builtin_zos.c`,
 `mvsfmt.c`, and `tests/tools/mvs_sim.c` to stand in for the MVS services so
 the code above them can be tested (see [Checking z/OS code off
 z/OS](#checking-zos-code-off-zos)). Code outside `sys_*.c` guards
@@ -647,12 +647,12 @@ z/OS-only calls with `SYS_MVS` (a compile-time 0 or 1) or `MVS_PATH()`, so
 the Linux build compiles those branches away entirely, and
 `ci/check-platform.sh` verifies that `./zash` holds no z/OS symbols.
 
-It compiles and runs on z/OS. `make` (the default release build on z/OS) builds
+It compiles and runs on z/OS. `lua build.lua` (the default release build on z/OS) builds
 64-bit XPLINK ASCII `./zash`, `./zashcheck` (`tools/zashcheck.c`), and
 `./zashfmt` (`tools/zashfmt.c`) with `ibm-clang` -- the exact build `zopen` uses
 (EBCDIC builds have been deprecated and removed).
 `tests/zos/*` drive spawn, pipes, the environment handed to `spawn()`,
-tagging, TSO and the MVS decoders there. `make zos-heapcheck`, the
+tagging, TSO and the MVS decoders there. `lua build.lua zos-heapcheck`, the
 nearest thing z/OS has to ASan, runs the whole suite twice, because IBM
 advises against using LE's two heap checkers together: once under
 `HEAPCHK(ON)` with heap pools off (HEAPCHK does not look inside pool
@@ -920,10 +920,10 @@ procps elsewhere):
 z/OS has no ASan, UBSan or Valgrind. As much of the z/OS code as
 possible is therefore made to run, or at least compile, on Linux:
 
-- `make zos-lint`: `sys_zos.c` compiled with all warnings against
+- `lua build.lua zos-lint`: `sys_zos.c` compiled with all warnings against
   `tests/tools/zos-shim/zos_shim.h` (declarations transcribed from the
   z/OS headers), and every other file with the MVS branches forced on.
-- `make mvs-paths-linux-asan`: the whole suite under ASan/UBSan with the MVS
+- `lua build.lua mvs-paths-linux-asan`: the whole suite under ASan/UBSan with the MVS
   branches on over the Linux platform layer: tagging hooks,
   `_TAG_REDIR_*` prefixes, `ZOS_*` variables.
 - Stand-in catalog. With `ZASH_TEST_CATALOG` naming a file,
@@ -932,12 +932,12 @@ possible is therefore made to run, or at least compile, on Linux:
   blocks, varying user data) and TIOT entries, and the completion code
   decodes them with the z/OS build's decoders.
   `tests/linux/i-dscomplete.sh` drives it through a pseudo-terminal.
-- `make fuzz`: libFuzzer with ASan/UBSan. Twenty-one targets, the three
+- `lua build.lua fuzz`: libFuzzer with ASan/UBSan. Twenty-one targets, the three
   decoders and the filter-key checks among them.
 
 What none of this covers: the real control blocks, the real IGGCSI00,
 the glue, the tagging system calls. Those are tested only on z/OS, by
-`make check`, which CI runs there on every push to `main` that
+`lua build.lua check`, which CI runs there on every push to `main` that
 changes more than documentation.
 
 ## HLASM
@@ -974,14 +974,14 @@ Tests are written with the code, not after it.
 | `tests/proc/`: process accounting (`ZASH_PROCSTAT`) | an unexpected `fork()` or extra process | Linux, z/OS |
 | `tests/linux/`, `tests/zos/` | platform-specific behaviour (`/dev/full`, `spawn()`, BPX variables, address spaces) | one platform each |
 | `tests/interactive/i-*.sh`: the interactive shell driven through a pseudo-terminal | editor keys, completion, history, prompts, job control | Linux, z/OS (bundled C23 `ptydrive.c`) |
-| `make asan`: the suite under ASan + UBSan | memory errors, undefined behaviour | Linux |
-| `make valgrind`: the suite under Valgrind, leak checking on | uninitialised reads, invalid frees, definite leaks | Linux |
-| `make asan` also runs LeakSanitizer | leaks, including memory lost when an error unwinds | Linux |
-| `make mvs-paths-linux-asan`, `make zos-lint`, `make fuzz` | the z/OS code paths, see [Checking z/OS code off z/OS](#checking-zos-code-off-zos) | Linux |
+| `lua build.lua asan`: the suite under ASan + UBSan | memory errors, undefined behaviour | Linux |
+| `lua build.lua valgrind`: the suite under Valgrind, leak checking on | uninitialised reads, invalid frees, definite leaks | Linux |
+| `lua build.lua asan` also runs LeakSanitizer | leaks, including memory lost when an error unwinds | Linux |
+| `lua build.lua mvs-paths-linux-asan`, `lua build.lua zos-lint`, `lua build.lua fuzz` | the z/OS code paths, see [Checking z/OS code off z/OS](#checking-zos-code-off-zos) | Linux |
 | differential runs against dash, bash, ksh93 and mksh | disagreements on POSIX and ksh behaviour (`tests/posix/` expectations come from dash) | Linux |
-| `clang-tidy` (`make tidy`), `gcc -fanalyzer`, clang static analyzer | defects without a test | Linux |
+| `clang-tidy` (`lua build.lua tidy`), `gcc -fanalyzer`, clang static analyzer | defects without a test | Linux |
 
-`make check` is the entry point on z/OS as well: the same runner,
+`lua build.lua check` is the entry point on z/OS as well: the same runner,
 functionality only. There is no ASan, UBSan or Valgrind on z/OS, and the target does not
 pretend otherwise.
 
@@ -989,7 +989,7 @@ Linux sanitizer coverage stands in for z/OS: the bug classes involved
 (out-of-bounds access, use after free, signed overflow, uninitialised
 memory) do not depend on the platform, and all but one C source file is
 shared. What Linux cannot cover is `sys_zos.c` and `zos_os31.s`, which
-rely on `make check`, `make zos-heapcheck` and `make zos-leakcheck` on
+rely on `lua build.lua check`, `lua build.lua zos-heapcheck` and `lua build.lua zos-leakcheck` on
 z/OS.
 
 Rules:
@@ -1002,11 +1002,11 @@ Rules:
   made with, the test normalises it rather than skipping: `wc` pads its
   count (a `| tr -d ' '` after it), EBCDIC `tr` ranges are not contiguous
   and `tr -c` with a class does not strip punctuation (splitting is done
-  with `sed`). `make check` also puts a bundled `sleep`
+  with `sed`). `lua build.lua check` also puts a bundled `sleep`
   (`tests/tools/sleep.c`) first in `PATH`,
   because `/bin/sleep` rejects a fractional interval and four tests of
   job ordering need one.
-- The `tests/zos/` suite runs on z/OS via `make check` (using the
+- The `tests/zos/` suite runs on z/OS via `lua build.lua check` (using the
   parallel C23 runner `tests/tools/runtest.c`), and what the suite
   misses is marked `VERIFY` in the source. `tests/zos/tso.sh`,
   `tests/zos/datasets.sh` and `tests/zos/builtins.sh` still carry that mark.

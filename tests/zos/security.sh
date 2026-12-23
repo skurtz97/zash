@@ -4,7 +4,7 @@
 # Linux: what the group checks is that the shell never creates a file
 # more permissive than the umask allows, never searches the current
 # directory for a command, and never re-parses what an expansion or a
-# file name produced.  Run on z/OS by make check.
+# file name produced.  Run on z/OS by lua build.lua check.
 d=sec.tmp
 rm -rf "$d"
 mkdir "$d" || exit 1

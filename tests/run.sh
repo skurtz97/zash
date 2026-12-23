@@ -18,7 +18,7 @@
 # tests/zos/*.sh    run only on z/OS (spawn() and BPX environment)
 #
 # This runner checks behaviour only.  The sanitizer and Valgrind runs are
-# separate make targets (asan, valgrind) and exist only on Linux.
+# separate targets (asan, valgrind) and exist only on Linux.
 #
 # $TSH is the shell under test and $TESTS this directory.  A test that
 # cannot run on this system exits with status 77 and is counted as skipped

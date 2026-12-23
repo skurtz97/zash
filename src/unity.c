@@ -7,9 +7,10 @@
  * too, without link-time optimisation.  In return a file-scope name, static
  * or not, has to be unique across src/ (STANDARDS.md, 7.3).
  *
- * Each file still compiles on its own, and `make zos-lint`, `make tidy` and
- * the fuzz targets build them that way.  A new source file is added here;
- * build.lua finds it by itself, and zos-lint checks that it is here.
+ * Each file still compiles on its own, and `lua build.lua zos-lint`, `lua
+ * build.lua tidy` and the fuzz targets build them that way.  A new source file
+ * is added here; build.lua finds it by itself, and zos-lint checks that it is
+ * here.
  *
  * This file is committed, not generated: text a z/OS shell writes is
  * EBCDIC, and the sources around it are ISO8859-1.

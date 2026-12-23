@@ -1,6 +1,6 @@
 /**
  * @file sys/ps.h
- * @brief Minimal z/OS <sys/ps.h> shim for `make zos-lint` on Linux.
+ * @brief Minimal z/OS <sys/ps.h> shim for `lua build.lua zos-lint` on Linux.
  */
 #ifndef ZASH_ZOS_SHIM_SYS_PS_H
 #define ZASH_ZOS_SHIM_SYS_PS_H

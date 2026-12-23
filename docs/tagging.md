@@ -172,7 +172,7 @@ These are known, and tests hold the ones that can be held.
    has writers, readers and files with known bytes. Expected values come
    from this document, octal bytes or an IBM utility.
 3. Check that the case fails without the change.
-4. Run `make check`. The check count in the `.exp` file goes up.
+4. Run `lua build.lua check`. The check count in the `.exp` file goes up.
 
 Run one suite at a time: two reach the user's limit of processes, and the
 failures look like character set bugs.

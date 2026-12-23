@@ -9,12 +9,12 @@ there is no output to check.
 
 ## Running
 
-On Linux, `make bench`: the body benchmarks, then the start-up table.
+On Linux, `lua build.lua bench`: the body benchmarks, then the start-up table.
 
 On z/OS (ASCII build), from the source directory:
 
 ```sh
-make build/zos-tools/cpu build/zos-tools/now
+lua build.lua build/zos-tools/cpu build/zos-tools/now
 export PATH=/bin:/usr/bin:$PATH TMPDIR=$HOME/tmp _BPXK_AUTOCVT=ON
 ./zash bench/run.sh ./zash /bin/sh bash zsh oksh
 ./zash bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
@@ -360,7 +360,7 @@ Measure it with `bench/le-init.sh` -- z/OS only, since it builds the
 31-bit, 64-bit and HLASM programs it times:
 
 ```sh
-make bench                                    # builds build/zos-tools/spawn
+lua build.lua bench                                    # builds build/zos-tools/spawn
 ./zash bench/le-init.sh
 ```
 
@@ -556,7 +556,7 @@ way; the round trip is the terminal driver and the scheduler, and the
 editor's own work on a key is too small to see through that.
 
 So the built-in editor wins the start that never edits, which is the case
-`make check` and a `#!` line are; for a session spent typing, the two are
+`lua build.lua check` and a `#!` line are; for a session spent typing, the two are
 the same. Neither forks or execs per key, which is the cost that would
 have mattered. DESIGN.md records the rest of the reason: FreeBSD and
 NetBSD `sh` use libedit because it is in their base system, and z/OS has
@@ -644,7 +644,7 @@ This is the input to fork cost, and the reason a big shell forks more
 slowly than a small one. On z/OS:
 
 ```sh
-make zos-storage
+lua build.lua zos-storage
 ```
 
 `storage.sh` runs each workload under `RPTOPTS(ON)` and `RPTSTG(ON)`,
@@ -667,7 +667,7 @@ zash, the compiler or the C run-time, not noise.
 | `readloop` | 84,352 | 97,184 | 1M | 0 | 320,107 | 320,020 |
 
 `HEAPCHK` is off here because it adds storage of its own;
-`make zos-leakcheck` is the run for it.
+`lua build.lua zos-leakcheck` is the run for it.
 
 ### Where is the shell spending CPU?
 

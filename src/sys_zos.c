@@ -7,7 +7,7 @@
  * environment the child runs in the shell's own address space.  The fd
  * map the rest of the shell builds is exactly spawn()'s fd_map argument.
  *
- * This file is compiled and run on z/OS: `make zash` builds it there,
+ * This file is compiled and run on z/OS: `lua build.lua zash` builds it there,
  * and the tests under `tests/zos` exercise it on the machine.
  */
 #ifdef __MVS__

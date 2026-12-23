@@ -1,11 +1,11 @@
 # Tests
 
 ```sh
-make check        # functional tests against ./zash, on Linux and z/OS
-make asan         # Linux: the same tests against an ASan + UBSan build
-make mvs-paths-linux-asan  # Linux: simulated-MVS build (tests/tools/mvs_sim.c) under ASan + UBSan
-make valgrind     # Linux: the same tests under Valgrind
-make zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
+lua build.lua check                 # functional tests against ./zash, on Linux and z/OS
+lua build.lua asan                  # Linux: the same tests against an ASan + UBSan build
+lua build.lua mvs-paths-linux-asan  # Linux: simulated-MVS build (tests/tools/mvs_sim.c) under ASan + UBSan
+lua build.lua valgrind              # Linux: the same tests under Valgrind
+lua build.lua zos-heapcheck         # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 
 ./build/zos-tools/runtest -v ./zash pipes   # one group or name pattern, verbose
 ```
@@ -59,7 +59,7 @@ builds of zash, each with one small bug planted in it. Our own tests missed
 302 of those bugs, the two suites together caught 61 of the 302, and these
 files catch the same 61. Add another one only for something that no test
 here covers, and look in FreeBSD's suite first: zash is modelled on its `sh`.
-The whole FreeBSD suite still runs for each release (`conformance/README.md`).
+The whole FreeBSD suite can be run by hand (`conformance/README.md`).
 
 ## Skipping
 
@@ -86,4 +86,4 @@ a `.zos.exp`. Write a test's checks with shell builtins, not `grep` or
 `sed`: under `runtest` on z/OS those read an ASCII file as EBCDIC. Tests
 that only make sense against the Linux MVS simulator (`linux/mvs-*` and
 `linux/i-dscomplete`) skip on plain Linux `./zash` and run under
-`make mvs-paths-linux-asan`.
+`lua build.lua mvs-paths-linux-asan`.

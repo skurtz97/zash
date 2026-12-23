@@ -16,7 +16,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 spawn=${SPAWN:-$here/../build/zos-tools/spawn}
 n=${BENCH_N:-40}
 [ "$(uname -s)" = OS/390 ] || { echo 'le-init: z/OS only'; exit 77; }
-[ -x "$spawn" ] || { echo "le-init: $spawn is not built; run make bench" >&2; exit 2; }
+[ -x "$spawn" ] || { echo "le-init: $spawn is not built; run lua build.lua bench" >&2; exit 2; }
 
 work=${TMPDIR:-$HOME/tmp}/zash-le-init.$$
 mkdir -p "$work" && cd "$work" || exit 1
