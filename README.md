@@ -526,38 +526,12 @@ ever adds CPU time.
 
 ### z/OS: put the C run-time in the LPA
 
-A z/OS system that runs 64-bit programs often should load the 64-bit C
-run-time once, into the dynamic LPA, from the linklist library it already
-lives in. Without it every program load pays to load and relocate the
-same DLL for itself; it is also the one change that made a 64-bit `fork()`
-as cheap as a 31-bit one on the machine these numbers come from. One
-command:
-
-```text
-SETPROG LPA,ADD,MODNAME=CELQLIB,DSNAME=CEE.SCEERUN2
-```
-
-and the same for `CELQDCPP`, `CELQDEST`, `CELQDMNP`, `CELQDSNF`,
-`CELQIOTD`, `CELQMCHK`, `CELQV004` and `IBMHV011`, about 14 MB in all.
-The permanent form is an `LPA ADD` in the PROGxx member that `PROG=` in
-`IEASYSxx` names:
-
-```text
-LPA ADD DSNAME(CEE.SCEERUN2) MODNAME(CELQDCPP,CELQDEST,CELQDMNP,CELQDSNF,
-                                       CELQIOTD,CELQLIB,CELQMCHK,
-                                       CELQV004,IBMHV011)
-```
-
-The installer may want `CSAMIN=(4M,0)` on that statement: a dynamic LPA
-add takes extended common storage, and this system's LPA runs with no
-floor at all (`D PROG,LPA,CSAMIN` answers `0,0`). `rexx/celq-lpa.rexx`
-and `jcl/celq-lpa.jcl` issue the command through SDSF if the operator
-would rather not type it.
-
-On the machine measured here PLPA is full, so the IPL-time LPA already
-overflows into the common page data set (`ILR005E`). That is a system to
-clean up rather than a reason to skip the add: the add put 12 MB into the
-common area, which had 255 MB free.
+A z/OS system that runs 64-bit programs often should have the 64-bit C
+run-time libraries (`CELQLIB` and the other `CELQ` modules of
+`CEE.SCEERUN2`) in the LPA. Without that, every program load pays to load
+and relocate the same DLLs for itself; it is also the one change that made
+a 64-bit `fork()` as cheap as a 31-bit one on the machine these numbers
+come from.
 
 ### Binary data through pipes
 

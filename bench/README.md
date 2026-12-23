@@ -371,15 +371,7 @@ get this far, is in [docs/investigation.md](../docs/investigation.md).
 
 The wait is the load. The 64-bit runtime is not LPA-resident by default, so
 every address space loads and relocates the DLL for itself; put it in the
-dynamic LPA from the linklist library it already lives in and the cost
-goes away:
-
-```text
-SETPROG LPA,ADD,MODNAME=CELQLIB,DSNAME=CEE.SCEERUN2     # + CELQDCPP, CELQDEST,
-                                                       # CELQDMNP, CELQDSNF,
-                                                       # CELQIOTD, CELQMCHK,
-                                                       # CELQV004, IBMHV011
-```
+LPA and the cost goes away.
 
 Measured either side of that, 40 starts, milliseconds per start. The
 `fork()` row is CPU time (`fk3`, `times()`, so 0.10 is the one-tick
@@ -398,10 +390,7 @@ floor described above); every other row is wall-clock time
 So the 27× ratio of this section was a system not running the advice IBM
 gives in its own 64-bit programming guide, and the address mode keeps its
 clean record. `zsh` confirms it independently: a 64-bit program nobody
-here wrote, 31.4 ms to 2.8 ms. The change is gone at the next IPL, which
-rebuilds the dynamic LPA, so a system that wants this needs the `LPA ADD`
-in a PROGxx member or those commands in `COMMNDxx`. `README.md` has the
-permanent form and `docs/investigation.md` the full table.
+here wrote, 31.4 ms to 2.8 ms. `docs/investigation.md` has the full table.
 
 ## Start-up
 
