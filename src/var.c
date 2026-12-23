@@ -81,10 +81,13 @@ static var *var_link(char *text, size_t nlen, unsigned flags) {
 
 /**
  * @brief Build a heap `name=value` string.
+ * @param cap Gets the size of its block, which has some room to grow.
  */
-static char *make_text(const char *name, size_t nlen, const char *value) {
+static char *make_text(const char *name, size_t nlen, const char *value,
+                       size_t *cap) {
     size_t vlen = strlen(value);
-    char *t = xmalloc(nlen + vlen + 2);
+    *cap = (nlen + vlen + 2 + 31) & ~(size_t)31;
+    char *t = xmalloc(*cap);
     memcpy(t, name, nlen);
     t[nlen] = '=';
     memcpy(t + nlen + 1, value, vlen + 1);
@@ -105,7 +108,11 @@ UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create) {
     }
     if (!create)
         return nullptr;
-    return var_link(make_text(name, nlen, ""), nlen, V_UNSET);
+    size_t cap;
+    char *text = make_text(name, nlen, "", &cap);
+    var *v = var_link(text, nlen, V_UNSET);
+    v->cap = cap;
+    return v;
 }
 
 /**
@@ -144,13 +151,36 @@ static void var_changed(var *v, unsigned old_flags) {
 /**
  * @brief Replace a variable's text, freeing the old one if the table owns it.
  */
-static void var_replace(var *v, char *text, unsigned flags) {
+static void var_replace(var *v, char *text, size_t cap, unsigned flags) {
     unsigned old = v->flags;
     if (!(old & V_NOFREE))
         free(v->text);
     v->text = text;
+    v->cap = cap;
     v->flags = flags;
     var_changed(v, old);
+}
+
+/** @brief A bigger block than this is given up when it is mostly empty. */
+static constexpr size_t var_keep_max = 1024;
+
+/**
+ * @brief Set a value in the block the variable has, if it owns one that fits.
+ *
+ * A counter's new value nearly always does, and malloc() and free() were the
+ * only heap calls of a loop.  `value` may be part of the old text.
+ */
+static bool var_reuse(var *v, const char *value, unsigned flags) {
+    size_t vlen = strlen(value);
+    size_t need = v->nlen + vlen + 2;
+    if (v->flags & V_NOFREE || need > v->cap ||
+        (v->cap > var_keep_max && need < v->cap / 2))
+        return false;
+    unsigned old = v->flags;
+    memmove(v->text + v->nlen + 1, value, vlen + 1);
+    v->flags = flags;
+    var_changed(v, old);
+    return true;
 }
 
 /** @brief Capturing scopes active: none means no assignment looks. */
@@ -316,8 +346,11 @@ UNITY_STATIC void var_set_n(const char *name, size_t nlen, const char *value,
     unsigned keep = v->flags & ~(V_UNSET | V_NOFREE | V_DYNAMIC);
     if (opt.allexport)
         flags |= V_EXPORT;
-    char *text = make_text(name, nlen, value);
-    var_replace(v, text, keep | flags | (v->flags & V_NOFREE));
+    if (var_reuse(v, value, keep | flags))
+        return;
+    size_t cap;
+    char *text = make_text(name, nlen, value, &cap);
+    var_replace(v, text, cap, keep | flags | (v->flags & V_NOFREE));
     v->flags &= ~V_NOFREE;
 }
 
@@ -362,8 +395,9 @@ UNITY_STATIC bool var_unset(const char *name) {
         return false;
     }
     var_capture(v);
-    char *text = make_text(name, nlen, "");
-    var_replace(v, text, V_UNSET | (v->flags & V_NOFREE));
+    size_t cap;
+    char *text = make_text(name, nlen, "", &cap);
+    var_replace(v, text, cap, V_UNSET | (v->flags & V_NOFREE));
     v->flags &= ~V_NOFREE;
     return true;
 }
@@ -461,6 +495,8 @@ UNITY_STATIC void scope_pop(void) {
         s->saved = r->next;
         if (v->text != r->text && !(v->flags & V_NOFREE))
             free(v->text);
+        if (v->text != r->text)
+            v->cap = 0;
         v->text = r->text;
         v->flags = r->flags;
         v->width = r->width;
