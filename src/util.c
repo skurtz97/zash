@@ -433,6 +433,25 @@ void arena_unref(arena *a) {
 static constexpr int sb_first = 32;
 
 /**
+ * @brief sb_reserve() when the first block will not do.  Apart from it, so
+ *        that the usual path saves no registers.
+ */
+static NOINLINE void sb_grow(strbuf *b, size_t extra) {
+    /* A size_t 1: with an int the compiler adds in 65 bits. */
+    size_t need;
+    if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, (size_t)1))
+        out_of_memory();
+    size_t cap = sb_first;
+    if (b->cap && ckd_mul(&cap, b->cap, (size_t)2))
+        cap = need;
+    if (cap < need)
+        cap = need;
+    /* A new builder takes its first block directly. */
+    b->s = b->s ? arena_grow(b->a, b->s, b->cap, cap) : arena_alloc(b->a, cap);
+    b->cap = cap;
+}
+
+/**
  * @brief Make room in a string builder.
  * @param b     The builder.
  * @param extra Bytes about to be appended. Room for a NUL is added.
@@ -448,18 +467,7 @@ void sb_reserve(strbuf *b, size_t extra) {
         b->cap = sb_first;
         return;
     }
-    /* A size_t 1: with an int the compiler adds in 65 bits. */
-    size_t need;
-    if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, (size_t)1))
-        out_of_memory();
-    size_t cap = sb_first;
-    if (b->cap && ckd_mul(&cap, b->cap, (size_t)2))
-        cap = need;
-    if (cap < need)
-        cap = need;
-    /* A new builder takes its first block directly. */
-    b->s = b->s ? arena_grow(b->a, b->s, b->cap, cap) : arena_alloc(b->a, cap);
-    b->cap = cap;
+    sb_grow(b, extra);
 }
 
 /**

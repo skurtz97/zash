@@ -494,6 +494,9 @@ int main(int argc, char **argv) {
     bool ignored = false;
 
     stack_init();
+    /* Never released, so that `scratch` always has a chunk: empty, it would
+     * take one from the spare list and put it back for every command. */
+    (void)arena_alloc(&scratch, 1);
     /* Decide once, before anything can change the IDs. */
     (void)sys_setid();
     /* A parent may leave SIGCHLD ignored, and then waitpid fails with ECHILD
