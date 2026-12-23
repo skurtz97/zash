@@ -55,23 +55,28 @@ typedef struct expansion {
     int cap;
 } expansion;
 
-static void expand_parts(expansion *x, const wpart *p);
+static void expand_parts(expansion *x, wpart *p);
 
 static const char empty_string[] = "";
+
+/** @brief Make room in the vector of fields. */
+static NOINLINE void field_grow(expansion *x) {
+    int cap = x->cap ? x->cap * 2 : 16;
+    size_t size = (size_t)cap * sizeof *x->argv;
+    x->argv = x->cap ? arena_grow(&scratch, x->argv,
+                                  (size_t)x->cap * sizeof *x->argv, size)
+                     : arena_alloc(&scratch, size);
+    x->cap = cap;
+}
 
 /**
  * @brief Append a finished field to the argument vector.
  * @param x Expansion state.
  * @param s The field (scratch memory), or nullptr to terminate the vector.
  */
-static void field_add(expansion *x, const char *s) {
-    if (x->argc + 1 >= x->cap) {
-        int cap = x->cap ? x->cap * 2 : 16;
-        x->argv =
-            arena_grow(&scratch, x->argv, (size_t)x->cap * sizeof *x->argv,
-                       (size_t)cap * sizeof *x->argv);
-        x->cap = cap;
-    }
+static inline void field_add(expansion *x, const char *s) {
+    if (x->argc + 1 >= x->cap)
+        field_grow(x);
     x->argv[x->argc++] = (char *)s;
 }
 
@@ -625,10 +630,12 @@ static const char *special_value(char c, char *buf, size_t size) {
  * @brief Current value of a parameter of any kind.
  * @return The value, or nullptr if the parameter is unset.
  */
-static const char *param_value(const param *pm, char *buf, size_t size) {
+static const char *param_value(param *pm, char *buf, size_t size) {
     switch (pm->type) {
     case PT_VAR:
-        return var_get_n(pm->name, pm->nlen);
+        if (!pm->var)
+            pm->var = var_find(pm->name, pm->nlen, false);
+        return pm->var ? var_value_of(pm->var) : nullptr;
     case PT_POS:
         if (pm->pos == 0)
             return arg0;
@@ -784,7 +791,7 @@ static const char *trim(const char *val, const char *pat, param_op op,
     return val;
 }
 
-static void expand_word(expansion *x, const wpart *p);
+static void expand_word(expansion *x, wpart *p);
 
 /**
  * @brief A parameter's value, safe to keep while `word` is expanded.
@@ -813,8 +820,8 @@ static void expand_arg(expansion *x, const param *pm, bool quoted) {
 }
 
 /* The rarer parameter expansions, out of line at the end of the file. */
-static void expand_indirect(expansion *x, const param *pm, bool quoted);
-static void expand_param_more(expansion *x, const param *pm, bool quoted);
+static void expand_indirect(expansion *x, param *pm, bool quoted);
+static void expand_param_more(expansion *x, param *pm, bool quoted);
 
 /**
  * @brief Expand one parameter expansion, with its operator.
@@ -822,7 +829,7 @@ static void expand_param_more(expansion *x, const param *pm, bool quoted);
  * @param pm     The parameter.
  * @param quoted Whether it is inside double quotes.
  */
-static void expand_param(expansion *x, const param *pm, bool quoted) {
+static void expand_param(expansion *x, param *pm, bool quoted) {
     char buf[32];
     const char *val;
     bool all =
@@ -931,56 +938,70 @@ static void expand_param(expansion *x, const param *pm, bool quoted) {
 /* ---- parts ----------------------------------------------------------- */
 
 /**
- * @brief Expand `$((...))`: expand the expression text, evaluate it, emit the
- * number.
+ * @brief The value of `$((...))` or `((...))`: expand the text, evaluate it.
  */
-static void expand_arith(expansion *x, const wpart *p) {
+UNITY_STATIC intmax_t expand_arith_value(wpart *p) {
+    wpart *t = p->u.arith;
+    /* Text with nothing to expand in it is evaluated where it is. */
+    if (t && t->kind == P_LIT && !t->next)
+        return arith_eval_kept(t->u.lit.s, &p->u.arith_key);
+    return arith_eval(expand_string(t, 0));
+}
+
+/**
+ * @brief Expand `$((...))`: emit the number.
+ */
+static void expand_arith(expansion *x, wpart *p) {
     char buf[INT_BUFSZ];
-    const char *s = fmt_int(arith_eval(expand_string(p->u.arith, 0)), buf);
+    const char *s = fmt_int(expand_arith_value(p), buf);
     emit(x, s, (size_t)(buf + INT_BUFSZ - 1 - s), p->quoted);
+}
+
+/** @brief Expand one part of a word into the current field or string. */
+static void expand_part(expansion *x, wpart *p) {
+    switch (p->kind) {
+    case P_LIT:
+        if (p->quoted)
+            emit_quoted(x, p->u.lit.s, p->u.lit.len);
+        else
+            emit_lit(x, p->u.lit.s, p->u.lit.len);
+        break;
+    case P_PARAM:
+        /* The rarer operators are dispatched here, not in
+         * expand_param(), which stays small enough to be inlined. */
+        if (__builtin_expect(p->u.param->rare, 0)) {
+            if (p->u.param->indirect)
+                expand_indirect(x, p->u.param, p->quoted);
+            else
+                expand_param_more(x, p->u.param, p->quoted);
+        } else {
+            expand_param(x, p->u.param, p->quoted);
+        }
+        break;
+    case P_CMDSUB: {
+        size_t len;
+        const char *s = cmdsub_run(p->u.cmd, &len);
+        emit(x, s, len, p->quoted);
+        break;
+    }
+    case P_ARITH:
+        expand_arith(x, p);
+        break;
+    }
 }
 
 /**
  * @brief Expand a list of word parts into the current field or string.
  */
-static void expand_parts(expansion *x, const wpart *p) {
-    for (; p; p = p->next) {
-        switch (p->kind) {
-        case P_LIT:
-            if (p->quoted)
-                emit_quoted(x, p->u.lit.s, p->u.lit.len);
-            else
-                emit_lit(x, p->u.lit.s, p->u.lit.len);
-            break;
-        case P_PARAM:
-            /* The rarer operators are dispatched here, not in
-             * expand_param(), which stays small enough to be inlined. */
-            if (__builtin_expect(p->u.param->rare, 0)) {
-                if (p->u.param->indirect)
-                    expand_indirect(x, p->u.param, p->quoted);
-                else
-                    expand_param_more(x, p->u.param, p->quoted);
-            } else {
-                expand_param(x, p->u.param, p->quoted);
-            }
-            break;
-        case P_CMDSUB: {
-            size_t len;
-            const char *s = cmdsub_run(p->u.cmd, &len);
-            emit(x, s, len, p->quoted);
-            break;
-        }
-        case P_ARITH:
-            expand_arith(x, p);
-            break;
-        }
-    }
+static void expand_parts(expansion *x, wpart *p) {
+    for (; p; p = p->next)
+        expand_part(x, p);
 }
 
 /**
  * @brief Expand a word, handling a leading tilde-prefix.
  */
-static void expand_word(expansion *x, const wpart *p) {
+static void expand_word(expansion *x, wpart *p) {
     if (p && p->kind == P_LIT && !p->quoted && p->u.lit.s[0] == '~') {
         size_t used =
             expand_tilde(x, p->u.lit.s, p->u.lit.len, false, !p->next);
@@ -1020,6 +1041,39 @@ static bool is_decl_name(const word *w) {
 }
 
 /**
+ * @brief The field a word makes when it is nothing but `$x`, `"$x"`, `$1` or
+ *        `"$1"`, copied straight from the value.
+ *
+ * Unquoted, only a value of up to 32 bytes that neither splits nor could be
+ * a pattern, as numbers and most names are.
+ *
+ * @return The field, or nullptr: the word takes the ordinary way.
+ */
+static char *simple_field(const wpart *p) {
+    if (!p || p->kind != P_PARAM || p->next)
+        return nullptr;
+    param *pm = p->u.param;
+    if (pm->op != PS_NORMAL || pm->rare || pm->type == PT_SPECIAL)
+        return nullptr;
+    const char *val = param_value(pm, nullptr, 0);
+    if (!val)
+        return nullptr;
+    if (p->quoted)
+        return arena_strndup(&scratch, val, strlen(val));
+    size_t n = 0;
+    while (n < 32 && plain_byte[(unsigned char)val[n]])
+        n++;
+    return n && !val[n] ? arena_strndup(&scratch, val, n) : nullptr;
+}
+
+/** @brief Is this a declaration utility's command, or `command export ...`? */
+static NOINLINE bool is_declaration(const word *name) {
+    while (name && name->plain && streq(name->plain, "command"))
+        name = name->next;
+    return name && is_decl_name(name);
+}
+
+/**
  * @brief Expand command words into an argument vector.
  *
  * This is the full treatment: parameter, command and arithmetic
@@ -1033,21 +1087,26 @@ static bool is_decl_name(const word *w) {
  * @return A nullptr-terminated vector in scratch memory.
  */
 UNITY_STATIC char **expand_words(const word *list, int *argc, bool command) {
+    if (!list) { /* a command that only assigns or redirects */
+        static char *none[1];
+        *argc = 0;
+        return none;
+    }
     expansion x = {.mode = X_FIELDS};
     sb_init(&x.text, &scratch);
     sb_init(&x.mask, &scratch);
-    /* `command export v=$w` is a declaration too. */
-    const word *name = command ? list : nullptr;
-    while (name && name->plain && streq(name->plain, "command"))
-        name = name->next;
-    bool decl = name && is_decl_name(name);
     for (const word *w = list; w; w = w->next) {
-        if (decl && w->assign_len) {
+        if (w->assign_len && command && is_declaration(list)) {
             field_add(&x, expand_assign(w));
             continue;
         }
         if (w->plain) {
             field_add(&x, w->plain);
+            continue;
+        }
+        char *field = simple_field(w->parts);
+        if (field) {
+            field_add(&x, field);
             continue;
         }
         expand_word(&x, w->parts);
@@ -1066,7 +1125,7 @@ UNITY_STATIC char **expand_words(const word *list, int *argc, bool command) {
  * @param flags XS_TILDE to expand a leading `~`.
  * @return The string, in scratch memory.
  */
-UNITY_STATIC char *expand_string(const wpart *parts, unsigned flags) {
+UNITY_STATIC char *expand_string(wpart *parts, unsigned flags) {
     expansion x = {.mode = X_SINGLE};
     sb_init(&x.text, &scratch);
     if (flags & XS_TILDE)
@@ -1080,7 +1139,7 @@ UNITY_STATIC char *expand_string(const wpart *parts, unsigned flags) {
  * @brief Expand word parts to a pattern for pat_match(): characters that were
  * quoted are backslash-escaped so that they match literally.
  */
-UNITY_STATIC char *expand_pattern(const wpart *parts) {
+UNITY_STATIC char *expand_pattern(wpart *parts) {
     expansion x = {.mode = X_PATTERN};
     sb_init(&x.text, &scratch);
     /* `${v#~}` and `case $d in ~/x)`: a tilde-prefix is expanded, and
@@ -1090,25 +1149,38 @@ UNITY_STATIC char *expand_pattern(const wpart *parts) {
 }
 
 /**
- * @brief Expand an assignment word to `name=value`.
+ * @brief Expand an assignment word, to its value or to `name=value`.
  */
-UNITY_STATIC char *expand_assign(const word *w) {
+static char *assign_expand(const word *w, bool with_name) {
     expansion x = {.mode = X_SINGLE};
     sb_init(&x.text, &scratch);
-    const wpart *p = w->parts;
+    wpart *p = w->parts;
     size_t skip = w->assign_len + 1;
-    sb_put(&x.text, p->u.lit.s, skip);
+    if (with_name)
+        sb_put(&x.text, p->u.lit.s, skip);
     emit_assign_lit(&x, p->u.lit.s + skip, p->u.lit.len - skip, true, !p->next);
     for (p = p->next; p; p = p->next) {
         if (p->kind == P_LIT && !p->quoted) {
             emit_assign_lit(&x, p->u.lit.s, p->u.lit.len, false, !p->next);
         } else {
-            wpart one = *p;
-            one.next = nullptr;
-            expand_parts(&x, &one);
+            expand_part(&x, p);
         }
     }
     return sb_cstr(&x.text);
+}
+
+/**
+ * @brief Expand an assignment word to `name=value`.
+ */
+UNITY_STATIC char *expand_assign(const word *w) {
+    return assign_expand(w, true);
+}
+
+/**
+ * @brief Expand the value alone of an assignment word.
+ */
+UNITY_STATIC char *expand_assign_value(const word *w) {
+    return assign_expand(w, false);
 }
 
 /* ---- the rarer parameter expansions ---------------------------------- */
@@ -1336,11 +1408,11 @@ static void expand_list(expansion *x, char which, bool quoted, char **p, int n,
  * expand_parts(), already recursive, so that expand_param() is not and
  * stays inlined there.
  */
-static NOINLINE void expand_indirect(expansion *x, const param *pm,
-                                     bool quoted) {
+static NOINLINE void expand_indirect(expansion *x, param *pm, bool quoted) {
     char buf[32];
     param to = *pm;
     to.indirect = false;
+    to.var = nullptr;
     to.rare = to.op >= PS_SUBSTR;
     const char *ref = param_value(pm, buf, sizeof buf);
     if (!ref) {
@@ -1379,8 +1451,7 @@ static NOINLINE void expand_indirect(expansion *x, const param *pm,
  * @brief `${x:off:len}` and the `${x/p/r}` forms, kept out of line so that
  *        the common expansions pay nothing for them.
  */
-static NOINLINE void expand_param_more(expansion *x, const param *pm,
-                                       bool quoted) {
+static NOINLINE void expand_param_more(expansion *x, param *pm, bool quoted) {
     char buf[32];
     if (pm->type == PT_SPECIAL && (pm->special == '@' || pm->special == '*')) {
         if (pm->op != PS_SUBSTR) {

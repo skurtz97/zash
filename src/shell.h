@@ -88,6 +88,10 @@ void __gcov_dump(void);
 
 /** @brief True if two NUL-terminated strings are equal. */
 static inline bool streq(const char *a, const char *b) {
+    /* "[", "-a" and the like: a few bytes, compared one by one. */
+    if (__builtin_constant_p(__builtin_strlen(b)) && __builtin_strlen(b) <= 2)
+        return a[0] == b[0] &&
+               (!b[0] || (a[1] == b[1] && (!b[1] || a[2] == b[2])));
     return strcmp(a, b) == 0;
 }
 
@@ -132,10 +136,11 @@ typedef struct arena_chunk arena_chunk;
  */
 typedef struct arena {
     arena_chunk *head;
-    arena_chunk *spare; /**< one released chunk, kept for reuse */
+    arena_chunk *spare; /**< released chunks, kept for reuse */
     char *next;
     char *end;
     int refs;
+    int nspare;
 } arena;
 
 /**

@@ -1,0 +1,37 @@
+unset none 1
+5 5 6
+unset none 1
+7 7 8
+1 1 2
+2 2 3
+7 7 8
+sub
+7 7 8
+1 1 2
+2 2 3
+3 3 4
+3 3 4
+7 7 8
+3+4
+1 4 3
+r=1 2
+one a
+two a
+gone 127
+from a
+from b
+from b
+from a
+from b
+three a
+from b
+hi
+wrapped hi
+hi
+x
+a b a b
+[]
+121
+tilde
+tilde2
+[status 0]

@@ -118,8 +118,9 @@ static NOINLINE intmax_t var_value_expr(const arith *a, const char *s,
  * @param nlen Its length.
  * @return The value.
  */
-static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
-    const char *s = var_get_n(name, nlen);
+static intmax_t value_of(const arith *a, const var *v, const char *name,
+                         size_t nlen) {
+    const char *s = v ? var_value_of(v) : nullptr;
     if (!s) {
         /* set -u: an unset variable is an error here as in "$x", as in
          * bash, ksh and FreeBSD sh (dash reads 0); not in a branch that
@@ -132,21 +133,26 @@ static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
         return 0;
     /* The usual case: a short run of decimal digits. */
     if (s[0] != '0' || !s[1]) {
-        intmax_t v = 0;
-        int n = 0;
-        while (is_digit(s[n]) && n < 18)
-            v = v * 10 + (s[n++] - '0');
-        if (n && !s[n])
-            return v;
+        intmax_t n = 0;
+        int i = 0;
+        while (is_digit(s[i]) && i < 18)
+            n = n * 10 + (s[i++] - '0');
+        if (i && !s[i])
+            return n;
     }
     char *end;
     errno = 0;
-    intmax_t v = strtoimax(s, &end, 0);
+    intmax_t n = strtoimax(s, &end, 0);
     while (isspace((unsigned char)*end))
         end++;
     if (*end || errno)
-        v = var_value_expr(a, s, errno != 0);
-    return v;
+        n = var_value_expr(a, s, errno != 0);
+    return n;
+}
+
+/** @brief value_of() for a variable given by name. */
+static intmax_t var_value(const arith *a, const char *name, size_t nlen) {
+    return value_of(a, var_find(name, nlen, false), name, nlen);
 }
 
 /**
@@ -675,6 +681,7 @@ typedef struct ainsn {
         intmax_t num;
         const char *name; /**< in the cached copy of the text */
     } u;
+    var *var; /**< the variable's record, once found: never freed */
 } ainsn;
 
 /** @brief How many values each step reads from the stack. */
@@ -927,6 +934,23 @@ static int short_circuits(int bop, intmax_t x) {
     return (bop == OP_LAND && x == 0) || (bop == OP_LOR && x != 0) ? 1 : 0;
 }
 
+/** @brief The value of the variable a step names. */
+static intmax_t step_value(const arith *a, ainsn *i) {
+    if (!i->var)
+        i->var = var_find(i->u.name, i->nlen, false);
+    return value_of(a, i->var, i->u.name, i->nlen);
+}
+
+/** @brief Assign to the variable a step names. */
+static void step_assign(const arith *a, ainsn *i, intmax_t v) {
+    if (a->noeval)
+        return;
+    char buf[INT_BUFSZ];
+    if (!i->var)
+        i->var = var_find(i->u.name, i->nlen, true);
+    var_assign(i->var, fmt_int(v, buf), 0);
+}
+
 /**
  * @brief Run a compiled expression.
  * @param expr Its text, for error messages.
@@ -934,11 +958,11 @@ static int short_circuits(int bop, intmax_t x) {
  * @param n    How many.
  * @return Its value.
  */
-static intmax_t run(const char *expr, const ainsn *code, int n) {
+static intmax_t run(const char *expr, ainsn *code, int n) {
     arith a = {.p = expr, .expr = expr};
-    intmax_t st[astack_max] = {0};
+    intmax_t st[astack_max]; /* not cleared: a step reads what one pushed */
     size_t sp = 0;
-    for (const ainsn *i = code; i < code + n; i++) {
+    for (ainsn *i = code; i < code + n; i++) {
         /* compile() made sure of it (c_emit()). */
         if (sp < aop_needs[i->op] || sp > astack_max)
             UNREACHABLE();
@@ -947,35 +971,35 @@ static intmax_t run(const char *expr, const ainsn *code, int n) {
             st[sp++] = i->u.num;
             break;
         case A_VAR:
-            st[sp++] = var_value(&a, i->u.name, i->nlen);
+            st[sp++] = step_value(&a, i);
             break;
         case A_POSTINC:
         case A_POSTDEC: {
-            intmax_t v = var_value(&a, i->u.name, i->nlen);
-            assign(&a, i->u.name, i->nlen,
-                   i->op == A_POSTINC ? wrap_add(v, 1) : wrap_sub(v, 1));
+            intmax_t v = step_value(&a, i);
+            step_assign(&a, i,
+                        i->op == A_POSTINC ? wrap_add(v, 1) : wrap_sub(v, 1));
             st[sp++] = v;
             break;
         }
         case A_PREINC:
         case A_PREDEC: {
-            intmax_t v = var_value(&a, i->u.name, i->nlen);
+            intmax_t v = step_value(&a, i);
             v = i->op == A_PREINC ? wrap_add(v, 1) : wrap_sub(v, 1);
-            assign(&a, i->u.name, i->nlen, v);
+            step_assign(&a, i, v);
             st[sp++] = v;
             break;
         }
         case A_ASSIGN:
             if (sp < 1)
                 UNREACHABLE();
-            assign(&a, i->u.name, i->nlen, st[sp - 1]);
+            step_assign(&a, i, st[sp - 1]);
             break;
         case A_OPASSIGN: {
             if (sp < 1)
                 UNREACHABLE();
-            intmax_t v = apply(&a, (binop)i->bop,
-                               var_value(&a, i->u.name, i->nlen), st[sp - 1]);
-            assign(&a, i->u.name, i->nlen, v);
+            intmax_t v =
+                apply(&a, (binop)i->bop, step_value(&a, i), st[sp - 1]);
+            step_assign(&a, i, v);
             st[sp - 1] = v;
             break;
         }
@@ -1059,6 +1083,8 @@ static constexpr size_t acache_text_max = 120;
 
 /** @brief One cached expression. */
 typedef struct acache {
+    uint64_t key; /**< a number no other text in any slot has had, times
+                   *   #acache_slots, plus the slot: arith_eval_kept() */
     uint64_t hash;
     uint64_t cand; /**< hash of the last other text that came here */
     size_t len;
@@ -1069,6 +1095,7 @@ typedef struct acache {
 } acache;
 
 static acache acache_tab[acache_slots];
+static uint64_t acache_serial;
 
 /** @brief Clear busy flags across all cache slots on exception unwind. */
 void arith_unwind(void) {
@@ -1092,13 +1119,20 @@ static NOINLINE void cache_compile(acache *e) {
     }
 }
 
+/** @brief Run a slot's steps, during which it is not to be replaced. */
+static intmax_t run_slot(acache *e) {
+    e->busy++;
+    intmax_t v = run(e->text, e->code, e->n);
+    e->busy--;
+    return v;
+}
+
 /**
- * @brief Evaluate an arithmetic expression.
- *
- * @param expr The expression text, already expanded.
- * @return Its value.  A syntax error or division by zero raises EXC_ERROR.
+ * @brief Evaluate an expression by its text, compiled if it came here before.
+ * @param expr The text.
+ * @param key  Gets the key of its slot if it has one, or nullptr.
  */
-UNITY_STATIC intmax_t arith_eval(const char *expr) {
+static intmax_t eval_text(const char *expr, uint64_t *key) {
     size_t len = 0; /* strnlen() is POSIX.1-2008, which z/OS does not claim */
     while (len <= acache_text_max && expr[len])
         len++;
@@ -1131,12 +1165,36 @@ UNITY_STATIC intmax_t arith_eval(const char *expr) {
         e->hash = h;
         e->len = len;
         memcpy(e->text, expr, len + 1);
+        e->key = ++acache_serial * acache_slots + h % acache_slots;
         cache_compile(e);
     }
     if (!e->n)
         return interpret(expr);
-    e->busy++;
-    intmax_t v = run(e->text, e->code, e->n);
-    e->busy--;
-    return v;
+    if (key)
+        *key = e->key;
+    return run_slot(e);
+}
+
+/**
+ * @brief Evaluate an arithmetic expression.
+ *
+ * @param expr The expression text, already expanded.
+ * @return Its value.  A syntax error or division by zero raises EXC_ERROR.
+ */
+UNITY_STATIC intmax_t arith_eval(const char *expr) {
+    return eval_text(expr, nullptr);
+}
+
+/**
+ * @brief arith_eval() for a text that is the same at every call.
+ *
+ * @param expr The text.
+ * @param key  0 at first, and kept with the text.  While the slot with that
+ *             key holds this text there is nothing to look up.
+ */
+UNITY_STATIC intmax_t arith_eval_kept(const char *expr, uint64_t *key) {
+    acache *e = &acache_tab[*key % acache_slots];
+    if (*key && e->key == *key)
+        return run_slot(e);
+    return eval_text(expr, key);
 }

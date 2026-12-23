@@ -53,6 +53,11 @@ shparam shellparam;
  * @brief Field-splitting class of every byte value, rebuilt when IFS changes.
  */
 unsigned char ifs_class[256];
+/**
+ * @brief The bytes that neither split an unquoted value nor can be part of a
+ *        pattern; not the NUL.  Rebuilt with #ifs_class.
+ */
+bool plain_byte[256];
 char ifs_first = ' ';
 bool ifs_default = true;
 
@@ -130,11 +135,7 @@ UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create) {
  */
 UNITY_STATIC const char *var_get_n(const char *name, size_t nlen) {
     const var *v = var_find(name, nlen, false);
-    if (!v || (v->flags & V_UNSET))
-        return nullptr;
-    if (v->flags & V_DYNAMIC)
-        return v->get();
-    return v->text + nlen + 1;
+    return v ? var_value_of(v) : nullptr;
 }
 
 /**
@@ -324,6 +325,52 @@ static const char *fit_value(var *v, const char *value) {
     return p;
 }
 
+/** @brief The kinds of variable that change or refuse a value. */
+static constexpr unsigned v_special = V_READONLY | V_INTEGER | V_DYNAMIC |
+                                      V_UPPER | V_LOWER | V_LJUST | V_RJUST |
+                                      V_ZFILL;
+
+/** @brief Store a value in a new block: the old one is too small, or not ours.
+ */
+static NOINLINE void var_store_new(var *v, const char *value, unsigned flags) {
+    size_t cap;
+    char *text = make_text(v->text, v->nlen, value, &cap);
+    var_replace(v, text, cap, flags | (v->flags & V_NOFREE));
+    v->flags &= ~V_NOFREE;
+}
+
+/** @brief Store a variable's final value. */
+static inline void var_store(var *v, const char *value, unsigned flags) {
+    var_capture(v);
+    flags |= v->flags & ~(V_UNSET | V_NOFREE | V_DYNAMIC);
+    if (opt.allexport)
+        flags |= V_EXPORT;
+    if (!var_reuse(v, value, flags))
+        var_store_new(v, value, flags);
+}
+
+/** @brief var_assign() for a variable of an unusual kind (#v_special). */
+static NOINLINE void var_assign_special(var *v, const char *value,
+                                        unsigned flags) {
+    char num[INT_BUFSZ];
+    if (v->flags & V_READONLY)
+        sh_error("%.*s: is read only", (int)v->nlen, v->text);
+    if ((v->flags & V_DYNAMIC) && v->set) {
+        v->set(value);
+        return;
+    }
+    if (v->flags & V_INTEGER) {
+        intmax_t n = arith_eval(value);
+        value = v->base >= 2 && v->base != 10 ? fmt_int_base(n, v->base)
+                                              : fmt_int(n, num);
+    }
+    if (v->flags & (V_UPPER | V_LOWER))
+        value = fold_value(v, value);
+    if (v->flags & (V_LJUST | V_RJUST | V_ZFILL))
+        value = fit_value(v, value);
+    var_store(v, value, flags);
+}
+
 /**
  * @brief Assign to a variable.
  *
@@ -331,43 +378,23 @@ static const char *fit_value(var *v, const char *value) {
  * the value of the expression. A dynamic one is handed the value.  While
  * a capturing scope is active the old value is saved first.
  *
- * @param name  Name (not NUL-terminated).
- * @param nlen  Its length.
+ * @param v     Its record.
  * @param value New value.
  * @param flags Flags to add (V_EXPORT, V_READONLY).
  */
+UNITY_STATIC void var_assign(var *v, const char *value, unsigned flags) {
+    if (v->flags & v_special)
+        var_assign_special(v, value, flags);
+    else
+        var_store(v, value, flags);
+}
+
+/**
+ * @brief var_assign() for a variable given by name, made if there is none.
+ */
 UNITY_STATIC void var_set_n(const char *name, size_t nlen, const char *value,
                             unsigned flags) {
-    var *v = var_find(name, nlen, true);
-    char num[INT_BUFSZ];
-    /* One test covers every unusual kind of variable. */
-    if (v->flags & (V_READONLY | V_INTEGER | V_DYNAMIC)) {
-        if (v->flags & V_READONLY)
-            sh_error("%.*s: is read only", (int)nlen, name);
-        if ((v->flags & V_DYNAMIC) && v->set) {
-            v->set(value);
-            return;
-        }
-        if (v->flags & V_INTEGER) {
-            intmax_t n = arith_eval(value);
-            value = v->base >= 2 && v->base != 10 ? fmt_int_base(n, v->base)
-                                                  : fmt_int(n, num);
-        }
-    }
-    if (v->flags & (V_UPPER | V_LOWER))
-        value = fold_value(v, value);
-    if (v->flags & (V_LJUST | V_RJUST | V_ZFILL))
-        value = fit_value(v, value);
-    var_capture(v);
-    unsigned keep = v->flags & ~(V_UNSET | V_NOFREE | V_DYNAMIC);
-    if (opt.allexport)
-        flags |= V_EXPORT;
-    if (var_reuse(v, value, keep | flags))
-        return;
-    size_t cap;
-    char *text = make_text(name, nlen, value, &cap);
-    var_replace(v, text, cap, keep | flags | (v->flags & V_NOFREE));
-    v->flags &= ~V_NOFREE;
+    var_assign(var_find(name, nlen, true), value, flags);
 }
 
 /**
@@ -659,9 +686,14 @@ static void ifs_changed(const char *value) {
     if (!value)
         value = " \t\n";
     memset(ifs_class, IFS_NONE, sizeof ifs_class);
+    memset(plain_byte, true, sizeof plain_byte);
+    plain_byte[0] = false;
+    for (const char *p = "*?[\\("; *p; p++)
+        plain_byte[(unsigned char)*p] = false;
     for (const char *p = value; *p; p++) {
         bool space = *p == ' ' || *p == '\t' || *p == '\n';
         ifs_class[(unsigned char)*p] = space ? IFS_SPACE : IFS_HARD;
+        plain_byte[(unsigned char)*p] = false;
     }
     ifs_first = value[0];
     ifs_default = streq(value, " \t\n");

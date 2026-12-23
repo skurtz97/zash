@@ -1650,7 +1650,7 @@ UNITY_STATIC bool describe_in_shell(const char *name, bool verbose, bool all,
             return true;
         found = true;
     }
-    find_command(name, ci, flags);
+    find_command(name, ci, flags, nullptr);
     const char *what = nullptr;
     if (ci->kind == C_BUILTIN)
         what = ci->bi->flags & BI_SPECIAL ? "a special shell builtin"
@@ -1786,7 +1786,7 @@ static int b_hash(int argc, char **argv) {
             continue;
         }
         cmdinfo ci;
-        find_command(argv[i], &ci, FC_NOFUNC);
+        find_command(argv[i], &ci, FC_NOFUNC, nullptr);
         if (ci.kind == C_NOTFOUND) {
             sh_warn("hash: %s: not found", argv[i]);
             status = 1;

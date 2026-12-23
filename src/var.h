@@ -69,6 +69,16 @@ UNITY_STATIC void var_init(char **envp);
 
 const char *var_get(const char *name);
 UNITY_STATIC const char *var_get_n(const char *name, size_t nlen);
+/**
+ * @brief The value of a variable's record, or nullptr if it is unset.
+ */
+static inline const char *var_value_of(const var *v) {
+    if (v->flags & (V_UNSET | V_DYNAMIC))
+        return v->flags & V_UNSET ? nullptr : v->get();
+    return v->text + v->nlen + 1;
+}
+
+UNITY_STATIC void var_assign(var *v, const char *value, unsigned flags);
 UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create);
 
 UNITY_STATIC void var_set(const char *name, const char *value, unsigned flags);
@@ -111,6 +121,7 @@ UNITY_STATIC void var_hidden_restore(var_hidden *h);
  */
 enum : unsigned char { IFS_NONE, IFS_SPACE, IFS_HARD };
 extern unsigned char ifs_class[256];
+extern bool plain_byte[256];
 extern char ifs_first;   /**< separator for "$*"; '\0' if IFS is empty */
 extern bool ifs_default; /**< true when IFS is the default " \t\n" */
 

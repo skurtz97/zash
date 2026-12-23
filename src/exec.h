@@ -148,7 +148,8 @@ enum : unsigned {
     FC_DEFPATH = 1u << 1, /**< search the default PATH (command -p) */
 };
 
-UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags);
+UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags,
+                               struct cmdent **known);
 UNITY_STATIC void builtin_cd_isolated(int argc, char **argv, int *status);
 
 /** @brief The working directory saved by cwd_save(). */

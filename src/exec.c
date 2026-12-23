@@ -115,6 +115,7 @@ typedef struct cmdent {
 } cmdent;
 
 static cmdent *ctab[CTAB_SIZE];
+static arena cmd_arena; /**< the entries, which are never freed */
 
 /**
  * @brief Find a name in the command table.
@@ -134,7 +135,7 @@ static cmdent *cmd_lookup(const char *name, bool create) {
     if (!create)
         return nullptr;
     size_t len = strlen(name) + 1;
-    cmdent *e = xmalloc(sizeof *e + len);
+    cmdent *e = arena_alloc(&cmd_arena, sizeof *e + len);
     *e = (cmdent){.next = *bucket, .hash = h};
     memcpy(e->name, name, len);
     *bucket = e;
@@ -397,46 +398,12 @@ char *path_search(const char *name, const char *path, bool executable) {
 static const char *path_override;
 
 /**
- * @brief Work out what a command name refers to.
- *
- * Order: special builtins, functions, regular builtins, then PATH.  A path
- * found in PATH is remembered for next time.
- *
- * @param name  The command name.
- * @param ci    Receives the answer.
- * @param flags FC_NOFUNC to skip functions, FC_DEFPATH to search the
- *              default PATH.
+ * @brief The slow half of find_command(): the name is not a builtin, a
+ *        function or a remembered path, so search `PATH`, then `FPATH`.
  */
-UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags) {
-    *ci = (cmdinfo){.kind = C_NOTFOUND};
-    if (simd_strchr(name, '/')) {
-        ci->kind = C_EXTERNAL;
-        ci->path = name;
-        return;
-    }
-    cmdent *e = cmd_lookup(name, false);
-    if (e) {
-        if (e->bi && (e->bi->flags & BI_SPECIAL)) {
-            ci->kind = C_BUILTIN;
-            ci->bi = e->bi;
-            return;
-        }
-        if (e->fn && !(flags & FC_NOFUNC)) {
-            ci->kind = C_FUNC;
-            ci->fn = e->fn;
-            return;
-        }
-        if (e->bi) {
-            ci->kind = C_BUILTIN;
-            ci->bi = e->bi;
-            return;
-        }
-        if (e->path && !(flags & FC_DEFPATH) && !path_override) {
-            ci->kind = C_EXTERNAL;
-            ci->path = e->path;
-            return;
-        }
-    }
+static NOINLINE void find_in_path(const char *name, cmdinfo *ci,
+                                  unsigned flags) {
+    cmdent *e;
     const char *path = (flags & FC_DEFPATH) ? default_path
                        : path_override      ? path_override
                                             : var_get("PATH");
@@ -465,6 +432,57 @@ UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags) {
         e->path = xstrdup(full);
         ci->path = e->path;
     }
+}
+
+/**
+ * @brief Work out what a command name refers to.
+ *
+ * Order: special builtins, functions, regular builtins, then PATH.  A path
+ * found in PATH is remembered for next time.
+ *
+ * @param name  The command name.
+ * @param ci    Receives the answer.
+ * @param flags FC_NOFUNC to skip functions, FC_DEFPATH to search the
+ *              default PATH.
+ * @param known Where the caller keeps the entry of this name, or nullptr.
+ */
+UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags,
+                               struct cmdent **known) {
+    *ci = (cmdinfo){.kind = C_NOTFOUND};
+    cmdent *e = known ? *known : nullptr;
+    if (!e) {
+        if (simd_strchr(name, '/')) {
+            ci->kind = C_EXTERNAL;
+            ci->path = name;
+            return;
+        }
+        e = cmd_lookup(name, false);
+        if (known)
+            *known = e;
+    }
+    if (e) {
+        if (e->bi && (e->bi->flags & BI_SPECIAL)) {
+            ci->kind = C_BUILTIN;
+            ci->bi = e->bi;
+            return;
+        }
+        if (e->fn && !(flags & FC_NOFUNC)) {
+            ci->kind = C_FUNC;
+            ci->fn = e->fn;
+            return;
+        }
+        if (e->bi) {
+            ci->kind = C_BUILTIN;
+            ci->bi = e->bi;
+            return;
+        }
+        if (e->path && !(flags & FC_DEFPATH) && !path_override) {
+            ci->kind = C_EXTERNAL;
+            ci->path = e->path;
+            return;
+        }
+    }
+    find_in_path(name, ci, flags);
 }
 
 /**
@@ -840,7 +858,7 @@ static char **env_put(char **envp, const char *text) {
 static const char *exec_lookup(char **argv) {
     errno = 0; /* path_search leaves EACCES here for a found, unrun file */
     cmdinfo ci;
-    find_command(argv[0], &ci, FC_NOFUNC);
+    find_command(argv[0], &ci, FC_NOFUNC, nullptr);
     if (ci.kind == C_EXTERNAL)
         return ci.path;
     if (simd_strchr(argv[0], '/'))
@@ -987,7 +1005,7 @@ static const char *xtrace_prefix(void) {
 /**
  * @brief Print a command for `set -x`.
  */
-static void xtrace(const simple_cmd *sc) {
+static NOINLINE void xtrace(const simple_cmd *sc) {
     out_puts(&out2, xtrace_prefix());
     for (int i = 0; i < sc->argc; i++) {
         if (i)
@@ -1037,7 +1055,10 @@ static void simple_prep(node *n, simple_cmd *sc) {
         xtrace(sc);
     unsigned flags = 0;
     for (;;) {
-        find_command(sc->argv[0], &sc->cmd, flags);
+        /* The name as written is the same every time this command runs. */
+        word *first = n->u.simple.args;
+        find_command(sc->argv[0], &sc->cmd, flags,
+                     sc->argv[0] == first->plain ? &first->known.cmd : nullptr);
         if (sc->cmd.kind != C_BUILTIN || sc->cmd.bi->fn != builtin_command) {
             path_override = nullptr;
             return;
@@ -1095,9 +1116,13 @@ static void assign_text(const char *text, unsigned flags) {
 /**
  * @brief Perform assignments that stand alone, each seeing the ones before it.
  */
-static void assign_words(const word *assigns) {
-    for (const word *w = assigns; w; w = w->next)
-        assign_text(expand_assign(w), 0);
+static void assign_words(word *assigns) {
+    for (word *w = assigns; w; w = w->next) {
+        const char *value = expand_assign_value(w);
+        if (!w->known.var)
+            w->known.var = var_find(w->parts->u.lit.s, w->assign_len, true);
+        var_assign(w->known.var, value, 0);
+    }
 }
 
 /**
@@ -1113,7 +1138,7 @@ static void assign_all(const simple_cmd *sc, int flags) {
  * @brief Perform a prepared command's assignments for the current scope only,
  * exported, as for `X=1 builtin` and `X=1 function`.
  */
-static void assign_temp(const simple_cmd *sc) {
+static NOINLINE void assign_temp(const simple_cmd *sc) {
     for (int i = 0; i < sc->nassign; i++) {
         const char *text = sc->atext[i];
         size_t nlen = (size_t)(simd_strchr(text, '=') - text);
@@ -1396,7 +1421,7 @@ static int finish_builtin(int status) {
  * @param sc The command.
  * @return Its status, or that of the error.
  */
-static int run_special_guarded(const builtin *bi, simple_cmd *sc) {
+static NOINLINE int run_special_guarded(const builtin *bi, simple_cmd *sc) {
     jmploc jl;
     jmploc *prev = exc_handler;
     arena_marker mark = arena_mark(&scratch);
@@ -1426,7 +1451,7 @@ static int run_special_guarded(const builtin *bi, simple_cmd *sc) {
  * Only redirections of descriptors 1 and 2: anything else (`<file`, a
  * here-document, `3>file`) must really be in place for the builtin.
  */
-static bool writer_redirs(const simple_cmd *sc) {
+static NOINLINE bool writer_redirs(const simple_cmd *sc) {
     if (!(sc->cmd.bi->flags & BI_WRITER) || sc->via_command)
         return false;
     for (const redir *r = sc->n->redirs; r; r = r->next) {
@@ -1450,7 +1475,7 @@ static bool writer_redirs(const simple_cmd *sc) {
  * @param special It is a special builtin: a failed redirection is fatal.
  * @return Its status.
  */
-static int run_writer(simple_cmd *sc, bool special) {
+static NOINLINE int run_writer(simple_cmd *sc, bool special) {
     fdplan plan;
     plan_init(&plan, -1, -1);
     if (!plan_redirs(&plan, sc->n->redirs)) {
@@ -1742,7 +1767,7 @@ static int run_assignments(simple_cmd *sc) {
  * @brief Does one of a command's prefix assignments name a read-only
  *        variable?  Says so, as setting it would.
  */
-static bool prefix_readonly(const simple_cmd *sc) {
+static NOINLINE bool prefix_readonly(const simple_cmd *sc) {
     for (int i = 0; i < sc->nassign; i++) {
         const char *text = sc->atext[i];
         size_t nlen = (size_t)(simd_strchr(text, '=') - text);
@@ -1753,6 +1778,23 @@ static bool prefix_readonly(const simple_cmd *sc) {
         }
     }
     return false;
+}
+
+/** @brief Say that a command was not found, or cannot be run. */
+static NOINLINE int run_notfound(const simple_cmd *sc) {
+    /* The message belongs on the command's stderr, not ours.  A file
+     * that exists but cannot be run is 126 (POSIX 2.8.2), not 127. */
+    bool denied = sc->cmd.err == EACCES;
+    redirsave rs;
+    if (sc->n->redirs && !redir_push(sc->n->redirs, &rs))
+        return redir_fail_status();
+    if (denied)
+        sh_warn("%s: %s", sc->argv[0], strerror(EACCES));
+    else
+        sh_warn("%s: not found", sc->argv[0]);
+    if (sc->n->redirs)
+        (void)redir_pop(false);
+    return denied ? 126 : 127;
 }
 
 /**
@@ -1777,21 +1819,8 @@ static int simple_run(simple_cmd *sc, unsigned flags) {
     case C_EXTERNAL:
         forkless_need_fork(); /* it writes on descriptor 1 */
         return run_external(sc, flags, -1, -1, nullptr, nullptr);
-    case C_NOTFOUND: {
-        /* The message belongs on the command's stderr, not ours.  A file
-         * that exists but cannot be run is 126 (POSIX 2.8.2), not 127. */
-        bool denied = sc->cmd.err == EACCES;
-        redirsave rs;
-        if (sc->n->redirs && !redir_push(sc->n->redirs, &rs))
-            return redir_fail_status();
-        if (denied)
-            sh_warn("%s: %s", sc->argv[0], strerror(EACCES));
-        else
-            sh_warn("%s: not found", sc->argv[0]);
-        if (sc->n->redirs)
-            (void)redir_pop(false);
-        return denied ? 126 : 127;
-    }
+    case C_NOTFOUND:
+        return run_notfound(sc);
     }
     UNREACHABLE();
 }
@@ -1876,7 +1905,7 @@ static bool subshell_in_process(const node *n) {
         b->u.simple.assigns || !b->u.simple.args || !b->u.simple.args->plain)
         return false;
     cmdinfo ci;
-    find_command(b->u.simple.args->plain, &ci, 0);
+    find_command(b->u.simple.args->plain, &ci, 0, &b->u.simple.args->known.cmd);
     if (ci.kind != C_BUILTIN)
         return false;
     if (ci.bi->flags & BI_CD)
@@ -3103,7 +3132,7 @@ static int eval_node(node *n, unsigned flags) {
     case N_ARITH:
         /* (( expr )): true when the value is not zero. */
         cur_lineno = n->lineno;
-        status = arith_eval(expand_string(n->u.arith->u.arith, 0)) == 0;
+        status = expand_arith_value(n->u.arith) == 0;
         leaf = true;
         break;
     }

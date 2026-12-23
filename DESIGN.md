@@ -460,10 +460,26 @@ marks are not measured.
   4 KB, since most commands parse to a few hundred bytes. A script's
   own parse arena does not: a loop's tree split over two chunks cost
   1.3% of a function-call loop on z/OS.
-- Heap: long-lived things only: variables, the command table, traps.
+- The block pool (`pool_get()`): what outlives a command and is then
+  replaced or dropped, that is variables' text, scopes' save records and
+  positional parameters. Blocks of 32 to 512 bytes are cut from an arena
+  and go back to a free list for their size; a larger one is a `malloc()`
+  of its own. A new value goes into the variable's own block when it
+  fits. LE's `HEAPCHK` and `HEAPZONES` see the arena's chunks and not the
+  blocks in them. The ASan build has no pool, so that it sees each block.
+- Heap: other long-lived things, such as function definitions, traps and
+  remembered command paths.
 
-Each arena keeps one released chunk for reuse, so a loop body crossing a
-chunk boundary does not `malloc()` and `free()` on every iteration.
+Each arena keeps up to eight released chunks for reuse, so a loop body
+crossing a chunk boundary, or a function that recurses, does not
+`malloc()` and `free()` on every iteration.
+
+The records of variables and commands come from arenas and are never
+freed: `unset`, `unset -f` and `hash -r` change a record in place. So the
+parse tree can keep a pointer to the record a name was found to have,
+and a command that runs again does not look its names up again. In the
+same way, a `$((...))` with nothing to expand in it keeps the key of its
+compiled form in arith.c's cache.
 
 Functions nest at most 1024 deep, and so do `eval` and `.`: ksh93's
 limit, and far past IBM's sh, which stops functions at 100. Under that,

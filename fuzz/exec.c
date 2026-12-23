@@ -230,7 +230,14 @@ int sys_dynalloc(const char *request, char *msg, size_t msglen) {
     exc_raise(EXC_EXIT);
 }
 
-/** @brief Free all functions, cached paths, and non-builtin ctab entries. */
+static arena_marker builtins_mark; /* cmd_arena with only the builtins in it */
+
+/**
+ * @brief Drop all functions, cached paths, and non-builtin ctab entries.
+ *
+ * The shell never frees an entry: they are in cmd_arena, which goes back to
+ * where it was before this input.
+ */
 static void ctab_reset_funcs(void) {
     for (size_t i = 0; i < CTAB_SIZE; i++) {
         cmdent **pp = &ctab[i];
@@ -244,12 +251,12 @@ static void ctab_reset_funcs(void) {
             e->path = nullptr;
             if (!e->bi) {
                 *pp = e->next;
-                free(e);
             } else {
                 pp = &e->next;
             }
         }
     }
+    arena_release(&cmd_arena, builtins_mark);
 }
 
 /** @brief Fuzzer entry point. */
@@ -284,6 +291,7 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
         char *empty_env[] = {nullptr};
         var_init(empty_env);
         exec_init();
+        builtins_mark = arena_mark(&cmd_arena);
         initialized = true;
     }
 
