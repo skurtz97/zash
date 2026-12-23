@@ -1106,17 +1106,10 @@ int close_err(int fd) {
 }
 
 /**
- * @brief Format an integer in decimal.
- *
- * Hand-written because snprintf("%jd") costs more than the arithmetic
- * whose result it prints, and the shell formats numbers constantly.  Two
- * digits are made per division, from a table of the pairs.
- *
- * @param v   The value.
- * @param buf Work space. The digits are written at its end.
- * @return Pointer to the first character, inside `buf`.
+ * @brief fmt_int() in C: for every value, two digits from each division, out
+ *        of a table of the pairs.
  */
-UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
+static NOINLINE char *fmt_pairs(intmax_t v, char buf[static INT_BUFSZ]) {
     char *p = buf + INT_BUFSZ - 1;
     static const char pairs[] = "00010203040506070809"
                                 "10111213141516171819"
@@ -1145,6 +1138,30 @@ UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
     if (v < 0)
         *--p = '-';
     return p;
+}
+
+/**
+ * @brief Format an integer in decimal.
+ *
+ * Hand-written because snprintf("%jd") costs more than the arithmetic
+ * whose result it prints, and the shell formats numbers constantly.
+ *
+ * @param v   The value.
+ * @param buf Work space. The digits are written at its end.
+ * @return Pointer to the first character, inside `buf`.
+ */
+UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
+#if ZASH_HAS_ZVEC
+    static constexpr intmax_t MOST = 999'999'999'999'999;
+    if (v >= 0 && v <= 9) {
+        buf[INT_BUFSZ - 2] = (char)('0' + v);
+        buf[INT_BUFSZ - 1] = '\0';
+        return buf + INT_BUFSZ - 2;
+    }
+    if (v >= -MOST && v <= MOST)
+        return simd_write_decimal(v, buf);
+#endif
+    return fmt_pairs(v, buf);
 }
 
 /**

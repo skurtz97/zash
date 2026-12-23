@@ -12,6 +12,7 @@
 #ifndef ZASH_ZVECTOR_H
 #define ZASH_ZVECTOR_H
 
+#include <stdint.h>
 #include <vecintrin.h>
 
 #define ZASH_HAS_ZVEC 1
@@ -482,6 +483,70 @@ static inline const char *simd_strrchr(const char *s, int c) {
             return last;
         p = hit + 1;
     }
+}
+
+/**
+ * @brief Most digits simd_read_decimal() and simd_write_decimal() take: what
+ *        one vector register holds, less the sign's place in packed decimal.
+ */
+static constexpr unsigned ZV_DIGITS = 15;
+
+/**
+ * @brief Read a number of 1 to #ZV_DIGITS decimal digits and nothing else.
+ *
+ * The digits are packed (VPKZR) and converted (VCVBG) in the same time for
+ * every length; the compiler has no built-in for either instruction.  The load
+ * stops at the end of the page (VLBB), and a string that goes on there is left
+ * to the caller, as is anything that is not such a number.
+ *
+ * @return false if the caller has to look for itself; `v` is then not set.
+ */
+static inline bool simd_read_decimal(const char *s, intmax_t *v) {
+    const unsigned char *p = (const unsigned char *)s;
+    vector unsigned char chunk = vec_load_bndry(p, 4096);
+    vector unsigned char other =
+        (vector unsigned char)((chunk - vec_splats((unsigned char)'0')) >
+                               vec_splats((unsigned char)9));
+    unsigned n =
+        vec_extract(vec_cmpeq_idx(other, vec_splats((unsigned char)0xff)), 7);
+    if (n == 0 || n > ZV_DIGITS || n >= __lcbb(p, 4096) || p[n])
+        return false;
+    vector unsigned char d = vec_load_len_r(p, n - 1);
+    intmax_t r;
+    /* 31 digits; no sign is looked for, and the result is positive */
+    __asm__(" VPKZR %0,%2,%1,31,6"
+            : "=v"(d)
+            : "v"(d), "v"(vec_splats((unsigned char)0)));
+    __asm__(" VCVBG %0,%1,0,8" : "=d"(r) : "v"(d));
+    *v = r;
+    return true;
+}
+
+/**
+ * @brief Write a number of at most #ZV_DIGITS digits, and a NUL, so that they
+ *        end where the 24 bytes of `buf` end.
+ *
+ * VCVDG converts to packed decimal and VUPKZL to a byte for each digit, with
+ * the EBCDIC zone; the mask makes that zone the one of '0'.
+ *
+ * @return Pointer to the first character, inside `buf`.
+ */
+static inline char *simd_write_decimal(intmax_t v, char buf[static 24]) {
+    vector unsigned char d;
+    /* 31 digits, made positive; an overflow, which cannot be, is no trap */
+    __asm__(" VCVDG %0,%1,159,2" : "=v"(d) : "d"(v));
+    __asm__(" VUPKZL %0,%1,0" : "=v"(d) : "v"(d));
+    d &= vec_splats((unsigned char)('0' | 0x0f));
+    unsigned lead =
+        vec_extract(vec_cmpne_idx(d, vec_splats((unsigned char)'0')), 7);
+    if (lead > 15)
+        lead = 15; /* the last digit of 0 is written */
+    vec_xst(d, 0, (unsigned char *)buf + 7);
+    buf[23] = '\0';
+    char *p = buf + 7 + lead;
+    if (v < 0)
+        *--p = '-';
+    return p;
 }
 
 #if !defined(ZASH_ZVEC_NO_OVERRIDE)
