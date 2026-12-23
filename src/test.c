@@ -113,11 +113,8 @@ static bool is_unary_op(const char *s) {
 static intmax_t to_int(test_state *t, const char *s) {
     /* The usual operand, a short run of decimal digits, is converted
      * here; anything else (a sign, blanks, an error) by strtoimax(). */
-    intmax_t v = 0;
-    int n = 0;
-    while (is_digit(s[n]) && n < 18)
-        v = v * 10 + (s[n++] - '0');
-    if (n && !s[n])
+    intmax_t v;
+    if (short_decimal(s, &v))
         return v;
     char *end;
     errno = 0;

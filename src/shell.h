@@ -469,6 +469,20 @@ static inline bool is_digit(char c) {
 static constexpr size_t INT_BUFSZ = 24;
 UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]);
 
+/**
+ * @brief Read a number that is only decimal digits, and few enough to fit:
+ *        nearly every number a script has.
+ * @return false if `s` is anything else, for strtoimax() to judge.
+ */
+static inline bool short_decimal(const char *s, intmax_t *v) {
+    intmax_t n = 0;
+    int i = 0;
+    while (is_digit(s[i]) && i < 18)
+        n = n * 10 + (s[i++] - '0');
+    *v = n;
+    return i && !s[i];
+}
+
 bool is_name(const char *s);
 size_t name_len(const char *s);
 [[nodiscard]] bool parse_long(const char *s, long *out);

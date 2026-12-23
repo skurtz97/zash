@@ -1079,6 +1079,11 @@ bool is_name(const char *s) {
  * @return false if `s` is not a number or does not fit.
  */
 bool parse_long(const char *s, long *out) {
+    intmax_t n;
+    if (short_decimal(s, &n)) {
+        *out = (long)n;
+        return true;
+    }
     char *end;
     errno = 0;
     long v = strtol(s, &end, 10);

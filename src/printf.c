@@ -122,19 +122,12 @@ static intmax_t arg_int(printf_state *pf, bool is_unsigned) {
         return 0;
     if (*s == '\'' || *s == '"')
         return (unsigned char)s[1];
-    /* The usual argument, a short run of decimal digits. */
-    if (*s != '0' || !s[1]) {
-        intmax_t n = 0;
-        int i = 0;
-        while (is_digit(s[i]) && i < 18)
-            n = n * 10 + (s[i++] - '0');
-        if (i && !s[i])
-            return n;
-    }
+    intmax_t v;
+    if ((*s != '0' || !s[1]) && short_decimal(s, &v))
+        return v;
     char *end;
     errno = 0;
-    intmax_t v =
-        is_unsigned ? (intmax_t)strtoumax(s, &end, 0) : strtoimax(s, &end, 0);
+    v = is_unsigned ? (intmax_t)strtoumax(s, &end, 0) : strtoimax(s, &end, 0);
     if (end == s || *end) {
         sh_warn("printf: %s: expected numeric value", s);
         pf->status = 1;

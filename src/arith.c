@@ -131,18 +131,12 @@ static intmax_t value_of(const arith *a, const var *v, const char *name,
     }
     if (!*s)
         return 0;
-    /* The usual case: a short run of decimal digits. */
-    if (s[0] != '0' || !s[1]) {
-        intmax_t n = 0;
-        int i = 0;
-        while (is_digit(s[i]) && i < 18)
-            n = n * 10 + (s[i++] - '0');
-        if (i && !s[i])
-            return n;
-    }
+    intmax_t n;
+    if ((s[0] != '0' || !s[1]) && short_decimal(s, &n))
+        return n;
     char *end;
     errno = 0;
-    intmax_t n = strtoimax(s, &end, 0);
+    n = strtoimax(s, &end, 0);
     while (isspace((unsigned char)*end))
         end++;
     if (*end || errno)

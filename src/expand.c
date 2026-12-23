@@ -601,25 +601,22 @@ static void expand_all_params(expansion *x, char which, bool quoted,
 
 /**
  * @brief Value of a special parameter (`$?`, `$$`, `$#`, `$!`, `$-`).
- * @param c    The parameter character.
- * @param buf  Work space for numbers.
- * @param size Size of `buf`.
+ * @param c   The parameter character.
+ * @param buf Work space for numbers, INT_BUFSZ bytes.
  * @return The value, or nullptr if it is unset (`$!` before any `&`).
  */
-static const char *special_value(char c, char *buf, size_t size) {
+static const char *special_value(char c, char *buf) {
     switch (c) {
     case '?':
         return fmt_int(exitstatus, buf);
     case '$':
-        snprintf(buf, size, "%ld", (long)shell_pid());
-        return buf;
+        return fmt_int(shell_pid(), buf);
     case '#':
         return fmt_int(shellparam.n, buf);
     case '!':
         if (!last_bg_pid)
             return nullptr;
-        snprintf(buf, size, "%ld", (long)last_bg_pid);
-        return buf;
+        return fmt_int(last_bg_pid, buf);
     case '-':
         return option_letters();
     default:
@@ -629,9 +626,12 @@ static const char *special_value(char c, char *buf, size_t size) {
 
 /**
  * @brief Current value of a parameter of any kind.
+ * @param pm  The parameter.
+ * @param buf As for special_value(); not used, and may be nullptr, for a
+ *            variable or a positional parameter.
  * @return The value, or nullptr if the parameter is unset.
  */
-static const char *param_value(param *pm, char *buf, size_t size) {
+static const char *param_value(param *pm, char *buf) {
     switch (pm->type) {
     case PT_VAR:
         if (!pm->var)
@@ -644,7 +644,7 @@ static const char *param_value(param *pm, char *buf, size_t size) {
             return nullptr;
         return shellparam.p[pm->pos - 1];
     case PT_SPECIAL:
-        return special_value(pm->special, buf, size);
+        return special_value(pm->special, buf);
     }
     return nullptr;
 }
@@ -831,7 +831,7 @@ static void expand_param_more(expansion *x, param *pm, bool quoted);
  * @param quoted Whether it is inside double quotes.
  */
 static void expand_param(expansion *x, param *pm, bool quoted) {
-    char buf[32];
+    char buf[INT_BUFSZ];
     const char *val;
     bool all =
         pm->type == PT_SPECIAL && (pm->special == '@' || pm->special == '*');
@@ -844,7 +844,7 @@ static void expand_param(expansion *x, param *pm, bool quoted) {
         val = shellparam.n ? join_params(pm->special == '*' ? ifs_first : ' ')
                            : nullptr;
     } else {
-        val = param_value(pm, buf, sizeof buf);
+        val = param_value(pm, buf);
     }
     bool missing = !val || (pm->colon && !*val);
 
@@ -892,8 +892,8 @@ static void expand_param(expansion *x, param *pm, bool quoted) {
 
     if (all && pm->op == PS_LENGTH) {
         /* "${#@}" and "${#*}" count the parameters, as ksh has it. */
-        snprintf(buf, sizeof buf, "%d", shellparam.n);
-        emit(x, buf, strlen(buf), quoted);
+        const char *n = fmt_int(shellparam.n, buf);
+        emit(x, n, strlen(n), quoted);
         return;
     }
 
@@ -918,9 +918,8 @@ static void expand_param(expansion *x, param *pm, bool quoted) {
     size_t len;
     switch (pm->op) {
     case PS_LENGTH:
-        snprintf(buf, sizeof buf, "%zu", strlen(val));
-        val = buf;
-        len = strlen(buf);
+        val = fmt_int((intmax_t)strlen(val), buf);
+        len = strlen(val);
         break;
     case PS_TRIML:
     case PS_TRIMLL:
@@ -1056,7 +1055,7 @@ static char *simple_field(const wpart *p) {
     param *pm = p->u.param;
     if (pm->op != PS_NORMAL || pm->rare || pm->type == PT_SPECIAL)
         return nullptr;
-    const char *val = param_value(pm, nullptr, 0);
+    const char *val = param_value(pm, nullptr);
     if (!val)
         return nullptr;
     if (p->quoted)
@@ -1410,12 +1409,12 @@ static void expand_list(expansion *x, char which, bool quoted, char **p, int n,
  * stays inlined there.
  */
 static NOINLINE void expand_indirect(expansion *x, param *pm, bool quoted) {
-    char buf[32];
+    char buf[INT_BUFSZ];
     param to = *pm;
     to.indirect = false;
     to.var = nullptr;
     to.rare = to.op >= PS_SUBSTR;
-    const char *ref = param_value(pm, buf, sizeof buf);
+    const char *ref = param_value(pm, buf);
     if (!ref) {
         if (opt.nounset)
             sh_error("%s: parameter not set", pm->name);
@@ -1453,7 +1452,7 @@ static NOINLINE void expand_indirect(expansion *x, param *pm, bool quoted) {
  *        the common expansions pay nothing for them.
  */
 static NOINLINE void expand_param_more(expansion *x, param *pm, bool quoted) {
-    char buf[32];
+    char buf[INT_BUFSZ];
     if (pm->type == PT_SPECIAL && (pm->special == '@' || pm->special == '*')) {
         if (pm->op != PS_SUBSTR) {
             /* "${@/p/r}" replaces in each parameter; "$@" rules follow. */
@@ -1473,7 +1472,7 @@ static NOINLINE void expand_param_more(expansion *x, param *pm, bool quoted) {
         expand_list(x, pm->special, quoted, list + from, (int)count, nullptr);
         return;
     }
-    const char *val = param_value(pm, buf, sizeof buf);
+    const char *val = param_value(pm, buf);
     if (!val) {
         if (opt.nounset)
             sh_error("%s: parameter not set", pm->name);
