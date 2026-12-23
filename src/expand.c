@@ -59,20 +59,24 @@ static void expand_parts(expansion *x, wpart *p);
 
 static const char empty_string[] = "";
 
+/** @brief Make room in the vector of fields. */
+static NOINLINE void field_grow(expansion *x) {
+    int cap = x->cap ? x->cap * 2 : 16;
+    size_t size = (size_t)cap * sizeof *x->argv;
+    x->argv = x->cap ? arena_grow(&scratch, x->argv,
+                                  (size_t)x->cap * sizeof *x->argv, size)
+                     : arena_alloc(&scratch, size);
+    x->cap = cap;
+}
+
 /**
  * @brief Append a finished field to the argument vector.
  * @param x Expansion state.
  * @param s The field (scratch memory), or nullptr to terminate the vector.
  */
-static void field_add(expansion *x, const char *s) {
-    if (x->argc + 1 >= x->cap) {
-        int cap = x->cap ? x->cap * 2 : 16;
-        size_t size = (size_t)cap * sizeof *x->argv;
-        x->argv = x->cap ? arena_grow(&scratch, x->argv,
-                                      (size_t)x->cap * sizeof *x->argv, size)
-                         : arena_alloc(&scratch, size);
-        x->cap = cap;
-    }
+static inline void field_add(expansion *x, const char *s) {
+    if (x->argc + 1 >= x->cap)
+        field_grow(x);
     x->argv[x->argc++] = (char *)s;
 }
 
@@ -1091,6 +1095,11 @@ static bool is_declaration(const word *name) {
  * @return A nullptr-terminated vector in scratch memory.
  */
 UNITY_STATIC char **expand_words(const word *list, int *argc, bool command) {
+    if (!list) { /* a command that only assigns or redirects */
+        static char *none[1];
+        *argc = 0;
+        return none;
+    }
     expansion x = {.mode = X_FIELDS};
     sb_init(&x.text, &scratch);
     sb_init(&x.mask, &scratch);
