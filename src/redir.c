@@ -76,6 +76,8 @@ static void note_fd(int fd, bool open) {
  * @return A readable descriptor, or -1.
  */
 static int heredoc_open(const redir *r) {
+    int in = -1;  /* what the command reads */
+    int out = -1; /* what the text is written to */
     const char *text;
     size_t len;
     if (r->op == R_HERESTR) {
@@ -95,27 +97,27 @@ static int heredoc_open(const redir *r) {
         int p[2];
         if (sys_pipe(p) < 0)
             return -1;
-        bool ok = write_all(p[1], text, len);
-        close(p[1]);
-        if (ok)
-            return p[0];
-        close(p[0]);
-        return -1;
+        in = p[0];
+        out = p[1];
+        if (!write_all(out, text, len)) {
+            close(in);
+            in = -1;
+        }
+        goto cleanup;
     }
     char path[PATH_MAX];
-    int fd = sh_tmpfile(var_get("TMPDIR"), "zash", path, sizeof path);
-    if (fd < 0)
+    out = sh_tmpfile(var_get("TMPDIR"), "zash", path, sizeof path);
+    if (out < 0)
         return -1;
     unlink(path);
     if (SYS_MVS)
-        sys_tmp_tag(fd);
-    if (!write_all(fd, text, len) || lseek(fd, 0, SEEK_SET) < 0) {
-        close(fd);
-        return -1;
-    }
-    int copy = sys_dupfd(fd, PRIVATE_FD);
-    close(fd);
-    return copy;
+        sys_tmp_tag(out);
+    if (write_all(out, text, len) && lseek(out, 0, SEEK_SET) == 0)
+        in = sys_dupfd(out, PRIVATE_FD);
+
+cleanup:
+    close(out);
+    return in;
 }
 
 /**
@@ -467,6 +469,7 @@ UNITY_STATIC bool redir_push(const redir *list, redirsave *sv) {
         if (r->fd == 1 || (dup && (!src || streq(src, "1"))))
             forkless_need_fork();
     }
+    int opened = -1; /* a descriptor from resolve(), ours to close */
     int max = count_redirs(list);
     begin_save(sv, max);
     for (const redir *r = list; r; r = r->next) {
@@ -479,6 +482,8 @@ UNITY_STATIC bool redir_push(const redir *list, redirsave *sv) {
         resolved k = resolve(r, &src, &mvs_out, nullptr);
         if (k == RK_ERROR)
             goto fail;
+        if (k == RK_FD)
+            opened = src;
         mvs_outs_add(&sv->outs, mvs_out, max);
         if (k == RK_DUP && src == r->fd)
             continue;
@@ -487,16 +492,14 @@ UNITY_STATIC bool redir_push(const redir *list, redirsave *sv) {
         if (k == RK_FD && src == r->fd) {
             /* open() returned the very descriptor wanted, so it was
              * closed before. It only needs close-on-exec cleared. */
+            opened = -1;
             (void)save_fd(sv, r->fd, true);
             fcntl(src, F_SETFD, 0);
             note_fd(r->fd, true);
             continue;
         }
-        if (!save_fd(sv, r->fd, false)) {
-            if (k == RK_FD)
-                close(src);
+        if (!save_fd(sv, r->fd, false))
             goto fail;
-        }
         if (k == RK_CLOSE) {
             close(r->fd);
             note_fd(r->fd, false);
@@ -504,16 +507,18 @@ UNITY_STATIC bool redir_push(const redir *list, redirsave *sv) {
         }
         if (dup2(src, r->fd) < 0) {
             sh_warn("%d: bad file descriptor", src);
-            if (k == RK_FD)
-                close(src);
             goto fail;
         }
-        if (k == RK_FD)
-            close(src);
+        if (opened >= 0)
+            close(opened);
+        opened = -1;
         note_fd(r->fd, true);
     }
     return true;
+
 fail:
+    if (opened >= 0)
+        close(opened);
     (void)redir_pop_ex(false, false);
     return false;
 }
