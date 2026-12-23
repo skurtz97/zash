@@ -1170,9 +1170,8 @@ char *read_fd_all(int fd, size_t max, bool reject_over, size_t *out_len) {
         if (len + 1 >= cap) {
             size_t limit = max ? max + (reject_over ? 2 : 1) : SIZE_MAX;
             if (cap >= limit) {
-                free(buf);
                 errno = EFBIG;
-                return nullptr;
+                goto fail;
             }
             size_t next;
             if (ckd_mul(&next, cap, (size_t)2) || next > limit)
@@ -1187,24 +1186,26 @@ char *read_fd_all(int fd, size_t max, bool reject_over, size_t *out_len) {
         if (n < 0) {
             if (errno == EINTR)
                 continue;
-            int saved = errno;
-            free(buf);
-            errno = saved;
-            return nullptr;
+            goto fail;
         }
         if (n == 0)
             break;
         len += (size_t)n;
         if (max && reject_over && len > max) {
-            free(buf);
             errno = EFBIG;
-            return nullptr;
+            goto fail;
         }
     }
     buf[len] = '\0';
     if (out_len)
         *out_len = len;
     return buf;
+
+fail:;
+    int errnum = errno;
+    free(buf);
+    errno = errnum;
+    return nullptr;
 }
 
 /**
