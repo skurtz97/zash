@@ -1039,7 +1039,7 @@ static NOINLINE void xtrace(const simple_cmd *sc) {
 static void simple_prep(node *n, simple_cmd *sc) {
     sc->n = n;
     sc->via_command = false;
-    sc->cmd = (cmdinfo){0};
+    sc->cmd = (cmdinfo){};
     cmdsub_ran = false;
     cur_lineno = n->lineno;
     sc->atext = nullptr;
@@ -3373,7 +3373,7 @@ UNITY_STATIC int run_input(unsigned flags) {
         ((flags & RI_TOP) && opt.interactive) || (flags & RI_RECOVER);
     /* eval_string()'s string, whose first command may be cached */
     input_src *offered = flags & RI_CACHE ? input : nullptr;
-    evc_key key = offered ? evc_offer : (evc_key){0};
+    evc_key key = offered ? evc_offer : (evc_key){};
 
     input_depth++;
     /*

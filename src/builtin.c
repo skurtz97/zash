@@ -550,7 +550,7 @@ static int b_read(int argc, char **argv) {
     /* A descriptor with read-ahead kept is a regular file, never a
      * terminal. */
     bool kept = fd == read_ahead_fd;
-    struct timeval deadline = {0};
+    struct timeval deadline = {};
     if (timeout < 0 && !kept && isatty(fd)) {
         const char *tm = var_get("TMOUT");
         long t;
