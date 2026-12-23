@@ -17,8 +17,8 @@ echo after
 EOF
 printf 'after\n[status 0]\n' >t/zos/b-after.exp
 
-# The summary and any FAIL lines, read with the shell: the output is
-# runtest's, an EBCDIC program's, and /bin tools misread it here.
+# The summary and any FAIL lines, read with the shell: /bin tools would
+# misread them here.
 TESTS=$PWD/t ZASH_TEST_SKIP='' ZASH_TEST_WRAP='' ZASH_EXP_SUFFIX='' \
     runtest -j 1 "$TSH" zos/ >out 2>&1
 while IFS= read -r l; do
