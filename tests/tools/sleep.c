@@ -1,10 +1,10 @@
 /**
- * @file zos-sleep.c
+ * @file sleep.c
  * @brief A `sleep` that takes fractions, for the z/OS test runs.
  *
  * /bin/sleep on z/OS rejects "0.3" ("Improper sleep interval
  * specification"), and tests/zash/jobs.sh and tests/scripts/parallel.sh
- * order background jobs with sub-second sleeps.  `make zos-check` builds
+ * order background jobs with sub-second sleeps.  `lua build.lua check` builds
  * this and puts its directory in front of PATH; Linux never builds it,
  * because its own sleep is already fine.
  */

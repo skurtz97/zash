@@ -10,7 +10,7 @@ Files live under [packaging/rpm/](rpm/):
 
 - `zash.spec` -- single RPM spec supporting both Linux and z/OS (`%ifos os390`).
 - `build.sh` -- builds a clean source tarball from git and runs `rpmbuild`
-  into `build/rpm/` (removed by `make clean`).
+  into `build/rpm/` (removed by `lua build.lua clean`).
 
 ### Install layout
 
@@ -26,14 +26,14 @@ files at `/etc/zashrc` and `/etc/skel/.zashrc` (used when `ENV` is unset;
 `/etc/profile`. On z/OS, zopen and the relocatable RPM (`Prefix: /opt/pkg`)
 install the default startup file at `$PREFIX/etc/zashrc` (tagged ISO8859-1),
 which `zash` falls back to when `/etc/zashrc` does not exist, and preserve
-the USS file tags applied by `make install`.
+the USS file tags applied by `lua build.lua install`.
 
 ### Building locally
 
-With `rpmbuild` installed (e.g. `sudo dnf install rpm-build clang make` on Fedora):
+With `rpmbuild` installed (e.g. `sudo dnf install rpm-build clang lua ninja-build` on Fedora):
 
 ```sh
-make rpm                    # source + binary RPM under build/rpm/
+lua build.lua rpm                    # source + binary RPM under build/rpm/
 sh packaging/rpm/build.sh --srpm       # source RPM only
 sh packaging/rpm/build.sh --no-check   # skip %check
 ```
@@ -41,14 +41,14 @@ sh packaging/rpm/build.sh --no-check   # skip %check
 To build only the source tarball (`build/zash-<version>.tar.gz`):
 
 ```sh
-make dist
+lua build.lua dist
 ```
 
 ### Building in a clean Fedora container (without installing host `rpm-build`)
 
 ```sh
 podman run --rm -v "$PWD:/src:Z" -w /src registry.fedoraproject.org/fedora:latest \
-    sh -c 'dnf install -y rpm-build rpmlint clang make git-core && make rpm'
+    sh -c 'dnf install -y rpm-build rpmlint clang lua ninja-build git-core && lua build.lua rpm'
 ```
 
 Artifacts land in `build/rpm/RPMS/` and `build/rpm/SRPMS/`.
@@ -70,7 +70,7 @@ package layout (`3.0 (quilt)`), sharing [zashrc](zashrc) and
 - `debian/` -- `control`, `rules`, `changelog`, `copyright`, `postinst`,
   `postrm`, `docs`, and `source/format`.
 - `build.sh` -- creates `build/deb/zash_<version>.orig.tar.gz` from git and
-  runs `dpkg-buildpackage` into `build/deb/` (removed by `make clean`).
+  runs `dpkg-buildpackage` into `build/deb/` (removed by `lua build.lua clean`).
 
 The package installs `/usr/bin/zash{,check,fmt}`, manual pages under
 `/usr/share/man/man1/`, default interactive startup files at `/etc/zashrc`
@@ -80,10 +80,10 @@ in `/etc/shells` on install (removed on remove/purge).
 ### Building locally
 
 With `dpkg-buildpackage` and `debhelper` installed (e.g.
-`sudo apt install debhelper dpkg-dev fakeroot clang make`):
+`sudo apt install debhelper dpkg-dev fakeroot clang lua5.4 ninja-build`):
 
 ```sh
-make deb                               # source + binary .deb under build/deb/
+lua build.lua deb                               # source + binary .deb under build/deb/
 sh packaging/deb/build.sh --source     # source package only
 sh packaging/deb/build.sh --no-check   # skip test suite
 ```
@@ -92,7 +92,7 @@ sh packaging/deb/build.sh --no-check   # skip test suite
 
 ```sh
 podman run --rm -v "$PWD:/src:Z" -w /src docker.io/library/debian:trixie \
-    sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev fakeroot lintian clang make git && make deb'
+    sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev fakeroot lintian clang lua5.4 ninja-build git && lua build.lua deb'
 ```
 
 Artifacts land in `build/deb/`. Install locally with:

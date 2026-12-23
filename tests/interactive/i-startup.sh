@@ -12,6 +12,7 @@ printf 'echo "env file read"\nalias ll="echo aliased"\nUSER=tester\n' >home/envf
 HOME=$PWD/home ENV='$HOME/envfile' PS1='$ ' HISTFILE='' USER=tester SHELL="$TSH" \
     "${PTYDRIVE:-$TESTS/tools/ptydrive.py}" "$TSH" -l >out 2>&1 <<'END'
 expect env file read
+expect $
 send echo "var=$PROFILE_VAR"\r
 expect var=yes
 send ll\r

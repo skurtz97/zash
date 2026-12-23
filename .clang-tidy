@@ -1,5 +1,5 @@
 ---
-# Checks for zash.  Run with `make tidy`.  Every check named here either
+# Checks for zash.  Run with `lua build.lua tidy`.  Every check named here either
 # finds real bugs in a shell (memory, signals, integer handling) or keeps the
 # code in the style of the rest of the tree.  Checks that disagree with the
 # project's choices are switched off below, with the reason.
@@ -56,7 +56,8 @@ Checks: >
   -performance-no-int-to-ptr,
   -readability-implicit-bool-conversion,
   -bugprone-signed-bitwise,
-  -clang-analyzer-valist.Uninitialized
+  -clang-analyzer-valist.Uninitialized,
+  -portability-no-assembler
 
 # Not enabled, on purpose:
 #   readability-implicit-bool-conversion
@@ -93,6 +94,9 @@ Checks: >
 #                        it has been passed to a v*() function; every
 #                        report was that.  valist.Unterminated and
 #                        valist.CopyToSelf stay on)
+#   portability-no-assembler
+#                       (z/Architecture instructions such as TR and EXRL,
+#                        which C cannot express, are used on purpose)
 
 WarningsAsErrors: '*'
 HeaderFilterRegex: '^.*/src/.*\.h$'

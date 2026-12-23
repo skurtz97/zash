@@ -9,15 +9,15 @@ there is no output to check.
 
 ## Running
 
-On Linux, `make bench`: the body benchmarks, then the start-up table.
+On Linux, `lua build.lua bench`: the body benchmarks, then the start-up table.
 
 On z/OS (ASCII build), from the source directory:
 
 ```sh
-make build/zos-tools/cpu build/zos-tools/now
+lua build.lua build/zos-tools/cpu build/zos-tools/now
 export PATH=/bin:/usr/bin:$PATH TMPDIR=$HOME/tmp _BPXK_AUTOCVT=ON
-sh bench/run.sh ./zash /bin/sh bash zsh oksh
-sh bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
+./zash bench/run.sh ./zash /bin/sh bash zsh oksh
+./zash bench/startup.sh "$(pwd)/zash" /bin/sh bash zsh
 ```
 
 Git tags the scripts it checks out ISO8859-1 on z/OS. One copied there
@@ -313,10 +313,10 @@ the full tables are in
 | --- | --- | --- |
 | defaults | 4.4 ms | 29.4 ms |
 | `HEAPPOOLS64(OFF)` | 4.2 ms | 29.4 ms |
-| `HEAP64(256M,256M,KEEP,16M,16M,KEEP,4M,4M,FREE),HEAPPOOLS64(OFF)` | 4.4 ms | — |
-| `STACK64(1M,1M,4M)` | — | 29.3 ms |
+| `HEAP64(256M,256M,KEEP,16M,16M,KEEP,4M,4M,FREE),HEAPPOOLS64(OFF)` | 4.4 ms | -- |
+| `STACK64(1M,1M,4M)` | -- | 29.3 ms |
 | `STACK64(1M,1M,64M)` | 4.2 ms | 29.7 ms |
-| all of the small ones together | — | 29.4 ms |
+| all of the small ones together | -- | 29.4 ms |
 
 Everything lands inside the run-to-run spread: the fork and start cost
 is not in the sizes LE is asked for.
@@ -360,8 +360,8 @@ Measure it with `bench/le-init.sh` -- z/OS only, since it builds the
 31-bit, 64-bit and HLASM programs it times:
 
 ```sh
-make bench                                    # builds build/zos-tools/spawn
-sh bench/le-init.sh
+lua build.lua bench                                    # builds build/zos-tools/spawn
+./zash bench/le-init.sh
 ```
 
 What is still open, and the measurement that had to be thrown away to
@@ -371,15 +371,7 @@ get this far, is in [docs/investigation.md](../docs/investigation.md).
 
 The wait is the load. The 64-bit runtime is not LPA-resident by default, so
 every address space loads and relocates the DLL for itself; put it in the
-dynamic LPA from the linklist library it already lives in and the cost
-goes away:
-
-```text
-SETPROG LPA,ADD,MODNAME=CELQLIB,DSNAME=CEE.SCEERUN2     # + CELQDCPP, CELQDEST,
-                                                       # CELQDMNP, CELQDSNF,
-                                                       # CELQIOTD, CELQMCHK,
-                                                       # CELQV004, IBMHV011
-```
+LPA and the cost goes away.
 
 Measured either side of that, 40 starts, milliseconds per start. The
 `fork()` row is CPU time (`fk3`, `times()`, so 0.10 is the one-tick
@@ -398,10 +390,7 @@ floor described above); every other row is wall-clock time
 So the 27× ratio of this section was a system not running the advice IBM
 gives in its own 64-bit programming guide, and the address mode keeps its
 clean record. `zsh` confirms it independently: a 64-bit program nobody
-here wrote, 31.4 ms to 2.8 ms. The change is gone at the next IPL, which
-rebuilds the dynamic LPA, so a system that wants this needs the `LPA ADD`
-in a PROGxx member or those commands in `COMMNDxx`. `README.md` has the
-permanent form and `docs/investigation.md` the full table.
+here wrote, 31.4 ms to 2.8 ms. `docs/investigation.md` has the full table.
 
 ## Start-up
 
@@ -485,7 +474,7 @@ falling-out is the IBM shell's. The groups:
 | charset, collate.ascii, test-ops | `[ a \< b ]` fails with `FSUM6807 expression syntax error` | required by POSIX since 1992 |
 | functions, func-edge | arithmetic that spans a newline is `FSUM7425 unknown operator` | whitespace, as in every other shell |
 | readcmd | no `fc`, so `$(fc ...)` is `FSUM7351 not found` | `fc` is a POSIX special builtin |
-| invoke | a script read from standard input loses its backquotes | — |
+| invoke | a script read from standard input loses its backquotes | -- |
 | builtins, control | `echo -n` prints `-n` as text | `-n` is unspecified but universal |
 | heredoc | an unterminated here-document at end of file is an error | dash ends it silently, bash warns |
 | arith, arith-edge | `9223372036854775807 + 1` is a fatal error | overflow is undefined; zash wraps |
@@ -567,7 +556,7 @@ way; the round trip is the terminal driver and the scheduler, and the
 editor's own work on a key is too small to see through that.
 
 So the built-in editor wins the start that never edits, which is the case
-`make check` and a `#!` line are; for a session spent typing, the two are
+`lua build.lua check` and a `#!` line are; for a session spent typing, the two are
 the same. Neither forks or execs per key, which is the cost that would
 have mattered. DESIGN.md records the rest of the reason: FreeBSD and
 NetBSD `sh` use libedit because it is in their base system, and z/OS has
@@ -575,7 +564,7 @@ no such thing.
 
 ## Address mode: 64-bit now
 
-zash is built 64-bit (AMODE 64) XPLINK, which is what the z/OS Makefile
+zash is built 64-bit (AMODE 64) XPLINK, which is what build.lua
 targets do. It was 31-bit for a while, because at that time the 64-bit
 start and `fork()` costs above were paid by every process; they were the
 start-up load of the 64-bit runtime, and [the LPA change](#is-it-the-address-mode-or-the-c-runtime)
@@ -608,9 +597,9 @@ except `zz-fgcd`, which is 0.08 against `sh` 0.05 and was 0.84 before.
 (Measured again on 2026-12-05 with the current tree, `zz-fgcd` reads
 0.01 against 0.05, and no row is lost to `sh`: see the tables in
 [README.md](../README.md#status).)
-Nothing else moves: `report` 0.18 → 0.17, `deploy` 0.15 → 0.16, `spawn`
-0.47 → 0.49, `cmdsub` 0.04 → 0.04, `strings` 0.28 → 0.27, `printf`
-1.17 → 1.19.
+Nothing else moves: `report` 0.18 -> 0.17, `deploy` 0.15 -> 0.16, `spawn`
+0.47 -> 0.49, `cmdsub` 0.04 -> 0.04, `strings` 0.28 -> 0.27, `printf`
+1.17 -> 1.19.
 
 The `-m32` column is the earlier run, taken before the last speed-ups;
 the `-m64` column and the `sh` column are from one later run on the same
@@ -643,17 +632,11 @@ still the open question at 64-bit:
 
 What to run when a number here is surprising.
 
-### Which address mode is this program, and does every CSECT agree?
+### Which address mode is this program?
 
 ```sh
 file ./zash                                  # amode=31 or amode=64
- echo ' LISTLOAD OUTPUT=BOTH' | amblist ./zash > zash.amblist   # note the leading blank
-grep -nE 'AMODE|RMODE|ENTRY POINT' zash.amblist
 ```
-
-`make zos-amblist` does this for `./zash`. At 31-bit there is no
-assembler CSECT left to check, so the listing should show one member and
-`AMODE 31` throughout.
 
 ### What storage does the program actually use?
 
@@ -661,7 +644,7 @@ This is the input to fork cost, and the reason a big shell forks more
 slowly than a small one. On z/OS:
 
 ```sh
-make zos-storage
+lua build.lua zos-storage
 ```
 
 `storage.sh` runs each workload under `RPTOPTS(ON)` and `RPTSTG(ON)`,
@@ -684,12 +667,11 @@ zash, the compiler or the C run-time, not noise.
 | `readloop` | 84,352 | 97,184 | 1M | 0 | 320,107 | 320,020 |
 
 `HEAPCHK` is off here because it adds storage of its own;
-`make zos-leakcheck` is the run for it.
+`lua build.lua zos-leakcheck` is the run for it.
 
 ### Where is the shell spending CPU?
 
-`dbx` works on z/OS and is the target of `make zos-debug` and
-`make zos-dbx`. The costs above are not CPU: nearly all of the 28 ms is
+The costs above are not CPU: nearly all of the 28 ms is
 a wait, so a profile taken inside zash will not show them. That is why
 the probes here are separate programs rather than shell built-ins.
 

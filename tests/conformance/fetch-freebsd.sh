@@ -23,6 +23,11 @@ if [ -d "$dest/.git" ] &&
     echo "$dest is already at $FREEBSD_COMMIT"
     exit 0
 fi
+if ! command -v git >/dev/null 2>&1; then
+    [ -d "$dest/bin/sh/tests" ] && exit 0
+    echo 'no git: copy the tests across (tests/conformance/README.md)' >&2
+    exit 1
+fi
 rm -rf "$dest"
 mkdir -p "$dest" || exit 1
 cd "$dest" || exit 1

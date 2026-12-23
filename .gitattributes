@@ -1,8 +1,1 @@
-# On z/OS, check text out in ISO8859-1, tagged so, for the ASCII build, as
-# https://zopen.community/Guides/GitOnZOS documents.  The last rule that
-# matches wins: the general one first, exceptions below it.
-# ci/check-attributes.sh checks that every file can be converted.
 * text eol=lf zos-working-tree-encoding=ISO8859-1
-
-# Not representable in ISO8859-1.
-bench/README.md zos-working-tree-encoding=UTF-8

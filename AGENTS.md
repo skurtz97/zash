@@ -10,7 +10,7 @@ Fast, 64-bit ASCII POSIX.1-2024 Almquist and Korn shell written in C23 for z/OS 
 - Every change must comply with it. A standards violation is a blocking defect, not a style preference: fix it before calling the work done.
 - Review every C change against the relevant STANDARDS.md sections: C23 language level, enums and typedefs, checked arithmetic, memory safety, Doxygen comments, z/OS character-set/tagging rules, platform separation, and build-system rules.
 - The compiler flags are mandatory, including `-std=c23`, `-Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wpedantic -Werror`; never silence a warning to get a build through.
-- Run the applicable format, tidy, and lint checks before finishing (`make format`, `make tidy`, `make zos-lint`, and the focused build/tests for what you changed).
+- Run the applicable format, tidy, and lint checks before finishing (`lua build.lua format`, `lua build.lua tidy`, `lua build.lua zos-lint`, and the focused build/tests for what you changed).
 - If a shortcut conflicts with @STANDARDS.md, @STANDARDS.md wins.
 
 ## z/OS documentation
@@ -29,9 +29,9 @@ zash builds against two C libraries: glibc on Linux, and the z/OS XL C/C++ runti
 
 ## Workflow
 
-- Build & test (Linux): `make`, `make check`, `make zos-lint`, `make asan`, `make tidy`, `make format`
-- Build & test (z/OS host `cbt`): `make zos`, `make zos-check`, `make zos-heapcheck`, `make zos-leakcheck`
-- Formal & fuzz: `make prove` (ESBMC; required for a release: `STANDARDS.md` 4.4), `make fuzz` (`FUZZTIME=60`, `FUZZJOBS=N`)
-- Makefiles must stay strictly POSIX (`:=`, `?=`, `ifeq`, `$(shell ...)`, and `%.o: %.c` are forbidden).
+- Build & test (Linux): `lua build.lua`, `lua build.lua check`, `lua build.lua zos-lint`, `lua build.lua asan`, `lua build.lua tidy`, `lua build.lua format`
+- Build & test (z/OS host `cbt`): `lua build.lua`, and the targets `check`, `zos-heapcheck`, `zos-leakcheck`
+- Formal & fuzz: `lua build.lua prove` (ESBMC; required for a release: `STANDARDS.md` 4.4), `lua build.lua fuzz` (`FUZZTIME=60`, `FUZZJOBS=N`)
+- The build is `build.lua`, which needs Lua 5.4 and Ninja: `lua build.lua TARGET NAME=value`. `lua build.lua help` lists the targets; `STANDARDS.md` 7.1 has its rules.
 - Platform separation: z/OS-only code stays in `src/sys_zos.c` or behind `SYS_MVS` / `#ifdef __MVS__`; verify with `ci/check-platform.sh ./zash`.
 - Can use Zowe CLI to perform complicated actions on z/OS.

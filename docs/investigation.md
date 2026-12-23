@@ -186,41 +186,6 @@ that works on this system; the machine and the compiler are not
 involved, and that is why the bare-metal rows in Section 1 have no fresh
 numbers.
 
-The gain does not survive an IPL: the dynamic LPA is rebuilt at every
-IPL. Making it permanent is an operator step, and on this LPAR there is
-already a home for it. The installation PARMLIB member `PROGLE` holds the three
-`LPA ADD` statements that put the 31-bit runtime there:
-
-```text
-LPA ADD DSNAME(CEE.SCEERUN) MODNAME(CEEMENU0,CEEMENU2,CEEMENU3,CEEMENU4,CEEMENU5)
-LPA ADD DSNAME(CEE.SCEERUN) MODNAME(EDCZEMSG,EDCZUMSG,EDCPRLK,EDCNINSP,
-                                EDCHDMNP,DEMANGLE,IEDCMSGT,EDCRNLIB,EDCRNLST)
-LPA ADD DSNAME(CEE.SCEERUN2) MODNAME(CELHDCPP,CELHV003,SCEECPP,C128,CRTEC128)
-```
-
-so a fourth statement alongside them, activated with `SET PROG=LE` and no
-IPL, is the smallest change:
-
-```text
-LPA ADD DSNAME(CEE.SCEERUN2) MODNAME(CELQDCPP,CELQDEST,CELQDMNP,CELQDSNF,
-              CELQIOTD,CELQLIB,CELQMCHK,CELQV004)
-```
-
-Where those statements live here: `D IPLINFO` says `USED LOADC3 IN
-SYS9.IPLPARM`, and `SYS9.IPLPARM(LOADC3)` names the PARMLIB
-concatenation --- the installation PARMLIB first, then `CPAC.PARMLIB`,
-then `SYS1.IBM.PARMLIB`. Its `IEASYS01` selects the LPA
-lists with `LPA=01` (so `LPALST01`, which names `CEE.SCEELPA`) and
-`MLPA=01` (so `IEALPA01`), and picks the PROGxx members with
-`PROG=(A0,E0,L0,LE,ZW)`.
-
-For re-applying it to the running system, `rexx/celq-lpa.rexx` issues
-the one `SETPROG` through SDSF's `ISFSLASH`, and `jcl/celq-lpa.jcl`
-runs that exec in batch; from a z/OS shell the same command goes through
-`opercmd`. A `COMMNDxx` member that issues the same `SETPROG` at IPL
-would work too, but the PROGxx statement is processing that the IPL is
-already doing, so there is nothing to order correctly.
-
 `zash` itself gains nothing from the LPA change: it was already at 1.3 ms.
 It is the reason the build went back to 64-bit, where the fork-heavy rows
 lose to the run-time load rather than to anything zash does.

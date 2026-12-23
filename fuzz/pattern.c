@@ -11,38 +11,6 @@
 #include "../src/expand.h"
 #include "../src/shell.h"
 
-/* Minimal stubs for symbols referenced by glob_from() (not called here). */
-options opt;
-arena scratch;
-uintptr_t stack_base;
-size_t stack_budget;
-
-void *xmalloc(size_t n) {
-    void *p = malloc(n ? n : 1);
-    if (!p)
-        abort();
-    return p;
-}
-
-char *arena_strndup(arena *a, const char *s, size_t n) {
-    (void)a;
-    (void)s;
-    (void)n;
-    abort();
-}
-
-void sb_reserve(strbuf *sb, size_t need) {
-    (void)sb;
-    (void)need;
-    abort();
-}
-
-void sb_puts(strbuf *sb, const char *s) {
-    (void)sb;
-    (void)s;
-    abort();
-}
-
 /** @brief Fuzzer entry point. */
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size);
 

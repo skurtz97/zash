@@ -3,7 +3,7 @@
 #
 #   packaging/deb/build.sh [--source] [--no-check] [REV]
 #
-# Writes the build tree and artifacts under build/deb/ (cleaned by `make clean`).
+# Writes the build tree and artifacts under build/deb/ (cleaned by `lua build.lua clean`).
 # Installs under /usr, registers /usr/bin/zash in /etc/shells, and ships
 # default /etc/zashrc and /etc/skel/.zashrc as conffiles.
 set -eu

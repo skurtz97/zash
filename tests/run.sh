@@ -17,11 +17,8 @@
 # tests/linux/*.sh  run only on Linux (error text, /dev/full)
 # tests/zos/*.sh    run only on z/OS (spawn() and BPX environment)
 #
-# Tests named *.ascii.sh depend on ASCII code points or collation and are
-# skipped when the shell under test is an EBCDIC build.
-#
 # This runner checks behaviour only.  The sanitizer and Valgrind runs are
-# separate make targets (asan, valgrind) and exist only on Linux.
+# separate targets (asan, valgrind) and exist only on Linux.
 #
 # $TSH is the shell under test and $TESTS this directory.  A test that
 # cannot run on this system exits with status 77 and is counted as skipped
@@ -101,12 +98,6 @@ fi
 # produces on purpose.
 cmpcmd=$(command -v gcmp || echo cmp)
 diffcmd=$(command -v gdiff || echo diff)
-# "\101" is "A" only if the shell was built for ASCII.
-if [ "$("$shell" -c "printf '\\101'")" = A ]; then
-    ascii=1
-else
-    ascii=0
-fi
 
 pass=0
 fail=0
@@ -115,9 +106,6 @@ for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
     "$here"/freebsd/*.sh "$here"/netbsd/*.sh "$here"/interactive/*.sh \
     "$here"/proc/*.sh "$here"/perf/*.sh "$here/$platform"/*.sh; do
     [ -f "$t" ] || continue
-    case $t in
-    *.ascii.sh) [ "$ascii" = 1 ] || continue ;;
-    esac
     name=${t#"$here"/}
     name=${name%.sh}
     case $name in
@@ -140,13 +128,6 @@ for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
         $ZASH_TEST_WRAP "$shell" "$t" </dev/null >"$work/out" 2>&1
         echo "[status $?]" >>"$work/out"
     )
-    # An EBCDIC build's transcript is EBCDIC: convert before comparing, so
-    # the .ebcdic.exp files can be ordinary text.
-    if [ "$ZASH_EXP_SUFFIX" = ".ebcdic" ] &&
-        iconv -f IBM-1047 -t ISO8859-1 "$work/out" >"$work/conv" 2>/dev/null
-    then
-        mv "$work/conv" "$work/out"
-    fi
     # A test that cannot run here (no pseudo-terminal driver) exits 77.
     if [ "$(tail -n 1 "$work/out")" = "[status 77]" ]; then
         skip=$((skip + 1))
@@ -156,8 +137,8 @@ for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
     # Error messages name the shell and script; make them comparable.
     sed -e "s|$t|SCRIPT|g" -e "s|$shell|SHELL|g" -e "$drop" "$work/out" >"$work/got"
     exp="${t%.sh}.exp"
-    # A test whose answer depends on the shell's character set can record
-    # one per mode: tests/zos/ebcdic.ebcdic.exp, named by the caller.
+    # A test whose answer depends on the system can record one for it:
+    # NAME.zos.exp, named by the caller.
     if [ -n "$ZASH_EXP_SUFFIX" ] && [ -f "${t%.sh}$ZASH_EXP_SUFFIX.exp" ]; then
         exp="${t%.sh}$ZASH_EXP_SUFFIX.exp"
     fi

@@ -100,19 +100,19 @@ defenses are implemented and verified in the codebase:
 
 ## Verification
 
-- **Linux:** `make check`, `make asan` (ASan + UBSan + LeakSanitizer),
-  `make mvs-paths-linux-asan` (simulated-MVS build under ASan + UBSan +
-  LSan), `make zos-lint` (compiles `src/sys_zos.c` and all `src/*.c` with
+- **Linux:** `lua build.lua check`, `lua build.lua asan` (ASan + UBSan + LeakSanitizer),
+  `lua build.lua mvs-paths-linux-asan` (simulated-MVS build under ASan + UBSan +
+  LSan), `lua build.lua zos-lint` (compiles `src/sys_zos.c` and all `src/*.c` with
   `-DZASH_LINT_MVS`), `sh ci/check-platform.sh ./zash`, `clang-format`, and
   `clang-tidy`.
-- **z/OS:** Native `ibm-clang -m64` build, `make check` (including
+- **z/OS:** Native `ibm-clang -m64` build, `lua build.lua check` (including
   `tests/zos/`), and Language Environment heap checking (`RPTOPTS(ON)
-  HEAPCHK(ON)` via `make zos-heapcheck`).
+  HEAPCHK(ON)` via `lua build.lua zos-heapcheck`).
 - **Fuzzing:** 21 `libFuzzer` targets under ASan + UBSan (plus LSan in CI)
   for parsers, expansion, arithmetic, patterns, builtins, interactive
-  input, history, jobs and the MVS name decoders (`fuzz/`, `make fuzz`),
+  input, history, jobs and the MVS name decoders (`fuzz/`, `lua build.lua fuzz`),
   smoke-run in CI. Before a release, every parser of untrusted input that
   changed has been fuzzed or reviewed ([STANDARDS.md](STANDARDS.md) 4.3).
-- **Proofs:** `make prove` runs 39 proofs with ESBMC and Bitwuzla
+- **Proofs:** `lua build.lua prove` runs 39 proofs with ESBMC and Bitwuzla
   (`formal/run.sh`), proving small functions free of undefined behaviour
   for every input up to a size, before every release (4.4).

@@ -5,8 +5,8 @@
  * The first byte chooses the decoder; the rest is the buffer it gets:
  * a CSI work area, a PDS directory block, TIOT entries, a filter key,
  * the work area a fake IGGCSI00 returns, a name field, or text whose
- * character set is to be guessed.  Built and run by `make fuzz` (clang,
- * ASan, UBSan).
+ * character set is to be guessed.  Built and run by `lua build.lua fuzz`
+ * (clang, ASan, UBSan).
  */
 #include <stdio.h>
 #include <stdlib.h>

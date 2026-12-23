@@ -47,9 +47,9 @@ Required compiler warning flags:
 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wpedantic -Werror
 ```
 
-Every compile command in the Makefile carries `-Werror`, and so does every one in the `build.ninja` made from it, test helpers and tools included: a warning stops the build on both platforms.
+Every compile command in `build.lua` carries `-Werror`, test helpers and tools included: a warning stops the build on both platforms.
 
-Optimised code is compiled with `-O3`, never `-O2`. The sanitizer builds (`-O1`) and the debug and coverage builds (`-O0`) stay low so that their reports name the frames and lines of the source.
+Optimised code is compiled with `-O3`, never `-O2`. The sanitizer builds (`-O1`) and the coverage build (`-O0`) stay low so that their reports name the frames and lines of the source.
 
 Required platform and feature macros on z/OS:
 ```text
@@ -131,7 +131,7 @@ Naming must adhere to the house `.clang-tidy` rules:
 ## 3. Formatting, Linting, and Documentation
 
 ### 3.1 Clang-Format Specification
-Formatting is strictly enforced via `.clang-format` based on LLVM style, and CI runs `make format-check` (`clang-format --dry-run --Werror`):
+Formatting is strictly enforced via `.clang-format` based on LLVM style, and CI runs `lua build.lua format-check` (`clang-format --dry-run --Werror`):
 * Indentation: 4 spaces (no tabs).
 * Column limit: 80 characters.
 * Braces: Attached (`BreakBeforeBraces: Attach`).
@@ -142,7 +142,7 @@ Formatting is strictly enforced via `.clang-format` based on LLVM style, and CI 
 * Includes: `SortIncludes: false` (order of z/OS system headers is semantically significant).
 
 ### 3.2 Clang-Tidy Policy
-* `.clang-tidy` is an absolute project gate. Run `make tidy` before committing.
+* `.clang-tidy` is an absolute project gate. Run `lua build.lua tidy` before committing.
 * Clean ratchet rule: A patch or pull request must introduce zero new clang-tidy findings.
 * Suppressions: A false positive must be suppressed locally with `// NOLINT(check-name): reason` explaining why the suppression is necessary. Check-level disabling in `.clang-tidy` requires documented justification.
 
@@ -176,13 +176,13 @@ Formatting is strictly enforced via `.clang-format` based on LLVM style, and CI 
 ### 4.3 Parsers of Untrusted Input
 Code that decodes bytes the shell did not write itself is where memory-safety bugs come from: script text (lexer, parser, here-documents), expansion and arithmetic, patterns, `printf` formats, history and completion input, MVS names, and anything read back from z/OS (catalog and CSI records, PDS directories, the TIOT, `__amrc`). Every such parser has to have been fuzzed or reviewed before a release that changes it.
 
-* Fuzzed: a `libFuzzer` target under `fuzz/` reaches the changed code, and before the release it has run under ASan + UBSan for at least 10 minutes, or until its coverage stops growing, with no finding open. CI's `make fuzz` smoke run does not count; it only shows that the targets still build.
+* Fuzzed: a `libFuzzer` target under `fuzz/` reaches the changed code, and before the release it has run under ASan + UBSan for at least 10 minutes, or until its coverage stops growing, with no finding open. CI's `lua build.lua fuzz` smoke run does not count; it only shows that the targets still build.
 * Reviewed, where a target cannot reach the code (a z/OS control block, a decoder behind a system call): a written review in the pull request, done as its own pass and not by the change that wrote the code, naming what it reads, the bounds it trusts, and the test that holds each bound.
 * A new parser of untrusted input does not merge without its fuzz target, or that review.
 * The release notes say, for each such parser that changed, which of the two it had.
 
 ### 4.4 Proofs
-The proofs in `formal/` (ESBMC, `make prove`) hold for every release. They are not run for each merge: `.github/workflows/release.yml` runs them on the release's pull request (branch `release/X`) and on its tag, and a release is not published until they pass. They need an ESBMC built with the Bitwuzla solver (`-DENABLE_BITWUZLA=ON`; the release binaries have it): with Z3 alone some run out of time.
+The proofs in `formal/` (ESBMC, `lua build.lua prove`) hold for every release. They are not run for each merge: `.github/workflows/release.yml` runs them on the release's pull request (branch `release/X`) and on its tag, and a release is not published until they pass. They need an ESBMC built with the Bitwuzla solver (`-DENABLE_BITWUZLA=ON`; the release binaries have it): with Z3 alone some run out of time.
 
 * A proof counts only if it can fail. Mark what it has to get to with `REACH()`, and before merging a new one plant the bug it is there to catch and see it caught.
 * A change that breaks a proof fixes the code or, with the reason in the commit, the proof. It does not lower what is proved to make it pass.
@@ -241,7 +241,7 @@ static_assert(offsetof(os31_blk, save) == 12, "os31_blk.save");
 
 ### 6.1 Policy on Assembler Usage
 * Assembler routines are strictly restricted to leaf functions requiring capabilities not accessible from C (such as MVS system macros without callable APIs, or hardware instructions like `TRTE` / `CLST` where performance benchmarks justify them).
-* Every assembler routine must have an equivalent C reference implementation used for testing and off-platform Linux verification. Exception: `src/zos_os31.s` has no C reference -- it only switches to AMODE 31 to call OS-linkage system services (IGGCSI00, BPXWDY2), which C cannot express, so there is nothing to compare on Linux. It is tested on z/OS instead: `tests/zos/builtins.sh`, `tests/zos/dstest.sh` and `tests/zos/i-dsnarrow.sh` run it through `alloc`/`free` and the catalog, and `make zos-thunkcheck` (`tests/zos/os31.dbx`) proves its save-stack contract.
+* Every assembler routine must have an equivalent C reference implementation used for testing and off-platform Linux verification. Exception: `src/zos_os31.s` has no C reference -- it only switches to AMODE 31 to call OS-linkage system services (IGGCSI00, BPXWDY2), which C cannot express, so there is nothing to compare on Linux. It is tested on z/OS instead: `tests/zos/builtins.sh`, `tests/zos/dstest.sh` and `tests/zos/i-dsnarrow.sh` run it through `alloc`/`free` and the catalog, and `lua build.lua zos-thunkcheck` proves its save-stack contract from the assembler listing.
 * Assembler files use the `.s` suffix and are assembled with `as -mgoff`.
 
 ### 6.2 Register Equates Placement and Format
@@ -297,23 +297,18 @@ When interfacing assembler with XPLINK C modules:
 * Leaving the LE Stack: Before calling code that may use R4 for itself, such as any MVS service with OS linkage, store R4 in `CEELCA_SAVSTACK`; set the field back to zero after the call (*Language Environment Vendor Interfaces*, "Saving the stack pointer"). Without it an abend in the service ends the process with no handler and no CEEDUMP. No LE service may be called in between.
 * Entry Names: Entry points exported by HLASM are uppercase; bind them in C with that name or with `__asm__("ENTRYNAME")`.
 
-## 7. Build System (Makefiles)
+## 7. Build System
 
-### 7.1 POSIX Makefile Compliance
-Makefiles must conform strictly to standard POSIX make specifications. They must execute correctly under both z/OS native `make` and GNU `make`.
+### 7.1 build.lua
+`build.lua` is the whole build, on both systems. It needs Lua 5.4 or later and Ninja, writes `build/build.ninja` and runs Ninja on it.
 
-Prohibited non-standard constructs:
-* Do not use GNU extensions such as `:=`, `?=`, `ifeq`, `endif`, or `$(shell ...)`.
-* Do not use pattern rules (such as `%.o: %.c`).
-
-`tools/mk2ninja.c` (`make ninja`) reads the same subset and nothing more, so a construct it rejects does not belong in the Makefile.
-
-Use standard inference rules:
-
-```makefile
-.c.o:
-	$(CC) $(CFLAGS) $(CPPFLAGS) -c $< -o $@
-```
+* A target is a file or a task. Files are Ninja's: `program()` and `object()` describe them, and nothing else compiles anything that is kept. A task is a Lua function with the files it needs.
+* Everything is compiled by one rule, to `build/obj/VARIANT/PATH.o` with the flags of that variant. A new kind of build is a line in `variants` and a `program()`, not a new compile command.
+* No list of headers is kept: clang writes each object's (`-MMD`) and Ninja reads it. Where `glob()` can find the files, there is no list of sources either.
+* What differs on z/OS is behind the `zos` variable, or is a `zos_task()`.
+* A recipe is written in Lua in its task, not in a script beside it. A program people also run by themselves (`tools/dasm.sh`, `bench/run.sh`) stays one, in C or for zash.
+* An option that changes what is built is declared as kept, so that a later `install` does not rebuild without it.
+* Only standard Lua: no modules, and nothing newer than 5.4.
 
 Target naming conventions:
 * `all`: Default build.
@@ -330,16 +325,15 @@ A build writes files, and where they land decides whether `clean` can be trusted
 * Products keep their own names, and those names are a pattern. A program the user runs cannot hide in `build/`: it is `zash`, beside `zash-asan` and a hand-built `zash64`. The rule that keeps `clean` complete is that every product starts with the program name, so one `rm -f zash*` covers a variant nobody has thought of yet -- including the `zash64e23` an afternoon experiment leaves in the root.
 * What else the root collects is named `*.o` or `*.txt`: object files wherever an ad-hoc compile dropped them, and the log a suite or benchmark run was redirected into. Both are deleted by pattern, so no target ever has to add a line.
 * `clean` deletes by pattern, never by an enumerated list of targets. The list is correct the day it is written and stops being complete the first time a target is added, and the failure is silent: the tree fills with stale artifacts that a later build picks up or a `git status` has to explain, and every new variant becomes an edit plus a review.
-* Nothing under version control lives in a directory `clean` removes: a generator script goes next to what it generates (`docs/spec-pdf.sh` beside `docs/zash-spec.typ`), because `rm -rf build` has to stay safe to run at any time.
-* In-source builds are not prohibited: `make` is run from the source root and owns the build state there. This section fixes where the output goes and that `clean` removes all of it, not how the build is invoked.
-* The usual cure is an out-of-tree build -- one object directory, `clean` is one `rm -rf`, the source tree stays pristine. POSIX make cannot express it without the extensions 7.1 forbids (`VPATH`, `%.o: %.c`), the inference rule writes `$@` beside its prerequisite by definition, and a recursive `cd build && make -f ../Makefile` costs every target its relative paths. The naming discipline above gets the same guarantee -- one `rm -rf` plus one glob at the end -- while keeping the flat, portable makefile, and that is why the rule is about names.
+* Nothing under version control lives in a directory `clean` removes: a generator script goes next to what it generates (`docs/style.css`, which the `docs` target uses), because `rm -rf build` has to stay safe to run at any time.
+* Objects never land beside the sources: they go to `build/obj/`, one directory for each variant. Programs are linked into the source root, where the tests and the documentation expect them.
 
 ### 7.3 Unity Build
-The builds of the shell compile one file, `src/unity.c`, which `#include`s the platform layer and then the other sources. Only `zash-dbg` and `zash-rdbg` compile the sources separately, because the z/OS listing formatter cannot take them all at once.
+The builds of the shell compile one file, `src/unity.c`, which `#include`s the platform layer and then the other sources.
 
 * File-scope names, `static` ones included, are unique across `src/`. The compiler reports two functions or types of one name. It does not report two uninitialized objects: `static int depth;` in two files is one object, shared without a warning.
-* A function has the narrowest linkage that works (`src/linkage.h`): `static` when one file uses it; `UNITY_STATIC`, on the prototype and the definition, when other files of the shell do (`MVS_STATIC` when only z/OS defines it); no marker only when `zashcheck` or `zashfmt` uses it. `make zos-lint` checks this (`ci/check-linkage.sh`).
-* A new source file goes into `src/unity.c` and into `COMMON` or `MVSSRC` in the Makefile. `make zos-lint` fails when the lists differ.
-* Every source still compiles by itself and includes what it uses. `make zos-lint`, `make tidy` and the fuzz targets build the files separately.
+* A function has the narrowest linkage that works (`src/linkage.h`): `static` when one file uses it; `UNITY_STATIC`, on the prototype and the definition, when other files of the shell do (`MVS_STATIC` when only z/OS defines it); no marker only when `zashcheck` or `zashfmt` uses it. `lua build.lua zos-lint` checks this (`ci/check-linkage.sh`).
+* A new source file goes into `src/unity.c`, and `lua build.lua zos-lint` fails when one is missing there. `build.lua` finds it by itself.
+* Every source still compiles by itself and includes what it uses. `lua build.lua zos-lint`, `lua build.lua tidy` and the fuzz targets build the files separately.
 * A macro a `.c` file defines for its own use is `#undef`ed when it is done with, or has a name no other file uses.
 * `src/unity.c` is committed, not written by a recipe: text a z/OS shell writes is EBCDIC, and the sources are ISO8859-1.

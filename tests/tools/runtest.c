@@ -83,12 +83,26 @@ static void rm_rf(const char *path) {
     (void)rmdir(path);
 }
 
-/** @brief Read an entire file into `b`. Returns false on open/read error. */
-static bool read_file_all(const char *path, buf *b) {
+/**
+ * @brief Read an entire file into `b`. Returns false on open/read error.
+ *
+ * A test's transcript is EBCDIC on z/OS whatever its tag says by then: IBM's
+ * dd, for one, tags its standard output binary.
+ */
+static bool read_file_all(const char *path, bool transcript, buf *b) {
     b->len = 0;
     int fd = open(path, O_RDONLY);
     if (fd < 0)
         return false;
+#ifdef __MVS__
+    if (transcript) {
+        struct f_cnvrt cvt = {
+            .cvtcmd = SETCVTON, .pccsid = 819, .fccsid = 1047};
+        (void)fcntl(fd, F_CONTROL_CVT, &cvt);
+    }
+#else
+    (void)transcript;
+#endif
     char tmp[8192];
     for (;;) {
         ssize_t n = read(fd, tmp, sizeof tmp);
@@ -428,27 +442,30 @@ static void on_signal(int sig) {
     _exit(1);
 }
 
-/** @brief Probe whether `shell` is an ASCII build (`printf '\101'` == "A"). */
-static bool probe_ascii(const char *shell, int devnull, const char *work) {
-    char out_path[PATH_MAX];
-    snprintf(out_path, sizeof out_path, "%s/probe", work);
-    int fd = open(out_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd < 0)
-        return true;
-    char *argv[] = {(char *)shell, "-c", "printf '\\101'", nullptr};
-    pid_t pid = spawn_child(argv, environ, devnull, fd);
-    close(fd);
-    if (pid > 0) {
-        int st = 0;
-        while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
-            ;
+#ifdef __MVS__
+/**
+ * @brief Write standard output and error as z/OS tools expect to read them.
+ *
+ * A log that is untagged is EBCDIC by convention, and one that another
+ * program has begun may be tagged so.  Conversion of an inherited
+ * descriptor is not automatic; sys_init() in src/sys_zos.c does the same
+ * for the shell.  Program CCSID 0 is that of whichever program writes.
+ */
+static void convert_output(void) {
+    for (int fd = 1; fd <= 2; fd++) {
+        struct stat st;
+        if (isatty(fd) || fstat(fd, &st) < 0 ||
+            (!S_ISREG(st.st_mode) && !S_ISFIFO(st.st_mode)))
+            continue;
+        bool untagged = st.st_tag.ft_ccsid == 0 && !st.st_tag.ft_txtflag;
+        if (untagged || st.st_tag.ft_ccsid == 1047) {
+            struct f_cnvrt cvt = {
+                .cvtcmd = SETCVTON, .pccsid = 0, .fccsid = 1047};
+            (void)fcntl(fd, F_CONTROL_CVT, &cvt);
+        }
     }
-    buf b = {0};
-    bool ok = read_file_all(out_path, &b) && b.len == 1 && b.data[0] == 'A';
-    free(b.data);
-    (void)unlink(out_path);
-    return ok;
 }
+#endif
 
 int main(int argc, char **argv) {
     bool verbose = false;
@@ -532,6 +549,7 @@ int main(int argc, char **argv) {
 #ifdef __MVS__
     if (__ae_autoconvert_state(_CVTSTATE_QUERY) == _CVTSTATE_OFF)
         __ae_autoconvert_state(_CVTSTATE_ON);
+    convert_output();
     const bool is_zos = true;
     const char *platform = "zos";
     unsetenv("_BPX_SHAREAS");
@@ -594,7 +612,6 @@ int main(int argc, char **argv) {
     (void)fcntl(devnull, F_SETFD, FD_CLOEXEC);
 #endif
 
-    bool ascii = probe_ascii(shell, devnull, g_work);
     const char *skip_env = getenv("ZASH_TEST_SKIP");
     const char *wrap_env = getenv("ZASH_TEST_WRAP");
     const char *exp_suffix = getenv("ZASH_EXP_SUFFIX");
@@ -636,10 +653,6 @@ int main(int argc, char **argv) {
     int fail = 0;
     int skip = 0;
     for (size_t i = 0; i < nall; i++) {
-        size_t plen = strlen(all[i].path);
-        if (!ascii && plen > 9 &&
-            strcmp(all[i].path + plen - 9, ".ascii.sh") == 0)
-            continue;
         if (*pattern && !strstr(all[i].name, pattern))
             continue;
         if (in_word_list(skip_env, all[i].name))
@@ -718,13 +731,10 @@ int main(int argc, char **argv) {
              * writer then lands EBCDIC, and reading it back here converts
              * it. Left untagged, the first writer decided, and a pty test
              * whose only writer is ptydrive left it untagged, so the
-             * EBCDIC in it was compared as it was. The .ebcdic runs want
-             * the raw bytes and convert them below.
+             * EBCDIC in it was compared as it was.
              */
-            if (!exp_suffix || strcmp(exp_suffix, ".ebcdic") != 0) {
-                struct file_tag tag = {.ft_ccsid = 1047, .ft_txtflag = 1};
-                (void)fcntl(ofd, F_SETTAG, &tag);
-            }
+            struct file_tag otag = {.ft_ccsid = 1047, .ft_txtflag = 1};
+            (void)fcntl(ofd, F_SETTAG, &otag);
 #endif
 #ifndef __MVS__
             (void)fcntl(ofd, F_SETFD, FD_CLOEXEC);
@@ -793,18 +803,7 @@ int main(int argc, char **argv) {
         int code = WIFEXITED(wstatus)     ? WEXITSTATUS(wstatus)
                    : WIFSIGNALED(wstatus) ? 128 + WTERMSIG(wstatus)
                                           : 1;
-        if (exp_suffix && strcmp(exp_suffix, ".ebcdic") == 0) {
-            char icmd[PATH_MAX * 2 + 64];
-            char conv[PATH_MAX];
-            snprintf(conv, sizeof conv, "%s/conv%d", g_work, s);
-            snprintf(
-                icmd, sizeof icmd,
-                "iconv -f IBM-1047 -t ISO8859-1 \"%s\" >\"%s\" 2>/dev/null "
-                "&& mv \"%s\" \"%s\"",
-                slots[s].out_path, conv, conv, slots[s].out_path);
-            (void)system(icmd);
-        }
-        (void)read_file_all(slots[s].out_path, &raw);
+        (void)read_file_all(slots[s].out_path, true, &raw);
         char stline[32];
         int stn = snprintf(stline, sizeof stline, "[status %d]\n", code);
         buf_put(&raw, stline, (size_t)stn);
@@ -831,7 +830,7 @@ int main(int argc, char **argv) {
                      tc->path);
         }
         bool matched =
-            read_file_all(exp_path, &exp) && got.len == exp.len &&
+            read_file_all(exp_path, false, &exp) && got.len == exp.len &&
             (got.len == 0 || memcmp(got.data, exp.data, got.len) == 0);
         if (matched) {
             pass++;

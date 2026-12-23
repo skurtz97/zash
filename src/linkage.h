@@ -15,7 +15,8 @@
  *                 not be static
  *   neither       zashcheck or zashfmt calls it or stands in for it
  *
- * ci/check-linkage.sh, which `make zos-lint` runs, holds the sources to it.
+ * ci/check-linkage.sh, which `lua build.lua zos-lint` runs, holds the sources
+ * to it.
  *
  * The Linux test build with the z/OS code (ZASH_LINT_MVS) links
  * tests/tools/mvs_sim.c beside unity.c, so there it means nothing either.

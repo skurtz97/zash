@@ -1,7 +1,7 @@
 #!/bin/sh
 # What a 64-bit start costs before `main`, and which part of it is LE.
 #
-#   sh bench/le-init.sh
+#   ./zash bench/le-init.sh
 #
 # z/OS only: it needs ibm-clang for the C rows and `as`/`ld` for the
 # HLASM rows, which have no C runtime at all.  The two HLASM rows and the
@@ -16,7 +16,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 spawn=${SPAWN:-$here/../build/zos-tools/spawn}
 n=${BENCH_N:-40}
 [ "$(uname -s)" = OS/390 ] || { echo 'le-init: z/OS only'; exit 77; }
-[ -x "$spawn" ] || { echo "le-init: $spawn is not built; run make bench" >&2; exit 2; }
+[ -x "$spawn" ] || { echo "le-init: $spawn is not built; run lua build.lua bench" >&2; exit 2; }
 
 work=${TMPDIR:-$HOME/tmp}/zash-le-init.$$
 mkdir -p "$work" && cd "$work" || exit 1

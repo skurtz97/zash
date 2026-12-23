@@ -2,18 +2,18 @@
 
 zash is modelled on FreeBSD's `sh`, and this measures how close it is.
 The tests in it that found something our own had missed are copied into
-`tests/freebsd` and run in every `make check` (`tests/README.md`); the
-whole suite runs for a release.
+`tests/freebsd` and run in every `lua build.lua check` (`tests/README.md`); the
+whole suite is run by hand.
 
 FreeBSD's `bin/sh/tests` holds about 500 small scripts, each named for the
 exit status it must have (`parser/alias8.0` must exit 0), with expected
 stdout and stderr beside it where there is any.
 
 ```sh
-make conform                                # fetch once, then run
-sh tests/conformance/fetch-freebsd.sh       # fetch only
-sh tests/conformance/freebsd.sh -v ./zash   # run, with diffs of failures
-sh tests/conformance/freebsd.sh ./zash "" parser/alias   # a subset
+lua build.lua conform                                          # fetch once, then run
+sh tests/conformance/fetch-freebsd.sh                          # fetch only
+sh tests/conformance/freebsd.sh -v ./zash                      # run, with diffs of failures
+sh tests/conformance/freebsd.sh ./zash "" parser/alias         # a subset
 KNOWN=/dev/null sh tests/conformance/freebsd.sh /usr/bin/dash  # baseline
 ```
 
@@ -43,12 +43,11 @@ Every entry has been reviewed, and the reason is on its line.
 A listed test that passes is reported as XPASS and fails the run, as does
 an unlisted test that fails, so the list cannot drift.  When a fix makes a
 listed test pass, take it out of the list in the same change, and add a
-test under `tests/posix`, `tests/zash` or `tests/freebsd`: `make check`,
+test under `tests/posix`, `tests/zash` or `tests/freebsd`: `lua build.lua check`,
 which runs for every merge, is what keeps the fix.
 
-`.github/workflows/release.yml` runs it on Linux for a release: on its pull
-request and on its tag.  On z/OS, run the z/OS workflow by hand before the
-release (`gh workflow run zos.yml`): the runs a merge starts leave it out.
+No workflow runs it for a merge or a release.  The z/OS workflow includes it
+when started by hand (`gh workflow run zos.yml`).
 
 ## Results
 
@@ -64,7 +63,7 @@ At the pinned commit, tests passed of 518:
 
 ## z/OS
 
-With zopen's `git`, `TMPDIR=$HOME/tmp gmake conform` fetches the tests
+With zopen's `git`, `TMPDIR=$HOME/tmp lua build.lua conform` fetches the tests
 there as on Linux; `fetch-freebsd.sh` tags them ISO8859-1, since zopen's
 git tags a checkout UTF-8.  Without git, fetch on Linux and copy the
 tests to the same place in the z/OS tree:
@@ -75,11 +74,11 @@ tests to the same place in the z/OS tree:
 mkdir -p build/conformance/freebsd/bin/sh
 (cd build/conformance/freebsd/bin/sh && tar xof ~/fbsd-tests.tar)
 chtag -R -tc ISO8859-1 build/conformance
-TMPDIR=$HOME/tmp gmake conform
+TMPDIR=$HOME/tmp lua build.lua conform
 ```
 
 The run takes about 10 seconds there.  It also passes under both of LE's
-heap checkers (`HEAPCHK` and `HEAPZONES`, as `make zos-heapcheck` sets
+heap checkers (`HEAPCHK` and `HEAPZONES`, as `lua build.lua zos-heapcheck` sets
 them).
 
 `builtins/cd1` is listed for z/OS because the usual test user there
