@@ -632,17 +632,11 @@ still the open question at 64-bit:
 
 What to run when a number here is surprising.
 
-### Which address mode is this program, and does every CSECT agree?
+### Which address mode is this program?
 
 ```sh
 file ./zash                                  # amode=31 or amode=64
- echo ' LISTLOAD OUTPUT=BOTH' | amblist ./zash > zash.amblist   # note the leading blank
-grep -nE 'AMODE|RMODE|ENTRY POINT' zash.amblist
 ```
-
-`make zos-amblist` does this for `./zash`. At 31-bit there is no
-assembler CSECT left to check, so the listing should show one member and
-`AMODE 31` throughout.
 
 ### What storage does the program actually use?
 

@@ -1,7 +1,6 @@
 /zash*
 /zashcheck*
 *.o
-*.amblist
 compile_commands.json
 tests/out/
 cov/

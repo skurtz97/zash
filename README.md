@@ -151,8 +151,6 @@ lua build.lua check          # z/OS: functional tests only, no sanitizers
 lua build.lua zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 lua build.lua zos-storage    # z/OS: heap and stack use, from LE's storage report
 lua build.lua zos-dasm       # z/OS: ASMDASM disassembly of ./zash into build/dasm/
-lua build.lua listing        # z/OS: zash.lst, the release build's assembly as HLASM
-lua build.lua zos-amblist    # z/OS: CSECT map of the program object
 ```
 
 The build is one program, `build.lua`, and needs Lua 5.4 or later and
@@ -249,10 +247,7 @@ The project is tested at several levels:
   `check` also puts a bundled `sleep` first in `PATH`, because
   `/bin/sleep` rejects a fractional interval and four tests of job ordering
   need one.
-- The debugger is `lldb` on Linux (`make debug`, `make attach`). On z/OS,
-  `zos-dasm` disassembles the shell as it ships, `listing`
-  puts the C lines beside the compiler's assembly, and `zos-amblist`
-  maps the CSECTs of the program object. The tests use nothing
+- On z/OS, `zos-dasm` disassembles the shell as it ships. The tests use nothing
   beyond POSIX utilities (`awk`, `sed`, `tr`, `wc`, `sort`, `cat`,
   `grep`, `sleep`).
 

@@ -133,8 +133,6 @@ option("BINDIR", nil, "PREFIX/bin")
 option("MANDIR", nil, "PREFIX/share/man")
 option("SYSCONFDIR", nil, "PREFIX/etc")
 option("DESTDIR", "", "staging directory for install")
-option("ARGS", "", "debug: arguments for the shell")
-option("PID", "", "attach: the process")
 option("FUZZTIME", "60", "fuzz: seconds for each target")
 option("FUZZJOBS", "1", "fuzz: targets run at once")
 option("PROOFJOBS", "4", "prove: proofs run at once")
@@ -194,7 +192,6 @@ local variants = {
     release = released(),
     ["release-check"] = released("-DZASH_CHECK"),
     canary = released("-fstack-protector-all"),
-    debug = { flags = strict .. " -O0 -g3 -fno-omit-frame-pointer" },
     asan = { flags = asan },
     ["asan-check"] = { flags = asan .. " -DZASH_CHECK" },
     mvslint = { flags = asan .. " -DZASH_LINT_MVS" },
@@ -284,13 +281,11 @@ end
 program("zash", "release", unity, stub)
 program("zashcheck", "release-check", check_sources, stub)
 program("zashfmt", "release", fmt_sources, stub)
-program("zash-debug", "debug", unity, stub)
 program("zash-asan", "asan", unity)
 program("zashcheck-asan", "asan-check", check_sources)
 program("zashfmt-asan", "asan", fmt_sources)
 program("zash-mvslint", "mvslint", { "src/unity.c", "tests/tools/mvs_sim.c" })
 program("zash-spc", "canary", unity, stub)
-program("build/asmlist", "tool", { "tools/asmlist.c" })
 
 -- ---- the test helpers ------------------------------------------------------
 
@@ -535,32 +530,10 @@ end)
 task("tidy", "clang-tidy the sources that changed", tidy_ok)
 task("compdb", database .. ", for clangd", {}, configure)
 
-task("debug", "./zash-debug under lldb", { "zash-debug" }, function()
-    run("lldb -- ./zash-debug " .. opt.ARGS)
-end)
-task("attach", "lldb on a running shell (PID=n)", {}, function()
-    if opt.PID == "" then die("attach needs PID=n") end
-    run("lldb -p " .. opt.PID)
-end)
-
--- ---- z/OS: what the compiler and the binder made ---------------------------
+-- ---- z/OS: the machine code ------------------------------------------------
 
 zos_task("zos-dasm", "ASMDASM disassembly of ./zash, build/dasm/", { "zash" },
     function() run("./zash tools/dasm.sh ./zash build/dasm") end)
-
-zos_task("listing", "the compiler's assembly as HLASM, zash.lst",
-    { "zash", "build/asmlist" }, function()
-        run(words("mkdir -p build/listing &&", cc, release,
-            "-S -g1 -fverbose-asm -o build/listing/unity.s src/unity.c"))
-        run("_BPXK_AUTOCVT=ON ./build/asmlist zash.lst build/listing/unity.s " ..
-            "zash src/zos_os31.s " .. q(words(cc, std, "-O3")))
-    end)
-
-zos_task("zos-amblist", "map of the program object, into build/", { "zash" },
-    function()
-        run("echo ' LISTLOAD OUTPUT=BOTH' | amblist ./zash >build/zash.amblist")
-        run("echo ' LISTOBJ' | amblist " .. stub[1] .. " >build/zos_os31.amblist")
-    end)
 
 -- STANDARDS.md 6.4: the stub ends the 31-bit save chain and sets
 -- CEELCA_SAVSTACK before the call, and clears it after.
@@ -723,7 +696,7 @@ end)
 -- By pattern, so that a new target needs no line here (STANDARDS.md 7.2).
 task("clean", "remove everything the build and the tests write", {}, function()
     run("rm -rf build cov tests/out fuzz/corpus")
-    run("rm -f *.o src/*.o *.txt *.amblist zash* fuzz-*")
+    run("rm -f *.o src/*.o *.txt zash* fuzz-*")
 end)
 
 task("help", "this list", {}, function()
@@ -731,7 +704,7 @@ task("help", "this list", {}, function()
     for _, name in ipairs(task_order) do
         print(("  %-21s %s"):format(name, tasks[name].help))
     end
-    print("  FILE                  any file Ninja makes: zash-debug, fuzz-arith\n" ..
+    print("  FILE                  any file Ninja makes: zash-asan, fuzz-arith\n" ..
         "\noptions (*: kept for later runs until `clean`):")
     for _, o in ipairs(options) do
         print(("  %-13s%s %s%s"):format(o.name, o.kept and "*" or " ", o.help,

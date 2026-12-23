@@ -49,7 +49,7 @@ Required compiler warning flags:
 
 Every compile command in `build.lua` carries `-Werror`, test helpers and tools included: a warning stops the build on both platforms.
 
-Optimised code is compiled with `-O3`, never `-O2`. The sanitizer builds (`-O1`) and the debug and coverage builds (`-O0`) stay low so that their reports name the frames and lines of the source.
+Optimised code is compiled with `-O3`, never `-O2`. The sanitizer builds (`-O1`) and the coverage build (`-O0`) stay low so that their reports name the frames and lines of the source.
 
 Required platform and feature macros on z/OS:
 ```text
