@@ -185,10 +185,14 @@ static void arena_drop_chunk(arena *a, arena_chunk *c) {
 
 /**
  * @brief Start a new chunk with room for at least `need` bytes.
+ *
+ * Not inline: arena_alloc() is called for nearly every command and seldom
+ * gets here, and the malloc() call would cost each caller its registers.
+ *
  * @param a    The arena.
  * @param need Bytes the caller is about to allocate.
  */
-static void arena_add_chunk(arena *a, size_t need) {
+static NOINLINE void arena_add_chunk(arena *a, size_t need) {
     size_t size = ARENA_CHUNK - sizeof(arena_chunk);
     arena_chunk *c;
     if (need > SIZE_MAX / 2) /* sizeof *c + size must not wrap */
