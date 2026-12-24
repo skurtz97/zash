@@ -70,7 +70,7 @@
  *
  * The shell leaves through _exit() and execve(), which skip the atexit
  * handler that normally saves coverage data, so a coverage build
- * (`sh build.sh coverage`) saves it explicitly at those points.
+ * (`./build.sh coverage`) saves it explicitly at those points.
  */
 #ifdef ZASH_COVERAGE
 #include <unistd.h> /* declare the real _exit() before it is wrapped */

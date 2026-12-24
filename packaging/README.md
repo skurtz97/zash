@@ -10,7 +10,7 @@ Files live under [packaging/rpm/](rpm/):
 
 - `zash.spec` -- single RPM spec supporting both Linux and z/OS (`%ifos os390`).
 - `build.sh` -- builds a clean source tarball from git and runs `rpmbuild`
-  into `build/rpm/` (removed by `sh build.sh clean`).
+  into `build/rpm/` (removed by `./build.sh clean`).
 
 ### Install layout
 
@@ -23,19 +23,19 @@ On Linux, the package registers `/usr/bin/zash` in `/etc/shells` on install
 and removes it on full uninstall, and installs default startup files at
 `/etc/zashrc`, `/etc/skel/.zashrc`, and `/etc/skel/.profile` (used when
 `ENV` is unset; `ENV=''` disables `zashrc` files). Neither the RPM nor the
-`.deb` nor zopen nor `sh build.sh install` replaces `/etc/profile`. On z/OS,
-zopen, the relocatable RPM (`Prefix: /opt/pkg`), and `sh build.sh install`
+`.deb` nor zopen nor `./build.sh install` replaces `/etc/profile`. On z/OS,
+zopen, the relocatable RPM (`Prefix: /opt/pkg`), and `./build.sh install`
 install all three startup files under `$PREFIX/etc/` (`zashrc`,
 `skel/.zashrc`, `skel/.profile`, tagged ISO8859-1); `zash` falls back to
 `$PREFIX/etc/zashrc` when `/etc/zashrc` does not exist, and the RPM preserves
-the USS file tags applied by `sh build.sh install`.
+the USS file tags applied by `./build.sh install`.
 
 ### Building locally
 
 With `rpmbuild` installed (e.g. `sudo dnf install rpm-build clang ninja-build` on Fedora):
 
 ```sh
-sh build.sh rpm                    # source + binary RPM under build/rpm/
+./build.sh rpm                    # source + binary RPM under build/rpm/
 sh packaging/rpm/build.sh --srpm       # source RPM only
 sh packaging/rpm/build.sh --no-check   # skip %check
 ```
@@ -43,14 +43,14 @@ sh packaging/rpm/build.sh --no-check   # skip %check
 To build only the source tarball (`build/zash-<version>.tar.gz`):
 
 ```sh
-sh build.sh dist
+./build.sh dist
 ```
 
 ### Building in a clean Fedora container (without installing host `rpm-build`)
 
 ```sh
 podman run --rm -v "$PWD:/src:Z" -w /src registry.fedoraproject.org/fedora:latest \
-    sh -c 'dnf install -y rpm-build rpmlint clang ninja-build git-core && sh build.sh rpm'
+    sh -c 'dnf install -y rpm-build rpmlint clang ninja-build git-core && ./build.sh rpm'
 ```
 
 Artifacts land in `build/rpm/RPMS/` and `build/rpm/SRPMS/`.
@@ -68,12 +68,12 @@ sudo rpm -Uvh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
 Files live under [packaging/deb/](deb/) using a standard `debian/` source
 package layout (`3.0 (quilt)`), sharing [zashrc](zashrc),
 [skel.zashrc](skel.zashrc), and [skel.profile](skel.profile) with the RPM
-package and `sh build.sh install`:
+package and `./build.sh install`:
 
 - `debian/` -- `control`, `rules`, `changelog`, `copyright`, `postinst`,
   `postrm`, `docs`, and `source/format`.
 - `build.sh` -- creates `build/deb/zash_<version>.orig.tar.gz` from git and
-  runs `dpkg-buildpackage` into `build/deb/` (removed by `sh build.sh clean`).
+  runs `dpkg-buildpackage` into `build/deb/` (removed by `./build.sh clean`).
 
 The package installs `/usr/bin/zash{,check,fmt}`, manual pages under
 `/usr/share/man/man1/`, default startup files at `/etc/zashrc` and
@@ -88,7 +88,7 @@ With `dpkg-buildpackage` and `debhelper` installed (e.g.
 `sudo apt install debhelper dpkg-dev fakeroot clang ninja-build`):
 
 ```sh
-sh build.sh deb                               # source + binary .deb under build/deb/
+./build.sh deb                               # source + binary .deb under build/deb/
 sh packaging/deb/build.sh --source     # source package only
 sh packaging/deb/build.sh --no-check   # skip test suite
 ```
@@ -97,7 +97,7 @@ sh packaging/deb/build.sh --no-check   # skip test suite
 
 ```sh
 podman run --rm -v "$PWD:/src:Z" -w /src docker.io/library/debian:trixie \
-    sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev fakeroot lintian clang ninja-build git && sh build.sh deb'
+    sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev fakeroot lintian clang ninja-build git && ./build.sh deb'
 ```
 
 Artifacts land in `build/deb/`. Install locally with:

@@ -7,7 +7,7 @@
  * too, without link-time optimisation.  In return a file-scope name, static
  * or not, has to be unique across src/ (STANDARDS.md, 7.3).
  *
- * Each file still compiles on its own, and `sh build.sh zos-lint`, `sh
+ * Each file still compiles on its own, and `./build.sh zos-lint`, `sh
  * build.sh tidy` and the fuzz targets build them that way.  A new source file
  * is added here; build.sh finds it by itself, and zos-lint checks that it is
  * here.

@@ -1,11 +1,11 @@
 # Tests
 
 ```sh
-sh build.sh check                 # functional tests against ./zash, on Linux and z/OS
-sh build.sh asan                  # Linux: the same tests against an ASan + UBSan build
-sh build.sh mvs-paths-linux-asan  # Linux: simulated-MVS build (tests/tools/mvs_sim.c) under ASan + UBSan
-sh build.sh valgrind              # Linux: the same tests under Valgrind
-sh build.sh zos-heapcheck         # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
+./build.sh check                 # functional tests against ./zash, on Linux and z/OS
+./build.sh asan                  # Linux: the same tests against an ASan + UBSan build
+./build.sh mvs-paths-linux-asan  # Linux: simulated-MVS build (tests/tools/mvs_sim.c) under ASan + UBSan
+./build.sh valgrind              # Linux: the same tests under Valgrind
+./build.sh zos-heapcheck         # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 
 ./build/helpers/runtest -v ./zash pipes   # one group or name pattern, verbose
 ```
@@ -106,4 +106,4 @@ a `.zos.exp`. Write a test's checks with shell builtins, not `grep` or
 `sed`: under `runtest` on z/OS those read an ASCII file as EBCDIC. Tests
 that only make sense against the Linux MVS simulator (`linux/mvs-*` and
 `linux/i-dscomplete`) skip on plain Linux `./zash` and run under
-`sh build.sh mvs-paths-linux-asan`.
+`./build.sh mvs-paths-linux-asan`.

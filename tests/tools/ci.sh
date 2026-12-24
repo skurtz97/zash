@@ -103,11 +103,11 @@ run_sha() {
 
     ok=1
     if [ "$PLATFORM" = zos ]; then
-        if ! sh build.sh check; then
+        if ! ./build.sh check; then
             ok=0
         fi
     else
-        if ! ZASH_TEST_SKIP='perf/startup' sh build.sh all zos-lint check asan; then
+        if ! ZASH_TEST_SKIP='perf/startup' ./build.sh all zos-lint check asan; then
             ok=0
         fi
     fi

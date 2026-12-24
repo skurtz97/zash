@@ -1,4 +1,4 @@
-# Doxygen configuration for zash.  Run with `sh build.sh doc`; output goes to docs/.
+# Doxygen configuration for zash.  Run with `./build.sh doc`; output goes to docs/.
 PROJECT_NAME           = zash
 PROJECT_BRIEF          = "A small, fast POSIX shell for z/OS UNIX"
 OUTPUT_DIRECTORY       = build/docs
@@ -15,7 +15,7 @@ SOURCE_BROWSER         = YES
 REFERENCED_BY_RELATION = YES
 GENERATE_HTML          = YES
 GENERATE_LATEX         = YES
-# Nonstop mode: `sh build.sh doc` must not sit waiting for an answer on a missing file.
+# Nonstop mode: `./build.sh doc` must not sit waiting for an answer on a missing file.
 LATEX_BATCHMODE        = YES
 QUIET                  = YES
 GENERATE_TREEVIEW      = YES

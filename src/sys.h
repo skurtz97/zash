@@ -89,8 +89,8 @@ UNITY_STATIC const char *sys_strsignal(int sig);
  * then leaves it out.  The functions marked z/OS below are not linked into
  * the Linux shell, so a call without the guard fails to link there.
  *
- * ZASH_LINT_MVS switches the z/OS code on for Linux test builds (`sh build.sh
- * zos-lint`, `sh build.sh mvs-paths-linux-asan`).
+ * ZASH_LINT_MVS switches the z/OS code on for Linux test builds (`./build.sh
+ * zos-lint`, `./build.sh mvs-paths-linux-asan`).
  */
 #if defined(__MVS__) || defined(ZASH_LINT_MVS)
 #define SYS_MVS 1

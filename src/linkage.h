@@ -15,7 +15,7 @@
  *                 not be static
  *   neither       zashcheck or zashfmt calls it or stands in for it
  *
- * ci/check-linkage.sh, which `sh build.sh zos-lint` runs, holds the sources
+ * ci/check-linkage.sh, which `./build.sh zos-lint` runs, holds the sources
  * to it.
  *
  * The Linux test build with the z/OS code (ZASH_LINT_MVS) links

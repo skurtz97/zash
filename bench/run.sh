@@ -12,7 +12,7 @@
 #
 # CPU time is what a z/OS shop pays for, so that is what is reported, in
 # seconds to the millisecond.  It comes from build/helpers/cpu (built by
-# `sh build.sh bench`; BENCH_CLOCK names another), which reads getrusage(): a
+# `./build.sh bench`; BENCH_CLOCK names another), which reads getrusage(): a
 # shell's `times` builtin counts in 1/100 s, and most rows cost less than
 # a tenth of a second on z/OS, so its figures were a few ticks each.
 #
@@ -39,7 +39,7 @@ fi
 here=$(cd "$(dirname "$0")" && pwd)
 cpu=${BENCH_CLOCK:-$here/../build/helpers/cpu}
 rounds=${BENCH_R:-3}
-[ -x "$cpu" ] || { echo "run.sh: $cpu is not built; run sh build.sh bench" >&2; exit 2; }
+[ -x "$cpu" ] || { echo "run.sh: $cpu is not built; run ./build.sh bench" >&2; exit 2; }
 [ $# -gt 0 ] || { echo "usage: run.sh shell[=label] [shell ...]" >&2; exit 2; }
 shells=
 labels=

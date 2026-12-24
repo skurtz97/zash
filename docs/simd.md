@@ -60,7 +60,7 @@ All callers include `src/vector.h` (directly or via `src/shell.h`) and call the 
 
 ### Verification and Testing
 
-- `tests/tools/simd-test.c` (run automatically by `tests/zash/vector.sh` in `sh build.sh check` and `sh build.sh asan`) exhaustively tests every `simd_*` helper across alignments `0..15`, lengths `0..96`, match positions `0..len-1`, NUL-needle edge cases, and 4 KB `mprotect(PROT_NONE)` guard-page boundaries.
+- `tests/tools/simd-test.c` (run automatically by `tests/zash/vector.sh` in `./build.sh check` and `./build.sh asan`) exhaustively tests every `simd_*` helper across alignments `0..15`, lengths `0..96`, match positions `0..len-1`, NUL-needle edge cases, and 4 KB `mprotect(PROT_NONE)` guard-page boundaries.
 - On z/OS (`ZASH_HAS_ZVEC`), `simd-test` additionally verifies `simd_read_decimal` and `simd_write_decimal` against `snprintf("%jd")` for `-20000..20000`, powers of 10 up to $10^{15}$, every non-digit byte `1..255` at every position, leading zeros, and 4 KB page boundaries.
 - ESBMC proofs in `formal/` compile with the scalar fallback (`vector.h` does not enable `__VEC__` or `__SSE4_2__` under ESBMC), keeping formal verification clean and architecture-independent.
 
@@ -87,7 +87,7 @@ post-z15 (z16/z17-only) instructions are emitted.
   - `CLC`: `83` -> `14` (`-83.1%`); `EXRL`: `325` -> `226` (`-30.5%`)
   - `VST` spills to `R4`: `200` -> `156` (`-22.0%`)
 - **Automated disassembly regression check:** `tools/dasm-check.sh` (run under
-  `zash` via `sh build.sh zos-dasmcheck`) skips `DC`-bracketed data false
+  `zash` via `./build.sh zos-dasmcheck`) skips `DC`-bracketed data false
   positives and enforces `SRST=0`, `CLST=0`, and `post_z15=0`. Latest `v0.8.6`
   output: `dasm-check: vec=2404 srst=0 clst=0 post_z15=0`.
 
@@ -109,7 +109,7 @@ post-z15 (z16/z17-only) instructions are emitted.
   and `worth_globbing()`.
 - **Done:** ASCII case conversion (`simd_ascii_upper` / `simd_ascii_lower`) and
   short-string equality (`simd_memeq` with outlined `>16`-byte fallback).
-- **Done:** Automated disassembly regression check (`sh build.sh zos-dasmcheck`).
+- **Done:** Automated disassembly regression check (`./build.sh zos-dasmcheck`).
 
 ### Remaining Opportunities
 

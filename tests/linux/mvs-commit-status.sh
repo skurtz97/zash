@@ -7,7 +7,7 @@
 # The Linux stand-in (ZASH_TEST_MVSDIR) maps a data set to a file; a
 # read-only file refuses the write as RACF READ access does on z/OS,
 # where tests/zos/racf-datasets.sh checks the real thing.
-[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: sh build.sh mvs-paths-linux-asan
+[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: ./build.sh mvs-paths-linux-asan
 [ "$(id -u)" = 0 ] && exit 77 # root writes to a read-only file
 mkdir mvs
 echo original >mvs/SKURTZ.RO

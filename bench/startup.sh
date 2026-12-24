@@ -17,13 +17,13 @@
 # read.  BENCH_R rounds of that are run and the fastest is reported
 # (default 5), because on a shared machine the noise only ever adds
 # time: a minimum is what one start costs when nothing else is running.
-# The clock is tests/tools/now.c, built by `sh build.sh bench` as
+# The clock is tests/tools/now.c, built by `./build.sh bench` as
 # build/helpers/now; point BENCH_NOW at another one if need be.
 here=$(cd "$(dirname "$0")" && pwd)
 now=${BENCH_NOW:-$here/../build/helpers/now}
 n=${BENCH_N:-100}
 r=${BENCH_R:-5}
-[ -x "$now" ] || { echo "startup: $now is not built; run sh build.sh bench" >&2; exit 2; }
+[ -x "$now" ] || { echo "startup: $now is not built; run ./build.sh bench" >&2; exit 2; }
 
 shells=
 labels=

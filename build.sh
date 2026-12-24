@@ -1,7 +1,7 @@
 #!/bin/sh
-# The build of zash: sh build.sh [NAME=value ...] [TARGET ...]
+# The build of zash: ./build.sh [-h | --help] [-u | --usage] [NAME=value ...] [TARGET ...]
 #
-# `sh build.sh` alone builds everything a user runs; `sh build.sh help` lists
+# `./build.sh` alone builds everything a user runs; `./build.sh --help` lists
 # the targets and options.  Requires a POSIX shell (runs under dash, zash, and
 # IBM's /bin/sh ksh88 on z/OS) and Ninja.  A target is a file or a task:
 #
@@ -139,6 +139,81 @@ OPT_CLANG_FORMAT='clang-format'
 OPT_CLANG_TIDY='clang-tidy'
 OPT_CHROME=''
 
+print_usage() {
+    cat <<'EOF'
+usage: ./build.sh [-h | --help] [-u | --usage] [NAME=value ...] [TARGET ...]
+Run './build.sh --help' for the full list of targets and options.
+EOF
+}
+
+print_help() {
+    cat <<EOF
+usage: ./build.sh [-h | --help] [-u | --usage] [NAME=value ...] [TARGET ...]
+
+flags:
+  -h, --help            show this help and exit
+  -u, --usage           show brief usage and exit
+
+targets:
+  all                   zash, zashcheck and zashfmt; the default
+  check                 the test suite
+  conform               FreeBSD's sh regression suite
+  bench                 compare with other shells
+  asan                  the suite under ASan, UBSan and LSan
+  mvs-paths-linux-asan  the same, z/OS code over a simulated MVS
+  valgrind              the suite under Valgrind
+  coverage              line coverage, into cov/ (llvm-cov)
+  zos-lint              compile the z/OS code on Linux, check linkage
+  fuzz                  run each fuzzer FUZZTIME seconds
+  prove                 the ESBMC proofs
+  format                clang-format the sources
+  format-check          check their format
+  tidy                  clang-tidy the sources that changed
+  compdb                build/compile_commands.json, for clangd
+  zos-dasm              z/OS: ASMDASM disassembly of ./zash, build/dasm/
+  zos-dasmcheck         z/OS: check build/dasm/zash.s for SIMD regressions
+  zos-thunkcheck        z/OS: prove the stub's save chain from its listing
+  zos-heapcheck         z/OS: the suite under HEAPCHK, then HEAPZONES
+  zos-stackcheck        z/OS: the suite with stack canaries and HEAPCHK
+  zos-leakcheck         z/OS: the suite, leak reports in build/leaks
+  zos-storage           z/OS: heap and stack use
+  doc                   the source reference (Doxygen)
+  docs                  that, README and DESIGN (pandoc, and Chrome for PDF)
+  man                   check that the manual pages render
+  install               install below DESTDIR and PREFIX
+  dist                  source tarball of HEAD, in build/
+  rpm                   RPM packages of HEAD, in build/rpm/
+  deb                   Debian packages of HEAD, in build/deb/
+  clean                 remove everything the build and the tests write
+  usage                 brief usage line
+  help                  this list
+  FILE                  any file Ninja makes: zash-asan, fuzz-arith
+
+options (*: kept for later runs until \`clean\`):
+  CC           * the compiler [$def_CC]
+  TARGET       * flags for the machine, compiling and linking${def_TARGET:+ [$def_TARGET]}
+  CPPFLAGS     * feature macros [$def_CPPFLAGS]
+  CFLAGS       * release build only [$def_CFLAGS]
+  LDFLAGS      * release build only
+  LDLIBS       * release build only
+  JOBS           commands Ninja runs at once
+  V              1: show whole commands
+  NINJA          samu also works [ninja]
+  PREFIX         install below this [/usr/local]
+  BINDIR         PREFIX/bin
+  MANDIR         PREFIX/share/man
+  SYSCONFDIR     PREFIX/etc
+  DESTDIR        staging directory for install
+  FUZZTIME       fuzz: seconds for each target [60]
+  FUZZJOBS       fuzz: targets run at once [1]
+  PROOFJOBS      prove: proofs run at once [4]
+  ESBMC          prove: the prover [esbmc]
+  CLANG_FORMAT   format, format-check [clang-format]
+  CLANG_TIDY     tidy [clang-tidy]
+  CHROME         docs: the browser that prints the PDFs
+EOF
+}
+
 # Restore kept options from build/options.
 if [ -f build/options ]; then
     while IFS= read -r _line || [ -n "$_line" ]; do
@@ -162,8 +237,19 @@ fi
 
 goals=''
 easy=1
-for _arg in "$@"; do
+for _arg; do
     case $_arg in
+    -h | --help | -\?)
+        print_help
+        exit 0
+        ;;
+    -u | --usage)
+        print_usage
+        exit 0
+        ;;
+    -*)
+        die "unknown option $_arg; './build.sh --help' lists them"
+        ;;
     *=*)
         _k=${_arg%%=*}
         _v=${_arg#*=}
@@ -189,7 +275,7 @@ for _arg in "$@"; do
         CLANG_FORMAT) OPT_CLANG_FORMAT=$_v ;;
         CLANG_TIDY) OPT_CLANG_TIDY=$_v ;;
         CHROME) OPT_CHROME=$_v ;;
-        *) die "no option $_k; 'sh build.sh help' lists them" ;;
+        *) die "no option $_k; './build.sh --help' lists them" ;;
         esac
         ;;
     *)
@@ -513,7 +599,7 @@ configure() {
     {
         printf '# The options of this build.  Those set, here or on the command line, stay\n'
         # shellcheck disable=SC2016
-        printf '# until `sh build.sh clean`; a # marks a default.\n'
+        printf '# until `./build.sh clean`; a # marks a default.\n'
         print_opt_line CC "$OPT_CC" "$def_CC" "$REM_CC"
         print_opt_line TARGET "$OPT_TARGET" "$def_TARGET" "$REM_TARGET"
         print_opt_line CPPFLAGS "$OPT_CPPFLAGS" "$def_CPPFLAGS" "$REM_CPPFLAGS"
@@ -654,7 +740,7 @@ task_needs() {
     zos-stackcheck)
         if [ "$zos" = 1 ]; then printf '%s' "zash-spc $suite_tools"; fi ;;
     install) printf '%s' "$programs" ;;
-    coverage | prove | format | format-check | compdb | doc | docs | man | dist | rpm | deb | clean | help)
+    coverage | prove | format | format-check | compdb | doc | docs | man | dist | rpm | deb | clean | usage | help)
         printf '%s' '' ;;
     *) return 1 ;;
     esac
@@ -698,69 +784,6 @@ do_page() {
     _dp_pdf=$(q "$top/$_dp_base.pdf")
     _dp_url=$(q "file://$top/$_dp_base.html")
     run "$_dp_brq --headless --disable-gpu --no-sandbox --no-pdf-header-footer --user-data-dir=build/docs/.chrome --print-to-pdf=$_dp_pdf $_dp_url >/dev/null 2>&1"
-}
-
-print_help() {
-    cat <<EOF
-usage: sh build.sh [NAME=value ...] [TARGET ...]
-
-targets:
-  all                   zash, zashcheck and zashfmt; the default
-  check                 the test suite
-  conform               FreeBSD's sh regression suite
-  bench                 compare with other shells
-  asan                  the suite under ASan, UBSan and LSan
-  mvs-paths-linux-asan  the same, z/OS code over a simulated MVS
-  valgrind              the suite under Valgrind
-  coverage              line coverage, into cov/ (llvm-cov)
-  zos-lint              compile the z/OS code on Linux, check linkage
-  fuzz                  run each fuzzer FUZZTIME seconds
-  prove                 the ESBMC proofs
-  format                clang-format the sources
-  format-check          check their format
-  tidy                  clang-tidy the sources that changed
-  compdb                build/compile_commands.json, for clangd
-  zos-dasm              z/OS: ASMDASM disassembly of ./zash, build/dasm/
-  zos-dasmcheck         z/OS: check build/dasm/zash.s for SIMD regressions
-  zos-thunkcheck        z/OS: prove the stub's save chain from its listing
-  zos-heapcheck         z/OS: the suite under HEAPCHK, then HEAPZONES
-  zos-stackcheck        z/OS: the suite with stack canaries and HEAPCHK
-  zos-leakcheck         z/OS: the suite, leak reports in build/leaks
-  zos-storage           z/OS: heap and stack use
-  doc                   the source reference (Doxygen)
-  docs                  that, README and DESIGN (pandoc, and Chrome for PDF)
-  man                   check that the manual pages render
-  install               install below DESTDIR and PREFIX
-  dist                  source tarball of HEAD, in build/
-  rpm                   RPM packages of HEAD, in build/rpm/
-  deb                   Debian packages of HEAD, in build/deb/
-  clean                 remove everything the build and the tests write
-  help                  this list
-  FILE                  any file Ninja makes: zash-asan, fuzz-arith
-
-options (*: kept for later runs until \`clean\`):
-  CC           * the compiler [$def_CC]
-  TARGET       * flags for the machine, compiling and linking${def_TARGET:+ [$def_TARGET]}
-  CPPFLAGS     * feature macros [$def_CPPFLAGS]
-  CFLAGS       * release build only [$def_CFLAGS]
-  LDFLAGS      * release build only
-  LDLIBS       * release build only
-  JOBS           commands Ninja runs at once
-  V              1: show whole commands
-  NINJA          samu also works [ninja]
-  PREFIX         install below this [/usr/local]
-  BINDIR         PREFIX/bin
-  MANDIR         PREFIX/share/man
-  SYSCONFDIR     PREFIX/etc
-  DESTDIR        staging directory for install
-  FUZZTIME       fuzz: seconds for each target [60]
-  FUZZJOBS       fuzz: targets run at once [1]
-  PROOFJOBS      prove: proofs run at once [4]
-  ESBMC          prove: the prover [esbmc]
-  CLANG_FORMAT   format, format-check [clang-format]
-  CLANG_TIDY     tidy [clang-tidy]
-  CHROME         docs: the browser that prints the PDFs
-EOF
 }
 
 run_task() {
@@ -948,6 +971,7 @@ run_task() {
         run "rm -rf build cov tests/out fuzz/corpus"
         run "rm -f *.o src/*.o *.txt zash* fuzz-*"
         ;;
+    usage) print_usage ;;
     help) print_help ;;
     *) die "no task $1" ;;
     esac
@@ -957,7 +981,7 @@ run_task() {
 
 for _g in $goals; do
     if ! is_task "$_g" && ! is_defined "$_g"; then
-        die "no target $_g; 'sh build.sh help' lists them"
+        die "no target $_g; './build.sh --help' lists them"
     fi
 done
 
@@ -975,5 +999,5 @@ done
 make_files "$files"
 
 if [ "$easy" = 1 ]; then
-    printf 'Built zash, zashcheck, zashfmt.  Next: sh build.sh check, sh build.sh install, or sh build.sh help.\n'
+    printf 'Built zash, zashcheck, zashfmt.  Next: ./build.sh check, ./build.sh install, or ./build.sh --help.\n'
 fi

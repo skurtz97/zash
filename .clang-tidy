@@ -1,5 +1,5 @@
 ---
-# Checks for zash.  Run with `sh build.sh tidy`.  Every check named here either
+# Checks for zash.  Run with `./build.sh tidy`.  Every check named here either
 # finds real bugs in a shell (memory, signals, integer handling) or keeps the
 # code in the style of the rest of the tree.  Checks that disagree with the
 # project's choices are switched off below, with the reason.

@@ -5,7 +5,7 @@
  * The first byte chooses the decoder; the rest is the buffer it gets:
  * a CSI work area, a PDS directory block, TIOT entries, a filter key,
  * the work area a fake IGGCSI00 returns, a name field, or text whose
- * character set is to be guessed.  Built and run by `sh build.sh fuzz`
+ * character set is to be guessed.  Built and run by `./build.sh fuzz`
  * (clang, ASan, UBSan).
  */
 #include <stdio.h>

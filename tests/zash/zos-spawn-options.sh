@@ -1,5 +1,5 @@
 # set -o jobnames and shareas: the variables they add for each command.
-[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: sh build.sh mvs-paths-linux-asan
+[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: ./build.sh mvs-paths-linux-asan
 echo "-- set -o jobnames"
 env | grep '^_BPX_' || echo none
 set -o jobnames
