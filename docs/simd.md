@@ -19,10 +19,10 @@ All callers include `src/vector.h` (directly or via `src/shell.h`) and call the 
 ### Operations Implemented
 
 1. **Multi-byte set searches** (used in field splitting, glob/pattern detection, `read` line scanning, and EBCDIC/ASCII newline detection):
-   - `simd_find_any4` / `simd_has_any4` — first byte matching any of 4 needles.
-   - `simd_find_any8` — first byte matching any of 8 needles (e.g., `src/pattern.c` scanning for `\ * ? [ + @ !`).
-   - `simd_find_set16` — first byte matching any of a 16-byte needle table (e.g., `src/expand.c` `pattern_chars[16]`).
-   - `simd_has_pair` — scans a buffer for presence of either of two bytes (e.g., `src/sys_zos.c` checking for EBCDIC NL `0x15` and ASCII LF `0x0a`).
+   - `simd_find_any4` / `simd_has_any4` -- first byte matching any of 4 needles.
+   - `simd_find_any8` -- first byte matching any of 8 needles (e.g., `src/pattern.c` scanning for `\ * ? [ + @ !`).
+   - `simd_find_set16` -- first byte matching any of a 16-byte needle table (e.g., `src/expand.c` `pattern_chars[16]`).
+   - `simd_has_pair` -- scans a buffer for presence of either of two bytes (e.g., `src/sys_zos.c` checking for EBCDIC NL `0x15` and ASCII LF `0x0a`).
    - On z/Architecture, `zv_find()` uses `VFAEB` (`vec_find_any_eq_idx`) in 16-byte chunks and finishes the tail (including short words under 16 bytes) with `VLL` (`vec_load_len`) instead of a scalar tail loop. `VLL` never reads past `n` and zero-pads the rest of the vector, with an index-bounds check so a `0x00` needle never false-matches padding.
    - On x86-64, `simd_find_any4` and `simd_has_pair` use 32-byte AVX2 loops (`_mm256_cmpeq_epi8` + `_mm256_movemask_epi8`) when `ZASH_HAS_X86_V3` is set, stepping down to 16-byte SSE4.2 (`_mm_cmpestri` / `_mm_cmpeq_epi8`) and a scalar tail. `simd_find_any8` and `simd_find_set16` use SSE4.2 `PCMPESTRI` (`_mm_cmpestri`).
 
@@ -55,7 +55,7 @@ All callers include `src/vector.h` (directly or via `src/shell.h`) and call the 
 ### Measured Impact (from commit history)
 
 - **z/OS instruction mix (`d6eeaf5`):** z15+ build went from 846 to 12,481 vector instructions; millicoded `SRST`/`CLST` dropped from 325/213 to 1/0.
-- **z/OS vector decimal (`6ecf33c`):** On a z16, constant-time ~5 ns read and ~4 ns write across 2..15 digits (vs 5–20 ns and 4–17 ns for scalar loops). End-to-end z/OS CPU reductions against the previous commit: `loop` −11%, `arithcmd` −8%, `functions` −5%, `testloop` −5%.
+- **z/OS vector decimal (`6ecf33c`):** On a z16, constant-time ~5 ns read and ~4 ns write across 2..15 digits (vs 5-20 ns and 4-17 ns for scalar loops). End-to-end z/OS CPU reductions against the previous commit: `loop` -11%, `arithcmd` -8%, `functions` -5%, `testloop` -5%.
 - **Linux x86-64-v3 (`d6eeaf5`):** Neutral on short-string `bench/run.sh` workloads; 81% faster field splitting on a 32 KB word.
 
 ### Verification and Testing
@@ -66,7 +66,7 @@ All callers include `src/vector.h` (directly or via `src/shell.h`) and call the 
 
 ### Current Caveats
 
-- `zvector.h` targets `-march=z16` by default in `build.lua`. Running on older hardware (z15 / z14) requires overriding `TARGET` (and `VPKZR`/`VUPKZL` in `simd_read_decimal`/`simd_write_decimal` require Vector Packed-Decimal Enhancement Facility 2 on z15+ — currently guarded by `ZASH_HAS_ZVEC` rather than `ZASH_HAS_ZVEC_Z15`, which is fine for the z16 target but should be gated on `ZASH_HAS_ZVEC_Z15` if z13/z14 builds are ever supported).
+- `zvector.h` targets `-march=z16` by default in `build.lua`. Running on older hardware (z15 / z14) requires overriding `TARGET` (and `VPKZR`/`VUPKZL` in `simd_read_decimal`/`simd_write_decimal` require Vector Packed-Decimal Enhancement Facility 2 on z15+ -- currently guarded by `ZASH_HAS_ZVEC` rather than `ZASH_HAS_ZVEC_Z15`, which is fine for the z16 target but should be gated on `ZASH_HAS_ZVEC_Z15` if z13/z14 builds are ever supported).
 - `x64vector.h` does not accelerate `simd_find_any8` or `simd_find_set16` with AVX2 (it uses 16-byte SSE4.2 `PCMPESTRI`, which is still fast and avoids 8-way AVX2 compare chains).
 
 ## 3. Where We Can Go From Here
@@ -85,7 +85,7 @@ All callers include `src/vector.h` (directly or via `src/shell.h`) and call the 
 ### Medium-Term / Hardware Evolution
 
 5. **z17 (`arch15`, `ZASH_HAS_ZVEC_Z17`) instructions:**
-   - `zvector.h` already defines `ZASH_HAS_ZVEC_Z17` for Vector Enhancements Facility 3 (`VEVAL` — arbitrary 3-input bitwise truth table in one instruction). Once z17 hardware and Open XL support are available, `VEVAL` can collapse multi-character mask/classify operations (e.g., combining quote-mask and delimiter-mask checks) into a single instruction.
+   - `zvector.h` already defines `ZASH_HAS_ZVEC_Z17` for Vector Enhancements Facility 3 (`VEVAL` -- arbitrary 3-input bitwise truth table in one instruction). Once z17 hardware and Open XL support are available, `VEVAL` can collapse multi-character mask/classify operations (e.g., combining quote-mask and delimiter-mask checks) into a single instruction.
 6. **x86-64 AVX2 nibble-LUT for `simd_find_set16` (`VPSHUFB`):**
    - If profiling on Linux ever shows `simd_find_set16` or lexer scanning as a bottleneck on long inputs, a 32-byte AVX2 `vpshufb` lookup table scans 32 bytes per iteration instead of 16 bytes with `PCMPESTRI`. For typical short shell words (< 32 bytes), the current SSE4.2 path is already optimal.
 7. **Automated disassembly regression check (`zos-dasm`):**

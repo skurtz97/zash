@@ -6,7 +6,7 @@ Where zash stands with [ESBMC](https://esbmc.org/) (Efficient SMT-Based Bounded 
 
 zash uses ESBMC (v8.9.0, Bitwuzla SMT solver) to mathematically prove memory safety, absence of undefined behavior (signed/unsigned overflow, invalid shifts, out-of-bounds reads/writes, null dereferences), and functional invariants on security- and correctness-critical C functions for **every possible input** up to a bounded size.
 
-Per `STANDARDS.md` §4.4, passing `lua build.lua prove` is required for every release:
+Per `STANDARDS.md` Section 4.4, passing `lua build.lua prove` is required for every release:
 
 - **Release CI (`.github/workflows/release.yml`):** Automatically downloads ESBMC v8.9 (pinned by SHA-256) and runs `sh formal/run.sh -j "$(nproc)"` on every `release/*` pull request and `v*` tag (and on manual `workflow_dispatch`).
 - **Local run:** `lua build.lua prove` (runs `sh formal/run.sh -j 4` by default; override parallelism with `PROOFJOBS=N` or prover path with `ESBMC=/path/to/esbmc`).
@@ -16,10 +16,10 @@ Per `STANDARDS.md` §4.4, passing `lua build.lua prove` is required for every re
 
 | Harness | Target source | Proofs | What is proved |
 |---|---|---|---|
-| `formal/util.c` | `src/util.c` | 9 (`checked_math`, `fmt_int`, `is_name`, `arena_alloc`, `arena_release`, `arena_grow`, `arena_grow_empty`, `sb_reserve`, `strbuf`) | `ckd_add`/`ckd_sub`/`ckd_mul` exactness; `fmt_int` buffer bounds on extremes (`0`, `±1`, `INTMAX_MIN/MAX`); `is_name`/`name_len` agreement; bump-arena alignment, non-overlap, mark/release restoration, in-place/moved growth, empty-arena allocation, and `SIZE_MAX` wrap safety; `strbuf` capacity/NUL-termination and byte preservation across growth. |
+| `formal/util.c` | `src/util.c` | 9 (`checked_math`, `fmt_int`, `is_name`, `arena_alloc`, `arena_release`, `arena_grow`, `arena_grow_empty`, `sb_reserve`, `strbuf`) | `ckd_add`/`ckd_sub`/`ckd_mul` exactness; `fmt_int` buffer bounds on extremes (`0`, `+/-1`, `INTMAX_MIN/MAX`); `is_name`/`name_len` agreement; bump-arena alignment, non-overlap, mark/release restoration, in-place/moved growth, empty-arena allocation, and `SIZE_MAX` wrap safety; `strbuf` capacity/NUL-termination and byte preservation across growth. |
 | `formal/arith.c` | `src/arith.c` | 4 (`operators`, `power`, `scan_decimal`, `scan_base`) | All binary operators on arbitrary `intmax_t` (`INTMAX_MIN / -1` wraps, `x % -1 == 0`, `x / 0` only when `noeval`, comparisons return `0`/`1`); `**` termination for any exponent; decimal and `base#digits` (`2..64`) scanner bounds and digit consumption. |
 | `formal/edit.c` | `src/edit_builtin.c` | 16 (`edit_insert`, `edit_limit`, `edit_move`, `edit_yank`, `edit_erase`, `edit_delete`, `edit_kill_end`, `edit_kill_start`, `edit_kill_word`, `edit_kill_next`, `edit_case`, `edit_blanks`, `edit_swap_chars`, `edit_swap_words`, `edit_last_word`, `edit_history`) | Inductive invariant: starting from any valid editor state (`pos <= len < cap`, valid `buf` and `kill` buffers), every editing key leaves the state valid, stays within `EDIT_LINE_MAX`, and performs no out-of-bounds `memcpy`/`memmove`. |
-| `formal/mvsfmt.c` | `src/mvsfmt.c` | 7 (`mvs_name`, `mvs_split`, `tiot_parse`, `csi_parse`, `csi_long`, `pds_block`, `pds_block_end`) | Arbitrary untrusted binary records from MVS TIOT, Catalog Search Interface (CSI, including entries ≥ 256 bytes), and PDS directory blocks (including max-length entries at block end) never read out of bounds or emit names exceeding `MVS_DSN_MAX` / 8-byte member limits. |
+| `formal/mvsfmt.c` | `src/mvsfmt.c` | 7 (`mvs_name`, `mvs_split`, `tiot_parse`, `csi_parse`, `csi_long`, `pds_block`, `pds_block_end`) | Arbitrary untrusted binary records from MVS TIOT, Catalog Search Interface (CSI, including entries >= 256 bytes), and PDS directory blocks (including max-length entries at block end) never read out of bounds or emit names exceeding `MVS_DSN_MAX` / 8-byte member limits. |
 | `formal/pattern.c` | `src/pattern.c` | 4 (`in_class`, `match_bracket`, `find_extglob_end`, `has_meta`) | Named character-class lookup, bracket-expression parsing (`[a-z]`, `[!...]`, `[=a=]`, `[.a.]`) return/end-pointer bounds, extended-glob `(...)` delimiter matching, and metacharacter scanning on arbitrary bytes (including embedded NULs and trailing backslashes). |
 | `formal/printf.c` | `src/printf.c` | 4 (`out_escaped`, `read_number`, `put_int_bits`, `put_int_dec`) | Backslash-escape decoding and `\c` echo-mode invariant, width/precision parser bounds against `WIDTH_MAX`, and hand-written integer formatting (`o`/`x`/`X`/`d`/`u`) buffer bounds and minimum-width guarantees. |
 | `formal/vector.c` | `src/vector.h` | 5 (`vec_find`, `vec_find_set16`, `vec_has_pair`, `vec_memeq_case`, `vec_memmem`) | Scalar fallback equivalence against byte-by-byte references for `simd_find_any4`/`simd_has_any4`, `simd_find_set16`/`simd_find_set16_or_0`, `simd_has_pair`, `simd_memeq`, `simd_ascii_upper`/`simd_ascii_lower`, and `simd_memmem`. |
@@ -108,8 +108,8 @@ Suppose you want to prove a parser helper `foo_parse(const char *s, size_t len)`
        --function check_foo_parse formal/foo.c
    ```
 
-4. **Mandatory bug-planting sanity check (`STANDARDS.md` §4.4):**
-   Before trusting a new green proof, temporarily plant a deliberate bug in the target function (e.g., an off-by-one `<=` → `<` or removing a bounds check) and confirm that `sh formal/run.sh foo_parse` **catches it and fails**. Revert the planted bug and re-verify that it passes.
+4. **Mandatory bug-planting sanity check (`STANDARDS.md` Section 4.4):**
+   Before trusting a new green proof, temporarily plant a deliberate bug in the target function (e.g., an off-by-one `<=` -> `<` or removing a bounds check) and confirm that `sh formal/run.sh foo_parse` **catches it and fails**. Revert the planted bug and re-verify that it passes.
 
 ### Modeling Tricks Used in zash
 
