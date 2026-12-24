@@ -95,6 +95,12 @@ static void test_cstr_helpers(void) {
 /** Needles for simd_find_set16(), NUL among them. */
 static const unsigned char any16[16] = "qrstuvwxyz*?[(";
 
+/** Needles for simd_find_set16_or_0(), no NUL inside. */
+static const unsigned char nonul16[16] = {
+    '\n', ' ',  '\t', ';', '&', '|', '<', '>',
+    '(',  ')',  '\\', '\'', '"', '$', '`', '}',
+};
+
 /** @brief A byte just past the end, or a NUL needle, must not be found. */
 static void test_find_bounds(void) {
     char buf[80];
@@ -107,13 +113,69 @@ static void test_find_bounds(void) {
             assert(simd_find_any8(p, len, '*', '\0', '?', '[', '(', '+', '@',
                                   '!') == len);
             assert(simd_find_set16(p, len, any16) == len);
+            assert(simd_find_set16_or_0(p, len, nonul16) == len);
             for (size_t pos = 0; pos < len; pos++) {
                 p[pos] = pos & 1 ? '*' : '\0';
                 assert(simd_find_any4(p, len, '*', '\0', '?', '[') == pos);
                 assert(simd_find_any8(p, len, '*', '\0', '?', '[', '(', '+',
                                       '@', '!') == pos);
                 assert(simd_find_set16(p, len, any16) == pos);
+                p[pos] = pos & 1 ? '\n' : '\0';
+                assert(simd_find_set16_or_0(p, len, nonul16) == pos);
                 p[pos] = 'a';
+            }
+        }
+    }
+}
+
+/** @brief Check simd_memeq, simd_ascii_upper, and simd_ascii_lower. */
+static void test_extra_helpers(void) {
+    char a[96] = {};
+    char b[96] = {};
+    char out[96] = {};
+    for (size_t align = 0; align < 16; align++) {
+        for (size_t len = 0; len <= 64; len++) {
+            char *pa = a + align;
+            char *pb = b + ((align + 5) & 15);
+            char *po = out + ((align + 9) & 15);
+            for (size_t i = 0; i < len; i++) {
+                pa[i] = (char)((i * 37 + align) & 0xff);
+                pb[i] = pa[i];
+            }
+            assert(simd_memeq(pa, pb, len));
+            for (size_t pos = 0; pos < len; pos++) {
+                pb[pos] ^= 1;
+                assert(!simd_memeq(pa, pb, len));
+                pb[pos] ^= 1;
+            }
+
+            /* Out-of-place upper / lower. */
+            simd_ascii_upper(po, pa, len);
+            for (size_t i = 0; i < len; i++) {
+                unsigned char c = (unsigned char)pa[i];
+                unsigned char w = (c >= 'a' && c <= 'z') ? (unsigned char)(c - 32) : c;
+                assert((unsigned char)po[i] == w);
+            }
+            simd_ascii_lower(po, pa, len);
+            for (size_t i = 0; i < len; i++) {
+                unsigned char c = (unsigned char)pa[i];
+                unsigned char w = (c >= 'A' && c <= 'Z') ? (unsigned char)(c + 32) : c;
+                assert((unsigned char)po[i] == w);
+            }
+
+            /* In-place upper / lower. */
+            simd_ascii_upper(pb, pb, len);
+            for (size_t i = 0; i < len; i++) {
+                unsigned char c = (unsigned char)pa[i];
+                unsigned char w = (c >= 'a' && c <= 'z') ? (unsigned char)(c - 32) : c;
+                assert((unsigned char)pb[i] == w);
+            }
+            memcpy(pb, pa, len);
+            simd_ascii_lower(pb, pb, len);
+            for (size_t i = 0; i < len; i++) {
+                unsigned char c = (unsigned char)pa[i];
+                unsigned char w = (c >= 'A' && c <= 'Z') ? (unsigned char)(c + 32) : c;
+                assert((unsigned char)pb[i] == w);
             }
         }
     }
@@ -149,10 +211,16 @@ static void test_page_boundary(void) {
         assert(simd_find_any8(p, len, 'q', '\0', 'r', 's', 't', 'u', 'v',
                               'w') == len);
         assert(simd_find_set16(p, len, any16) == len);
+        assert(simd_find_set16_or_0(p, len, nonul16) == len);
+        assert(simd_memeq(p, p, len));
+        char casebuf[48];
+        simd_ascii_upper(casebuf, p, len);
+        simd_ascii_lower(casebuf, p, len);
         if (len) {
             mem[pgsz - 1] = '\0';
             assert(simd_find_any4(p, len, 'q', '\0', 'r', 's') == len - 1);
             assert(simd_find_set16(p, len, any16) == len - 1);
+            assert(simd_find_set16_or_0(p, len, nonul16) == len - 1);
         }
     }
     for (size_t len = 0; len <= 48; len++) {
@@ -316,6 +384,7 @@ int main(void) {
     }
     test_cstr_helpers();
     test_find_bounds();
+    test_extra_helpers();
     test_page_boundary();
 #if ZASH_HAS_ZVEC_Z15
     test_decimal();

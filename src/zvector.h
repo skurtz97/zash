@@ -116,6 +116,81 @@ static inline size_t simd_find_set16(const char *s, size_t n,
 }
 
 /**
+ * @brief Return the index of the first byte in `s[0..n-1]` that is NUL or
+ *        occurs in `needles`, or `n` if none does.
+ */
+static inline size_t zv_find_or_0(const char *s, size_t n,
+                                  vector unsigned char needles) {
+    const unsigned char *p = (const unsigned char *)s;
+    size_t i = 0;
+    ZASH_NO_UNROLL
+    for (; n - i >= 16; i += 16) {
+        unsigned idx =
+            vec_extract(vec_find_any_eq_or_0_idx(vec_xl(0, p + i), needles), 7);
+        if (idx < 16)
+            return i + idx;
+    }
+    size_t rest = n - i;
+    if (!rest)
+        return n;
+    vector unsigned char chunk = vec_load_len(p + i, (unsigned)rest - 1);
+    unsigned idx = vec_extract(vec_find_any_eq_or_0_idx(chunk, needles), 7);
+    return idx < rest ? i + idx : n;
+}
+
+/**
+ * @brief Return the index of the first byte in `s[0..n-1]` that is NUL or
+ *        occurs in the 16-byte table `set`, or `n` if none does.
+ */
+static inline size_t simd_find_set16_or_0(const char *s, size_t n,
+                                          const unsigned char set[static 16]) {
+    return zv_find_or_0(s, n, vec_xl(0, set));
+}
+
+/**
+ * @brief Convert ASCII letters in `src[0..n-1]` to `dst[0..n-1]`, flipping
+ *        bit 0x20 for bytes in `[base, base + 25]`.  Safe when `dst == src`.
+ */
+static inline void zv_ascii_case(char *dst, const char *src, size_t n,
+                                 unsigned char base) {
+    static_assert('a' - 'A' == 0x20 && 'z' - 'a' == 25 && 'Z' - 'A' == 25);
+    const vector unsigned char vb = vec_splats(base);
+    const vector unsigned char v25 = vec_splats((unsigned char)25);
+    const vector unsigned char vbit = vec_splats((unsigned char)0x20);
+    const unsigned char *p = (const unsigned char *)src;
+    unsigned char *d = (unsigned char *)dst;
+    size_t i = 0;
+    ZASH_NO_UNROLL
+    for (; n - i >= 16; i += 16) {
+        vector unsigned char c = vec_xl(0, p + i);
+        vector unsigned char m = (vector unsigned char)vec_cmple(c - vb, v25);
+        vec_xst(c ^ (m & vbit), 0, d + i);
+    }
+    size_t rest = n - i;
+    if (!rest)
+        return;
+    vector unsigned char c = vec_load_len(p + i, (unsigned)rest - 1);
+    vector unsigned char m = (vector unsigned char)vec_cmple(c - vb, v25);
+    vec_store_len(c ^ (m & vbit), d + i, (unsigned)rest - 1);
+}
+
+/**
+ * @brief Copy `n` bytes from `src` to `dst`, uppercasing ASCII `a..z`.
+ *        Safe when `dst == src`.
+ */
+static inline void simd_ascii_upper(char *dst, const char *src, size_t n) {
+    zv_ascii_case(dst, src, n, (unsigned char)'a');
+}
+
+/**
+ * @brief Copy `n` bytes from `src` to `dst`, lowercasing ASCII `A..Z`.
+ *        Safe when `dst == src`.
+ */
+static inline void simd_ascii_lower(char *dst, const char *src, size_t n) {
+    zv_ascii_case(dst, src, n, (unsigned char)'A');
+}
+
+/**
  * @brief Report whether bytes `a` and/or `b` occur anywhere in `buf[0..n-1]`.
  */
 static inline void simd_has_pair(const unsigned char *buf, size_t n,
@@ -169,6 +244,25 @@ static inline void simd_fill(char *d, char c, size_t n) {
                       (unsigned)n - 1);
     else
         memset(d, c, n);
+}
+
+/**
+ * @brief Return true if the `n` bytes at `a` and `b` are equal.
+ *
+ * Up to 16 bytes compare in two VLL loads and one VCEQB; VLL zero-pads both
+ * vectors past `n - 1`, so trailing padding compares equal.
+ */
+static inline bool simd_memeq(const void *a, const void *b, size_t n) {
+    if (!n)
+        return true;
+    if (n <= 16) {
+        vector unsigned char va =
+            vec_load_len((const unsigned char *)a, (unsigned)n - 1);
+        vector unsigned char vb =
+            vec_load_len((const unsigned char *)b, (unsigned)n - 1);
+        return vec_all_eq(va, vb) != 0;
+    }
+    return memcmp(a, b, n) == 0;
 }
 
 /**

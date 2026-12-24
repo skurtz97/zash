@@ -74,6 +74,48 @@ static inline size_t simd_find_set16(const char *s, size_t n,
 }
 
 /**
+ * @brief Return the index of the first byte in `s[0..n-1]` that is NUL or
+ *        occurs in the 16-byte table `set`, or `n` if none does.
+ */
+static inline size_t simd_find_set16_or_0(const char *s, size_t n,
+                                          const unsigned char set[static 16]) {
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (!c || memchr(set, c, 16))
+            return i;
+    }
+    return n;
+}
+
+/**
+ * @brief Copy `n` bytes from `src` to `dst`, uppercasing ASCII `a..z`.
+ *        Safe when `dst == src`.
+ */
+static inline void simd_ascii_upper(char *dst, const char *src, size_t n) {
+    static_assert('a' - 'A' == 0x20 && 'z' - 'a' == 25 && 'Z' - 'A' == 25);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if ((unsigned char)(c - (unsigned char)'a') <= 25)
+            c ^= 0x20;
+        dst[i] = (char)c;
+    }
+}
+
+/**
+ * @brief Copy `n` bytes from `src` to `dst`, lowercasing ASCII `A..Z`.
+ *        Safe when `dst == src`.
+ */
+static inline void simd_ascii_lower(char *dst, const char *src, size_t n) {
+    static_assert('a' - 'A' == 0x20 && 'z' - 'a' == 25 && 'Z' - 'A' == 25);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if ((unsigned char)(c - (unsigned char)'A') <= 25)
+            c ^= 0x20;
+        dst[i] = (char)c;
+    }
+}
+
+/**
  * @brief Report whether bytes `a` and/or `b` occur anywhere in `buf[0..n-1]`.
  */
 static inline void simd_has_pair(const unsigned char *buf, size_t n,
@@ -172,6 +214,11 @@ static inline void simd_copy(char *d, const char *s, size_t n) {
 /** @brief Set `n` bytes, 1 or more, to `c`. */
 static inline void simd_fill(char *d, char c, size_t n) {
     memset(d, c, n);
+}
+
+/** @brief Return true if the `n` bytes at `a` and `b` are equal. */
+static inline bool simd_memeq(const void *a, const void *b, size_t n) {
+    return !n || memcmp(a, b, n) == 0;
 }
 #endif
 
