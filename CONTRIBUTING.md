@@ -16,10 +16,10 @@ pull request is merged without review.
 On Linux:
 
 ```sh
-lua build.lua check         # the test suite
-lua build.lua asan          # the same under ASan, UBSan and LeakSanitizer
-lua build.lua format tidy   # clang-format, clang-tidy
-lua build.lua format-check  # verify formatting; CI enforces it
+sh build.sh check           # the test suite
+sh build.sh asan            # the same under ASan, UBSan and LeakSanitizer
+sh build.sh format tidy     # clang-format, clang-tidy
+sh build.sh format-check    # verify formatting; CI enforces it
 sh ci/check-attributes.sh   # z/OS can check out every file
 ```
 
@@ -30,7 +30,7 @@ listed there, and one character that encoding lacks stops the checkout.
 On z/OS, build and test it as a zopen port:
 
 ```sh
-zopen build -vv      # build, run lua build.lua check, install
+zopen build -vv      # build, run sh build.sh check, install
 zopen build -gp      # the same, and write the pax
 ```
 
@@ -56,7 +56,7 @@ metadata links to). `zopen_check_results` in `buildenv` reads the
   about six to twelve focused commits at most. Open several small pull
   requests rather than one large one.
 - Every bug fix comes with a test that fails without the fix.
-- Run the sanitizer suite with leak detection on. `lua build.lua asan` sets
+- Run the sanitizer suite with leak detection on. `sh build.sh asan` sets
   `ASAN_OPTIONS=detect_leaks=1`; keep it that way when running a
   sanitizer build by hand.
 

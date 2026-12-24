@@ -193,7 +193,7 @@ lose to the run-time load rather than to anything zash does.
 ### Decision: build 64-bit
 
 With the widths equal, the build is 64-bit: `-m64` is in the
-default `TARGET` of `build.lua` on z/OS. A rerun of `bench/run.sh` and `bench/startup.sh` at
+default `TARGET` of `build.sh` on z/OS. A rerun of `bench/run.sh` and `bench/startup.sh` at
 64-bit after the LPA change has zash ahead of `/bin/sh` in every row it
 measured, and starting in 1.35 ms against 2.22 (`-c :`, 200 starts); the
 31-bit build had no row it won on start-up either way.

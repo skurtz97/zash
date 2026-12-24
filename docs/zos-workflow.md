@@ -39,7 +39,7 @@ a Linux checkout with Zowe CLI 8 and ssh. Written 2026-12-12.
 
 ## Building and running on z/OS
 
-- `lua build.lua zash` takes about 15 s on z/OS 3.1. A second tree for an older
+- `sh build.sh zash` takes about 15 s on z/OS 3.1. A second tree for an older
   commit is a `git worktree add --detach`; remove it with
   `git worktree remove --force` when done.
 - A command over ssh gets no login profile: set `PATH` (IBM's `/bin`
