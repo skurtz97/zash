@@ -5,7 +5,7 @@
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
 # standard prefix) and preserves USS file tags set by `lua build.lua install`.
 
-%{!?zash_version:%global zash_version 0.8.5}
+%{!?zash_version:%global zash_version 0.8.6}
 %{!?zash_release:%global zash_release 1}
 
 %ifos os390
@@ -117,6 +117,12 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Wed Dec 23 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.6-1
+- Release 0.8.6: IBM z15 minimum/ceiling SIMD with cold-path outlining
+  (-16.5% C_CODE64), 59 ESBMC proofs across 12 modules, empty-arena UB fix and
+  C23 hygiene, cd -P/-Pe fixes, BSD test consolidation under tests/conformance,
+  example .profile alongside etc/zashrc and skel/.zashrc in every install and
+  package, and cleaned-up zopen buildenv
 * Tue Dec 22 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.5-1
 - Release 0.8.5: up to half the CPU time gone from interpreter-bound scripts on
   z/OS (no heap calls per assignment, names looked up once), a use-after-free
