@@ -135,6 +135,10 @@ all() {
     prove pattern 12 has_meta
     prove vector 17 vec_find_set16
     prove vector 8 vec_find vec_has_pair vec_memeq_case vec_memmem
+    prove parser 8 read_escape_digits read_ansi_quoted
+    prove parser 10 new_param
+    prove parser 17 cond_ops
+    prove expand 8 find_first_last trim_literal substr_bounds
     prove printf 12 read_number
     prove printf 25 put_int_bits put_int_dec
     prove edit 16 edit_swap_words edit_case edit_move edit_insert \

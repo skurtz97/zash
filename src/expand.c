@@ -1314,10 +1314,11 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
  * A negative offset counts from the end; one outside the value gives
  * nothing. A negative length is where to stop, counted from the end.
  */
-static void substr_bounds(const param *pm, size_t n, bool allow_neg_len,
-                          size_t *from, size_t *count) {
+/** @brief Compute `${x:off:len}` slice `[from, from + count)` within `n`. */
+static void substr_range(size_t n, intmax_t off, bool has_len, intmax_t l,
+                         bool allow_neg_len, const char *name, size_t *from,
+                         size_t *count) {
     intmax_t len = (intmax_t)n;
-    intmax_t off = arith_eval(expand_string(pm->arg, 0));
     if (off < 0)
         off += len;
     *from = 0;
@@ -1325,20 +1326,27 @@ static void substr_bounds(const param *pm, size_t n, bool allow_neg_len,
     if (off < 0 || off > len)
         return;
     intmax_t end = len;
-    if (pm->arg2) {
-        intmax_t l = arith_eval(expand_string(pm->arg2, 0));
+    if (has_len) {
         if (l < 0) {
             if (!allow_neg_len)
-                sh_error("%s: substring expression < 0", pm->name);
+                sh_error("%s: substring expression < 0", name);
             end = len + l;
             if (end < off)
-                sh_error("%s: substring expression < 0", pm->name);
+                sh_error("%s: substring expression < 0", name);
         } else if (l < len - off) {
             end = off + l;
         }
     }
     *from = (size_t)off;
     *count = (size_t)(end - off);
+}
+
+static void substr_bounds(const param *pm, size_t n, bool allow_neg_len,
+                          size_t *from, size_t *count) {
+    intmax_t off = arith_eval(expand_string(pm->arg, 0));
+    intmax_t l = pm->arg2 ? arith_eval(expand_string(pm->arg2, 0)) : 0;
+    substr_range(n, off, pm->arg2 != nullptr, l, allow_neg_len, pm->name, from,
+                 count);
 }
 
 /** @brief The operator of a trim or replacement, with its words expanded. */

@@ -12,7 +12,7 @@ Per `STANDARDS.md` Section 4.4, passing `lua build.lua prove` is required for ev
 - **Local run:** `lua build.lua prove` (runs `sh formal/run.sh -j 4` by default; override parallelism with `PROOFJOBS=N` or prover path with `ESBMC=/path/to/esbmc`).
 - **Solver:** `Bitwuzla` (`--bitwuzla`) is required by default in `formal/run.sh`. With Z3 alone, five proofs time out at 300 s that Bitwuzla solves in 25 s or less.
 
-### Current Proof Inventory (52 Proofs Across 10 Modules)
+### Current Proof Inventory (59 Proofs Across 12 Modules)
 
 | Harness | Target source | Proofs | What is proved |
 |---|---|---|---|
@@ -23,11 +23,13 @@ Per `STANDARDS.md` Section 4.4, passing `lua build.lua prove` is required for ev
 | `formal/pattern.c` | `src/pattern.c` | 4 (`in_class`, `match_bracket`, `find_extglob_end`, `has_meta`) | Named character-class lookup, bracket-expression parsing (`[a-z]`, `[!...]`, `[=a=]`, `[.a.]`) return/end-pointer bounds, extended-glob `(...)` delimiter matching, and metacharacter scanning on arbitrary bytes (including embedded NULs and trailing backslashes). |
 | `formal/printf.c` | `src/printf.c` | 4 (`out_escaped`, `read_number`, `put_int_bits`, `put_int_dec`) | Backslash-escape decoding and `\c` echo-mode invariant, width/precision parser bounds against `WIDTH_MAX`, and hand-written integer formatting (`o`/`x`/`X`/`d`/`u`) buffer bounds and minimum-width guarantees. |
 | `formal/vector.c` | `src/vector.h` | 5 (`vec_find`, `vec_find_set16`, `vec_has_pair`, `vec_memeq_case`, `vec_memmem`) | Scalar fallback equivalence against byte-by-byte references for `simd_find_any4`/`simd_has_any4`, `simd_find_set16`/`simd_find_set16_or_0`, `simd_has_pair`, `simd_memeq`, `simd_ascii_upper`/`simd_ascii_lower`, and `simd_memmem`. |
+| `formal/parser.c` | `src/parser.c` | 4 (`read_escape_digits`, `read_ansi_quoted`, `new_param`, `cond_ops`) | Octal/hex escape digit bounds and cursor safety; `$'...'` ANSI-C quoting buffer capacity, empty-quoted recording, and NUL handling; parameter classification (`PT_POS`/`PT_SPECIAL`/`PT_VAR`); and `[[ ]]` unary/binary operator lookup bounds. |
+| `formal/expand.c` | `src/expand.c` | 3 (`find_first_last`, `trim_literal`, `substr_bounds`) | First/last literal substring search exactness and bounds; fast literal trim pointer/length bounds across all four `PS_TRIM*` operators; and `${x:off:len}` substring slice bounds with zero signed overflow on arbitrary `intmax_t` offsets and lengths. |
 | `formal/history.c` | `src/history.c` | 1 (`hx_words`) | Word splitting stays within the entry string, never exceeds table capacity, and produces non-empty ordered slices. |
 | `formal/interact.c` | `src/interact.c` | 1 (`esc_seq`) | ANSI/OSC escape sequence length scanner (`esc_seq_len`) always returns `1 <= n <= strlen(s)` so `prompt_width()` never steps past NUL. |
 | `formal/sys_zos.c` | `src/sys_zos.c` | 1 (`le_size`) | Language Environment `STACK64` size parser (`K`/`M`/`G` suffixes) never overflows and returns either `0` or the exact mathematical value. |
 
-*(Total: 52 proof functions across 10 files; all 52 hold under Bitwuzla.)*
+*(Total: 59 proof functions across 12 files; all 59 hold under Bitwuzla.)*
 
 ---
 
