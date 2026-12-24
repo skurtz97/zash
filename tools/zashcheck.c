@@ -1014,15 +1014,15 @@ static bool is_bin_value(const char *v) {
  */
 static bool assigns_tag_out(const word *w, bool *bin) {
     static const char name[] = "_TAG_REDIR_OUT=";
-    static constexpr size_t name_len = sizeof name - 1;
+    static constexpr size_t NAME_LEN = sizeof name - 1;
     char buf[64];
     const char *t = word_text(w, buf, sizeof buf);
     const wpart *p = w ? w->parts : nullptr;
     if (t ? !STR_PREFIX(t, "_TAG_REDIR_OUT=")
-          : !p || p->kind != P_LIT || p->u.lit.len < name_len ||
-                memcmp(p->u.lit.s, name, name_len) != 0)
+          : !p || p->kind != P_LIT || p->u.lit.len < NAME_LEN ||
+                memcmp(p->u.lit.s, name, NAME_LEN) != 0)
         return false;
-    *bin = t && is_bin_value(t + name_len);
+    *bin = t && is_bin_value(t + NAME_LEN);
     return true;
 }
 

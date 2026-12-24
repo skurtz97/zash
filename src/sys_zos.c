@@ -109,7 +109,7 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
     pid_t pid = -1;
     const int map_max = (int)ARRAY_LEN(fd_map);
     int fd_count = 1; /* 0 would mean "inherit everything" */
-    struct inheritance inh = {0};
+    struct inheritance inh = {};
 
     for (int i = 0; i < SYS_NFD; i++) {
         int src = rq->fdmap[i];
@@ -225,9 +225,7 @@ tag_mode tag_redir[3];
  * @param text Whether to set the text flag.
  */
 static void tag_deferred(int fd, bool text) {
-    struct file_tag t;
-    memset(&t, 0, sizeof t);
-    t.ft_ccsid = 0;
+    struct file_tag t = {};
     t.ft_txtflag = text;
     t.ft_deferred = 1;
     fcntl(fd, F_SETTAG, &t);
@@ -237,8 +235,7 @@ static void tag_deferred(int fd, bool text) {
  * @brief Tag a descriptor with a definite CCSID, as text.
  */
 static void tag_text(int fd, int ccsid) {
-    struct file_tag t;
-    memset(&t, 0, sizeof t);
+    struct file_tag t = {};
     t.ft_ccsid = (unsigned short)ccsid;
     t.ft_txtflag = 1;
     fcntl(fd, F_SETTAG, &t);
@@ -263,8 +260,7 @@ static void tag_text(int fd, int ccsid) {
  * @param fccsid File CCSID.  0: the tag's, once it has one.
  */
 static void cvt_on(int fd, int pccsid, int fccsid) {
-    struct f_cnvrt cv;
-    memset(&cv, 0, sizeof cv);
+    struct f_cnvrt cv = {};
     bool pair = !fccsid || fccsid == CCSID_LATIN1 || fccsid == CCSID_EBCDIC;
     cv.cvtcmd = pair ? SETCVTON : SETCVTALL;
     cv.pccsid = (short)pccsid;
@@ -274,8 +270,7 @@ static void cvt_on(int fd, int pccsid, int fccsid) {
 
 /** @brief Switch conversion off for a descriptor: its bytes as they are. */
 static void cvt_off(int fd) {
-    struct f_cnvrt cv;
-    memset(&cv, 0, sizeof cv);
+    struct f_cnvrt cv = {};
     cv.cvtcmd = SETCVTOFF;
     fcntl(fd, F_CONTROL_CVT, &cv);
 }
@@ -350,8 +345,7 @@ static void input_tag(int fd, tag_mode mode) {
 static void tag_latin1(int fd, bool pending) {
 #ifdef __MVS__
 #if (__CHARSET_LIB == 1)
-    attrib_t attr;
-    memset(&attr, 0, sizeof attr);
+    attrib_t attr = {};
     attr.att_filetagchg = 1;
     attr.att_filetag.ft_ccsid = CCSID_LATIN1;
     attr.att_filetag.ft_txtflag = 1;
@@ -509,8 +503,7 @@ MVS_STATIC void sys_fifo_tag(const char *path) {
         return;
 #ifdef __MVS__
 #if (__CHARSET_LIB == 1)
-    attrib_t attr;
-    memset(&attr, 0, sizeof attr);
+    attrib_t attr = {};
     attr.att_filetagchg = 1;
     attr.att_filetag.ft_ccsid = CCSID_LATIN1;
     attr.att_filetag.ft_txtflag = 1;
@@ -674,9 +667,8 @@ MVS_STATIC int sys_tag_get_fd(int fd, sys_tag *tag) {
  * @return 0, or -1 with errno set (EINVAL for an unknown code set).
  */
 int sys_tag_set(const char *path, const char *codeset, int text) {
-    attrib_t attr;
+    attrib_t attr = {};
     struct stat st;
-    memset(&attr, 0, sizeof attr);
     attr.att_filetagchg = 1;
     if (stat(path, &st) < 0)
         return -1;
@@ -734,7 +726,7 @@ static optn_cache optn_state;
  *        without querying OMVS on every variable expansion.
  */
 static const optn_cache *optn_get(void) {
-    struct timespec now = {0};
+    struct timespec now = {};
     bool has_clock = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
     if (optn_state.valid && has_clock &&
         now.tv_sec >= optn_state.fetched_at.tv_sec &&
@@ -1090,7 +1082,7 @@ static bool csi_run(const char *filter, mvs_name_fn *fn, void *arg,
     static constexpr unsigned char iggcsi00_name[8] = {
         0xC9, 0xC7, 0xC7, 0xC3, 0xE2, 0xC9, 0xF0, 0xF0, /* "IGGCSI00" */
     };
-    memset(&r->blk, 0, sizeof r->blk);
+    r->blk = (os31_blk){};
     memcpy(r->blk.name, iggcsi00_name, 8);
     csi_area a = {r->blk.reason, r->field, r->work, CSI_WORK};
     csi_call_ctx cx = {.req = r};
@@ -1195,7 +1187,7 @@ MVS_STATIC int sys_dynalloc(const char *request, char *msg, size_t msglen) {
     }
     os31_blk *b = (os31_blk *)buf;
     char *text = (char *)(buf + sizeof(os31_blk));
-    memset(b, 0, sizeof *b);
+    *b = (os31_blk){};
     memcpy(b->name, bpxwdy2_name, 8);
     memcpy(text, request, len + 1);
     mvs_to_ebcdic(text, len);
@@ -1315,8 +1307,7 @@ MVS_STATIC void sys_dsn_stdin(int fd) {
     int ccsid = st.st_tag.ft_ccsid;
     if (!ccsid || ccsid == CCSID_BINARY || !st.st_tag.ft_txtflag)
         return;
-    struct f_cnvrt cv;
-    memset(&cv, 0, sizeof cv);
+    struct f_cnvrt cv = {};
     cv.cvtcmd = SETCVTALL;
     cv.pccsid = (short)dsn_code.ccsid;
     cv.fccsid = (short)ccsid;
@@ -2036,7 +2027,7 @@ unsigned sys_init(void) {
  * @brief IBM's default STACK64 maximum: the 64-bit stack's ceiling unless
  *        the installation or `_CEE_RUNOPTS` says otherwise.
  */
-static constexpr size_t zos_stack64_default = (size_t)128 << 20;
+static constexpr size_t ZOS_STACK64_DEFAULT = (size_t)128 << 20;
 
 /**
  * @brief Parse an LE size: digits with an optional K, M or G.
@@ -2133,6 +2124,6 @@ size_t sys_stack_size(void) {
         size = (size_t)rl.rlim_cur;
     size_t ceiling = runopts_stack64();
     if (!ceiling)
-        ceiling = zos_stack64_default;
+        ceiling = ZOS_STACK64_DEFAULT;
     return size && size < ceiling ? size : ceiling;
 }

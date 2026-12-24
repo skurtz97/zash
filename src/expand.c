@@ -108,15 +108,15 @@ typedef struct mvs_glob_ctx {
     const char *pat; /**< uppercased pattern for pat_match() */
     const char *dsn; /**< PDS name for member matches, or nullptr */
     bool dd;         /**< true for //DD:* matches */
-    size_t count;    /**< matches emitted so far (capped at mvs_glob_max) */
+    size_t count;    /**< matches emitted so far (capped at MVS_GLOB_MAX) */
 } mvs_glob_ctx;
 
-static constexpr size_t mvs_glob_max = 256;
+static constexpr size_t MVS_GLOB_MAX = 256;
 
 static void mvs_glob_cb(const char *name, char type, void *arg) {
     (void)type;
     mvs_glob_ctx *c = arg;
-    if (c->count >= mvs_glob_max)
+    if (c->count >= MVS_GLOB_MAX)
         return;
     size_t nlen = strlen(name);
     if (!pat_match(c->pat, name, name + nlen))
@@ -285,14 +285,19 @@ static void glob_field(expansion *x, const char *s) {
 static bool worth_globbing(const expansion *x) {
     const char *s = x->text.s;
     const char *m = x->mask.s;
+    size_t n = x->text.len;
     bool open = false;
-    for (size_t i = 0; i < x->text.len; i++) {
+    for (size_t i = 0; i < n; i++) {
+        i += simd_find_any8(s + i, n - i, '*', '?', '[', ']', '+', '@', '!',
+                            '!');
+        if (i >= n)
+            break;
         if (!m[i])
             continue;
         if (s[i] == '*' || s[i] == '?' || (open && s[i] == ']'))
             return true;
-        if ((s[i] == '+' || s[i] == '@' || s[i] == '!') &&
-            i + 1 < x->text.len && m[i + 1] && s[i + 1] == '(')
+        if ((s[i] == '+' || s[i] == '@' || s[i] == '!') && i + 1 < n &&
+            m[i + 1] && s[i + 1] == '(')
             return true;
         open |= s[i] == '[';
     }
@@ -679,7 +684,7 @@ static size_t find_last(const char *s, size_t n, const char *lit, size_t ll) {
     if (ll > n)
         return n + 1;
     for (size_t i = n - ll + 1; i-- > 0;) {
-        if (s[i] == lit[0] && !memcmp(s + i, lit, ll))
+        if (s[i] == lit[0] && simd_memeq(s + i, lit, ll))
             return i;
     }
     return n + 1;
@@ -737,7 +742,7 @@ static const char *trim_literal(const char *val, size_t n, const char *pat,
     }
     /* `#lit*` and `%*lit`: the literal must be at that end.  The shortest
      * cut is the literal, the longest everything. */
-    if (ll > n || memcmp(front ? val : val + n - ll, lit, ll))
+    if (ll > n || !simd_memeq(front ? val : val + n - ll, lit, ll))
         return val;
     size_t cut = longest ? n : ll;
     *lenp = n - cut;
@@ -1232,7 +1237,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
     strbuf sb;
     sb_init(&sb, &scratch);
     if (t->op == PS_REPLL) {
-        size_t m = lit ? (pl <= n && !memcmp(val, pat, pl) ? pl : SIZE_MAX)
+        size_t m = lit ? (pl <= n && simd_memeq(val, pat, pl) ? pl : SIZE_MAX)
                        : longest_at(pat, val, 0, n, true);
         if (m == SIZE_MAX)
             return val;
@@ -1241,7 +1246,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
     } else if (t->op == PS_REPLR) {
         size_t at = SIZE_MAX;
         if (lit) {
-            if (pl <= n && !memcmp(val + n - pl, pat, pl))
+            if (pl <= n && simd_memeq(val + n - pl, pat, pl))
                 at = n - pl;
         } else {
             for (size_t i = 0; i <= n && at == SIZE_MAX; i++) {
@@ -1309,10 +1314,11 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
  * A negative offset counts from the end; one outside the value gives
  * nothing. A negative length is where to stop, counted from the end.
  */
-static void substr_bounds(const param *pm, size_t n, bool allow_neg_len,
-                          size_t *from, size_t *count) {
+/** @brief Compute `${x:off:len}` slice `[from, from + count)` within `n`. */
+static void substr_range(size_t n, intmax_t off, bool has_len, intmax_t l,
+                         bool allow_neg_len, const char *name, size_t *from,
+                         size_t *count) {
     intmax_t len = (intmax_t)n;
-    intmax_t off = arith_eval(expand_string(pm->arg, 0));
     if (off < 0)
         off += len;
     *from = 0;
@@ -1320,20 +1326,27 @@ static void substr_bounds(const param *pm, size_t n, bool allow_neg_len,
     if (off < 0 || off > len)
         return;
     intmax_t end = len;
-    if (pm->arg2) {
-        intmax_t l = arith_eval(expand_string(pm->arg2, 0));
+    if (has_len) {
         if (l < 0) {
             if (!allow_neg_len)
-                sh_error("%s: substring expression < 0", pm->name);
+                sh_error("%s: substring expression < 0", name);
             end = len + l;
             if (end < off)
-                sh_error("%s: substring expression < 0", pm->name);
+                sh_error("%s: substring expression < 0", name);
         } else if (l < len - off) {
             end = off + l;
         }
     }
     *from = (size_t)off;
     *count = (size_t)(end - off);
+}
+
+static void substr_bounds(const param *pm, size_t n, bool allow_neg_len,
+                          size_t *from, size_t *count) {
+    intmax_t off = arith_eval(expand_string(pm->arg, 0));
+    intmax_t l = pm->arg2 ? arith_eval(expand_string(pm->arg2, 0)) : 0;
+    substr_range(n, off, pm->arg2 != nullptr, l, allow_neg_len, pm->name, from,
+                 count);
 }
 
 /** @brief The operator of a trim or replacement, with its words expanded. */

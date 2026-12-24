@@ -137,6 +137,83 @@ static inline size_t simd_find_set16(const char *s, size_t n,
 }
 
 /**
+ * @brief Return the index of the first byte in `s[0..n-1]` that is NUL or
+ *        occurs in the 16-byte table `set`, or `n` if none does.
+ */
+static inline size_t simd_find_set16_or_0(const char *s, size_t n,
+                                          const unsigned char set[static 16]) {
+    size_t i = 0;
+    if (n >= 16) {
+        const __m128i needles = _mm_loadu_si128((const __m128i *)set);
+        const __m128i zero = _mm_setzero_si128();
+        for (; i + 16 <= n; i += 16) {
+            __m128i chunk = _mm_loadu_si128((const __m128i *)(s + i));
+            int idx = _mm_cmpestri(needles, 16, chunk, 16,
+                                   _SIDD_UBYTE_OPS | _SIDD_CMP_EQUAL_ANY |
+                                       _SIDD_LEAST_SIGNIFICANT);
+            unsigned zmask =
+                (unsigned)_mm_movemask_epi8(_mm_cmpeq_epi8(chunk, zero));
+            if (zmask) {
+                int zidx = __builtin_ctz(zmask);
+                if (zidx < idx)
+                    idx = zidx;
+            }
+            if (idx < 16)
+                return i + (size_t)idx;
+        }
+    }
+    for (; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (!c || memchr(set, c, 16))
+            return i;
+    }
+    return n;
+}
+
+/**
+ * @brief Convert ASCII letters in `src[0..n-1]` to `dst[0..n-1]`, flipping
+ *        bit 0x20 for bytes in `[base, base + 25]`.  Safe when `dst == src`.
+ */
+static inline void x64_ascii_case(char *dst, const char *src, size_t n,
+                                  unsigned char base) {
+    static_assert('a' - 'A' == 0x20 && 'z' - 'a' == 25 && 'Z' - 'A' == 25);
+    size_t i = 0;
+    if (n >= 16) {
+        const __m128i bias = _mm_set1_epi8((char)(base ^ 0x80));
+        const __m128i limit = _mm_set1_epi8((char)(-128 + 26));
+        const __m128i bit = _mm_set1_epi8(0x20);
+        for (; i + 16 <= n; i += 16) {
+            __m128i c = _mm_loadu_si128((const __m128i *)(src + i));
+            __m128i m = _mm_cmpgt_epi8(limit, _mm_sub_epi8(c, bias));
+            _mm_storeu_si128((__m128i *)(dst + i),
+                             _mm_xor_si128(c, _mm_and_si128(m, bit)));
+        }
+    }
+    for (; i < n; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if ((unsigned char)(c - base) <= 25)
+            c ^= 0x20;
+        dst[i] = (char)c;
+    }
+}
+
+/**
+ * @brief Copy `n` bytes from `src` to `dst`, uppercasing ASCII `a..z`.
+ *        Safe when `dst == src`.
+ */
+static inline void simd_ascii_upper(char *dst, const char *src, size_t n) {
+    x64_ascii_case(dst, src, n, (unsigned char)'a');
+}
+
+/**
+ * @brief Copy `n` bytes from `src` to `dst`, lowercasing ASCII `A..Z`.
+ *        Safe when `dst == src`.
+ */
+static inline void simd_ascii_lower(char *dst, const char *src, size_t n) {
+    x64_ascii_case(dst, src, n, (unsigned char)'A');
+}
+
+/**
  * @brief Report whether bytes `a` and/or `b` occur anywhere in `buf[0..n-1]`.
  */
 static inline void simd_has_pair(const unsigned char *buf, size_t n,

@@ -119,9 +119,11 @@ jobs:
           /usr/bin/zash -c 'echo "rpm:$((16#FF))"'
           test -f /etc/zashrc
           test -f /etc/skel/.zashrc
+          test -f /etc/skel/.profile
           /usr/bin/zash -n /etc/zashrc
           /usr/bin/zash -n /etc/skel/.zashrc
-          /usr/bin/zashcheck -t lint /etc/zashrc /etc/skel/.zashrc
+          /usr/bin/zash -n /etc/skel/.profile
+          /usr/bin/zashcheck -t lint /etc/zashrc /etc/skel/.zashrc /etc/skel/.profile
           grep -qxF /usr/bin/zash /etc/shells
           rpm -e zash
           ! grep -qxF /usr/bin/zash /etc/shells
@@ -151,9 +153,11 @@ jobs:
           /usr/bin/zash -c 'echo "deb:$((16#FF))"'
           test -f /etc/zashrc
           test -f /etc/skel/.zashrc
+          test -f /usr/share/doc/zash/examples/dot.profile
           /usr/bin/zash -n /etc/zashrc
           /usr/bin/zash -n /etc/skel/.zashrc
-          /usr/bin/zashcheck -t lint /etc/zashrc /etc/skel/.zashrc
+          /usr/bin/zash -n /usr/share/doc/zash/examples/dot.profile
+          /usr/bin/zashcheck -t lint /etc/zashrc /etc/skel/.zashrc /usr/share/doc/zash/examples/dot.profile
           grep -qxF /usr/bin/zash /etc/shells
           dpkg -r zash
           ! grep -qxF /usr/bin/zash /etc/shells

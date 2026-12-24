@@ -121,7 +121,7 @@ static NOINLINE var *var_create(const char *name, size_t nlen) {
  */
 UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create) {
     for (var *v = vtab[hash_name(name, nlen)]; v; v = v->next) {
-        if (v->nlen == nlen && !memcmp(v->text, name, nlen))
+        if (v->nlen == nlen && simd_memeq(v->text, name, nlen))
             return v;
     }
     return create ? var_create(name, nlen) : nullptr;
@@ -170,7 +170,7 @@ static void var_replace(var *v, char *text, size_t cap, unsigned flags) {
 }
 
 /** @brief A bigger block than this is given up when it is mostly empty. */
-static constexpr size_t var_keep_max = 1024;
+static constexpr size_t VAR_KEEP_MAX = 1024;
 
 /**
  * @brief Set a value in the block the variable has, if it owns one that fits.
@@ -182,7 +182,7 @@ static bool var_reuse(var *v, const char *value, unsigned flags) {
     size_t vlen = strlen(value);
     size_t need = v->nlen + vlen + 2;
     if (v->flags & V_NOFREE || need > v->cap ||
-        (v->cap > var_keep_max && need < v->cap / 2))
+        (v->cap > VAR_KEEP_MAX && need < v->cap / 2))
         return false;
     unsigned old = v->flags;
     memmove(v->text + v->nlen + 1, value, vlen + 1);
@@ -249,10 +249,10 @@ static void var_capture(var *v) {
 static const char *fold_value(const var *v, const char *value) {
     size_t n = strlen(value);
     char *p = arena_alloc(&scratch, n + 1);
-    for (size_t i = 0; i < n; i++)
-        p[i] = v->flags & V_UPPER ? (char)toupper((unsigned char)value[i])
-                                  : (char)tolower((unsigned char)value[i]);
-    p[n] = '\0';
+    if (v->flags & V_UPPER)
+        simd_ascii_upper(p, value, n + 1);
+    else
+        simd_ascii_lower(p, value, n + 1);
     return p;
 }
 
@@ -326,7 +326,7 @@ static const char *fit_value(var *v, const char *value) {
 }
 
 /** @brief The kinds of variable that change or refuse a value. */
-static constexpr unsigned v_special = V_READONLY | V_INTEGER | V_DYNAMIC |
+static constexpr unsigned V_SPECIAL = V_READONLY | V_INTEGER | V_DYNAMIC |
                                       V_UPPER | V_LOWER | V_LJUST | V_RJUST |
                                       V_ZFILL;
 
@@ -349,7 +349,7 @@ static inline void var_store(var *v, const char *value, unsigned flags) {
         var_store_new(v, value, flags);
 }
 
-/** @brief var_assign() for a variable of an unusual kind (#v_special). */
+/** @brief var_assign() for a variable of an unusual kind (#V_SPECIAL). */
 static NOINLINE void var_assign_special(var *v, const char *value,
                                         unsigned flags) {
     char num[INT_BUFSZ];
@@ -383,7 +383,7 @@ static NOINLINE void var_assign_special(var *v, const char *value,
  * @param flags Flags to add (V_EXPORT, V_READONLY).
  */
 UNITY_STATIC void var_assign(var *v, const char *value, unsigned flags) {
-    if (v->flags & v_special)
+    if (v->flags & V_SPECIAL)
         var_assign_special(v, value, flags);
     else
         var_store(v, value, flags);

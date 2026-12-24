@@ -341,13 +341,23 @@ static const bool run_end[256] = {
  *             or 0.
  * @return Whether there was anything to copy.
  */
+static const unsigned char run_end16[16] = {
+    '\n', ' ', '\t', ';',  '&', '|', '<', '>',
+    '(',  ')', '\\', '\'', '"', '$', '`', '}',
+};
+
 static bool pb_run(pbuild *b, bool quoted, int stop) {
     input_src *in = input;
     const char *s = in->p;
-    const char *e = s;
-    while (e < in->end && !run_end[(unsigned char)*e] &&
-           (unsigned char)*e != stop)
-        e++;
+    const char *e;
+    if (!stop) {
+        e = s + simd_find_set16_or_0(s, (size_t)(in->end - s), run_end16);
+    } else {
+        e = s;
+        while (e < in->end && !run_end[(unsigned char)*e] &&
+               (unsigned char)*e != stop)
+            e++;
+    }
     if (e == s)
         return false;
     in->p = e;
@@ -880,9 +890,8 @@ static void read_single_quoted(pbuild *b) {
     int c;
     for (;;) {
         input_src *in = input;
-        const char *e = in->p;
-        while (e < in->end && *e != '\'' && *e != '\n')
-            e++;
+        const char *e = in->p + simd_find_any4(in->p, (size_t)(in->end - in->p),
+                                               '\'', '\n', '\'', '\n');
         if (e > in->p) {
             pb_put(b, in->p, (size_t)(e - in->p), true);
             in->p = e;
@@ -1443,7 +1452,7 @@ static void read_heredoc_body(heredoc *h) {
         if (c == '\n')
             input->lineno++;
         if (sb.len - start == dlen &&
-            (!dlen || !memcmp(sb.s + start, h->delim, dlen))) {
+            (!dlen || simd_memeq(sb.s + start, h->delim, dlen))) {
             sb.len = start;
             break;
         }

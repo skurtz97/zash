@@ -161,7 +161,7 @@ static size_t align_up(size_t n) {
 
 /** @brief How many released chunks an arena keeps: a recursive function goes
  *         up and down over several. */
-static constexpr int arena_spares = 8;
+static constexpr int ARENA_SPARES = 8;
 
 /**
  * @brief Release a chunk the arena no longer needs.
@@ -174,7 +174,7 @@ static constexpr int arena_spares = 8;
  * @param c The chunk, already unlinked from the arena.
  */
 static void arena_drop_chunk(arena *a, arena_chunk *c) {
-    if (a->nspare < arena_spares && c->end - (char *)c == ARENA_CHUNK) {
+    if (a->nspare < ARENA_SPARES && c->end - (char *)c == ARENA_CHUNK) {
         c->prev = a->spare;
         a->spare = c;
         a->nspare++;
@@ -228,7 +228,7 @@ void *arena_alloc(arena *a, size_t n) {
     if (n > SIZE_MAX / 2) /* align_up() must not wrap */
         out_of_memory();
     n = align_up(n);
-    if ((size_t)(a->end - a->next) < n)
+    if (!a->head || (size_t)(a->end - a->next) < n)
         arena_add_chunk(a, n);
     void *p = a->next;
     a->next += n;
@@ -241,8 +241,8 @@ void *arena_alloc(arena *a, size_t n) {
  * variables' text, scopes' save records, positional parameters.  They are
  * cut from an arena in five sizes and go back to a free list, so that a
  * running script does not call malloc() for them. */
-static constexpr size_t pool_min = 32;
-static constexpr size_t pool_max = 512;
+static constexpr size_t POOL_MIN = 32;
+static constexpr size_t POOL_MAX = 512;
 
 typedef struct pool_block {
     struct pool_block *next;
@@ -261,7 +261,7 @@ static pool_block *pool_free[5]; /* 32, 64, 128, 256, 512 */
 /** @brief Which free list holds blocks of at least `n` bytes. */
 static size_t pool_class(size_t n) {
     size_t k = 0;
-    while (pool_min << k < n)
+    while (POOL_MIN << k < n)
         k++;
     return k;
 }
@@ -272,12 +272,12 @@ static size_t pool_class(size_t n) {
  * @param cap Gets the size of the block: pool_put() wants it back.
  */
 UNITY_STATIC void *pool_get(size_t n, size_t *cap) {
-    if (POOL_OFF || n > pool_max) {
+    if (POOL_OFF || n > POOL_MAX) {
         *cap = n;
         return xmalloc(n);
     }
     size_t k = pool_class(n);
-    *cap = pool_min << k;
+    *cap = POOL_MIN << k;
     pool_block *b = pool_free[k];
     if (!b)
         return arena_alloc(&pool_arena, *cap);
@@ -287,7 +287,7 @@ UNITY_STATIC void *pool_get(size_t n, size_t *cap) {
 
 /** @brief Give back a block of `cap` bytes from pool_get(). */
 UNITY_STATIC void pool_put(void *p, size_t cap) {
-    if (POOL_OFF || cap > pool_max) {
+    if (POOL_OFF || cap > POOL_MAX) {
         free(p);
         return;
     }
@@ -434,7 +434,7 @@ void arena_unref(arena *a) {
 /* ---- string builder -------------------------------------------------- */
 
 /** @brief Size of a string builder's first block; a multiple of 8. */
-static constexpr int sb_first = 32;
+static constexpr int SB_FIRST = 32;
 
 /**
  * @brief sb_reserve() when the first block will not do.  Apart from it, so
@@ -445,7 +445,7 @@ static NOINLINE void sb_grow(strbuf *b, size_t extra) {
     size_t need;
     if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, (size_t)1))
         out_of_memory();
-    size_t cap = sb_first;
+    size_t cap = SB_FIRST;
     if (b->cap && ckd_mul(&cap, b->cap, (size_t)2))
         cap = need;
     if (cap < need)
@@ -465,10 +465,11 @@ void sb_reserve(strbuf *b, size_t extra) {
     if (extra < b->cap - b->len)
         return;
     /* A new builder's first bytes: most never need more than these. */
-    if (!b->cap && extra < sb_first && b->a->end - b->a->next >= sb_first) {
+    if (!b->cap && extra < SB_FIRST && b->a->head &&
+        b->a->end - b->a->next >= SB_FIRST) {
         b->s = b->a->next;
-        b->a->next += sb_first;
-        b->cap = sb_first;
+        b->a->next += SB_FIRST;
+        b->cap = SB_FIRST;
         return;
     }
     sb_grow(b, extra);
@@ -1151,7 +1152,7 @@ static NOINLINE char *fmt_pairs(intmax_t v, char buf[static INT_BUFSZ]) {
  * @return Pointer to the first character, inside `buf`.
  */
 UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
-#if ZASH_HAS_ZVEC
+#if ZASH_HAS_ZVEC_Z15
     static constexpr intmax_t MOST = 999'999'999'999'999;
     if (v >= 0 && v <= 9) {
         buf[INT_BUFSZ - 2] = (char)('0' + v);

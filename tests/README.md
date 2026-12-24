@@ -13,10 +13,12 @@ lua build.lua zos-heapcheck         # z/OS: the same tests under LE HEAPCHK, the
 | Directory | Contents | Expected output comes from |
 |---|---|---|
 | `posix/` | behaviour every POSIX shell agrees on | dash: `sh tests/regen.sh posix dash` |
+| `scripts/` | realistic scripts combining many features | dash: `sh tests/regen.sh scripts dash` |
 | `zash/` | behaviour specific to zash | zash, reviewed by hand |
-| `freebsd/` | tests from FreeBSD's `sh` that ours lacked | FreeBSD |
-| `netbsd/` | the same from NetBSD's `sh` | NetBSD |
+| `conformance/freebsd/` | tests from FreeBSD's `sh` that ours lacked | FreeBSD |
+| `conformance/netbsd/` | the same from NetBSD's `sh` | NetBSD |
 | `proc/` | how many spawns and forks a script costs | zash, reviewed by hand |
+| `perf/` | performance guards (start-up cost targets) | zash, reviewed by hand |
 | `interactive/` | the editor, completion, history, prompts and job control on a pseudo-terminal, on every platform | zash, reviewed by hand |
 | `linux/` | Linux-only (`/dev/full`, error text) | zash on Linux |
 | `zos/` | z/OS-only (`spawn()`, BPX variables, address spaces) | written by hand |
@@ -41,18 +43,36 @@ After changing behaviour on purpose, regenerate the affected group and
 read the diff before committing it: an `.exp` file is a claim about what
 is correct.
 
+## Behavioral Categories
+
+The directories above group tests by origin and platform. Across them, the
+main behavioral subsystems are covered by:
+
+| Subsystem | Representative tests |
+|---|---|
+| Lexer and parser | `posix/syntax`, `posix/quoting`, `posix/line-continuation`, `posix/alias-*`, `zash/ansi-quote*`, `zash/syntax-edges`, `zash/parse-runs`, `zash/unparse-*` |
+| Parameter and word expansion | `posix/params`, `posix/param-*`, `posix/expand-edge`, `posix/expansion-edges`, `posix/split`, `posix/glob*`, `posix/tilde`, `posix/trim-literal`, `zash/extglob`, `zash/param-*`, `zash/expand-self-assign` |
+| Arithmetic and test expressions | `posix/arith*`, `posix/test-ops`, `zash/arith-*`, `zash/cond`, `zash/let`, `zash/deep-arith` |
+| Redirections, here-docs, and pipes | `posix/redir*`, `posix/heredoc*`, `posix/pipes`, `posix/noclobber`, `posix/fd*`, `posix/devfd-redir`, `zash/herestring`, `zash/heredoc-*`, `zash/pipefail`, `zash/lastpipe` |
+| Builtins and functions | `posix/builtins`, `posix/cd-*`, `posix/command-special`, `posix/dot-return-args`, `posix/func-*`, `posix/getopts-reset`, `posix/read*`, `posix/printf-ext`, `posix/umask-symbolic`, `zash/builtin-edges`, `zash/local*`, `zash/typeset*`, `zash/printf-v`, `zash/whence` |
+| Control flow, jobs, and traps | `posix/control`, `posix/errexit*`, `posix/eval-status`, `posix/break-continue-nested`, `posix/subshell-edge`, `posix/trap*`, `posix/sigchld-ign`, `posix/wait-reap`, `zash/jobs*`, `zash/errtrap*`, `zash/trap-*`, `zash/subshell-*` |
+| Interactive, editor, and completion | `interactive/i-*`, `zash/complete-*`, `zash/dirstack`, `zash/select` |
+| z/OS MVS, tagging, and security | `zos/datasets`, `zos/csi-parse`, `zos/tag-*`, `zos/tagging`, `zos/racf-*`, `zos/tso`, `zos/shareas`, `zos/security`, `zash/zos-*`, `zash/security` |
+| Performance, tools, and process cost | `proc/*`, `perf/*`, `zash/dasm-check`, `zash/zashcheck*`, `zash/zashfmt`, `zash/vector` |
+
 ## Tests from FreeBSD and NetBSD
 
-`freebsd/` and `netbsd/` hold tests from those systems' own `sh` suites,
-under those systems' licenses, not zash's: `freebsd/COPYRIGHT`, and the
-header of each file in `netbsd/`. The second line of each file names the
-one it came from, and a `Changed:` line says what is different here. They
-were taken at these commits:
+`conformance/freebsd/` and `conformance/netbsd/` hold tests from those
+systems' own `sh` suites, under their 2-clause BSD licenses (consolidated in
+the root `LICENSE` file, with full upstream notices in
+`conformance/freebsd/COPYRIGHT` and each file header in `conformance/netbsd/`).
+The second line of each file names the one it came from, and a `Changed:` line
+says what is different here. They were taken at these commits:
 
 | | Repository | Commit |
 |---|---|---|
-| `freebsd/` | `freebsd/freebsd-src`, `bin/sh/tests` | `7b03bbd0b279` |
-| `netbsd/` | `NetBSD/src`, `tests/bin/sh` | `0c565d8cfcee` |
+| `conformance/freebsd/` | `freebsd/freebsd-src`, `bin/sh/tests` | `7b03bbd0b279` |
+| `conformance/netbsd/` | `NetBSD/src`, `tests/bin/sh` | `0c565d8cfcee` |
 
 They are not a copy of either suite. About 830 tests were run against 968
 builds of zash, each with one small bug planted in it. Our own tests missed

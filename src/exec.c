@@ -49,7 +49,7 @@ int dot_depth;
  * ksh93's limit.  The stack check (stack_low()) stays underneath, for a
  * small stack and for the recursion that is not counted.
  */
-static constexpr int nest_max = 1024;
+static constexpr int NEST_MAX = 1024;
 /** @brief run_input() levels in progress: `eval`, `.`, scripts. */
 static int input_depth;
 long stat_spawns;
@@ -105,14 +105,14 @@ static const char default_path[] = "/bin:/usr/bin";
  * One hash table answers "what is this command name?": it holds builtins,
  * functions and the paths of external commands already found in PATH.
  */
-typedef struct cmdent {
+struct cmdent {
     struct cmdent *next;
     const builtin *bi;
     func *fn;
     char *path;
     unsigned hash; /**< full hash of name: rules out collisions cheaply */
     char name[];
-} cmdent;
+};
 
 static cmdent *ctab[CTAB_SIZE];
 static arena cmd_arena; /**< the entries, which are never freed */
@@ -460,7 +460,7 @@ static inline bool command_of(const cmdent *e, cmdinfo *ci, unsigned flags) {
 /** @brief find_command() for a name whose entry is not known, or does not
  *         say. */
 static NOINLINE void find_unknown(const char *name, cmdinfo *ci, unsigned flags,
-                                  struct cmdent **known) {
+                                  cmdent **known) {
     if (!known || !*known) {
         if (simd_strchr(name, '/')) {
             ci->kind = C_EXTERNAL;
@@ -489,7 +489,7 @@ static NOINLINE void find_unknown(const char *name, cmdinfo *ci, unsigned flags,
  * @param known Where the caller keeps the entry of this name, or nullptr.
  */
 UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags,
-                               struct cmdent **known) {
+                               cmdent **known) {
     *ci = (cmdinfo){.kind = C_NOTFOUND};
     if (known && *known && command_of(*known, ci, flags))
         return;
@@ -1039,7 +1039,7 @@ static NOINLINE void xtrace(const simple_cmd *sc) {
 static void simple_prep(node *n, simple_cmd *sc) {
     sc->n = n;
     sc->via_command = false;
-    sc->cmd = (cmdinfo){0};
+    sc->cmd = (cmdinfo){};
     cmdsub_ran = false;
     cur_lineno = n->lineno;
     sc->atext = nullptr;
@@ -1659,7 +1659,7 @@ static func *func_autoload(const char *name) {
  * @return The function's exit status.
  */
 static int call_function(func *fn, int argc, char **argv, unsigned flags) {
-    if (func_depth >= nest_max || stack_low())
+    if (func_depth >= NEST_MAX || stack_low())
         sh_error("%s: functions nested too deeply", argv[0]);
     if (fn->autoload && !fn->body) {
         func *loaded = func_autoload(argv[0]);
@@ -3251,7 +3251,7 @@ static evc_ent *evc_find(const char *s, size_t len, unsigned h, int line) {
     for (size_t w = 0; w < EVC_WAYS; w++) {
         evc_ent *e = &set[w];
         if (!e->n || e->hash != h || e->len != len || e->line != line ||
-            memcmp(e->text, s, len))
+            !simd_memeq(e->text, s, len))
             continue;
         if (e->gen != alias_gen) { /* parsed with other aliases */
             arena_unref(e->a);
@@ -3320,7 +3320,7 @@ static bool src_blank(const input_src *in) {
  * have.
  */
 static int evc_run(evc_ent *e, unsigned flags) {
-    if (input_depth >= nest_max || stack_low())
+    if (input_depth >= NEST_MAX || stack_low())
         sh_error("eval or . nested too deeply");
     arena *a = e->a;
     node *n = e->n;
@@ -3358,7 +3358,7 @@ static int evc_run(evc_ent *e, unsigned flags) {
  * @return The status of the last command.
  */
 UNITY_STATIC int run_input(unsigned flags) {
-    if (input_depth >= nest_max || stack_low())
+    if (input_depth >= NEST_MAX || stack_low())
         sh_error("eval or . nested too deeply");
     int caught = 0;
     alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
@@ -3373,7 +3373,7 @@ UNITY_STATIC int run_input(unsigned flags) {
         ((flags & RI_TOP) && opt.interactive) || (flags & RI_RECOVER);
     /* eval_string()'s string, whose first command may be cached */
     input_src *offered = flags & RI_CACHE ? input : nullptr;
-    evc_key key = offered ? evc_offer : (evc_key){0};
+    evc_key key = offered ? evc_offer : (evc_key){};
 
     input_depth++;
     /*

@@ -14,7 +14,7 @@
 
 /* The tree types refer to one another. */
 struct var;
-struct cmdent;
+typedef struct cmdent cmdent;
 typedef struct node node;
 typedef struct word word;
 typedef struct wpart wpart;
@@ -108,9 +108,9 @@ typedef struct word {
     const char *plain; /**< set when the word is this exact string as written */
     size_t assign_len; /**< length of NAME when the word looks like NAME=... */
     union {
-        struct var *var;    /**< an assignment's variable, once found */
-        struct cmdent *cmd; /**< a plain command name's entry, once found */
-    } known;                /**< neither kind of record is ever freed */
+        struct var *var; /**< an assignment's variable, once found */
+        cmdent *cmd;     /**< a plain command name's entry, once found */
+    } known;             /**< neither kind of record is ever freed */
 } word;
 
 /**

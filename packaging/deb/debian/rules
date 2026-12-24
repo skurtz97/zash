@@ -30,8 +30,12 @@ override_dh_auto_install:
 		$(CURDIR)/debian/zash/usr/share/man/man1/zashbuiltins.1 \
 		$(CURDIR)/debian/zash/usr/share/man/man1/zashcheck.1 \
 		$(CURDIR)/debian/zash/usr/share/man/man1/zashfmt.1 \
-		$(CURDIR)/debian/zash/etc/zashrc
-	install -D -m 0644 packaging/skel.zashrc $(CURDIR)/debian/zash/etc/skel/.zashrc
+		$(CURDIR)/debian/zash/etc/zashrc \
+		$(CURDIR)/debian/zash/etc/skel/.zashrc
+	# Debian's bash package owns /etc/skel/.profile.
+	install -D -m 0644 $(CURDIR)/debian/zash/etc/skel/.profile \
+		$(CURDIR)/debian/zash/usr/share/doc/zash/examples/dot.profile
+	rm -f $(CURDIR)/debian/zash/etc/skel/.profile
 
 # Clang emits DWARF 5 (.debug_addr), which dwz in Debian does not support.
 override_dh_dwz:

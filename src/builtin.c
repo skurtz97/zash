@@ -550,7 +550,7 @@ static int b_read(int argc, char **argv) {
     /* A descriptor with read-ahead kept is a regular file, never a
      * terminal. */
     bool kept = fd == read_ahead_fd;
-    struct timeval deadline = {0};
+    struct timeval deadline = {};
     if (timeout < 0 && !kept && isatty(fd)) {
         const char *tm = var_get("TMOUT");
         long t;
@@ -1155,7 +1155,8 @@ static int b_cd(int argc, char **argv) {
         }
     }
 
-    const char *target = dest[0] == '/' ? dest : join_path(old, dest);
+    const char *target =
+        physical || dest[0] == '/' ? dest : join_path(old, dest);
     if (!physical) {
         target = normalize_path(target);
         if (!target) {
@@ -1164,6 +1165,7 @@ static int b_cd(int argc, char **argv) {
         }
     }
     char buf[PATH_MAX];
+    bool need_cwd = physical;
     forkless_before_cd();
     if (chdir(target) < 0) {
         if (chdir(dest) < 0) {
@@ -1171,12 +1173,12 @@ static int b_cd(int argc, char **argv) {
             return fail;
         }
         /* The logical path did not exist: record where we really are. */
-        if (getcwd(buf, sizeof buf))
-            target = buf;
-    } else if (physical) {
+        need_cwd = true;
+    }
+    if (need_cwd) {
         if (getcwd(buf, sizeof buf)) {
             target = buf;
-        } else if (err_on_pwd) {
+        } else if (physical && err_on_pwd) {
             sh_warn("cd: cannot determine current directory: %s",
                     strerror(errno));
             return 1;

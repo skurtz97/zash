@@ -120,9 +120,10 @@ option("CC", zos and "ibm-clang" or "clang", "the compiler", true)
 -- -march is the oldest machine the build runs on, -mtune the one it is for.
 local target = ""
 if zos then
-    -- The program needs z/OS 3.1 or later.  -mvx is the vector facility, and
-    -- -mzvector, also spelled -fzvector, its intrinsics for zvector.h.
-    target = "-m64 -march=z16 -mtune=z16 -mzos-target=zosv3r1 " ..
+    -- The program needs z/OS 3.1 or later and IBM z15 (arch13) or later.
+    -- -mvx is the vector facility, and -mzvector, also spelled -fzvector,
+    -- its intrinsics for zvector.h.
+    target = "-m64 -march=z15 -mtune=z15 -mzos-target=zosv3r1 " ..
         "-fzos-extensions -fzos-le-char-mode=ascii -mvx -mzvector " ..
         "-fzvector -fvectorize -fslp-vectorize"
 elseif machine == "x86_64" then
@@ -567,6 +568,12 @@ task("compdb", database .. ", for clangd", {}, configure)
 zos_task("zos-dasm", "ASMDASM disassembly of ./zash, build/dasm/", { "zash" },
     function() run("./zash tools/dasm.sh ./zash build/dasm") end)
 
+zos_task("zos-dasmcheck", "check build/dasm/zash.s for SIMD regressions",
+    { "zash" }, function()
+        run("./zash tools/dasm.sh ./zash build/dasm")
+        run("./zash tools/dasm-check.sh build/dasm/zash.s")
+    end)
+
 -- STANDARDS.md 6.4: the stub ends the 31-bit save chain and sets
 -- CEELCA_SAVSTACK before the call, and clears it after.
 zos_task("zos-thunkcheck", "prove the stub's save chain from its listing",
@@ -707,15 +714,17 @@ task("install", "install below DESTDIR and PREFIX", programs, function()
     local bin = q(opt.DESTDIR .. opt.BINDIR)
     local man = opt.DESTDIR .. opt.MANDIR
     local etc = q(opt.DESTDIR .. opt.SYSCONFDIR)
-    run(words("mkdir -p", bin, q(man .. "/man1"), etc))
+    run(words("mkdir -p", bin, q(man .. "/man1"), etc, q(opt.DESTDIR .. opt.SYSCONFDIR .. "/skel")))
     run(words("cp", programs, bin))
     run(words("cp", manuals, q(man .. "/man1")))
-    run(("[ -f %s/zashrc ] || cp packaging/zashrc %s"):format(etc, etc))
+    run(("[ -f %s/zashrc ] || cp packaging/zashrc %s/zashrc"):format(etc, etc))
+    run(("[ -f %s/skel/.zashrc ] || cp packaging/skel.zashrc %s/skel/.zashrc"):format(etc, etc))
+    run(("[ -f %s/skel/.profile ] || cp packaging/skel.profile %s/skel/.profile"):format(etc, etc))
     if not zos then return end
 
     -- Tag the text, and format the manual for the system's man.  groff writes
     -- ASCII to a file that is tagged so, and EBCDIC to an untagged one.
-    run(("chtag -tc ISO8859-1 %s/zashrc"):format(etc))
+    run(("chtag -tc ISO8859-1 %s/zashrc %s/skel/.zashrc %s/skel/.profile"):format(etc, etc, etc))
     run("mkdir -p " .. q(man .. "/cat1"))
     for _, source in ipairs(manuals) do
         local name = source:match("[^/]*$")

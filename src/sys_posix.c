@@ -255,7 +255,7 @@ unsigned sys_init(void) {
  */
 static bool caps_held(void) {
     struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
-    struct __user_cap_data_struct d[_LINUX_CAPABILITY_U32S_3] = {0};
+    struct __user_cap_data_struct d[_LINUX_CAPABILITY_U32S_3] = {};
     if (syscall(SYS_capget, &h, d) != 0)
         return true;
     for (int i = 0; i < _LINUX_CAPABILITY_U32S_3; i++) {
@@ -292,7 +292,7 @@ UNITY_STATIC bool sys_drop_caps(void) {
      * An older kernel has none and refuses the request. */
     (void)prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0L, 0L, 0L);
     struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
-    struct __user_cap_data_struct d[_LINUX_CAPABILITY_U32S_3] = {0};
+    struct __user_cap_data_struct d[_LINUX_CAPABILITY_U32S_3] = {};
     if (syscall(SYS_capset, &h, d) != 0)
         return false;
     return !caps_held();

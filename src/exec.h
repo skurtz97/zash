@@ -149,7 +149,7 @@ enum : unsigned {
 };
 
 UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags,
-                               struct cmdent **known);
+                               cmdent **known);
 UNITY_STATIC void builtin_cd_isolated(int argc, char **argv, int *status);
 
 /** @brief The working directory saved by cwd_save(). */

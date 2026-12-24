@@ -191,7 +191,7 @@ UNITY_STATIC void complete_cache_clear(void) {
     for (int i = 0; i < cat_cache.count; i++)
         free(cat_cache.names[i]);
     free(cat_cache.names);
-    cat_cache = (csi_cache){0};
+    cat_cache = (csi_cache){};
 }
 
 /** @brief Callback for sys_catalog_list(): append raw names to cat_cache. */
@@ -412,7 +412,7 @@ static void add_mvs_dsn(candidates *c, const char *p, const char *head,
             snprintf(filter, sizeof filter, "%s", p);
     }
 
-    struct timespec now = {0};
+    struct timespec now = {};
     (void)clock_gettime(CLOCK_MONOTONIC, &now);
     bool hit = false;
     if (cache_fresh(&now)) {
@@ -449,14 +449,13 @@ static bool add_mvs(candidates *c, const char *typed, bool *truncated,
                     bool *dsn_out) {
     if (!sys_has_catalog())
         return false;
-    char up[MVS_DSN_MAX + 24] = {0};
+    char up[MVS_DSN_MAX + 24] = {};
     size_t len = strlen(typed);
     if (len < 2 || typed[0] != '/' || typed[1] != '/')
         return false;
     if (len >= sizeof up)
         return true; /* too long to be a name: no candidates */
-    for (size_t i = 0; i <= len; i++)
-        up[i] = (char)toupper((unsigned char)typed[i]);
+    simd_ascii_upper(up, typed, len + 1);
     const char *p = up + 2;
     mvs_ctx x = {.c = c, .tail = ""};
     if (STR_PREFIX(p, "DD:")) {
@@ -683,8 +682,7 @@ static bool apply_mvs_spec(const compspec *cs, candidates *c, const char *w,
     size_t len = strlen(w);
     if (len >= (dsn ? sizeof up : 16))
         return true;
-    for (size_t i = 0; i <= len; i++)
-        up[i] = (char)toupper((unsigned char)w[i]);
+    simd_ascii_upper(up, w, len + 1);
     if (dsn) {
         add_mvs_dsn(c, up, "", "", truncated, dsn_out);
         *mvs_out = true;
@@ -804,7 +802,7 @@ UNITY_STATIC void complete_line(const char *line, size_t cursor,
         word_quoted = false; /* the quotes closed: treat as a plain typed */
     const char *w = sb_cstr(&typed);
 
-    candidates c = {0};
+    candidates c = {};
     bool truncated = false;
     bool mvs_dsn = false;
     const char *slash = strrchr(w, '/');
@@ -866,7 +864,7 @@ UNITY_STATIC void complete_free(completion *c) {
     for (int i = 0; i < c->count; i++)
         free(c->list[i]);
     free(c->list);
-    *c = (completion){0};
+    *c = (completion){};
 }
 
 /**

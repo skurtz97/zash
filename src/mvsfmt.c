@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "charset.h"
+#include "vector.h"
 
 const unsigned char mvs_e2a[256] = {
     0x00, 0x01, 0x02, 0x03, 0x9c, 0x09, 0x86, 0x7f, 0x97, 0x8d, 0x8e, 0x0b,
@@ -406,8 +407,7 @@ bool mvs_split(const char *path, mvs_parts *out) {
     }
     if (nlen == 0 || nlen > (out->dd ? 8 : MVS_DSN_MAX))
         return false;
-    for (size_t i = 0; i < nlen; i++)
-        out->name[i] = (char)toupper((unsigned char)p[i]);
+    simd_ascii_upper(out->name, p, nlen);
     if (out->dd) {
         for (size_t i = 0; i < nlen; i++)
             if (!mvs_name_char((unsigned char)out->name[i]))

@@ -119,6 +119,8 @@ all() {
     flags=
     loops=$STRCHR
     prove history 12 hx_words
+    prove printf 12 out_escaped
+    prove pattern 8 find_extglob_end
     prove util 5 strbuf arena_release
     prove arith 25 scan_decimal
     prove arith 10 scan_base
@@ -128,6 +130,17 @@ all() {
     prove arith 65 power
     prove arith 2 operators
     prove interact 34 esc_seq
+    prove pattern 14 in_class
+    prove pattern 8 match_bracket
+    prove pattern 12 has_meta
+    prove vector 17 vec_find_set16
+    prove vector 8 vec_find vec_has_pair vec_memeq_case vec_memmem
+    prove parser 8 read_escape_digits read_ansi_quoted
+    prove parser 10 new_param
+    prove parser 17 cond_ops
+    prove expand 8 find_first_last trim_literal substr_bounds
+    prove printf 12 read_number
+    prove printf 25 put_int_bits put_int_dec
     prove edit 16 edit_swap_words edit_case edit_move edit_insert \
         edit_limit edit_yank edit_erase edit_delete edit_kill_end \
         edit_kill_start edit_kill_word edit_kill_next edit_blanks \
