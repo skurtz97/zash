@@ -30,14 +30,13 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends \
         bash binutils bzip2 clang-$v clang-format-$v clang-tidy-$v \
         coreutils curl diffutils findutils gawk git gnupg grep gzip \
-        libc6-dev libcap2-bin libclang-rt-$v-dev lua5.4 ninja-build procps python3 \
+        libc6-dev libcap2-bin libclang-rt-$v-dev ninja-build procps python3 \
         sed tar xz-utils; \
     rm -rf /var/lib/apt/lists/*; \
     ln -sf /usr/bin/clang-$v /usr/local/bin/clang; \
     ln -sf /usr/bin/clang++-$v /usr/local/bin/clang++; \
     ln -sf /usr/bin/clang-format-$v /usr/local/bin/clang-format; \
     ln -sf /usr/bin/clang-tidy-$v /usr/local/bin/clang-tidy; \
-    lua -v; \
     ninja --version; \
     clang --version; \
     clang-format --version; \
