@@ -121,7 +121,7 @@ static NOINLINE var *var_create(const char *name, size_t nlen) {
  */
 UNITY_STATIC var *var_find(const char *name, size_t nlen, bool create) {
     for (var *v = vtab[hash_name(name, nlen)]; v; v = v->next) {
-        if (v->nlen == nlen && !memcmp(v->text, name, nlen))
+        if (v->nlen == nlen && simd_memeq(v->text, name, nlen))
             return v;
     }
     return create ? var_create(name, nlen) : nullptr;
@@ -249,10 +249,10 @@ static void var_capture(var *v) {
 static const char *fold_value(const var *v, const char *value) {
     size_t n = strlen(value);
     char *p = arena_alloc(&scratch, n + 1);
-    for (size_t i = 0; i < n; i++)
-        p[i] = v->flags & V_UPPER ? (char)toupper((unsigned char)value[i])
-                                  : (char)tolower((unsigned char)value[i]);
-    p[n] = '\0';
+    if (v->flags & V_UPPER)
+        simd_ascii_upper(p, value, n + 1);
+    else
+        simd_ascii_lower(p, value, n + 1);
     return p;
 }
 

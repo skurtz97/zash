@@ -1452,7 +1452,7 @@ static void read_heredoc_body(heredoc *h) {
         if (c == '\n')
             input->lineno++;
         if (sb.len - start == dlen &&
-            (!dlen || !memcmp(sb.s + start, h->delim, dlen))) {
+            (!dlen || simd_memeq(sb.s + start, h->delim, dlen))) {
             sb.len = start;
             break;
         }

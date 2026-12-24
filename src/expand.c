@@ -684,7 +684,7 @@ static size_t find_last(const char *s, size_t n, const char *lit, size_t ll) {
     if (ll > n)
         return n + 1;
     for (size_t i = n - ll + 1; i-- > 0;) {
-        if (s[i] == lit[0] && !memcmp(s + i, lit, ll))
+        if (s[i] == lit[0] && simd_memeq(s + i, lit, ll))
             return i;
     }
     return n + 1;
@@ -742,7 +742,7 @@ static const char *trim_literal(const char *val, size_t n, const char *pat,
     }
     /* `#lit*` and `%*lit`: the literal must be at that end.  The shortest
      * cut is the literal, the longest everything. */
-    if (ll > n || memcmp(front ? val : val + n - ll, lit, ll))
+    if (ll > n || !simd_memeq(front ? val : val + n - ll, lit, ll))
         return val;
     size_t cut = longest ? n : ll;
     *lenp = n - cut;
@@ -1237,7 +1237,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
     strbuf sb;
     sb_init(&sb, &scratch);
     if (t->op == PS_REPLL) {
-        size_t m = lit ? (pl <= n && !memcmp(val, pat, pl) ? pl : SIZE_MAX)
+        size_t m = lit ? (pl <= n && simd_memeq(val, pat, pl) ? pl : SIZE_MAX)
                        : longest_at(pat, val, 0, n, true);
         if (m == SIZE_MAX)
             return val;
@@ -1246,7 +1246,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
     } else if (t->op == PS_REPLR) {
         size_t at = SIZE_MAX;
         if (lit) {
-            if (pl <= n && !memcmp(val + n - pl, pat, pl))
+            if (pl <= n && simd_memeq(val + n - pl, pat, pl))
                 at = n - pl;
         } else {
             for (size_t i = 0; i <= n && at == SIZE_MAX; i++) {

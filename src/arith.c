@@ -1148,7 +1148,7 @@ static intmax_t eval_text(const char *expr, uint64_t *key) {
     }
     h ^= h >> 29;
     acache *e = &acache_tab[h % ACACHE_SLOTS];
-    if (e->hash != h || e->len != len || memcmp(e->text, expr, len)) {
+    if (e->hash != h || e->len != len || !simd_memeq(e->text, expr, len)) {
         if (e->busy || e->cand != h) {
             e->cand = h;
             return interpret(expr);

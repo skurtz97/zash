@@ -455,8 +455,7 @@ static bool add_mvs(candidates *c, const char *typed, bool *truncated,
         return false;
     if (len >= sizeof up)
         return true; /* too long to be a name: no candidates */
-    for (size_t i = 0; i <= len; i++)
-        up[i] = (char)toupper((unsigned char)typed[i]);
+    simd_ascii_upper(up, typed, len + 1);
     const char *p = up + 2;
     mvs_ctx x = {.c = c, .tail = ""};
     if (STR_PREFIX(p, "DD:")) {
@@ -683,8 +682,7 @@ static bool apply_mvs_spec(const compspec *cs, candidates *c, const char *w,
     size_t len = strlen(w);
     if (len >= (dsn ? sizeof up : 16))
         return true;
-    for (size_t i = 0; i <= len; i++)
-        up[i] = (char)toupper((unsigned char)w[i]);
+    simd_ascii_upper(up, w, len + 1);
     if (dsn) {
         add_mvs_dsn(c, up, "", "", truncated, dsn_out);
         *mvs_out = true;

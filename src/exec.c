@@ -3251,7 +3251,7 @@ static evc_ent *evc_find(const char *s, size_t len, unsigned h, int line) {
     for (size_t w = 0; w < EVC_WAYS; w++) {
         evc_ent *e = &set[w];
         if (!e->n || e->hash != h || e->len != len || e->line != line ||
-            memcmp(e->text, s, len))
+            !simd_memeq(e->text, s, len))
             continue;
         if (e->gen != alias_gen) { /* parsed with other aliases */
             arena_unref(e->a);

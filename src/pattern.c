@@ -40,7 +40,7 @@ static bool in_class(const char *name, size_t len, unsigned char c) {
     };
     for (size_t i = 0; i < ARRAY_LEN(classes); i++) {
         if (strlen(classes[i].name) == len &&
-            !memcmp(classes[i].name, name, len))
+            simd_memeq(classes[i].name, name, len))
             return classes[i].test(c) != 0;
     }
     return false;
