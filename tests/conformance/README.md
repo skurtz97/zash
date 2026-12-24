@@ -2,7 +2,7 @@
 
 zash is modelled on FreeBSD's `sh`, and this measures how close it is.
 The tests in it that found something our own had missed are copied into
-`tests/freebsd` and run in every `lua build.lua check` (`tests/README.md`); the
+`tests/conformance/freebsd` and run in every `lua build.lua check` (`tests/README.md`); the
 whole suite is run by hand.
 
 FreeBSD's `bin/sh/tests` holds about 500 small scripts, each named for the
@@ -43,7 +43,7 @@ Every entry has been reviewed, and the reason is on its line.
 A listed test that passes is reported as XPASS and fails the run, as does
 an unlisted test that fails, so the list cannot drift.  When a fix makes a
 listed test pass, take it out of the list in the same change, and add a
-test under `tests/posix`, `tests/zash` or `tests/freebsd`: `lua build.lua check`,
+test under `tests/posix`, `tests/zash` or `tests/conformance/freebsd`: `lua build.lua check`,
 which runs for every merge, is what keeps the fix.
 
 No workflow runs it for a merge or a release.  The z/OS workflow includes it

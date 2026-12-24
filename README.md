@@ -554,7 +554,7 @@ without the fork that makes it slow elsewhere.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The tests in `tests/freebsd` and `tests/netbsd`
-come from those projects and keep their BSD licenses
+MIT. See [LICENSE](LICENSE). The tests in `tests/conformance/freebsd` and
+`tests/conformance/netbsd` come from those projects and keep their BSD licenses
 ([tests/README.md](tests/README.md#tests-from-freebsd-and-netbsd)). They are
 not part of the shell or its packages.

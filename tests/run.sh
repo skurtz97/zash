@@ -103,8 +103,9 @@ pass=0
 fail=0
 skip=0
 for t in "$here"/posix/*.sh "$here"/scripts/*.sh "$here"/zash/*.sh \
-    "$here"/freebsd/*.sh "$here"/netbsd/*.sh "$here"/interactive/*.sh \
-    "$here"/proc/*.sh "$here"/perf/*.sh "$here/$platform"/*.sh; do
+    "$here"/conformance/freebsd/*.sh "$here"/conformance/netbsd/*.sh \
+    "$here"/interactive/*.sh "$here"/proc/*.sh "$here"/perf/*.sh \
+    "$here/$platform"/*.sh; do
     [ -f "$t" ] || continue
     name=${t#"$here"/}
     name=${name%.sh}
