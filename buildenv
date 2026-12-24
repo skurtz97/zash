@@ -7,9 +7,8 @@ ZASH_VERSION="$(sed -n 's/^#define ZASH_VERSION "\(.*\)"$/\1/p' src/shell.h)"
 export ZOPEN_PROJECT_NAME="zash"
 export ZOPEN_BUILD_LINE="DEV"
 export ZOPEN_DEV_TYPE="LOCAL"
-# For a public standalone zopen port (instead of ZOPEN_DEV_TYPE=LOCAL):
-# export ZOPEN_STABLE_URL="https://github.com/skurtz97/zash.git"
-# export ZOPEN_STABLE_TAG="v0.8.6"
+export ZOPEN_STABLE_URL="https://github.com/skurtz97/zash.git"
+export ZOPEN_STABLE_TAG="v0.8.6"
 # export ZOPEN_DEV_URL="https://github.com/skurtz97/zash.git"
 export ZOPEN_RUNTIME_DEPS=""
 # Build and test dependencies only (not runtime): tests/zos/tagging.sh uses
@@ -24,34 +23,35 @@ export ZOPEN_SYSTEM_PREREQ="zos31"
 # zash uses only POSIX/POSIX-adjacent libc calls; zoslib would add a runtime
 # dependency the package does not declare.
 export ZOPEN_DONT_ADD_ZOSLIB_DEP="1"
+export ZOPEN_SKIP_ZOSLIB_ENV_HOOK="1"
 
 # The build is build.sh, which runs Ninja; no autotools and no Lua needed.
-export ZOPEN_MAKE="sh"
-export ZOPEN_MAKE_OPTS="build.sh JOBS=\$ZOPEN_NUM_JOBS"
+export ZOPEN_MAKE="./build.sh"
+export ZOPEN_MAKE_OPTS="JOBS=\$ZOPEN_NUM_JOBS"
 export ZOPEN_CONFIGURE="skip"
-export ZOPEN_CLEAN="sh"
-export ZOPEN_CLEAN_OPTS="build.sh clean"
+export ZOPEN_CLEAN="./build.sh"
+export ZOPEN_CLEAN_OPTS="clean"
 # Do not pass zopen's CC/CFLAGS/LDFLAGS/LDLIBS: build.sh has its own for
 # z/OS, and on the command line they would replace those.
-export ZOPEN_MAKE_MINIMAL="1"
+export ZOPEN_MAKE_MINIMAL="yes"
 export ZOPEN_CHECK="env"
 # The tests log in, and a login is to be an ordinary one: with this variable
 # set, zopen-config, which /etc/profile may source, looks for compilers and
 # Python, and takes longer than interactive/i-startup waits.
-export ZOPEN_CHECK_OPTS="ZOPEN_IN_ZOPEN_BUILD= sh build.sh check"
+export ZOPEN_CHECK_OPTS="ZOPEN_IN_ZOPEN_BUILD= ./build.sh check"
 # Without these the check runs as a background job: POSIX shells ignore SIGINT
 # in async children, so tests that send themselves INT fail.
 export ZOPEN_CHECK_TIMEOUT="0"
 # Keep zopen's injected CC/CFLAGS out of the test environment; build.sh
 # picks its own compiler, and the long lines trip IBM grep in posix/vars.
-export ZOPEN_CHECK_MINIMAL="1"
+export ZOPEN_CHECK_MINIMAL="yes"
 
 # build.sh uses PREFIX, not the autotools prefix variable.  Its install
 # places default startup files (tagged ISO8859-1) under $ZOPEN_INSTALL_DIR/etc/
 # (zashrc, skel/.zashrc, and skel/.profile); it never replaces /etc/profile.
-export ZOPEN_INSTALL="sh"
-export ZOPEN_INSTALL_MINIMAL="1"
-export ZOPEN_INSTALL_OPTS="build.sh install PREFIX=\$ZOPEN_INSTALL_DIR"
+export ZOPEN_INSTALL="./build.sh"
+export ZOPEN_INSTALL_MINIMAL="yes"
+export ZOPEN_INSTALL_OPTS="install PREFIX=\$ZOPEN_INSTALL_DIR"
 
 # zopen builds its check PATH from package bins, which leaves out the
 # common bin that holds the g* wrappers the z/OS tests use (gwc, gsort, ...).
@@ -82,8 +82,8 @@ zopen_check_results()
       print "totalTests:" (total ? total : 1)
       print "expectedFailures:0"
       # A suite that stops running must not read as green: the suite is
-      # ~303 tests on z/OS and ~279 on Linux (2026-12-23).
-      print "expectedTotalTests:250"
+      # ~301 tests on z/OS and ~279 on Linux (2026-12-23).
+      print "expectedTotalTests:270"
     }
   ' "$chk"
 }
@@ -92,15 +92,46 @@ zopen_append_to_validate_install()
 {
   cat <<'EOF'
 d=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-for f in bin/zash bin/zashcheck bin/zashfmt etc/zashrc etc/skel/.zashrc etc/skel/.profile; do
+for f in \
+  bin/zash bin/zashcheck bin/zashfmt \
+  etc/zashrc etc/skel/.zashrc etc/skel/.profile \
+  share/man/man1/zash.1 share/man/man1/zashbuiltins.1 \
+  share/man/man1/zashcheck.1 share/man/man1/zashfmt.1; do
   if [ ! -e "$d/$f" ]; then
     echo "Missing installed file: $f" >&2
     exit 1
   fi
 done
+for f in etc/zashrc etc/skel/.zashrc etc/skel/.profile; do
+  tag=$(chtag -p "$d/$f")
+  case $tag in
+  *ISO8859-1*) ;;
+  *)
+    echo "Expected ISO8859-1 tag on $f, got: $tag" >&2
+    exit 1
+    ;;
+  esac
+done
 out=$("$d/bin/zash" -c 'echo ok')
 if [ "$out" != "ok" ]; then
   echo "Smoke test failed: expected 'ok', got '$out'" >&2
+  exit 1
+fi
+ver=$("$d/bin/zash" --version)
+case $ver in
+zash\ *) ;;
+*)
+  echo "Unexpected zash --version output: $ver" >&2
+  exit 1
+  ;;
+esac
+printf 'echo ok\n' | "$d/bin/zashcheck" - >/dev/null || {
+  echo "zashcheck smoke test failed" >&2
+  exit 1
+}
+fmt=$(printf 'if true;then echo ok;fi\n' | "$d/bin/zashfmt" -)
+if [ -z "$fmt" ]; then
+  echo "zashfmt smoke test failed" >&2
   exit 1
 fi
 EOF

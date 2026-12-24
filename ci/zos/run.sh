@@ -94,7 +94,7 @@ clean() {
         exit 0" || :
 }
 
-# Run `sh build.sh ARGS` in the checkout; its output goes to NAME.log there.
+# Run `./build.sh ARGS` in the checkout; its output goes to NAME.log there.
 # The exit status is build.sh's.
 stage() {
     status=0
@@ -102,7 +102,7 @@ stage() {
         -S "$ctl" "$host" \
         "echo \$\$ >'$dir/stage.pid' && cd '$dir/src' &&
          export TMPDIR=\"\$HOME/$dir/tmp\" &&
-         sh build.sh $2 >'../$1.log' 2>&1" || status=$?
+         ./build.sh $2 >'../$1.log' 2>&1" || status=$?
     if [ "$status" = 124 ] || [ "$status" = 137 ]; then
         echo "$1: over $limit minutes; ending its processes" >&2
         clean
@@ -168,6 +168,19 @@ if stage build ""; then
     if stage check check; then :; else failed=1; fi
     line=$(zos "grep 'zash tests:' '$dir/check.log' | tail -1" || :)
     summary "| check | ${line#zash tests: } |"
+    if stage thunkcheck zos-thunkcheck; then
+        summary "| zos-thunkcheck | ok |"
+    else
+        failed=1
+        summary "| zos-thunkcheck | **failed** |"
+    fi
+    if stage dasmcheck zos-dasmcheck; then
+        line=$(zos "grep '^dasm-check:' '$dir/dasmcheck.log' | tail -1" || :)
+        summary "| zos-dasmcheck | ${line#dasm-check: } |"
+    else
+        failed=1
+        summary "| zos-dasmcheck | **failed** |"
+    fi
     if [ "${ZOS_CONFORM:-0}" = 1 ]; then
         if stage conform conform; then :; else failed=1; fi
         line=$(zos "grep '^freebsd sh tests:' '$dir/conform.log' | tail -1" || :)
@@ -179,7 +192,7 @@ else
 fi
 
 # What failed, from the logs: the FAIL lines with a few lines of diff.
-zos "cd '$dir' && for f in build check conform; do
+zos "cd '$dir' && for f in build check thunkcheck dasmcheck conform; do
         [ -f \$f.log ] || continue
         awk '/^(FAIL|XPASS) |error/{n=9} n>0{print NR\":\"\$0; n--}' \$f.log |
             head -80 | sed \"s/^/\$f: /\"
@@ -187,7 +200,7 @@ zos "cd '$dir' && for f in build check conform; do
 
 if [ -n "${ZOS_LOGS:-}" ]; then
     mkdir -p "$ZOS_LOGS"
-    for f in build check conform; do
+    for f in build check thunkcheck dasmcheck conform; do
         zos "cat '$dir/$f.log'" >"$ZOS_LOGS/$f.log" 2>/dev/null || rm -f "$ZOS_LOGS/$f.log"
     done
 fi

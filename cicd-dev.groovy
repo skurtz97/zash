@@ -7,7 +7,7 @@ node('linux') {
   stage('Build') {
     build job: 'Port-Pipeline', parameters: [
       string(name: 'PORT_GITHUB_REPO', value: 'https://github.com/zopencommunity/zashport.git'),
-      string(name: 'PORT_DESCRIPTION', value: 'A POSIX shell for z/OS UNIX built on spawn(), with the ksh88 extensions z/OS scripts use'),
+      string(name: 'PORT_DESCRIPTION', value: 'ASCII-first POSIX shell and toolchain for z/OS UNIX and Linux, built on spawn() with ksh88 extensions'),
       string(name: 'BUILD_LINE', value: 'DEV'),
       booleanParam(name: 'PUBLISH_PYTHON_WHEEL', value: false)
     ]
