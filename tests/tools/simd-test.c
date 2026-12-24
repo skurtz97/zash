@@ -92,6 +92,33 @@ static void test_cstr_helpers(void) {
     }
 }
 
+/** Needles for simd_find_set16(), NUL among them. */
+static const unsigned char any16[16] = "qrstuvwxyz*?[(";
+
+/** @brief A byte just past the end, or a NUL needle, must not be found. */
+static void test_find_bounds(void) {
+    char buf[80];
+    for (size_t align = 0; align < 16; align++) {
+        for (size_t len = 0; len <= 48; len++) {
+            char *p = buf + align;
+            memset(buf, '*', sizeof buf);
+            memset(p, 'a', len);
+            assert(simd_find_any4(p, len, '*', '\0', '?', '[') == len);
+            assert(simd_find_any8(p, len, '*', '\0', '?', '[', '(', '+', '@',
+                                  '!') == len);
+            assert(simd_find_set16(p, len, any16) == len);
+            for (size_t pos = 0; pos < len; pos++) {
+                p[pos] = pos & 1 ? '*' : '\0';
+                assert(simd_find_any4(p, len, '*', '\0', '?', '[') == pos);
+                assert(simd_find_any8(p, len, '*', '\0', '?', '[', '(', '+',
+                                      '@', '!') == pos);
+                assert(simd_find_set16(p, len, any16) == pos);
+                p[pos] = 'a';
+            }
+        }
+    }
+}
+
 /** @brief Verify VLBB helpers never fault at a 4 KB page boundary. */
 static void test_page_boundary(void) {
 #ifdef MAP_ANONYMOUS
@@ -108,11 +135,26 @@ static void test_page_boundary(void) {
         return;
     }
 #else
-    alignas(4096) static char page[8192];
+    static char room[3 * 4096];
+    char *page = room + (4096 - (uintptr_t)room % 4096) % 4096;
     size_t pgsz = 4096;
     char *mem = page;
     memset(mem + pgsz, 'q', pgsz); /* poison past 4 KB boundary */
 #endif
+    /* The bounded searches, on bytes that end where the page does. */
+    for (size_t len = 0; len <= 48; len++) {
+        const char *p = mem + pgsz - len;
+        memset(mem + pgsz - 48, 'b', 48);
+        assert(simd_find_any4(p, len, 'q', '\0', 'r', 's') == len);
+        assert(simd_find_any8(p, len, 'q', '\0', 'r', 's', 't', 'u', 'v',
+                              'w') == len);
+        assert(simd_find_set16(p, len, any16) == len);
+        if (len) {
+            mem[pgsz - 1] = '\0';
+            assert(simd_find_any4(p, len, 'q', '\0', 'r', 's') == len - 1);
+            assert(simd_find_set16(p, len, any16) == len - 1);
+        }
+    }
     for (size_t len = 0; len <= 48; len++) {
         char *p = mem + pgsz - (len + 1);
         memset(p, 'b', len);
@@ -144,6 +186,83 @@ static void test_page_boundary(void) {
     (void)munmap(mem, pgsz * 2);
 #endif
 }
+
+#if ZASH_HAS_ZVEC
+/** @brief Check one number both ways against the C library. */
+static void check_decimal(intmax_t v) {
+    char want[32] = {};
+    char buf[24] = {};
+    intmax_t got = -1;
+    (void)snprintf(want, sizeof want, "%jd", v);
+    char *p = simd_write_decimal(v, buf);
+    assert(p >= buf && strcmp(p, want) == 0);
+    if (v >= 0)
+        assert(simd_read_decimal(want, &got) && got == v);
+    else
+        assert(!simd_read_decimal(want, &got) && got == -1);
+}
+
+/**
+ * @brief The number conversions: every length and the values around it, what
+ *        is not a number, and strings that end with the page.
+ */
+static void test_decimal(void) {
+    for (intmax_t v = -20000; v <= 20000; v++)
+        check_decimal(v);
+    intmax_t p10 = 1;
+    for (unsigned i = 0; i < ZV_DIGITS; i++) {
+        p10 *= 10;
+        for (intmax_t d = 1; d <= 3; d++) {
+            check_decimal(p10 - d);
+            check_decimal(d - p10);
+            check_decimal(p10 / (d + 1));
+        }
+    }
+
+    /* every byte that is no digit, at every place of every length */
+    for (size_t len = 1; len <= ZV_DIGITS + 2; len++) {
+        char s[ZV_DIGITS + 3] = {};
+        intmax_t v = -1;
+        memset(s, '7', len);
+        assert(simd_read_decimal(s, &v) == (len <= ZV_DIGITS));
+        for (size_t pos = 0; pos < len; pos++) {
+            for (unsigned c = 1; c < 256; c++) {
+                if (c >= '0' && c <= '9')
+                    continue;
+                s[pos] = (char)c;
+                v = -1;
+                assert(!simd_read_decimal(s, &v) && v == -1);
+            }
+            s[pos] = '7';
+        }
+    }
+    intmax_t none = -1;
+    assert(!simd_read_decimal("", &none));
+
+    /* 000...0 is a number too, and so is one with zeros before it */
+    assert(simd_read_decimal("000000000000000", &none) && none == 0);
+    assert(simd_read_decimal("000000000000042", &none) && none == 42);
+
+    /* a string that ends with the page is read or left to the caller, and
+     * what follows the page is never part of it */
+    static char room[3 * 4096];
+    char *page = room + (4096 - (uintptr_t)room % 4096) % 4096;
+    for (size_t len = 1; len <= ZV_DIGITS; len++) {
+        for (size_t start = 4096 - 20; start < 4096; start++) {
+            memset(page, '9', 2 * 4096);
+            memset(page + start, '1', len);
+            page[start + len] = '\0';
+            intmax_t want = 0;
+            for (size_t i = 0; i < len; i++)
+                want = want * 10 + 1;
+            intmax_t v = -1;
+            bool ok = simd_read_decimal(page + start, &v);
+            assert(ok == (start + len < 4096));
+            assert(v == (ok ? want : -1));
+        }
+    }
+}
+#endif
 
 int main(void) {
     unsigned char buf[128] = {};
@@ -196,7 +315,11 @@ int main(void) {
         }
     }
     test_cstr_helpers();
+    test_find_bounds();
     test_page_boundary();
+#if ZASH_HAS_ZVEC
+    test_decimal();
+#endif
     printf("simd-test: PASS (backend=%s ZVEC=%d Z15=%d Z16=%d Z17=%d X86V2=%d "
            "X86V3=%d)\n",
            ZASH_SIMD_BACKEND, ZASH_HAS_ZVEC, ZASH_HAS_ZVEC_Z15,

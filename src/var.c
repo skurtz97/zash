@@ -419,9 +419,8 @@ UNITY_STATIC bool var_is_plain(const char *name) {
  * @brief Assign a number to a variable.
  */
 UNITY_STATIC void var_set_long(const char *name, long value) {
-    char buf[32];
-    snprintf(buf, sizeof buf, "%ld", value);
-    var_set(name, buf, 0);
+    char buf[INT_BUFSZ];
+    var_set(name, fmt_int(value, buf), 0);
 }
 
 /**
@@ -703,9 +702,8 @@ static void ifs_changed(const char *value) {
  * @brief Value of `$LINENO`.
  */
 static const char *get_lineno(void) {
-    static char buf[16];
-    snprintf(buf, sizeof buf, "%d", cur_lineno);
-    return buf;
+    static char buf[INT_BUFSZ];
+    return fmt_int(cur_lineno, buf);
 }
 
 /**
@@ -714,18 +712,16 @@ static const char *get_lineno(void) {
  *        outside any function and in a `.` file.
  */
 static const char *get_func_lineno(void) {
-    static char buf[16];
-    snprintf(buf, sizeof buf, "%d", cur_lineno - func_lineno_base);
-    return buf;
+    static char buf[INT_BUFSZ];
+    return fmt_int(cur_lineno - func_lineno_base, buf);
 }
 
 /**
  * @brief Value of `$PPID`.
  */
 static const char *get_ppid(void) {
-    static char buf[24];
-    snprintf(buf, sizeof buf, "%ld", (long)getppid());
-    return buf;
+    static char buf[INT_BUFSZ];
+    return fmt_int(getppid(), buf);
 }
 
 static unsigned random_state;

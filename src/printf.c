@@ -122,10 +122,12 @@ static intmax_t arg_int(printf_state *pf, bool is_unsigned) {
         return 0;
     if (*s == '\'' || *s == '"')
         return (unsigned char)s[1];
+    intmax_t v;
+    if ((*s != '0' || !s[1]) && short_decimal(s, &v))
+        return v;
     char *end;
     errno = 0;
-    intmax_t v =
-        is_unsigned ? (intmax_t)strtoumax(s, &end, 0) : strtoimax(s, &end, 0);
+    v = is_unsigned ? (intmax_t)strtoumax(s, &end, 0) : strtoimax(s, &end, 0);
     if (end == s || *end) {
         sh_warn("printf: %s: expected numeric value", s);
         pf->status = 1;
@@ -158,58 +160,163 @@ static double arg_double(printf_state *pf) {
     return v;
 }
 
+/** @brief The flags of a conversion. */
+enum : unsigned {
+    PF_LEFT = 1u << 0,  /* - */
+    PF_PLUS = 1u << 1,  /* + */
+    PF_SPACE = 1u << 2, /* space */
+    PF_ALT = 1u << 3,   /* # */
+    PF_ZERO = 1u << 4,  /* 0 */
+};
+
+/** @brief A conversion specification, without its conversion character. */
+typedef struct pf_spec {
+    unsigned flags;
+    size_t width;
+    size_t prec;
+    bool has_prec;
+} pf_spec;
+
+/** @brief Widths and precisions stop at 1 MiB, so that `%999999999s` cannot
+ *         use up the memory. */
+static constexpr intmax_t width_max = 1 << 20;
+
 /**
- * @brief Copy a width or precision into a conversion specification.
- * @param pf   printf state (a `*` takes its value from the next argument).
- * @param f    Position in the format.
- * @param spec Specification being built.
- * @param n    Receives the new length of `spec`.
- * @param dot  Length of `spec` before the '.' that starts this precision,
- *             or 0 when this is the width.
- * @return Position in the format after the number.
+ * @brief Read a width or a precision, or take it from the arguments for `*`.
+ * @param pf  printf state.
+ * @param f   Position in the format.
+ * @param out Receives the number, 0 if there is none.
+ * @return Position in the format after the number, or nullptr if it is too
+ *         large (a message has been printed).
  */
-static const char *copy_number(printf_state *pf, const char *f, char *spec,
-                               size_t *n, size_t dot) {
-    /* Cap width/precision at 1 MiB so `%999999999s` / `%*f` cannot OOM. */
-    constexpr intmax_t width_max = 1 << 20;
-    if (*f == '*') {
-        intmax_t v = arg_int(pf, false);
-        /*
-         * C99: a negative precision is as if the precision were omitted,
-         * so drop the '.' as well; a negative width is a '-' flag, which
-         * snprintf() reads from the "%*d" this writes.
-         */
-        if (dot && v < 0) {
-            *n = dot;
-            return f + 1;
-        }
-        if (v > width_max || v < -width_max) {
-            sh_warn("printf: field width or precision too large");
-            pf->status = 1;
-            return nullptr;
-        }
-        *n += (size_t)snprintf(spec + *n, 24, "%jd", v);
-        return f + 1;
-    }
+static const char *read_number(printf_state *pf, const char *f, intmax_t *out) {
     intmax_t v = 0;
-    bool overflow = false;
-    const char *start = f;
-    while (isdigit((unsigned char)*f)) {
-        if (v > width_max)
-            overflow = true;
-        else
-            v = v * 10 + (*f - '0');
+    if (*f == '*') {
+        v = arg_int(pf, false);
         f++;
+    } else {
+        for (; is_digit(*f); f++) {
+            if (v <= width_max)
+                v = v * 10 + (*f - '0');
+        }
     }
-    if (f == start)
+    *out = v;
+    if (v <= width_max && v >= -width_max)
         return f;
-    if (overflow || v > width_max) {
-        sh_warn("printf: field width or precision too large");
-        pf->status = 1;
-        return nullptr;
+    sh_warn("printf: field width or precision too large");
+    pf->status = 1;
+    return nullptr;
+}
+
+/** @brief Write `n` copies of a character. */
+static void out_fill(output *o, char c, size_t n) {
+    char run[64];
+    memset(run, c, n < sizeof run ? n : sizeof run);
+    while (n) {
+        size_t k = n < sizeof run ? n : sizeof run;
+        out_write(o, run, k);
+        n -= k;
     }
-    *n += (size_t)snprintf(spec + *n, 24, "%jd", v);
-    return f;
+}
+
+/** @brief Write text for `%s`, `%b` and `%c`: cut to the precision, padded
+ *         to the width. */
+static void put_text(const pf_spec *sp, const char *s, size_t n) {
+    if (sp->has_prec && n > sp->prec)
+        n = sp->prec;
+    size_t pad = sp->width > n ? sp->width - n : 0;
+    if (pad && !(sp->flags & PF_LEFT))
+        out_fill(&out1, ' ', pad);
+    if (n)
+        out_write(&out1, s, n);
+    if (pad && (sp->flags & PF_LEFT))
+        out_fill(&out1, ' ', pad);
+}
+
+/**
+ * @brief Write an integer, as the C library's printf() would.
+ *
+ * By hand, because each call of that costs more than everything else a
+ * `printf '%d'` does.
+ *
+ * @param sp   The specification.
+ * @param conv The conversion: d, i, u, o, x or X.
+ * @param v    The value; for all but d and i, its bits are unsigned.
+ */
+static void put_int(const pf_spec *sp, char conv, intmax_t v) {
+    char buf[INT_BUFSZ + 2]; /* an octal uintmax_t has 22 digits */
+    static_assert(sizeof buf > 22);
+    char *end = buf + sizeof buf;
+    char *p = end;
+    uintmax_t u = (uintmax_t)v;
+    const char *sign = "";
+    if (conv == 'd' || conv == 'i') {
+        if (v < 0) {
+            sign = "-";
+            u = -u;
+        } else if (sp->flags & PF_PLUS) {
+            sign = "+";
+        } else if (sp->flags & PF_SPACE) {
+            sign = " ";
+        }
+    }
+    if (conv == 'x' || conv == 'X') {
+        const char *digits =
+            conv == 'x' ? "0123456789abcdef" : "0123456789ABCDEF";
+        if (u && (sp->flags & PF_ALT))
+            sign = conv == 'x' ? "0x" : "0X";
+        for (; u; u >>= 4)
+            *--p = digits[u & 15];
+    } else if (conv == 'o') {
+        for (; u; u >>= 3)
+            *--p = (char)('0' + (u & 7));
+    } else {
+        for (; u; u /= 10)
+            *--p = (char)('0' + u % 10);
+    }
+    size_t n = (size_t)(end - p);
+    size_t nsign = strlen(sign);
+    /* No precision is a precision of 1: 0 is written "0", but "%.0d" of 0
+     * writes nothing. */
+    size_t least = sp->has_prec ? sp->prec : 1;
+    if (conv == 'o' && (sp->flags & PF_ALT) && least <= n)
+        least = n + (n == 0 || *p != '0');
+    size_t zeros = least > n ? least - n : 0;
+    size_t len = nsign + zeros + n;
+    size_t pad = sp->width > len ? sp->width - len : 0;
+    if ((sp->flags & (PF_ZERO | PF_LEFT)) == PF_ZERO && !sp->has_prec) {
+        zeros += pad;
+        pad = 0;
+    }
+    if (pad && !(sp->flags & PF_LEFT))
+        out_fill(&out1, ' ', pad);
+    if (nsign)
+        out_write(&out1, sign, nsign);
+    if (zeros)
+        out_fill(&out1, '0', zeros);
+    if (n)
+        out_write(&out1, p, n);
+    if (pad && (sp->flags & PF_LEFT))
+        out_fill(&out1, ' ', pad);
+}
+
+/** @brief Write a floating-point number, which the C library formats. */
+static void put_double(const pf_spec *sp, char conv, double v) {
+    char spec[12]; /* "%-+ #0*.*f" */
+    size_t n = 0;
+    spec[n++] = '%';
+    for (int i = 0; i < 5; i++) {
+        if (sp->flags & (1u << i))
+            spec[n++] = "-+ #0"[i];
+    }
+    spec[n++] = '*';
+    spec[n++] = '.';
+    spec[n++] = '*';
+    spec[n++] = conv;
+    spec[n] = '\0';
+    /* A negative precision is none (C23 7.23.6.1). */
+    out_printf(&out1, spec, (int)sp->width, sp->has_prec ? (int)sp->prec : -1,
+               v);
 }
 
 /**
@@ -220,41 +327,40 @@ static const char *copy_number(printf_state *pf, const char *f, char *spec,
  *         error, or `\c` in a `%b` argument).
  */
 static const char *convert(printf_state *pf, const char *f) {
-    char spec[64];
-    size_t n = 0;
-    int nflags = 0;
-    spec[n++] = '%';
-    while (*f && strchr("-+ #0", *f)) {
-        if (nflags++ < 5)
-            spec[n++] = *f;
-        f++;
+    pf_spec sp = {};
+    static const char flag_chars[] = "-+ #0";
+    for (; *f; f++) {
+        const char *k = strchr(flag_chars, *f);
+        if (!k)
+            break;
+        sp.flags |= 1u << (k - flag_chars);
     }
-    f = copy_number(pf, f, spec, &n, 0);
+    intmax_t v;
+    f = read_number(pf, f, &v);
     if (!f)
         return nullptr;
+    if (v < 0) { /* from a `*`: a '-' flag and the width */
+        sp.flags |= PF_LEFT;
+        v = -v;
+    }
+    sp.width = (size_t)v;
     if (*f == '.') {
-        size_t dot = n;
-        spec[n++] = '.';
-        f = copy_number(pf, f + 1, spec, &n, dot);
+        f = read_number(pf, f + 1, &v);
         if (!f)
             return nullptr;
+        sp.has_prec = v >= 0; /* a negative one is as if there were none */
+        sp.prec = v >= 0 ? (size_t)v : 0;
     }
     switch (*f) {
     case 'd':
     case 'i':
-        spec[n++] = 'j';
-        spec[n++] = 'd';
-        spec[n] = '\0';
-        out_printf(&out1, spec, arg_int(pf, false));
+        put_int(&sp, *f, arg_int(pf, false));
         break;
     case 'u':
     case 'o':
     case 'x':
     case 'X':
-        spec[n++] = 'j';
-        spec[n++] = *f;
-        spec[n] = '\0';
-        out_printf(&out1, spec, (uintmax_t)arg_int(pf, true));
+        put_int(&sp, *f, arg_int(pf, true));
         break;
     case 'e':
     case 'E':
@@ -262,43 +368,30 @@ static const char *convert(printf_state *pf, const char *f) {
     case 'F':
     case 'g':
     case 'G':
-        spec[n++] = *f;
-        spec[n] = '\0';
-        out_printf(&out1, spec, arg_double(pf));
+        put_double(&sp, *f, arg_double(pf));
         break;
     case 'c': {
         const char *s = next_arg(pf);
-        spec[n++] = 'c';
-        spec[n] = '\0';
+        sp.has_prec = false;
         if (s && *s)
-            out_printf(&out1, spec, *s);
+            put_text(&sp, s, 1);
         else /* "%c" of an empty or missing argument is a NUL (dash, bash) */
             out_write(&out1, "", 1);
         break;
     }
     case 's': {
         const char *s = next_arg(pf);
-        if (n == 1) { /* a bare "%s": there is nothing to pad or truncate */
-            out_puts(&out1, s ? s : "");
-            break;
-        }
-        spec[n++] = 's';
-        spec[n] = '\0';
-        out_printf(&out1, spec, s ? s : "");
+        if (s)
+            put_text(&sp, s, strlen(s));
+        else
+            put_text(&sp, "", 0);
         break;
     }
     case 'b': {
         const char *s = next_arg(pf);
         output mem = {.fd = OUT_MEM};
         bool more = out_escaped(&mem, s ? s : "", true);
-        if (n == 1) {
-            out_write(&out1, mem.buf, mem.len);
-        } else {
-            out_putc(&mem, '\0');
-            spec[n++] = 's';
-            spec[n] = '\0';
-            out_printf(&out1, spec, mem.buf);
-        }
+        put_text(&sp, mem.buf, mem.len);
         free(mem.buf);
         if (!more)
             return nullptr;

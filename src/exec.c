@@ -435,6 +435,48 @@ static NOINLINE void find_in_path(const char *name, cmdinfo *ci,
 }
 
 /**
+ * @brief Say what a name's entry in the command table makes it.
+ * @return false if it has to be looked for in PATH.
+ */
+static inline bool command_of(const cmdent *e, cmdinfo *ci, unsigned flags) {
+    if (e->bi && (e->bi->flags & BI_SPECIAL)) {
+        ci->kind = C_BUILTIN;
+        ci->bi = e->bi;
+    } else if (e->fn && !(flags & FC_NOFUNC)) {
+        ci->kind = C_FUNC;
+        ci->fn = e->fn;
+    } else if (e->bi) {
+        ci->kind = C_BUILTIN;
+        ci->bi = e->bi;
+    } else if (e->path && !(flags & FC_DEFPATH) && !path_override) {
+        ci->kind = C_EXTERNAL;
+        ci->path = e->path;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+/** @brief find_command() for a name whose entry is not known, or does not
+ *         say. */
+static NOINLINE void find_unknown(const char *name, cmdinfo *ci, unsigned flags,
+                                  struct cmdent **known) {
+    if (!known || !*known) {
+        if (simd_strchr(name, '/')) {
+            ci->kind = C_EXTERNAL;
+            ci->path = name;
+            return;
+        }
+        cmdent *e = cmd_lookup(name, false);
+        if (known)
+            *known = e;
+        if (e && command_of(e, ci, flags))
+            return;
+    }
+    find_in_path(name, ci, flags);
+}
+
+/**
  * @brief Work out what a command name refers to.
  *
  * Order: special builtins, functions, regular builtins, then PATH.  A path
@@ -449,40 +491,9 @@ static NOINLINE void find_in_path(const char *name, cmdinfo *ci,
 UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags,
                                struct cmdent **known) {
     *ci = (cmdinfo){.kind = C_NOTFOUND};
-    cmdent *e = known ? *known : nullptr;
-    if (!e) {
-        if (simd_strchr(name, '/')) {
-            ci->kind = C_EXTERNAL;
-            ci->path = name;
-            return;
-        }
-        e = cmd_lookup(name, false);
-        if (known)
-            *known = e;
-    }
-    if (e) {
-        if (e->bi && (e->bi->flags & BI_SPECIAL)) {
-            ci->kind = C_BUILTIN;
-            ci->bi = e->bi;
-            return;
-        }
-        if (e->fn && !(flags & FC_NOFUNC)) {
-            ci->kind = C_FUNC;
-            ci->fn = e->fn;
-            return;
-        }
-        if (e->bi) {
-            ci->kind = C_BUILTIN;
-            ci->bi = e->bi;
-            return;
-        }
-        if (e->path && !(flags & FC_DEFPATH) && !path_override) {
-            ci->kind = C_EXTERNAL;
-            ci->path = e->path;
-            return;
-        }
-    }
-    find_in_path(name, ci, flags);
+    if (known && *known && command_of(*known, ci, flags))
+        return;
+    find_unknown(name, ci, flags, known);
 }
 
 /**
@@ -1395,7 +1406,7 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
 /**
  * @brief Flush a builtin's output and turn a write error into a failure.
  */
-static int finish_builtin(int status) {
+static NOINLINE int finish_output(int status) {
     out_flush(&out1);
     if (out1.err) {
         if (out1.err != EPIPE)
@@ -1405,6 +1416,11 @@ static int finish_builtin(int status) {
             status = 1;
     }
     return status;
+}
+
+/** @brief finish_output(), if the builtin wrote anything: most do not. */
+static inline int finish_builtin(int status) {
+    return out1.len || out1.err ? finish_output(status) : status;
 }
 
 /**

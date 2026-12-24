@@ -697,18 +697,17 @@ static int b_read(int argc, char **argv) {
             /* Copy the run of ordinary bytes up to the next one that
              * needs a look: the delimiter, a backslash, a NUL.  (A pipe
              * is read a byte at a time, which this would only slow.) */
-            ssize_t run = pos;
-            while (run < have && ahead.buf[run] != delim && ahead.buf[run] &&
-                   (raw || ahead.buf[run] != '\\'))
-                run++;
-            if (run > pos) {
-                sb_put(&line, ahead.buf + pos, (size_t)(run - pos));
+            unsigned char stop = (unsigned char)delim;
+            size_t run = simd_find_any4(ahead.buf + pos, (size_t)(have - pos),
+                                        stop, '\0', raw ? stop : '\\', stop);
+            if (run) {
+                sb_put(&line, ahead.buf + pos, run);
                 if (escaped) {
-                    sb_reserve(&esc, (size_t)(run - pos));
-                    memset(esc.s + esc.len, 0, (size_t)(run - pos));
-                    esc.len += (size_t)(run - pos);
+                    sb_reserve(&esc, run);
+                    memset(esc.s + esc.len, 0, run);
+                    esc.len += run;
                 }
-                pos = run;
+                pos += (ssize_t)run;
                 continue;
             }
         }
@@ -747,7 +746,7 @@ static int b_read(int argc, char **argv) {
         hist_add(sb_cstr(&line), line.len, false);
 
     /* Split into the variables; the last one takes the rest of the line. */
-    const char *s = sb_cstr(&line);
+    char *s = sb_cstr(&line);
     const char *e = escaped ? sb_cstr(&esc) : nullptr;
     size_t n = line.len;
     size_t p = 0;
@@ -790,7 +789,9 @@ static int b_read(int argc, char **argv) {
                     p++;
             }
         }
-        var_set(*v, arena_strndup(&scratch, s + start, end - start), 0);
+        /* s[end] is a delimiter already passed, or the end of the line. */
+        s[end] = '\0';
+        var_set(*v, s + start, 0);
     }
 #undef IFS_AT
     if (timed_out)

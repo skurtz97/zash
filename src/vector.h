@@ -164,7 +164,14 @@ static inline int simd_strncmp(const char *a, const char *b, size_t n) {
 #if !ZASH_HAS_ZVEC
 /** @brief Copy `n` bytes, 1 or more, that do not overlap. */
 static inline void simd_copy(char *d, const char *s, size_t n) {
-    memcpy(d, s, n);
+    /* The analyzer takes sb_put() here for a builder without a buffer, whose
+     * `cap` of 0 no `n` is under. */
+    memcpy(d, s, n); // NOLINT(clang-analyzer-core.NonNullParamChecker): above
+}
+
+/** @brief Set `n` bytes, 1 or more, to `c`. */
+static inline void simd_fill(char *d, char c, size_t n) {
+    memset(d, c, n);
 }
 #endif
 

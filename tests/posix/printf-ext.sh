@@ -32,3 +32,15 @@ printf "%s\n" "$(printf '%s' 'trailing
 
 
 ')x"
+
+# Integers and text are formatted by the shell itself, not by the C library.
+printf '[%5d][%-5d][%05d][%+d][% d][%.4d][%8.4d][%-8.4d][%08.4d]\n' \
+    42 42 42 42 42 42 42 42 42
+printf '[%5d][%05d][%-05d][%+.3d][%.0d][%.d][%3.0d]\n' -42 -42 -42 -42 0 0 0
+printf '[%x][%X][%#x][%#X][%#08x][%#x][%#.4x]\n' 255 255 255 255 255 0 255
+printf '[%o][%#o][%#o][%#.0o][%#.5o][%8o]\n' 8 8 0 0 8 8
+printf '[%u][%x][%d][%d]\n' -1 -1 9223372036854775807 -9223372036854775808
+printf '[%5s][%-5s][%.2s][%5.2s][%-5.2s][%3c][%-3c][%5b][%.1b]\n' \
+    ab ab abc abc abc x x 'a\tb' xyz
+printf '[%*d][%*d][%.*d][%.*s]\n' 5 42 -5 42 -1 42 -1 text
+printf '[%70d]\n[%-70s]\n[%.70d]\n' 1 x 2

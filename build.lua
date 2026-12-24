@@ -315,8 +315,8 @@ local function helper(name)
 end
 
 local bench_tools = map({ "now", "cpu", "spawn" }, helper)
-local suite_tools = join(map({ "runtest", "ptydrive", "fdstat" }, helper),
-    helpers .. "now")
+local suite_tools = join(helpers .. "now",
+    map({ "runtest", "ptydrive", "fdstat", "simd-test" }, helper))
 if zos then -- its own sleep takes whole seconds only
     program(helpers .. "csi-ascii", "tool",
         { "tests/tools/csi.c", "src/mvsfmt.c" })

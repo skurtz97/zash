@@ -185,10 +185,14 @@ static void arena_drop_chunk(arena *a, arena_chunk *c) {
 
 /**
  * @brief Start a new chunk with room for at least `need` bytes.
+ *
+ * Not inline: arena_alloc() is called for nearly every command and seldom
+ * gets here, and the malloc() call would cost each caller its registers.
+ *
  * @param a    The arena.
  * @param need Bytes the caller is about to allocate.
  */
-static void arena_add_chunk(arena *a, size_t need) {
+static NOINLINE void arena_add_chunk(arena *a, size_t need) {
     size_t size = ARENA_CHUNK - sizeof(arena_chunk);
     arena_chunk *c;
     if (need > SIZE_MAX / 2) /* sizeof *c + size must not wrap */
@@ -433,6 +437,25 @@ void arena_unref(arena *a) {
 static constexpr int sb_first = 32;
 
 /**
+ * @brief sb_reserve() when the first block will not do.  Apart from it, so
+ *        that the usual path saves no registers.
+ */
+static NOINLINE void sb_grow(strbuf *b, size_t extra) {
+    /* A size_t 1: with an int the compiler adds in 65 bits. */
+    size_t need;
+    if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, (size_t)1))
+        out_of_memory();
+    size_t cap = sb_first;
+    if (b->cap && ckd_mul(&cap, b->cap, (size_t)2))
+        cap = need;
+    if (cap < need)
+        cap = need;
+    /* A new builder takes its first block directly. */
+    b->s = b->s ? arena_grow(b->a, b->s, b->cap, cap) : arena_alloc(b->a, cap);
+    b->cap = cap;
+}
+
+/**
  * @brief Make room in a string builder.
  * @param b     The builder.
  * @param extra Bytes about to be appended. Room for a NUL is added.
@@ -448,18 +471,7 @@ void sb_reserve(strbuf *b, size_t extra) {
         b->cap = sb_first;
         return;
     }
-    /* A size_t 1: with an int the compiler adds in 65 bits. */
-    size_t need;
-    if (ckd_add(&need, b->len, extra) || ckd_add(&need, need, (size_t)1))
-        out_of_memory();
-    size_t cap = sb_first;
-    if (b->cap && ckd_mul(&cap, b->cap, (size_t)2))
-        cap = need;
-    if (cap < need)
-        cap = need;
-    /* A new builder takes its first block directly. */
-    b->s = b->s ? arena_grow(b->a, b->s, b->cap, cap) : arena_alloc(b->a, cap);
-    b->cap = cap;
+    sb_grow(b, extra);
 }
 
 /**
@@ -1067,6 +1079,11 @@ bool is_name(const char *s) {
  * @return false if `s` is not a number or does not fit.
  */
 bool parse_long(const char *s, long *out) {
+    intmax_t n;
+    if (short_decimal(s, &n)) {
+        *out = (long)n;
+        return true;
+    }
     char *end;
     errno = 0;
     long v = strtol(s, &end, 10);
@@ -1089,17 +1106,10 @@ int close_err(int fd) {
 }
 
 /**
- * @brief Format an integer in decimal.
- *
- * Hand-written because snprintf("%jd") costs more than the arithmetic
- * whose result it prints, and the shell formats numbers constantly.  Two
- * digits are made per division, from a table of the pairs.
- *
- * @param v   The value.
- * @param buf Work space. The digits are written at its end.
- * @return Pointer to the first character, inside `buf`.
+ * @brief fmt_int() in C: for every value, two digits from each division, out
+ *        of a table of the pairs.
  */
-UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
+static NOINLINE char *fmt_pairs(intmax_t v, char buf[static INT_BUFSZ]) {
     char *p = buf + INT_BUFSZ - 1;
     static const char pairs[] = "00010203040506070809"
                                 "10111213141516171819"
@@ -1128,6 +1138,30 @@ UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
     if (v < 0)
         *--p = '-';
     return p;
+}
+
+/**
+ * @brief Format an integer in decimal.
+ *
+ * Hand-written because snprintf("%jd") costs more than the arithmetic
+ * whose result it prints, and the shell formats numbers constantly.
+ *
+ * @param v   The value.
+ * @param buf Work space. The digits are written at its end.
+ * @return Pointer to the first character, inside `buf`.
+ */
+UNITY_STATIC char *fmt_int(intmax_t v, char buf[static INT_BUFSZ]) {
+#if ZASH_HAS_ZVEC
+    static constexpr intmax_t MOST = 999'999'999'999'999;
+    if (v >= 0 && v <= 9) {
+        buf[INT_BUFSZ - 2] = (char)('0' + v);
+        buf[INT_BUFSZ - 1] = '\0';
+        return buf + INT_BUFSZ - 2;
+    }
+    if (v >= -MOST && v <= MOST)
+        return simd_write_decimal(v, buf);
+#endif
+    return fmt_pairs(v, buf);
 }
 
 /**

@@ -12,6 +12,7 @@
 #ifndef ZASH_ZVECTOR_H
 #define ZASH_ZVECTOR_H
 
+#include <stdint.h>
 #include <vecintrin.h>
 
 #define ZASH_HAS_ZVEC 1
@@ -50,32 +51,44 @@
 #endif
 
 /**
+ * @brief Return the index of the first byte in `s[0..n-1]` that occurs in
+ *        `needles`, or `n` if none does.
+ *
+ * What is left after the whole vectors, which is all of a usual word, is
+ * loaded by its length (VLL) and not looked at byte by byte.  The load reads
+ * nothing past `n` and fills with zeros; a needle of 0 finds those too, so an
+ * index past the end counts as none.
+ */
+static inline size_t zv_find(const char *s, size_t n,
+                             vector unsigned char needles) {
+    const unsigned char *p = (const unsigned char *)s;
+    size_t i = 0;
+    ZASH_NO_UNROLL
+    for (; n - i >= 16; i += 16) {
+        unsigned idx =
+            vec_extract(vec_find_any_eq_idx(vec_xl(0, p + i), needles), 7);
+        if (idx < 16)
+            return i + idx;
+    }
+    size_t rest = n - i;
+    if (!rest)
+        return n;
+    vector unsigned char chunk = vec_load_len(p + i, (unsigned)rest - 1);
+    unsigned idx = vec_extract(vec_find_any_eq_idx(chunk, needles), 7);
+    return idx < rest ? i + idx : n;
+}
+
+/**
  * @brief Return the index of the first byte in `s[0..n-1]` equal to any of
  *        `c0..c3`, or `n` if none match.
  */
 static inline size_t simd_find_any4(const char *s, size_t n, unsigned char c0,
                                     unsigned char c1, unsigned char c2,
                                     unsigned char c3) {
-    size_t i = 0;
-    if (n >= 16) {
-        const vector unsigned char needles = {
-            c0, c1, c2, c3, c0, c1, c2, c3, c0, c1, c2, c3, c0, c1, c2, c3,
-        };
-        for (; i + 16 <= n; i += 16) {
-            vector unsigned char chunk =
-                vec_xl(0, (const unsigned char *)(s + i));
-            vector unsigned char res = vec_find_any_eq_idx(chunk, needles);
-            unsigned idx = vec_extract(res, 7);
-            if (idx < 16)
-                return i + idx;
-        }
-    }
-    for (; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if (c == c0 || c == c1 || c == c2 || c == c3)
-            return i;
-    }
-    return n;
+    const vector unsigned char needles = {
+        c0, c1, c2, c3, c0, c1, c2, c3, c0, c1, c2, c3, c0, c1, c2, c3,
+    };
+    return zv_find(s, n, needles);
 }
 
 /**
@@ -87,27 +100,10 @@ static inline size_t simd_find_any8(const char *s, size_t n, unsigned char c0,
                                     unsigned char c3, unsigned char c4,
                                     unsigned char c5, unsigned char c6,
                                     unsigned char c7) {
-    size_t i = 0;
-    if (n >= 16) {
-        const vector unsigned char needles = {
-            c0, c1, c2, c3, c4, c5, c6, c7, c0, c1, c2, c3, c4, c5, c6, c7,
-        };
-        for (; i + 16 <= n; i += 16) {
-            vector unsigned char chunk =
-                vec_xl(0, (const unsigned char *)(s + i));
-            vector unsigned char res = vec_find_any_eq_idx(chunk, needles);
-            unsigned idx = vec_extract(res, 7);
-            if (idx < 16)
-                return i + idx;
-        }
-    }
-    for (; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if (c == c0 || c == c1 || c == c2 || c == c3 || c == c4 || c == c5 ||
-            c == c6 || c == c7)
-            return i;
-    }
-    return n;
+    const vector unsigned char needles = {
+        c0, c1, c2, c3, c4, c5, c6, c7, c0, c1, c2, c3, c4, c5, c6, c7,
+    };
+    return zv_find(s, n, needles);
 }
 
 /**
@@ -116,23 +112,7 @@ static inline size_t simd_find_any8(const char *s, size_t n, unsigned char c0,
  */
 static inline size_t simd_find_set16(const char *s, size_t n,
                                      const unsigned char set[static 16]) {
-    size_t i = 0;
-    if (n >= 16) {
-        const vector unsigned char needles = vec_xl(0, set);
-        for (; i + 16 <= n; i += 16) {
-            vector unsigned char chunk =
-                vec_xl(0, (const unsigned char *)(s + i));
-            vector unsigned char res = vec_find_any_eq_idx(chunk, needles);
-            unsigned idx = vec_extract(res, 7);
-            if (idx < 16)
-                return i + idx;
-        }
-    }
-    for (; i < n; i++) {
-        if ((memchr)(set, (unsigned char)s[i], 16))
-            return i;
-    }
-    return n;
+    return zv_find(s, n, vec_xl(0, set));
 }
 
 /**
@@ -180,6 +160,15 @@ static inline void simd_copy(char *d, const char *s, size_t n) {
                       (unsigned char *)d, (unsigned)n - 1);
     else
         memcpy(d, s, n);
+}
+
+/** @brief Set `n` bytes, 1 or more, to `c`: up to 16 in one store. */
+static inline void simd_fill(char *d, char c, size_t n) {
+    if (n <= 16)
+        vec_store_len(vec_splats((unsigned char)c), (unsigned char *)d,
+                      (unsigned)n - 1);
+    else
+        memset(d, c, n);
 }
 
 /**
@@ -494,6 +483,70 @@ static inline const char *simd_strrchr(const char *s, int c) {
             return last;
         p = hit + 1;
     }
+}
+
+/**
+ * @brief Most digits simd_read_decimal() and simd_write_decimal() take: what
+ *        one vector register holds, less the sign's place in packed decimal.
+ */
+static constexpr unsigned ZV_DIGITS = 15;
+
+/**
+ * @brief Read a number of 1 to #ZV_DIGITS decimal digits and nothing else.
+ *
+ * The digits are packed (VPKZR) and converted (VCVBG) in the same time for
+ * every length; the compiler has no built-in for either instruction.  The load
+ * stops at the end of the page (VLBB), and a string that goes on there is left
+ * to the caller, as is anything that is not such a number.
+ *
+ * @return false if the caller has to look for itself; `v` is then not set.
+ */
+static inline bool simd_read_decimal(const char *s, intmax_t *v) {
+    const unsigned char *p = (const unsigned char *)s;
+    vector unsigned char chunk = vec_load_bndry(p, 4096);
+    vector unsigned char other =
+        (vector unsigned char)((chunk - vec_splats((unsigned char)'0')) >
+                               vec_splats((unsigned char)9));
+    unsigned n =
+        vec_extract(vec_cmpeq_idx(other, vec_splats((unsigned char)0xff)), 7);
+    if (n == 0 || n > ZV_DIGITS || n >= __lcbb(p, 4096) || p[n])
+        return false;
+    vector unsigned char d = vec_load_len_r(p, n - 1);
+    intmax_t r;
+    /* 31 digits; no sign is looked for, and the result is positive */
+    __asm__(" VPKZR %0,%2,%1,31,6"
+            : "=v"(d)
+            : "v"(d), "v"(vec_splats((unsigned char)0)));
+    __asm__(" VCVBG %0,%1,0,8" : "=d"(r) : "v"(d));
+    *v = r;
+    return true;
+}
+
+/**
+ * @brief Write a number of at most #ZV_DIGITS digits, and a NUL, so that they
+ *        end where the 24 bytes of `buf` end.
+ *
+ * VCVDG converts to packed decimal and VUPKZL to a byte for each digit, with
+ * the EBCDIC zone; the mask makes that zone the one of '0'.
+ *
+ * @return Pointer to the first character, inside `buf`.
+ */
+static inline char *simd_write_decimal(intmax_t v, char buf[static 24]) {
+    vector unsigned char d;
+    /* 31 digits, made positive; an overflow, which cannot be, is no trap */
+    __asm__(" VCVDG %0,%1,159,2" : "=v"(d) : "d"(v));
+    __asm__(" VUPKZL %0,%1,0" : "=v"(d) : "v"(d));
+    d &= vec_splats((unsigned char)('0' | 0x0f));
+    unsigned lead =
+        vec_extract(vec_cmpne_idx(d, vec_splats((unsigned char)'0')), 7);
+    if (lead > 15)
+        lead = 15; /* the last digit of 0 is written */
+    vec_xst(d, 0, (unsigned char *)buf + 7);
+    buf[23] = '\0';
+    char *p = buf + 7 + lead;
+    if (v < 0)
+        *--p = '-';
+    return p;
 }
 
 #if !defined(ZASH_ZVEC_NO_OVERRIDE)
