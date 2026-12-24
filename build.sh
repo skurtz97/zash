@@ -457,7 +457,7 @@ emit_obj() {
         else
             _eo_dir=${_eo_obj%/*}
             if [ "$_eo_src" = 'src/unity.c' ]; then
-                _eo_deps="$_eo_src \$(SOURCES) \$(HEADERS)"
+                _eo_deps="\$(SOURCES) \$(HEADERS)"
             else
                 _eo_deps="$_eo_src \$(HEADERS)"
             fi
@@ -622,7 +622,7 @@ for _src in $sources_ws; do
     else
         _l_dir=${_out%/*}
         if [ "$_src" = 'src/unity.c' ]; then
-            _l_deps="$_src \$(SOURCES) \$(HEADERS)"
+            _l_deps="\$(SOURCES) \$(HEADERS)"
         else
             _l_deps="$_src \$(HEADERS)"
         fi
