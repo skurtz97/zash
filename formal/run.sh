@@ -133,6 +133,8 @@ all() {
     prove pattern 14 in_class
     prove pattern 8 match_bracket
     prove pattern 12 has_meta
+    prove vector 17 vec_find_set16
+    prove vector 8 vec_find vec_has_pair vec_memeq_case vec_memmem
     prove printf 12 read_number
     prove printf 25 put_int_bits put_int_dec
     prove edit 16 edit_swap_words edit_case edit_move edit_insert \
