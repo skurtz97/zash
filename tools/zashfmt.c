@@ -920,13 +920,12 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
     memcpy(tmp, path, plen);
     memcpy(tmp + plen, suffix, sizeof suffix);
 
+    bool ok = false;
     int fd = mkstemp(tmp);
-    if (fd < 0) {
-        free(tmp);
-        return false;
-    }
+    if (fd < 0)
+        goto cleanup;
 
-    bool ok = write_all(fd, data, len) && fchmod(fd, st.st_mode & 07777) == 0;
+    ok = write_all(fd, data, len) && fchmod(fd, st.st_mode & 07777) == 0;
     if (close(fd) < 0)
         ok = false;
 #ifdef __MVS__
@@ -941,6 +940,8 @@ static void put_indent(strbuf *out, size_t level, const fmt_opts *opts) {
         unlink(tmp);
         errno = saved;
     }
+
+cleanup:
     free(tmp);
     return ok;
 }
@@ -981,27 +982,27 @@ static size_t first_diff_line(const char *a, size_t alen, const char *b,
         sys_input_cvt(fd);
 #endif
 
+    int rc = 2;
+    char *formatted = nullptr;
     size_t srclen = 0;
     char *src = read_fd_all(fd, FMT_FILE_MAX, true, &srclen);
     if (!is_stdin)
         close(fd);
     if (!src) {
         fprintf(stderr, "zashfmt: %s: %s\n", label, strerror(errno));
-        return 2;
+        goto cleanup;
     }
 
-    if (!opts->skip_syntax && !check_syntax(src, srclen, label)) {
-        free(src);
-        return 2;
-    }
+    if (!opts->skip_syntax && !check_syntax(src, srclen, label))
+        goto cleanup;
 
     size_t fmtlen = 0;
-    char *formatted = format_script(src, srclen, opts, &fmtlen);
+    formatted = format_script(src, srclen, opts, &fmtlen);
     bool differs = (fmtlen != srclen || memcmp(formatted, src, fmtlen) != 0);
     if (differs)
         *any_diff = true;
 
-    int rc = 0;
+    rc = 0;
     if (opts->write_files) {
         if (is_stdin) {
             fprintf(stderr, "zashfmt: -w cannot be used with stdin\n");
@@ -1032,6 +1033,7 @@ static size_t first_diff_line(const char *a, size_t alen, const char *b,
         }
     }
 
+cleanup:
     free(formatted);
     free(src);
     return rc;

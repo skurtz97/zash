@@ -1363,6 +1363,10 @@ static void dstack_print(void) {
  * the stack, as bash does.
  */
 static int b_pushd(int argc, char **argv) {
+    int status = 1;
+    char *old = nullptr;  /* the directory left */
+    char **rot = nullptr; /* the stack, rotated */
+    size_t total = dstack_n + 1;
     bool no_cd = false;
     bool end_opts = false;
     int i = 1;
@@ -1394,64 +1398,50 @@ static int b_pushd(int argc, char **argv) {
             sh_warn("pushd: no other directory");
             return 1;
         }
-        if (no_cd) {
-            dstack_print();
-            return 0;
-        }
-        char *top = xstrdup(get_curdir());
-        if (dstack_cd(dstack[0]) != 0) {
-            free(top);
-            return 1;
-        }
-        free(dstack[0]);
-        dstack[0] = top;
-        dstack_print();
-        return 0;
+        if (no_cd)
+            goto done;
+        old = xstrdup(get_curdir());
+        if (dstack_cd(dstack[0]) != 0)
+            goto cleanup;
+        SWAP(dstack[0], old);
+        goto done;
     }
     size_t k = 0;
     int r = end_opts ? 0 : dstack_index("pushd", argv[i], &k);
     if (r < 0)
         return 1;
     if (r > 0) {
-        if (k == 0) {
-            dstack_print();
-            return 0;
-        }
+        if (k == 0)
+            goto done;
         /* Rotate: entry k comes to the top, the ones above it go under. */
-        size_t total = dstack_n + 1;
-        char **rot = xmalloc(total * sizeof *rot);
+        rot = xmalloc(total * sizeof *rot);
         for (size_t j = 0; j < total; j++)
             rot[j] = xstrdup(dstack_get((k + j) % total));
-        int status = no_cd ? 0 : dstack_cd(rot[0]);
-        if (status == 0) {
-            for (size_t j = 1; j < total; j++) {
-                free(dstack[j - 1]);
-                dstack[j - 1] = rot[j];
-            }
-            free(rot[0]);
-        } else {
-            for (size_t j = 0; j < total; j++)
-                free(rot[j]);
-        }
-        free(rot);
-        if (status != 0)
-            return 1;
-        dstack_print();
-        return 0;
+        if (!no_cd && dstack_cd(rot[0]) != 0)
+            goto cleanup;
+        for (size_t j = 1; j < total; j++)
+            SWAP(dstack[j - 1], rot[j]);
+        goto done;
     }
     if (no_cd) {
         dstack_insert(0, argv[i]);
     } else {
-        char *old = xstrdup(get_curdir());
-        if (dstack_cd(argv[i]) != 0) {
-            free(old);
-            return 1;
-        }
+        old = xstrdup(get_curdir());
+        if (dstack_cd(argv[i]) != 0)
+            goto cleanup;
         dstack_insert(0, old);
-        free(old);
     }
+
+done:
     dstack_print();
-    return 0;
+    status = 0;
+
+cleanup:
+    for (size_t j = 0; rot && j < total; j++)
+        free(rot[j]);
+    free(rot);
+    free(old);
+    return status;
 }
 
 /**

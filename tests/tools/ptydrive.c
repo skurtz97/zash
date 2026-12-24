@@ -399,19 +399,21 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    int status = 1;
+    byte_buf out = {0};
+    byte_buf tmp = {0};
     size_t ncmd = 0;
     cmd *cmds = read_script(&ncmd);
 
     int master = posix_openpt(O_RDWR | O_NOCTTY);
     if (master < 0 || grantpt(master) < 0 || unlockpt(master) < 0) {
         perror("ptydrive: posix_openpt");
-        return 1;
+        goto cleanup;
     }
     const char *sname = ptsname(master);
     if (!sname) {
         perror("ptydrive: ptsname");
-        close(master);
-        return 1;
+        goto cleanup;
     }
 #ifdef __MVS__
     /*
@@ -425,8 +427,7 @@ int main(int argc, char **argv) {
     struct f_cnvrt cvt = {.cvtcmd = SETCVTON, .pccsid = 819, .fccsid = 1047};
     if (fcntl(master, F_CONTROL_CVT, &cvt) < 0) {
         perror("ptydrive: F_CONTROL_CVT");
-        close(master);
-        return 1;
+        goto cleanup;
     }
 #endif
     char slave_path[256];
@@ -438,8 +439,7 @@ int main(int argc, char **argv) {
     pid_t pid = fork();
     if (pid < 0) {
         perror("ptydrive: fork");
-        close(master);
-        return 1;
+        goto cleanup;
     }
     if (pid == 0) {
         close(master);
@@ -480,8 +480,6 @@ int main(int argc, char **argv) {
         _exit(127);
     }
 
-    byte_buf out = {0};
-    byte_buf tmp = {0};
     size_t mark = 0;
     bool ok = true;
     editor ed = {0};
@@ -543,6 +541,7 @@ int main(int argc, char **argv) {
         (void)pump(master, &out, 200, 15);
     (void)kill(pid, SIGHUP);
     close(master);
+    master = -1;
     int st = 0;
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
         ;
@@ -550,11 +549,15 @@ int main(int argc, char **argv) {
     clean_output(out.data, out.len, &tmp);
     if (tmp.len)
         (void)fwrite(tmp.data, 1, tmp.len, stdout);
+    status = ok ? 0 : 1;
 
+cleanup:
+    if (master >= 0)
+        close(master);
     for (size_t i = 0; i < ncmd; i++)
         free(cmds[i].arg);
     free(cmds);
     free(out.data);
     free(tmp.data);
-    return ok ? 0 : 1;
+    return status;
 }

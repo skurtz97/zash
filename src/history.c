@@ -208,25 +208,19 @@ static int hist_open(const char *path, int flags, mode_t mode) {
     if (fd < 0)
         return -1;
     struct stat st;
-    if (fstat(fd, &st) < 0) {
-        int errnum = errno;
-        close(fd);
-        errno = errnum;
-        return -1;
-    }
+    if (fstat(fd, &st) < 0)
+        goto fail;
     if (!S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
         (exists && (st.st_dev != lst.st_dev || st.st_ino != lst.st_ino))) {
-        close(fd);
         errno = EACCES;
-        return -1;
+        goto fail;
     }
-    if (trunc && ftruncate(fd, 0) < 0) {
-        int errnum = errno;
-        close(fd);
-        errno = errnum;
-        return -1;
-    }
+    if (trunc && ftruncate(fd, 0) < 0)
+        goto fail;
     return fd;
+
+fail:
+    return close_err(fd);
 }
 
 /**
@@ -430,6 +424,8 @@ static int fc_substitute(const char *old_new, const char *first) {
 static char *edit_text(const char *editor, const char *text, size_t len,
                        const char *who, int *status) {
     *status = 1;
+    char *edited = nullptr;
+    int caught = 0;
     char file[PATH_MAX];
     int fd = sh_tmpfile(var_get("TMPDIR"), "zash-fc.", file, sizeof file);
     if (fd < 0) {
@@ -442,33 +438,30 @@ static char *edit_text(const char *editor, const char *text, size_t len,
     output o = {buf, 0, sizeof buf, fd, 0};
     out_write(&o, text, len);
     out_flush(&o);
-    if (o.err) {
-        close(fd);
-        unlink(file);
-        sh_warn("%s: write error: %s", who, strerror(o.err));
-        return nullptr;
-    }
     close(fd);
+    if (o.err) {
+        sh_warn("%s: write error: %s", who, strerror(o.err));
+        goto cleanup;
+    }
 
     output cmd = {.fd = OUT_MEM};
     out_puts(&cmd, editor);
     out_putc(&cmd, ' ');
     out_quote(&cmd, file); /* TMPDIR may hold a space or a `$` */
     out_write(&cmd, "", 1);
-    int caught;
     *status = eval_string_caught(cmd.buf, &caught);
     free(cmd.buf);
-    if (caught) {
-        unlink(file);
-        exc_raise(caught);
-    }
+    if (caught || *status != 0)
+        goto cleanup;
     size_t n = 0;
-    char *edited = *status == 0 ? read_file(file, &n, 0) : nullptr;
+    edited = read_file(file, &n, 0);
+    while (edited && n && edited[n - 1] == '\n')
+        edited[--n] = '\0';
+
+cleanup:
     unlink(file);
-    if (edited) {
-        while (n && edited[n - 1] == '\n')
-            edited[--n] = '\0';
-    }
+    if (caught)
+        exc_raise(caught);
     return edited;
 }
 

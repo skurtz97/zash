@@ -86,6 +86,14 @@ void __gcov_dump(void);
  */
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 
+/** @brief Exchange two objects of one type. */
+#define SWAP(a, b)                                                             \
+    do {                                                                       \
+        typeof_unqual(a) swap_tmp = (a);                                       \
+        (a) = (b);                                                             \
+        (b) = swap_tmp;                                                        \
+    } while (0)
+
 /** @brief True if two NUL-terminated strings are equal. */
 static inline bool streq(const char *a, const char *b) {
     /* "[", "-a" and the like: a few bytes, compared one by one. */
@@ -465,7 +473,7 @@ bool is_name(const char *s);
 size_t name_len(const char *s);
 [[nodiscard]] bool parse_long(const char *s, long *out);
 [[nodiscard]] bool write_all(int fd, const void *buf, size_t n);
-UNITY_STATIC int close_err(int fd);
+int close_err(int fd);
 [[nodiscard]] char *read_fd_all(int fd, size_t max, bool reject_over,
                                 size_t *out_len);
 [[nodiscard]] int sh_tmpfile(const char *tmpdir, const char *prefix, char *path,

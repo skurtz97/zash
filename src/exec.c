@@ -1502,22 +1502,17 @@ static NOINLINE int run_writer(simple_cmd *sc, bool special) {
     output saved1 = out1;
     int saved_out = out1.fd;
     out_flush(&out1);
+    int caught = 0;
+    int status = 0;
     jmploc jl;
     jmploc *prev = exc_handler;
     if (setjmp(jl.buf)) {
         /* out2 is put back by the unwinding; out1 and the plan here. */
+        caught = exc_code;
         exc_handler = prev;
         out_flush(&out1);
         out1.err = 0;
-        if (swap) {
-            free(out1.buf);
-            out1 = saved1;
-        } else {
-            out1.fd = saved_out;
-        }
-        plan_close(&plan);
-        (void)plan_finish(&plan, false);
-        exc_raise(exc_code);
+        goto cleanup;
     }
     exc_catch(&jl);
     if (swap)
@@ -1525,8 +1520,10 @@ static NOINLINE int run_writer(simple_cmd *sc, bool special) {
     else if (!mem)
         out1.fd = target;
     int saved_err = err_redirect(plan_errfd(&plan));
-    int status = finish_builtin(sc->cmd.bi->fn(sc->argc, sc->argv));
+    status = finish_builtin(sc->cmd.bi->fn(sc->argc, sc->argv));
     err_restore(saved_err);
+
+cleanup:
     if (swap) {
         free(out1.buf);
         out1 = saved1;
@@ -1535,9 +1532,10 @@ static NOINLINE int run_writer(simple_cmd *sc, bool special) {
     }
     exc_handler = prev;
     plan_close(&plan);
-    if (!plan_finish(&plan, true) && status == 0)
-        status = 1;
-    return status;
+    bool finished = plan_finish(&plan, !caught);
+    if (caught)
+        exc_raise(caught);
+    return finished || status ? status : 1;
 }
 
 /**
@@ -3344,6 +3342,9 @@ static int evc_run(evc_ent *e, unsigned flags) {
  * @return The status of the last command.
  */
 UNITY_STATIC int run_input(unsigned flags) {
+    if (input_depth >= nest_max || stack_low())
+        sh_error("eval or . nested too deeply");
+    int caught = 0;
     alignas(max_align_t) char pstate[PARSER_STATE_SIZE];
     /* A string offered to the cache is parsed small: the cache keeps it. */
     arena *volatile pa = flags & RI_CACHE ? arena_new_small() : arena_new();
@@ -3358,10 +3359,6 @@ UNITY_STATIC int run_input(unsigned flags) {
     input_src *offered = flags & RI_CACHE ? input : nullptr;
     evc_key key = offered ? evc_offer : (evc_key){0};
 
-    if (input_depth >= nest_max || stack_low()) {
-        arena_unref(pa);
-        sh_error("eval or . nested too deeply");
-    }
     input_depth++;
     /*
      * A trap, or `fc` running its editor, runs eval_string() while the outer
@@ -3379,11 +3376,8 @@ UNITY_STATIC int run_input(unsigned flags) {
          * One setjmp() per eval, `.` or script, not per command.
          */
         if (setjmp(jl.buf)) {
-            exc_handler = prev;
-            arena_unref(pa);
-            parser_restore(pstate);
-            input_depth--;
-            exc_raise(exc_code);
+            caught = exc_code;
+            goto cleanup;
         }
         exc_catch(&jl);
     }
@@ -3392,11 +3386,8 @@ UNITY_STATIC int run_input(unsigned flags) {
             if (setjmp(jl.buf)) {
                 /* An error at the prompt: tidy up and prompt again. */
                 if (exc_code == EXC_EXIT) {
-                    exc_handler = prev;
-                    arena_unref(pa);
-                    parser_restore(pstate);
-                    input_depth--;
-                    exc_raise(EXC_EXIT);
+                    caught = EXC_EXIT;
+                    goto cleanup;
                 }
                 arena_release(&scratch, mark);
                 parser_reset();
@@ -3452,10 +3443,14 @@ UNITY_STATIC int run_input(unsigned flags) {
         if (eof || skip_kind != SKIP_NONE)
             break;
     }
+
+cleanup:
     exc_handler = prev;
     arena_unref(pa);
     parser_restore(pstate);
     input_depth--;
+    if (caught)
+        exc_raise(caught);
     return exitstatus;
 }
 

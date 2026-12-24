@@ -106,6 +106,7 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
     int fd_map[SYS_NFD + 16];
     int dups[SYS_NFD];
     int ndups = 0;
+    pid_t pid = -1;
     const int map_max = (int)ARRAY_LEN(fd_map);
     int fd_count = 1; /* 0 would mean "inherit everything" */
     struct inheritance inh = {0};
@@ -130,14 +131,8 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
              * plain duplicate, which F_DUPFD makes without the flag.
              */
             src = fcntl(src, F_DUPFD, SYS_NFD);
-            if (src < 0) {
-                int saved;
-                saved = errno;
-                while (ndups)
-                    close(dups[--ndups]);
-                errno = saved;
-                return -1;
-            }
+            if (src < 0)
+                goto cleanup;
             dups[ndups++] = src;
         }
         fd_map[i] = src;
@@ -180,13 +175,14 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
      * converts path, argv and envp and honours _BPX_SHAREAS,
      * _BPX_SPAWN_SCRIPT and STEPLIB from `envp` (verified on z/OS 3.1).
      */
-    pid_t pid = spawn(rq->path, fd_count, fd_map, &inh, (const char **)rq->argv,
-                      (const char **)rq->envp);
-    int saved;
-    saved = errno;
+    pid = spawn(rq->path, fd_count, fd_map, &inh, (const char **)rq->argv,
+                (const char **)rq->envp);
+
+cleanup:;
+    int errnum = errno;
     while (ndups)
         close(dups[--ndups]);
-    errno = saved;
+    errno = errnum;
     return pid;
 }
 
@@ -1636,45 +1632,32 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
             return -1;
         return mvs_read_records(f, maxrec, tmpdir);
     }
+    bool ok = false;
+    int fd = -1;  /* what the command reads */
+    int out = -1; /* the pipe's other end */
     char buf[8192];
     size_t n = fread(buf, 1, sizeof buf, f);
-    if (ferror(f)) {
-        int e = errno;
-        int errnum = e ? e : EIO;
-        fclose(f);
-        errno = errnum;
-        return -1;
-    }
+    if (ferror(f))
+        goto cleanup;
     if (raw_ebcdic)
         dsn_decode(buf, n);
     if (feof(f) && n <= 512) {
-        fclose(f);
         int p[2];
         if (sys_pipe(p) < 0)
-            return -1;
-        bool ok = write_all(p[1], buf, n);
-        int errnum = errno;
-        close(p[1]);
-        if (ok)
-            return p[0];
-        close(p[0]);
-        errno = errnum;
-        return -1;
+            goto cleanup;
+        fd = p[0];
+        out = p[1];
+        ok = write_all(out, buf, n);
+        goto cleanup;
     }
-    int fd = mvs_tmp_fd(tmpdir);
-    if (fd < 0) {
-        int errnum = errno;
-        fclose(f);
-        errno = errnum;
-        return -1;
-    }
-    bool ok = write_all(fd, buf, n);
+    fd = mvs_tmp_fd(tmpdir);
+    if (fd < 0)
+        goto cleanup;
+    ok = write_all(fd, buf, n);
     while (ok && !feof(f)) {
         n = fread(buf, 1, sizeof buf, f);
         if (ferror(f)) {
             ok = false;
-            if (!errno)
-                errno = EIO;
             break;
         }
         if (n) {
@@ -1684,18 +1667,20 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
                 ok = false;
         }
     }
+    if (ok && lseek(fd, 0, SEEK_SET) < 0)
+        ok = false;
+
+cleanup:;
     int errnum = errno;
     fclose(f);
-    if (!ok || lseek(fd, 0, SEEK_SET) < 0) {
-        if (!errnum) {
-            int e = errno;
-            errnum = e ? e : EIO;
-        }
+    if (out >= 0)
+        close(out);
+    if (ok)
+        return fd;
+    if (fd >= 0)
         close(fd);
-        errno = errnum;
-        return -1;
-    }
-    return fd;
+    errno = errnum ? errnum : EIO;
+    return -1;
 }
 
 /**
@@ -1719,29 +1704,29 @@ MVS_STATIC int sys_mvs_open_out(const char *path, bool append, bool noclobber,
             return -1;
         }
     }
+    int wfd = -1;
     int tfd = mvs_tmp_fd(tmpdir);
     if (tfd < 0)
         return -1;
-    int wfd = sys_dupfd(tfd, SYS_NFD);
-    if (wfd < 0) {
-        int errnum = errno;
-        close(tfd);
-        errno = errnum;
-        return -1;
-    }
+    wfd = sys_dupfd(tfd, SYS_NFD);
+    if (wfd < 0)
+        goto fail;
     size_t plen = strlen(path);
     mvs_out_handle *h = malloc(sizeof *h + plen + 1);
     if (!h) {
-        close(wfd);
-        close(tfd);
         errno = ENOMEM;
-        return -1;
+        goto fail;
     }
     h->fd = tfd;
     h->append = append;
     memcpy(h->path, path, plen + 1);
     *out = h;
     return wfd;
+
+fail:
+    if (wfd >= 0)
+        (void)close_err(wfd);
+    return close_err(tfd);
 }
 
 /**
@@ -1945,19 +1930,17 @@ UNITY_STATIC int sys_pipe(int fd[2]) {
         if (fd[i] >= SYS_NFD)
             continue;
         int high = sys_dupfd(fd[i], SYS_NFD);
-        if (high < 0) {
-            int errnum;
-            errnum = errno;
-            close(fd[0]);
-            close(fd[1]);
-            errno = errnum;
-            return -1;
-        }
+        if (high < 0)
+            goto fail;
         close(fd[i]);
         fd[i] = high;
     }
     pipe_tag(fd);
     return 0;
+
+fail:
+    (void)close_err(fd[0]);
+    return close_err(fd[1]);
 }
 
 /**

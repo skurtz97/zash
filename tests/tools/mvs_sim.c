@@ -499,15 +499,12 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
     FILE *f = fopen(real, "rb");
     if (!f)
         return -1;
-    int fd = posix_mvs_tmp(tmpdir);
-    if (fd < 0) {
-        int errnum = errno;
-        fclose(f);
-        errno = errnum;
-        return -1;
-    }
+    bool ok = false;
     char buf[4096];
-    bool ok = true;
+    int fd = posix_mvs_tmp(tmpdir);
+    if (fd < 0)
+        goto cleanup;
+    ok = true;
     while (ok && !feof(f)) {
         size_t n = fread(buf, 1, sizeof buf, f);
         if (ferror(f)) {
@@ -520,14 +517,18 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
             break;
         }
     }
+    if (ok && lseek(fd, 0, SEEK_SET) < 0)
+        ok = false;
+
+cleanup:;
     int errnum = errno;
     fclose(f);
-    if (!ok || lseek(fd, 0, SEEK_SET) < 0) {
+    if (ok)
+        return fd;
+    if (fd >= 0)
         close(fd);
-        errno = errnum ? errnum : EIO;
-        return -1;
-    }
-    return fd;
+    errno = errnum ? errnum : EIO;
+    return -1;
 }
 
 int sys_mvs_open_out(const char *path, bool append, bool noclobber,
@@ -550,16 +551,13 @@ int sys_mvs_open_out(const char *path, bool append, bool noclobber,
     if (tfd < 0)
         return -1;
     int wfd = sys_dupfd(tfd, SYS_NFD);
-    if (wfd < 0) {
-        return close_err(tfd);
-    }
+    if (wfd < 0)
+        goto fail;
     size_t plen = strlen(path);
     posix_mvs_out *h = malloc(sizeof *h + plen + 1);
     if (!h) {
-        close(wfd);
-        close(tfd);
         errno = ENOMEM;
-        return -1;
+        goto fail;
     }
     h->fd = tfd;
     h->append = append;
@@ -567,6 +565,11 @@ int sys_mvs_open_out(const char *path, bool append, bool noclobber,
     memcpy(h->mvs_path, path, plen + 1);
     *out = h;
     return wfd;
+
+fail:
+    if (wfd >= 0)
+        (void)close_err(wfd);
+    return close_err(tfd);
 }
 
 int sys_mvs_out_fd(const void *out) {

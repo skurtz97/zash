@@ -336,11 +336,12 @@ static int open_script(const char *path) {
     /* open() accepts a directory; z/OS then reads it as empty, so say so. */
     struct stat st;
     if (fstat(fd, &st) == 0 && S_ISDIR(st.st_mode)) {
-        close(fd);
         errno = EISDIR;
-        return -1;
+        return close_err(fd);
     }
     int high = sys_dupfd(fd, SYS_NFD);
+    if (high < 0)
+        return close_err(fd);
     close(fd);
     return high;
 }

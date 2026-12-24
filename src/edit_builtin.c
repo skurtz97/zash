@@ -785,10 +785,9 @@ static void complete(void) {
     completion c;
     complete_line(ed.buf, ed.pos, &c);
     if (!c.count) {
-        complete_free(&c);
         ob_putc('\a');
         ob_flush();
-        return;
+        goto cleanup;
     }
     size_t common = strlen(c.list[0]);
     for (int i = 1; i < c.count; i++) {
@@ -813,8 +812,7 @@ static void complete(void) {
                 insert(&c.quote, 1);
             insert(" ", 1);
         }
-        complete_free(&c);
-        return;
+        goto cleanup;
     }
     size_t shown = 0;
     char *listing =
@@ -823,12 +821,14 @@ static void complete(void) {
     ob_flush();
     free(listing);
     if (shown < (size_t)c.count) {
-        pager.c = c;
+        pager.c = c; /* the pager's to free now */
         pager.offset = shown;
         pager.active = true;
-    } else {
-        complete_free(&c);
+        return;
     }
+
+cleanup:
+    complete_free(&c);
 }
 
 /* ---- incremental search (emacs ^R) ----------------------------------- */
