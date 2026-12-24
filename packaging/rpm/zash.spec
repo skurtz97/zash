@@ -3,7 +3,7 @@
 # Ships zash, zashcheck, zashfmt, and their manual pages as one package.
 # On Linux, installs under /usr and registers /usr/bin/zash in /etc/shells.
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
-# standard prefix) and preserves USS file tags set by `lua build.lua install`.
+# standard prefix) and preserves USS file tags set by `sh build.sh install`.
 
 %{!?zash_version:%global zash_version 0.8.6}
 %{!?zash_release:%global zash_release 1}
@@ -32,7 +32,6 @@ Source0:        %{name}-%{version}.tar.gz
 Prefix:         %{_prefix}
 %else
 BuildRequires:  clang
-BuildRequires:  lua
 BuildRequires:  ninja-build
 Requires(post):   grep
 Requires(postun): sed
@@ -48,20 +47,20 @@ zashfmt formatter, and manual pages for all tools.
 
 %build
 %if %{is_zos}
-lua build.lua
+sh build.sh
 %else
 # STANDARDS.md 1.2: -O3, never -O2, and warnings are fatal.  Both follow
 # %{optflags}, the later flag winning, so its hardening flags stay on.
 # TARGET is empty: the CPU is the distribution's choice, in %{optflags}.
-lua build.lua V=1 JOBS=%{_smp_build_ncpus} TARGET= CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic %{optflags} -O3 -Werror" LDFLAGS="%{?__global_ldflags}" zash zashcheck zashfmt
+sh build.sh V=1 JOBS=%{_smp_build_ncpus} TARGET= CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic %{optflags} -O3 -Werror" LDFLAGS="%{?__global_ldflags}" zash zashcheck zashfmt
 %endif
 
 %install
 %if %{is_zos}
-lua build.lua install DESTDIR=%{buildroot} PREFIX=%{_prefix}
+sh build.sh install DESTDIR=%{buildroot} PREFIX=%{_prefix}
 chmod 0644 %{buildroot}%{_prefix}/etc/zashrc %{buildroot}%{_prefix}/etc/skel/.zashrc %{buildroot}%{_prefix}/etc/skel/.profile
 %else
-lua build.lua install DESTDIR=%{buildroot} PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir}
+sh build.sh install DESTDIR=%{buildroot} PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir}
 chmod 0644 %{buildroot}%{_sysconfdir}/zashrc %{buildroot}%{_sysconfdir}/skel/.zashrc %{buildroot}%{_sysconfdir}/skel/.profile
 %endif
 chmod 0755 %{buildroot}%{_bindir}/zash %{buildroot}%{_bindir}/zashcheck %{buildroot}%{_bindir}/zashfmt
@@ -78,9 +77,9 @@ done
 
 %check
 %if %{is_zos}
-lua build.lua check
+sh build.sh check
 %else
-ZASH_TEST_SKIP='perf/startup' lua build.lua check
+ZASH_TEST_SKIP='perf/startup' sh build.sh check
 %endif
 
 %if !%{is_zos}

@@ -1,7 +1,7 @@
 # zopen build configuration for zash.
 #
 # The source tree is the port: ZOPEN_DEV_TYPE=LOCAL builds this checkout instead
-# of downloading a release, so `zopen build` and build.lua see the same commit.
+# of downloading a release, so `zopen build` and build.sh see the same commit.
 ZASH_VERSION="$(sed -n 's/^#define ZASH_VERSION "\(.*\)"$/\1/p' src/shell.h)"
 
 export ZOPEN_PROJECT_NAME="zash"
@@ -15,8 +15,8 @@ export ZOPEN_RUNTIME_DEPS=""
 # Build and test dependencies only (not runtime): tests/zos/tagging.sh uses
 # gzip.  Do not add coreutils here -- its altbin puts ASCII `cat` ahead of
 # /bin/cat, which changes the EBCDIC external-writer test in zos/tagging.
-export ZOPEN_DEV_DEPS="lua ninja gzip"
-export ZOPEN_STABLE_DEPS="lua ninja gzip"
+export ZOPEN_DEV_DEPS="ninja gzip"
+export ZOPEN_STABLE_DEPS="ninja gzip"
 export ZOPEN_CATEGORIES="shell"
 export ZOPEN_COMP="CLANG"
 # zash targets z/OS 3.1+ (-mzos-target=zosv3r1) and IBM z15+ (-march=z15).
@@ -25,33 +25,33 @@ export ZOPEN_SYSTEM_PREREQ="zos31"
 # dependency the package does not declare.
 export ZOPEN_DONT_ADD_ZOSLIB_DEP="1"
 
-# The build is build.lua, which runs Ninja; no autotools.
-export ZOPEN_MAKE="lua"
-export ZOPEN_MAKE_OPTS="build.lua JOBS=\$ZOPEN_NUM_JOBS"
+# The build is build.sh, which runs Ninja; no autotools and no Lua needed.
+export ZOPEN_MAKE="sh"
+export ZOPEN_MAKE_OPTS="build.sh JOBS=\$ZOPEN_NUM_JOBS"
 export ZOPEN_CONFIGURE="skip"
-export ZOPEN_CLEAN="lua"
-export ZOPEN_CLEAN_OPTS="build.lua clean"
-# Do not pass zopen's CC/CFLAGS/LDFLAGS/LDLIBS: build.lua has its own for
+export ZOPEN_CLEAN="sh"
+export ZOPEN_CLEAN_OPTS="build.sh clean"
+# Do not pass zopen's CC/CFLAGS/LDFLAGS/LDLIBS: build.sh has its own for
 # z/OS, and on the command line they would replace those.
 export ZOPEN_MAKE_MINIMAL="1"
 export ZOPEN_CHECK="env"
 # The tests log in, and a login is to be an ordinary one: with this variable
 # set, zopen-config, which /etc/profile may source, looks for compilers and
 # Python, and takes longer than interactive/i-startup waits.
-export ZOPEN_CHECK_OPTS="ZOPEN_IN_ZOPEN_BUILD= lua build.lua check"
+export ZOPEN_CHECK_OPTS="ZOPEN_IN_ZOPEN_BUILD= sh build.sh check"
 # Without these the check runs as a background job: POSIX shells ignore SIGINT
 # in async children, so tests that send themselves INT fail.
 export ZOPEN_CHECK_TIMEOUT="0"
-# Keep zopen's injected CC/CFLAGS out of the test environment; build.lua
+# Keep zopen's injected CC/CFLAGS out of the test environment; build.sh
 # picks its own compiler, and the long lines trip IBM grep in posix/vars.
 export ZOPEN_CHECK_MINIMAL="1"
 
-# build.lua uses PREFIX, not the autotools prefix variable.  Its install
+# build.sh uses PREFIX, not the autotools prefix variable.  Its install
 # places default startup files (tagged ISO8859-1) under $ZOPEN_INSTALL_DIR/etc/
 # (zashrc, skel/.zashrc, and skel/.profile); it never replaces /etc/profile.
-export ZOPEN_INSTALL="lua"
+export ZOPEN_INSTALL="sh"
 export ZOPEN_INSTALL_MINIMAL="1"
-export ZOPEN_INSTALL_OPTS="build.lua install PREFIX=\$ZOPEN_INSTALL_DIR"
+export ZOPEN_INSTALL_OPTS="build.sh install PREFIX=\$ZOPEN_INSTALL_DIR"
 
 # zopen builds its check PATH from package bins, which leaves out the
 # common bin that holds the g* wrappers the z/OS tests use (gwc, gsort, ...).

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build and test a commit natively on z/OS from a Linux machine, the way
 # it is done by hand: send the commit as a git bundle, build with
-# build.lua and Open XL, run the test suite and conform, report the
+# build.sh and Open XL, run the test suite and conform, report the
 # counts.  The runner job in .github/workflows/zos.yml calls this.
 #
 #   ci/zos/run.sh [REV]   build and test REV (default HEAD)
@@ -94,15 +94,15 @@ clean() {
         exit 0" || :
 }
 
-# Run `lua build.lua ARGS` in the checkout; its output goes to NAME.log there.
-# The exit status is build.lua's.
+# Run `sh build.sh ARGS` in the checkout; its output goes to NAME.log there.
+# The exit status is build.sh's.
 stage() {
     status=0
     timeout -k 30 "${limit}m" ssh -o ControlMaster=no -o BatchMode=yes \
         -S "$ctl" "$host" \
         "echo \$\$ >'$dir/stage.pid' && cd '$dir/src' &&
          export TMPDIR=\"\$HOME/$dir/tmp\" &&
-         lua build.lua $2 >'../$1.log' 2>&1" || status=$?
+         sh build.sh $2 >'../$1.log' 2>&1" || status=$?
     if [ "$status" = 124 ] || [ "$status" = 137 ]; then
         echo "$1: over $limit minutes; ending its processes" >&2
         clean

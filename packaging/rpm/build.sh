@@ -3,7 +3,7 @@
 #
 #   packaging/rpm/build.sh [--srpm] [--no-check] [REV]
 #
-# Writes the rpmbuild tree under build/rpm/ (cleaned by `lua build.lua clean`).
+# Writes the rpmbuild tree under build/rpm/ (cleaned by `sh build.sh clean`).
 # On Linux, installs under /usr; on z/OS (OS/390), installs under /opt/pkg
 # (the zopencommunity DNF5/RPM standard prefix).
 set -eu

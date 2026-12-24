@@ -2,7 +2,7 @@ Source: zash
 Section: shells
 Priority: optional
 Maintainer: Sean Kurtz <seankurtz75@gmail.com>
-Build-Depends: debhelper-compat (= 13), clang, lua5.4, ninja-build
+Build-Depends: debhelper-compat (= 13), clang, ninja-build
 Standards-Version: 4.7.0
 Homepage: https://github.com/skurtz97/zash
 Rules-Requires-Root: no

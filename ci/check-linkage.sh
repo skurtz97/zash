@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check the linkage rule of src/linkage.h, for `lua build.lua zos-lint`:
+# Check the linkage rule of src/linkage.h, for `sh build.sh zos-lint`:
 #
 #   - a function that is external in the unity build is one that zashcheck or
 #     zashfmt uses; any other has to be `static`, UNITY_STATIC or MVS_STATIC

@@ -4,7 +4,7 @@
  *
  * /bin/sleep on z/OS rejects "0.3" ("Improper sleep interval
  * specification"), and tests/zash/jobs.sh and tests/scripts/parallel.sh
- * order background jobs with sub-second sleeps.  `lua build.lua check` builds
+ * order background jobs with sub-second sleeps.  `sh build.sh check` builds
  * this and puts its directory in front of PATH; Linux never builds it,
  * because its own sleep is already fine.
  */

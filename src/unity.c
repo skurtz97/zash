@@ -1,15 +1,15 @@
 /**
  * @file unity.c
- * @brief The whole shell as one translation unit: what build.lua
+ * @brief The whole shell as one translation unit: what build.sh
  *        compiles for zash.
  *
  * The compiler then sees every call and can inline across files, on z/OS
  * too, without link-time optimisation.  In return a file-scope name, static
  * or not, has to be unique across src/ (STANDARDS.md, 7.3).
  *
- * Each file still compiles on its own, and `lua build.lua zos-lint`, `lua
- * build.lua tidy` and the fuzz targets build them that way.  A new source file
- * is added here; build.lua finds it by itself, and zos-lint checks that it is
+ * Each file still compiles on its own, and `sh build.sh zos-lint`, `sh
+ * build.sh tidy` and the fuzz targets build them that way.  A new source file
+ * is added here; build.sh finds it by itself, and zos-lint checks that it is
  * here.
  *
  * This file is committed, not generated: text a z/OS shell writes is
