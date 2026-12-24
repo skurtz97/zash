@@ -285,14 +285,19 @@ static void glob_field(expansion *x, const char *s) {
 static bool worth_globbing(const expansion *x) {
     const char *s = x->text.s;
     const char *m = x->mask.s;
+    size_t n = x->text.len;
     bool open = false;
-    for (size_t i = 0; i < x->text.len; i++) {
+    for (size_t i = 0; i < n; i++) {
+        i += simd_find_any8(s + i, n - i, '*', '?', '[', ']', '+', '@', '!',
+                            '!');
+        if (i >= n)
+            break;
         if (!m[i])
             continue;
         if (s[i] == '*' || s[i] == '?' || (open && s[i] == ']'))
             return true;
-        if ((s[i] == '+' || s[i] == '@' || s[i] == '!') &&
-            i + 1 < x->text.len && m[i + 1] && s[i + 1] == '(')
+        if ((s[i] == '+' || s[i] == '@' || s[i] == '!') && i + 1 < n &&
+            m[i + 1] && s[i + 1] == '(')
             return true;
         open |= s[i] == '[';
     }
