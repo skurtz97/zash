@@ -212,3 +212,54 @@ bytes (`0x15` NL) on Linux. Converting `0x15 -> 0x25` then
 3. **Add `simd_memeq_short` / cold fallback** to remove the 26 `EXRL`/`CLC` loops in `0x02A340`.
 4. **Update `tools/dasm-check.sh`** to ignore `DC`-bracketed embedded data so `MAX_SRST=0` is strictly enforced.
 5. **Measure `cbt` CPU benchmarks (`bench/run.sh`)** before and after the code-size/I-cache shrinkage (Issues 1-3) to verify real cycle improvements on z15/z16.
+
+## 6. Before vs After Results (Commits `17b9dfa`, `59fdafc`, `a406883`)
+
+Implemented actions 1-4:
+- `17b9dfa` -- `in_class()` fast-reject (`if (len < 5 || len > 6) return false;`).
+- `59fdafc` -- outlined cold `VLBB`/`LCBB` string-scan loops (`zv_strlen_loop`,
+  `zv_strchr_loop`, `zv_strcspn_loop`, `zv_strspn_loop`, `zv_memchr_loop`,
+  `zv_strcmp_loop`, `zv_strncmp_loop`) and `> 16` fallbacks (`zv_copy_long`,
+  `zv_fill_long`, `zv_memeq_long`) in `src/zvector.h`, keeping the 1-byte
+  checks, literal folding, `VLL`/`VSTL`, `VCEQ`, `VPKZR`/`VCVBG`,
+  `VCVDG`/`VUPKZL`, and `zv_find` inline.
+- `a406883` -- updated `tools/dasm-check.sh` to ignore `DC`-bracketed data and
+  enforce `MAX_SRST=0`, `MAX_CLST=0`, `MIN_VEC=500`.
+
+Verified on `cbt` (`a406883`):
+- `lua build.lua` -- zero warnings; `zos_os31.s` clean.
+- `lua build.lua check` -- **301 passed, 2 skipped, 0 failed**.
+- `./build/helpers/simd-test` --
+  `PASS (backend=zos-z15 ZVEC=1 Z15=1 Z16=0 Z17=0 X86V2=0 X86V3=0)`.
+- `lua build.lua zos-thunkcheck` -- `PASS`.
+- `lua build.lua zos-dasmcheck` -- `dasm-check: vec=2404 srst=0 clst=0 post_z15=0`.
+
+| Metric | Before (`d16fb80`) | After (`a406883`) | Delta | % |
+| --- | ---: | ---: | ---: | ---: |
+| `C_CODE64` size (bytes) | 719,095 | 600,683 | -118,412 | -16.5% |
+| Total instructions | 139,948 | 115,714 | -24,234 | -17.3% |
+| `zash.s` lines | 163,207 | 139,904 | -23,303 | -14.3% |
+| `vec` (real code) | 9,872 | 2,405 | -7,467 | -75.6% |
+| `VLBB` | 3,060 | 60 | -3,000 | -98.0% |
+| `LCBB` | 3,035 | 64 | -2,971 | -97.9% |
+| `VLGV` | 2,119 | 176 | -1,943 | -91.7% |
+| `VFENE` | 1,106 | 37 | -1,069 | -96.7% |
+| `VFAE` | 908 | 35 | -873 | -96.1% |
+| `VLL` | 567 | 565 | -2 | -0.4% |
+| `VSTL` | 70 | 69 | -1 | -1.4% |
+| `VCEQ` | 274 | 274 | 0 | 0.0% |
+| `VSTRS` | 9 | 8 | -1 | -11.1% |
+| `VPKZR` | 29 | 29 | 0 | 0.0% |
+| `VCVDG` | 36 | 36 | 0 | 0.0% |
+| `EXRL` | 325 | 226 | -99 | -30.5% |
+| `CLC` | 83 | 14 | -69 | -83.1% |
+| `MVC` | 900 | 830 | -70 | -7.8% |
+| `VST` to `R4` (vector spills) | 200 | 156 | -44 | -22.0% |
+| `BASR R7,R6` (`CELQLIB`/indirect) | 2,429 | 2,430 | +1 | 0.0% |
+| `BRASL` (relative calls) | 2,058 | 2,921 | +863 | +41.9% |
+| `SRST` / `CLST` / post-z15 | 0 real / 0 / 0 | 0 / 0 / 0 | 0 | strictly enforced |
+
+Key takeaway: 118.4 KB (-16.5%) of redundant code, 69 `CLC` loops (-83.1%),
+99 `EXRL` instructions (-30.5%), and 44 vector spills (-22.0%) were removed
+with zero new `CELQLIB` DLL transitions, while all short-string/decimal vector
+fast paths (`VLL`, `VSTL`, `VCEQ`, `VPKZR`, `VCVDG`) remained inline.
