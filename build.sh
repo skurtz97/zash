@@ -62,10 +62,12 @@ collapse_ws() {
 write_if_changed() {
     _wic_path=$1
     _wic_tmp="build/.tmp.$$"
-    cat >"$_wic_tmp"
+    rm -f "$_wic_tmp"
     if [ "$zos" = 1 ]; then
+        : >"$_wic_tmp"
         chtag -tc ISO8859-1 "$_wic_tmp"
     fi
+    cat >"$_wic_tmp"
     if [ -f "$_wic_path" ] && cmp -s "$_wic_path" "$_wic_tmp"; then
         rm -f "$_wic_tmp"
     else
