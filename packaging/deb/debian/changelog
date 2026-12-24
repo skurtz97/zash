@@ -1,3 +1,14 @@
+zash (0.8.6-1) unstable; urgency=medium
+
+  * Release 0.8.6: IBM z15 minimum/ceiling SIMD with cold-path outlining
+    (-16.5% C_CODE64), 59 ESBMC proofs across 12 modules, empty-arena UB fix
+    and C23 hygiene, cd -P/-Pe fixes, BSD test consolidation under
+    tests/conformance, example .profile alongside etc/zashrc and skel/.zashrc
+    in every install and package (/usr/share/doc/zash/examples/dot.profile on
+    Debian to avoid colliding with bash), and cleaned-up zopen buildenv.
+
+ -- Sean Kurtz <seankurtz75@gmail.com>  Wed, 23 Dec 2026 19:11:06 -0600
+
 zash (0.8.5-1) unstable; urgency=medium
 
   * Release 0.8.5: up to half the CPU time gone from interpreter-bound
