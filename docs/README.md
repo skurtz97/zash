@@ -15,6 +15,7 @@ and on what date, so a later reader can tell whether it still holds.
 | [zos-workflow.md](zos-workflow.md) | Working on a z/OS system from Linux: Zowe, ssh, ISPF, TSO |
 | [simd.md](simd.md) | SIMD and vectorization architecture: z15 minimum/ceiling, outlining metrics, and `zos-dasmcheck` |
 | [esbmc.md](esbmc.md) | Formal verification with ESBMC: 59 proofs across 12 modules, tutorial, and next steps |
+| [bpx4-callable-services.md](bpx4-callable-services.md) | Evaluation of `clone` (`BPX4CLN`) and audit of non-authorized `BPX4*` callable services vs LE C |
 | [dasm-analysis-2026-12-23.md](dasm-analysis-2026-12-23.md) | z/OS z15 ASMDASM disassembly analysis and before/after outlining metrics |
 | [goals-2026-12-23.md](goals-2026-12-23.md) | 2026-12-23 audit, test, SIMD, and ESBMC goals (completed in v0.8.6) |
 | [review-2026-11-27.md](review-2026-11-27.md) | Code review of 2026-11-27 |
