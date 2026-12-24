@@ -8,21 +8,21 @@ DEB_LDFLAGS := $(shell dpkg-buildflags --get LDFLAGS)
 	dh $@
 
 override_dh_auto_clean:
-	lua build.lua clean
+	./build.sh clean
 
 override_dh_auto_build:
 	# STANDARDS.md 1.2: -O3, never -O2, and warnings are fatal.  Both follow
 	# Debian's build flags, the later flag winning, so hardening stays on.
 	# TARGET is empty: a package has to run on any CPU Debian supports.
-	lua build.lua V=1 TARGET= CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic $(DEB_CFLAGS) $(DEB_CPPFLAGS) -O3 -Werror" LDFLAGS="$(DEB_LDFLAGS)" zash zashcheck zashfmt
+	./build.sh V=1 TARGET= CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic $(DEB_CFLAGS) $(DEB_CPPFLAGS) -O3 -Werror" LDFLAGS="$(DEB_LDFLAGS)" zash zashcheck zashfmt
 
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
-	ZASH_TEST_SKIP='perf/startup' lua build.lua check
+	ZASH_TEST_SKIP='perf/startup' ./build.sh check
 endif
 
 override_dh_auto_install:
-	lua build.lua install DESTDIR=$(CURDIR)/debian/zash PREFIX=/usr SYSCONFDIR=/etc
+	./build.sh install DESTDIR=$(CURDIR)/debian/zash PREFIX=/usr SYSCONFDIR=/etc
 	chmod 0755 $(CURDIR)/debian/zash/usr/bin/zash \
 		$(CURDIR)/debian/zash/usr/bin/zashcheck \
 		$(CURDIR)/debian/zash/usr/bin/zashfmt

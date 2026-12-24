@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build and test a commit natively on z/OS from a Linux machine, the way
 # it is done by hand: send the commit as a git bundle, build with
-# build.lua and Open XL, run the test suite and conform, report the
+# build.sh and Open XL, run the test suite and conform, report the
 # counts.  The runner job in .github/workflows/zos.yml calls this.
 #
 #   ci/zos/run.sh [REV]   build and test REV (default HEAD)
@@ -94,15 +94,15 @@ clean() {
         exit 0" || :
 }
 
-# Run `lua build.lua ARGS` in the checkout; its output goes to NAME.log there.
-# The exit status is build.lua's.
+# Run `./build.sh ARGS` in the checkout; its output goes to NAME.log there.
+# The exit status is build.sh's.
 stage() {
     status=0
     timeout -k 30 "${limit}m" ssh -o ControlMaster=no -o BatchMode=yes \
         -S "$ctl" "$host" \
         "echo \$\$ >'$dir/stage.pid' && cd '$dir/src' &&
          export TMPDIR=\"\$HOME/$dir/tmp\" &&
-         lua build.lua $2 >'../$1.log' 2>&1" || status=$?
+         ./build.sh $2 >'../$1.log' 2>&1" || status=$?
     if [ "$status" = 124 ] || [ "$status" = 137 ]; then
         echo "$1: over $limit minutes; ending its processes" >&2
         clean
@@ -168,6 +168,19 @@ if stage build ""; then
     if stage check check; then :; else failed=1; fi
     line=$(zos "grep 'zash tests:' '$dir/check.log' | tail -1" || :)
     summary "| check | ${line#zash tests: } |"
+    if stage thunkcheck zos-thunkcheck; then
+        summary "| zos-thunkcheck | ok |"
+    else
+        failed=1
+        summary "| zos-thunkcheck | **failed** |"
+    fi
+    if stage dasmcheck zos-dasmcheck; then
+        line=$(zos "grep '^dasm-check:' '$dir/dasmcheck.log' | tail -1" || :)
+        summary "| zos-dasmcheck | ${line#dasm-check: } |"
+    else
+        failed=1
+        summary "| zos-dasmcheck | **failed** |"
+    fi
     if [ "${ZOS_CONFORM:-0}" = 1 ]; then
         if stage conform conform; then :; else failed=1; fi
         line=$(zos "grep '^freebsd sh tests:' '$dir/conform.log' | tail -1" || :)
@@ -179,7 +192,7 @@ else
 fi
 
 # What failed, from the logs: the FAIL lines with a few lines of diff.
-zos "cd '$dir' && for f in build check conform; do
+zos "cd '$dir' && for f in build check thunkcheck dasmcheck conform; do
         [ -f \$f.log ] || continue
         awk '/^(FAIL|XPASS) |error/{n=9} n>0{print NR\":\"\$0; n--}' \$f.log |
             head -80 | sed \"s/^/\$f: /\"
@@ -187,7 +200,7 @@ zos "cd '$dir' && for f in build check conform; do
 
 if [ -n "${ZOS_LOGS:-}" ]; then
     mkdir -p "$ZOS_LOGS"
-    for f in build check conform; do
+    for f in build check thunkcheck dasmcheck conform; do
         zos "cat '$dir/$f.log'" >"$ZOS_LOGS/$f.log" 2>/dev/null || rm -f "$ZOS_LOGS/$f.log"
     done
 fi

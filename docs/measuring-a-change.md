@@ -22,12 +22,12 @@ Same binary, same scripts: 20% on `printf` came from the machine. A 2%
 regression is invisible against that unless both builds run together.
 
 `run.sh` takes `shell=label`, so two zash builds can sit in one table.
-Build with `lua build.lua zash`:
+Build with `./build.sh zash`:
 
 ```sh
 git worktree add --detach ~/tmp/zash-old <old-commit>
-(cd ~/tmp/zash-old && lua build.lua zash)
-lua build.lua zash
+(cd ~/tmp/zash-old && ./build.sh zash)
+./build.sh zash
 ./zash bench/run.sh "$PWD/zash=zash-new" ~/tmp/zash-old/zash=zash-old \
     /bin/sh bash zsh oksh
 ./zash bench/startup.sh "$PWD/zash" ~/tmp/zash-old/zash /bin/sh zsh oksh bash
@@ -74,7 +74,7 @@ first, `_BPXK_AUTOCVT=ON`, a writable `TMPDIR`). Also:
   2026-12-11, almost all of it in the other shells: bash needs 108 s
   for one round of the `$(builtin)` row, zsh 51 s, oksh 30 s for
   `printf`, and every row runs three times. Linux takes 3 minutes.
-- A z/OS build of zash takes about 15 s (`lua build.lua zash`), so building the
+- A z/OS build of zash takes about 15 s (`./build.sh zash`), so building the
   old commit in a worktree costs nothing worth avoiding.
 
 ## From run.sh to the tables

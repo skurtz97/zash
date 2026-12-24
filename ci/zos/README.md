@@ -9,7 +9,7 @@ by hand:
 
 1. Send the commit as a git bundle and check its MD5 on both ends.
 2. Tag the bundle binary.
-3. Build with `lua build.lua` and Open XL.
+3. Build with `./build.sh` and Open XL.
 4. Run its `check`, and `conform` when the workflow is started by
    hand, as it is before a release.
 

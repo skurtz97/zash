@@ -42,6 +42,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .github/containers/clang21
+          file: .github/containers/clang21/Containerfile
           push: ${{ github.event_name != 'pull_request' }}
           tags: ghcr.io/${{ github.repository_owner }}/zash-toolchain:clang21
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}

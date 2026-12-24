@@ -8,7 +8,7 @@ Summary of the vectorization work across IBM z/Architecture (z/OS) and x86-64 (L
 
 Vector operations live behind a single compile-time dispatch header, `src/vector.h`, which selects one of three backends:
 
-| Backend | Header | Compile-time guard | Target flags (`build.lua`) | `ZASH_SIMD_BACKEND` |
+| Backend | Header | Compile-time guard | Target flags (`build.sh`) | `ZASH_SIMD_BACKEND` |
 |---|---|---|---|---|
 | IBM z/Architecture | `src/zvector.h` | `defined(__MVS__) && defined(__VEC__)` | `-march=z15 -mtune=z15 -mvx -mzvector -fzvector -fvectorize -fslp-vectorize` | `zos-z15` (z15 minimum and ceiling; `ZASH_HAS_ZVEC_Z15`) |
 | x86-64 (v2 / v3) | `src/x64vector.h` | `defined(__x86_64__) && defined(__SSE4_2__)` | `-m64 -march=x86-64-v3 -mtune=native` | `x86-64-v3` (AVX2) or `x86-64-v2` (SSE4.2) |
@@ -60,7 +60,7 @@ All callers include `src/vector.h` (directly or via `src/shell.h`) and call the 
 
 ### Verification and Testing
 
-- `tests/tools/simd-test.c` (run automatically by `tests/zash/vector.sh` in `lua build.lua check` and `lua build.lua asan`) exhaustively tests every `simd_*` helper across alignments `0..15`, lengths `0..96`, match positions `0..len-1`, NUL-needle edge cases, and 4 KB `mprotect(PROT_NONE)` guard-page boundaries.
+- `tests/tools/simd-test.c` (run automatically by `tests/zash/vector.sh` in `./build.sh check` and `./build.sh asan`) exhaustively tests every `simd_*` helper across alignments `0..15`, lengths `0..96`, match positions `0..len-1`, NUL-needle edge cases, and 4 KB `mprotect(PROT_NONE)` guard-page boundaries.
 - On z/OS (`ZASH_HAS_ZVEC`), `simd-test` additionally verifies `simd_read_decimal` and `simd_write_decimal` against `snprintf("%jd")` for `-20000..20000`, powers of 10 up to $10^{15}$, every non-digit byte `1..255` at every position, leading zeros, and 4 KB page boundaries.
 - ESBMC proofs in `formal/` compile with the scalar fallback (`vector.h` does not enable `__VEC__` or `__SSE4_2__` under ESBMC), keeping formal verification clean and architecture-independent.
 
@@ -87,14 +87,14 @@ post-z15 (z16/z17-only) instructions are emitted.
   - `CLC`: `83` -> `14` (`-83.1%`); `EXRL`: `325` -> `226` (`-30.5%`)
   - `VST` spills to `R4`: `200` -> `156` (`-22.0%`)
 - **Automated disassembly regression check:** `tools/dasm-check.sh` (run under
-  `zash` via `lua build.lua zos-dasmcheck`) skips `DC`-bracketed data false
+  `zash` via `./build.sh zos-dasmcheck`) skips `DC`-bracketed data false
   positives and enforces `SRST=0`, `CLST=0`, and `post_z15=0`. Latest `v0.8.6`
   output: `dasm-check: vec=2404 srst=0 clst=0 post_z15=0`.
 
 ### Current Caveats
 
 - `zvector.h` targets `-march=z15 -mtune=z15` as both minimum and ceiling in
-  `build.lua`. Running on older hardware (z14 or earlier) is not supported for
+  `build.sh`. Running on older hardware (z14 or earlier) is not supported for
   vectorized builds.
 - `x64vector.h` does not accelerate `simd_find_any8` or `simd_find_set16` with
   AVX2 (it uses 16-byte SSE4.2 `PCMPESTRI`, which is still fast and avoids
@@ -109,7 +109,7 @@ post-z15 (z16/z17-only) instructions are emitted.
   and `worth_globbing()`.
 - **Done:** ASCII case conversion (`simd_ascii_upper` / `simd_ascii_lower`) and
   short-string equality (`simd_memeq` with outlined `>16`-byte fallback).
-- **Done:** Automated disassembly regression check (`lua build.lua zos-dasmcheck`).
+- **Done:** Automated disassembly regression check (`./build.sh zos-dasmcheck`).
 
 ### Remaining Opportunities
 

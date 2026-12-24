@@ -38,7 +38,7 @@ esac
 
 now=${TESTS:-.}/../build/helpers/now
 if [ ! -x "$now" ]; then
-    echo "perf/startup: $now is not built; lua build.lua check builds it" >&2
+    echo "perf/startup: $now is not built; ./build.sh check builds it" >&2
     exit 77
 fi
 

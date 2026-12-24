@@ -1,6 +1,6 @@
 /*
  * zos_shim.h - just enough of the z/OS C library's declarations to
- * compile src/sys_zos.c on Linux with -fsyntax-only (lua build.lua zos-lint).
+ * compile src/sys_zos.c on Linux with -fsyntax-only (./build.sh zos-lint).
  *
  * This catches typos, type errors, missing includes and warnings in the
  * z/OS layer before it reaches a z/OS compiler.  It proves nothing about

@@ -1,6 +1,6 @@
 # The complete builtin's data set actions and ZOAU defaults, steplib and
 # withdd.  The rest of complete is in complete-builtin.sh.
-[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: lua build.lua mvs-paths-linux-asan
+[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: ./build.sh mvs-paths-linux-asan
 Z=${TSH:-$TESTS/../zash}
 
 # 1. Built-in ZOAU dataset completions

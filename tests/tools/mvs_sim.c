@@ -3,7 +3,7 @@
  * @brief z/OS services for a Linux test build: no file tags, a catalog read
  *        from a file, and "data sets" kept in a directory.
  *
- * `lua build.lua mvs-paths-linux-asan` builds the shell with its z/OS code switched
+ * `./build.sh mvs-paths-linux-asan` builds the shell with its z/OS code switched
  * on (ZASH_LINT_MVS) and links this in place of those parts of sys_zos.c,
  * so that code runs under ASan and UBSan before it runs on z/OS.  The shell
  * that is installed on Linux has neither the z/OS code nor this file.

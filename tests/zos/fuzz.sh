@@ -13,7 +13,7 @@
 command -v chtag >/dev/null 2>&1 || exit 77
 
 # The nearest thing z/OS has to ASan, as in the first pass of
-# lua build.lua zos-heapcheck: the heap validated on every request, heap pools off
+# ./build.sh zos-heapcheck: the heap validated on every request, heap pools off
 # so that nothing escapes the check, new storage filled with X'FE' and
 # freed storage with X'DE'.  Damage abends the shell (U4042) and prints
 # CEE3716I, either of which the loop below counts as a crash.

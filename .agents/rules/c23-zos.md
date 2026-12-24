@@ -8,7 +8,7 @@ description: "C23, IBM Open XL 2.2, memory-safety, formatting, and z/OS dual-enc
 
 ## Language & Compiler Floor
 - Pure C23 (`-std=c23`) targeting IBM Open XL C/C++ 2.2 (Clang 21.1.1) + z/OS LE headers; classic `xlc` is forbidden.
-- Zero warnings under `-Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wpedantic` and `lua build.lua tidy` (clean ratchet: zero new findings).
+- Zero warnings under `-Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wpedantic` and `./build.sh tidy` (clean ratchet: zero new findings).
 - **Use**: `nullptr` (never `NULL`; `typeof(nullptr)` if `nullptr_t` needed), `= {}` empty brace zero-init, `static constexpr` scalars, fixed-underlying-type `enum : T` on every named/anonymous enum, `[[noreturn]]`/`[[nodiscard]]`/`[[fallthrough]]`/`[[maybe_unused]]` (load-bearing only), `static_assert`, `alignas`/`alignof`, `0b` binary literals & `'` digit separators, `#elifdef`/`#elifndef`, `__has_include`, `__VA_OPT__` (never `, ##__VA_ARGS__`), `typeof`/`typeof_unqual`, explicit `(void)` prototypes, qualifier-preserving `strchr`/`memchr`/`strstr`, `@`/`$`/`` ` `` in comments.
 - **Checked integer math**: Use `ckd_add`/`ckd_sub`/`ckd_mul` (`<stdckdint.h>` on Linux via `#if !defined(__MVS__) && __has_include(<stdckdint.h>)`; `__builtin_*_overflow` fallback on `__MVS__`).
 - **`auto` restriction**: **Forbid `auto`** for ordinary locals, sizes, offsets, arithmetic, and pointers; permit `auto` **only** inside type-generic macros for once-evaluated temporaries.

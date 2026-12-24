@@ -126,43 +126,46 @@ version. That stays the reference, and it is what Linux builds use.
 
 ## Building
 
-`./build.lua` builds everything: `zash`, `zashcheck` and `zashfmt`. The rest
+`./build.sh` builds everything: `zash`, `zashcheck` and `zashfmt`. The rest
 is for tests and development:
 
 ```sh
-lua build.lua                       # Linux, clang, -std=c23
-lua build.lua zash                  # Linux: the same build, named exactly
-lua build.lua check                 # run the test suite
-lua build.lua fuzz                  # 21 libFuzzer targets, 60 seconds each by default
-lua build.lua prove                 # 59 ESBMC proofs
-lua build.lua conform               # the whole FreeBSD sh test suite
-lua build.lua asan                  # build zash-asan (ASan + UBSan) and run the tests
-lua build.lua valgrind              # run the tests under Valgrind
-lua build.lua bench                 # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
-lua build.lua compdb                # write compile_commands.json for clangd
-lua build.lua format tidy           # clang-format, clang-tidy
-lua build.lua install               # copy programs, man pages, and startup files into $(DESTDIR)$(PREFIX)
-lua build.lua man                   # check all four man pages with groff -mdoc
-lua build.lua doc                   # the source reference: build/docs/html, build/docs/zash-reference.pdf
-lua build.lua docs                  # that, plus HTML and PDF of this file and DESIGN.md
-lua build.lua zos-lint              # z/OS code paths compiled on Linux, against shims
-lua build.lua mvs-paths-linux-asan  # Linux: the suite with the z/OS code paths
-                                    # compiled in, under ASan and UBSan
+./build.sh                       # Linux, clang, -std=c23
+./build.sh zash                  # Linux: the same build, named exactly
+./build.sh check                 # run the test suite
+./build.sh fuzz                  # 21 libFuzzer targets, 60 seconds each by default
+./build.sh prove                 # 59 ESBMC proofs
+./build.sh conform               # the whole FreeBSD sh test suite
+./build.sh asan                  # build zash-asan (ASan + UBSan) and run the tests
+./build.sh valgrind              # run the tests under Valgrind
+./build.sh bench                 # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
+./build.sh compdb                # write compile_commands.json for clangd
+./build.sh format tidy           # clang-format, clang-tidy
+./build.sh install               # copy programs, man pages, and startup files into $(DESTDIR)$(PREFIX)
+./build.sh man                   # check all four man pages with groff -mdoc
+./build.sh doc                   # the source reference: build/docs/html, build/docs/zash-reference.pdf
+./build.sh docs                  # that, plus HTML and PDF of this file and DESIGN.md
+./build.sh zos-lint              # z/OS code paths compiled on Linux, against shims
+./build.sh mvs-paths-linux-asan  # Linux: the suite with the z/OS code paths
+                                  # compiled in, under ASan and UBSan
 
-lua build.lua                # z/OS: ./zash, ./zashcheck, ./zashfmt, 64-bit ASCII
-lua build.lua check          # z/OS: functional tests only, no sanitizers
-lua build.lua zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
-lua build.lua zos-storage    # z/OS: heap and stack use, from LE's storage report
-lua build.lua zos-dasm       # z/OS: ASMDASM disassembly of ./zash into build/dasm/
-lua build.lua zos-dasmcheck  # z/OS: check build/dasm/zash.s for SIMD regressions
+./build.sh                # z/OS: ./zash, ./zashcheck, ./zashfmt, 64-bit ASCII
+./build.sh check          # z/OS: functional tests only, no sanitizers
+./build.sh zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
+./build.sh zos-storage    # z/OS: heap and stack use, from LE's storage report
+./build.sh zos-dasm       # z/OS: ASMDASM disassembly of ./zash into build/dasm/
+./build.sh zos-dasmcheck  # z/OS: check build/dasm/zash.s for SIMD regressions
 ```
 
-The build is one program, `build.lua`, and needs Lua 5.4 or later and
-[Ninja](https://ninja-build.org); zopen has both for z/OS. `./build.lua help`
+The build is one POSIX shell script, `build.sh` (runs under `dash`, `zash`, and
+IBM's `/bin/sh` ksh88 on z/OS; no Lua required). It uses
+[Ninja](https://ninja-build.org) or `samu` when found on `PATH` or in standard
+system directories (zopen has Ninja for z/OS), and otherwise generates a
+`.POSIX:` `build/Makefile` for `make` (including IBM `/bin/make`). `./build.sh --help`
 lists every target and option, and an option goes on the same line:
-`./build.lua check CC=clang-21`. Those that change what is built (`CC`,
+`./build.sh check CC=clang-21`. Those that change what is built (`CC`,
 `TARGET`, `CFLAGS`, `LDFLAGS` and so on) are kept for later runs until
-`./build.lua clean`, so `./build.lua install` installs what was built.
+`./build.sh clean`, so `./build.sh install` installs what was built.
 `build/options` lists them, and can be edited.
 
 By default the programs need z/OS 3.1 on a z15 (arch13) or later (no
@@ -175,12 +178,12 @@ other sources. Objects go to `build/obj/`, a directory for each kind of
 build, and clang records which headers each one used, so an edit rebuilds
 what it affects.
 
-`lua build.lua doc` needs Doxygen, and for the PDF a working `pdflatex` with
-the packages Doxygen's LaTeX output uses (`build.lua` has the Fedora list);
+`./build.sh doc` needs Doxygen, and for the PDF a working `pdflatex` with
+the packages Doxygen's LaTeX output uses (`build.sh` has the Fedora list);
 without `pdflatex` it builds `build/docs/html` and says so.
-`lua build.lua docs` also needs `pandoc` and a Chrome/Chromium to turn the
+`./build.sh docs` also needs `pandoc` and a Chrome/Chromium to turn the
 two Markdown documents into HTML and PDF.
-`lua build.lua prove` needs ESBMC built with Bitwuzla, and `lua build.lua fuzz` needs
+`./build.sh prove` needs ESBMC built with Bitwuzla, and `./build.sh fuzz` needs
 Clang's libFuzzer and sanitizers.
 
 On z/OS the tree is its own zopen port (`buildenv`, with
@@ -200,7 +203,7 @@ would not run, so that a script written under zash can be kept to what
 the old shell runs as well:
 
 ```sh
-$ lua build.lua zashcheck
+$ ./build.sh zashcheck
 $ ./zashcheck -t ibm deploy.sh
 deploy.sh:12: (( )) arithmetic command (not in z/OS sh)
 deploy.sh:30: set -o pipefail (not in z/OS sh)
@@ -225,8 +228,8 @@ The project is tested at several levels:
   suite on Linux.
 - Valgrind runs the whole suite on Linux, including leak checking.
 - Selected tests from FreeBSD and NetBSD (`tests/conformance/{freebsd,netbsd}`)
-  run in every `lua build.lua check`, alongside native edge-case tests. The
-  whole FreeBSD suite is run by hand (`lua build.lua conform`). The 59 ESBMC
+  run in every `./build.sh check`, alongside native edge-case tests. The
+  whole FreeBSD suite is run by hand (`./build.sh conform`). The 59 ESBMC
   proofs run on a release's pull request and tag, not on every push.
 - The 21 libFuzzer targets run under ASan/UBSan. CI smoke-fuzzes each one;
   a parser changed for a release also gets a longer run.
@@ -249,7 +252,7 @@ The project is tested at several levels:
   parallel C23 test runner (`tests/tools/runtest.c`). There is no ASan,
   UBSan or Valgrind there, but Language Environment has two heap
   checkers, and either turns damage into a U4042 abend. IBM advises
-  against using them together, so `lua build.lua zos-heapcheck` runs the whole
+  against using them together, so `./build.sh zos-heapcheck` runs the whole
   suite twice: once validating the heap on every request (`HEAPCHK`, heap
   pools off, new and freed storage filled), once with a check zone after
   every element (`HEAPZONES`). `scripts/bigdata` and `zos/tag-chars`, whose
@@ -337,7 +340,7 @@ Lower is better, and each cell is the lowest of three runs. Wall-clock
 start-up time is measured separately, in milliseconds, by
 `bench/startup.sh` (see [bench/README.md](bench/README.md#start-up)).
 
-Linux x86-64, `lua build.lua bench` on 2026-12-07: every shell measured in one
+Linux x86-64, `./build.sh bench` on 2026-12-07: every shell measured in one
 session, pinned to one CPU, with the host's `BASH_ENV` unset (see
 [bench/README.md](bench/README.md#how-the-cpu-time-is-measured)). Two
 complete runs agreed to within about 2% on every row that costs more

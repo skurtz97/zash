@@ -17,7 +17,7 @@ max_srst=${MAX_SRST:-0}
 max_clst=${MAX_CLST:-0}
 
 [ -f "$asm" ] || {
-    echo "dasm-check: $asm: no such file (run 'lua build.lua zos-dasm')" >&2
+    echo "dasm-check: $asm: no such file (run './build.sh zos-dasm')" >&2
     exit 2
 }
 

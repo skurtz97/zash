@@ -10,7 +10,7 @@
 #
 # _CEE_RUNOPTS is set, not added to, so the options are the same whoever
 # runs it.  HEAPCHK is left off: it adds storage of its own, and
-# `lua build.lua zos-leakcheck` is the run for it.
+# `./build.sh zos-leakcheck` is the run for it.
 set -u
 
 if [ "$(uname -s)" != OS/390 ]; then

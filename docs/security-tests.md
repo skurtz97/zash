@@ -8,18 +8,18 @@ What the tests that guard zash's security cover, written down on
 
 | What | Where | When |
 | --- | --- | --- |
-| Behavioural and POSIX tests | `lua build.lua check` | every push and pull request |
-| The same under ASan, UBSan and LeakSanitizer | `lua build.lua asan` | every push and pull request |
-| Valgrind memcheck | `lua build.lua valgrind` | by hand |
-| clang-tidy as a hard gate | `lua build.lua tidy` | every push and pull request |
-| 59 ESBMC proofs with Bitwuzla (`formal/run.sh`) | `lua build.lua prove` | every release |
-| 21 libFuzzer targets under ASan and UBSan, plus LSan in CI | `lua build.lua fuzz` (`FUZZTIME=3` in CI, 60 s each by hand) | every push and pull request |
-| Resource exhaustion and isolation | `tests/zash/security.sh` | with `lua build.lua check` |
-| Data never becomes code | `tests/zash/data-as-code.sh` | with `lua build.lua check` |
-| Permissions and data as data | `tests/zos/security.sh` | `lua build.lua check` |
-| RACF: data sets, UNIX files, set-ID | `racf-datasets`, `racf-unix`, `racf-setid` in `lua build.lua check`, as ZASHTST | on z/OS when the surrogate is available |
-| LE heap checks, HEAPCHK then HEAPZONES | `lua build.lua zos-heapcheck` | by hand on z/OS |
-| LE leak report | `lua build.lua zos-leakcheck` | by hand on z/OS |
+| Behavioural and POSIX tests | `./build.sh check` | every push and pull request |
+| The same under ASan, UBSan and LeakSanitizer | `./build.sh asan` | every push and pull request |
+| Valgrind memcheck | `./build.sh valgrind` | by hand |
+| clang-tidy as a hard gate | `./build.sh tidy` | every push and pull request |
+| 59 ESBMC proofs with Bitwuzla (`formal/run.sh`) | `./build.sh prove` | every release |
+| 21 libFuzzer targets under ASan and UBSan, plus LSan in CI | `./build.sh fuzz` (`FUZZTIME=3` in CI, 60 s each by hand) | every push and pull request |
+| Resource exhaustion and isolation | `tests/zash/security.sh` | with `./build.sh check` |
+| Data never becomes code | `tests/zash/data-as-code.sh` | with `./build.sh check` |
+| Permissions and data as data | `tests/zos/security.sh` | `./build.sh check` |
+| RACF: data sets, UNIX files, set-ID | `racf-datasets`, `racf-unix`, `racf-setid` in `./build.sh check`, as ZASHTST | on z/OS when the surrogate is available |
+| LE heap checks, HEAPCHK then HEAPZONES | `./build.sh zos-heapcheck` | by hand on z/OS |
+| LE leak report | `./build.sh zos-leakcheck` | by hand on z/OS |
 | Seeded fuzz of the z/OS-only paths | `tests/zos/fuzz.sh` | by hand on z/OS |
 
 A push to `main` that changes only documentation (`*.md`, `docs/`, `man/`)
@@ -65,7 +65,7 @@ The old file is `git show 874a554^:tests/zash/security.sh` (and
 `security.exp`). Its expected output was reviewed by hand, not taken
 from another shell. #142 (2026-12-13) brought all eleven checks back as
 `tests/zash/data-as-code.sh`, beside the resource-exhaustion tests. It
-runs with `lua build.lua check` on Linux and on z/OS.
+runs with `./build.sh check` on Linux and on z/OS.
 
 ## Loose ends
 

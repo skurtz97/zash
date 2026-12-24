@@ -6,10 +6,10 @@ Where zash stands with [ESBMC](https://esbmc.org/) (Efficient SMT-Based Bounded 
 
 zash uses ESBMC (v8.9.0, Bitwuzla SMT solver) to mathematically prove memory safety, absence of undefined behavior (signed/unsigned overflow, invalid shifts, out-of-bounds reads/writes, null dereferences), and functional invariants on security- and correctness-critical C functions for **every possible input** up to a bounded size.
 
-Per `STANDARDS.md` Section 4.4, passing `lua build.lua prove` is required for every release:
+Per `STANDARDS.md` Section 4.4, passing `./build.sh prove` is required for every release:
 
 - **Release CI (`.github/workflows/release.yml`):** Automatically downloads ESBMC v8.9 (pinned by SHA-256) and runs `sh formal/run.sh -j "$(nproc)"` on every `release/*` pull request and `v*` tag (and on manual `workflow_dispatch`).
-- **Local run:** `lua build.lua prove` (runs `sh formal/run.sh -j 4` by default; override parallelism with `PROOFJOBS=N` or prover path with `ESBMC=/path/to/esbmc`).
+- **Local run:** `./build.sh prove` (runs `sh formal/run.sh -j 4` by default; override parallelism with `PROOFJOBS=N` or prover path with `ESBMC=/path/to/esbmc`).
 - **Solver:** `Bitwuzla` (`--bitwuzla`) is required by default in `formal/run.sh`. With Z3 alone, five proofs time out at 300 s that Bitwuzla solves in 25 s or less.
 
 ### Current Proof Inventory (59 Proofs Across 12 Modules)
@@ -39,10 +39,10 @@ Per `STANDARDS.md` Section 4.4, passing `lua build.lua prove` is required for ev
 
 ```sh
 # Run all proofs in parallel (4 jobs by default)
-lua build.lua prove
+./build.sh prove
 
 # Control parallelism
-lua build.lua prove PROOFJOBS=8
+./build.sh prove PROOFJOBS=8
 
 # Run one or a few proofs directly while iterating
 sh formal/run.sh scan_decimal

@@ -1,5 +1,5 @@
-# Install clang 21 and export it as CC, with the Lua and Ninja that
-# build.lua needs.  IBM Open XL C/C++ 2.2, the z/OS
+# Install clang 21 and export it as CC, with the Ninja that
+# build.sh needs.  IBM Open XL C/C++ 2.2, the z/OS
 # compiler, is clang 21.1, so Linux CI builds, lints and sanitizes with
 # the same front end the z/OS build uses.  Ubuntu 24.04 does not package
 # clang 21; it comes from apt.llvm.org, whose signing key is checked
@@ -46,7 +46,7 @@ runs:
             sudo rm -f "$f"
           fi
         done
-        pkgs="clang-$v libclang-rt-$v-dev lua5.4 ninja-build"
+        pkgs="clang-$v libclang-rt-$v-dev ninja-build"
         if [ "$WANT_TIDY" = true ]; then
           pkgs="$pkgs clang-tidy-$v"
         fi

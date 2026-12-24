@@ -1,7 +1,7 @@
 # test and [[ ]] on MVS names, through the Linux stand-in: the catalog is
 # ZASH_TEST_CATALOG, data sets written by redirection live under
 # ZASH_TEST_MVSDIR (a directory there stands for a PDS).
-[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: lua build.lua mvs-paths-linux-asan
+[ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: ./build.sh mvs-paths-linux-asan
 mkdir -p mvs/SKURTZ.TEST.PDS
 cat >catalog <<'END'
 SKURTZ.CAT.SEQ
