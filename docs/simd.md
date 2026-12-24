@@ -10,7 +10,7 @@ Vector operations live behind a single compile-time dispatch header, `src/vector
 
 | Backend | Header | Compile-time guard | Target flags (`build.lua`) | `ZASH_SIMD_BACKEND` |
 |---|---|---|---|---|
-| IBM z/Architecture | `src/zvector.h` | `defined(__MVS__) && defined(__VEC__)` | `-march=z16 -mtune=z16 -mvx -mzvector -fzvector -fvectorize -fslp-vectorize` | `zos-z16` (also detects `z15`, `z17`, generic `zvec`) |
+| IBM z/Architecture | `src/zvector.h` | `defined(__MVS__) && defined(__VEC__)` | `-march=z15 -mtune=z15 -mvx -mzvector -fzvector -fvectorize -fslp-vectorize` | `zos-z15` (z15 minimum and ceiling; `ZASH_HAS_ZVEC_Z15`) |
 | x86-64 (v2 / v3) | `src/x64vector.h` | `defined(__x86_64__) && defined(__SSE4_2__)` | `-m64 -march=x86-64-v3 -mtune=native` | `x86-64-v3` (AVX2) or `x86-64-v2` (SSE4.2) |
 | Portable scalar | `src/vector.h` | Fallback (generic arches, ESBMC, `-march=x86-64`) | none | `scalar` |
 
@@ -64,29 +64,61 @@ All callers include `src/vector.h` (directly or via `src/shell.h`) and call the 
 - On z/OS (`ZASH_HAS_ZVEC`), `simd-test` additionally verifies `simd_read_decimal` and `simd_write_decimal` against `snprintf("%jd")` for `-20000..20000`, powers of 10 up to $10^{15}$, every non-digit byte `1..255` at every position, leading zeros, and 4 KB page boundaries.
 - ESBMC proofs in `formal/` compile with the scalar fallback (`vector.h` does not enable `__VEC__` or `__SSE4_2__` under ESBMC), keeping formal verification clean and architecture-independent.
 
+### v0.8.6 Update: z15 Minimum/Ceiling, New Primitives, and Outlining
+
+As of `v0.8.6` (2026-12-23), IBM z15 (`arch13`) is both the **minimum and ceiling**
+z/Architecture target (`-march=z15 -mtune=z15`, `ZASH_HAS_ZVEC_Z15`). No
+post-z15 (z16/z17-only) instructions are emitted.
+
+- **Gating:** Vector Packed-Decimal helpers (`simd_read_decimal`,
+  `simd_write_decimal`) are gated on `ZASH_HAS_ZVEC_Z15`, matching `VSTRS`.
+- **New primitives:** `simd_find_set16_or_0`, `simd_memeq`, and
+  `simd_ascii_upper` / `simd_ascii_lower` wired into `parser.c` (`pb_run`,
+  `read_single_quoted`), `expand.c` (`worth_globbing`), `var.c`, `exec.c`,
+  `arith.c`, `complete.c`, `mvsfmt.c`, and `pattern.c`.
+- **Cold-path outlining (`ZASH_NOINLINE` in `src/zvector.h`):** Fast paths
+  stay inline (1-byte checks, literal folding, `VLL`/`VSTL`, `VCEQ`,
+  `VPKZR`/`VCVBG`, `VCVDG`/`VUPKZL`) while string-scan loops and `>16`-byte
+  copy/fill/memeq fallbacks are outlined. Before/after ASMDASM comparison
+  (`d16fb80` -> `a406883`, see `docs/dasm-analysis-2026-12-23.md`):
+  - `C_CODE64`: `719,095 B` -> `600,683 B` (`-16.5%`, `-118.4 KB`)
+  - Instructions: `139,948` -> `115,714` (`-17.3%`)
+  - `VLBB`: `3,060` -> `60` (`-98.0%`); `LCBB`: `3,035` -> `64` (`-97.9%`)
+  - `CLC`: `83` -> `14` (`-83.1%`); `EXRL`: `325` -> `226` (`-30.5%`)
+  - `VST` spills to `R4`: `200` -> `156` (`-22.0%`)
+- **Automated disassembly regression check:** `tools/dasm-check.sh` (run under
+  `zash` via `lua build.lua zos-dasmcheck`) skips `DC`-bracketed data false
+  positives and enforces `SRST=0`, `CLST=0`, and `post_z15=0`. Latest `v0.8.6`
+  output: `dasm-check: vec=2404 srst=0 clst=0 post_z15=0`.
+
 ### Current Caveats
 
-- `zvector.h` targets `-march=z16` by default in `build.lua`. Running on older hardware (z15 / z14) requires overriding `TARGET` (and `VPKZR`/`VUPKZL` in `simd_read_decimal`/`simd_write_decimal` require Vector Packed-Decimal Enhancement Facility 2 on z15+ -- currently guarded by `ZASH_HAS_ZVEC` rather than `ZASH_HAS_ZVEC_Z15`, which is fine for the z16 target but should be gated on `ZASH_HAS_ZVEC_Z15` if z13/z14 builds are ever supported).
-- `x64vector.h` does not accelerate `simd_find_any8` or `simd_find_set16` with AVX2 (it uses 16-byte SSE4.2 `PCMPESTRI`, which is still fast and avoids 8-way AVX2 compare chains).
+- `zvector.h` targets `-march=z15 -mtune=z15` as both minimum and ceiling in
+  `build.lua`. Running on older hardware (z14 or earlier) is not supported for
+  vectorized builds.
+- `x64vector.h` does not accelerate `simd_find_any8` or `simd_find_set16` with
+  AVX2 (it uses 16-byte SSE4.2 `PCMPESTRI`, which is still fast and avoids
+  8-way AVX2 compare chains).
 
 ## 3. Where We Can Go From Here
 
-### Near-Term, High-Confidence Opportunities
+### Completed in v0.8.6
 
-1. **Gate z15+ decimal instructions on `ZASH_HAS_ZVEC_Z15`:** `VPKZR`, `VCVBG`, `VCVDG`, and `VUPKZL` belong to the Vector Packed-Decimal Enhancement Facility (z15 / arch13+). Guarding `simd_read_decimal` and `simd_write_decimal` with `ZASH_HAS_ZVEC_Z15` matches the existing `VSTRS` guard in `simd_memmem`/`simd_strstr`.
-2. **Vectorize `read` IFS splitting and lexer word-body scanning:**
-   - The lexer (`src/parser.c`) scans unquoted word characters byte-by-byte looking for metacharacters (`\t`, `\n`, `' '`, `'#'`, `'$'`, `'&'`, `'\''`, `'('`, `')'`, `';'`, `'<'`, `'>'`, `'\\'`, `` '`' ``, `'|'`, `'"'`). On z/Architecture, a 16-byte `VFAEB` (`simd_find_set16`) can skip entire literal words in a single instruction.
-   - `expand.c` `worth_globbing()` and `glob_field()` scan `text` and `mask` byte-by-byte; when a word is unquoted or all-quoted, `simd_find_set16` can skip straight to the first pattern character.
-3. **ASCII case conversion (`mvs_to_ebcdic` / `upper_pat` / `edit_case`):**
-   - On z/OS, `VSTRC` / vector range compare + add can uppercase/lowercase 16 ASCII bytes at once, and `simd_find_any4`/`VFAEB` can fast-path pure-ASCII strings.
-4. **Short-string `memcmp` on z/OS:**
-   - Check `lua build.lua zos-dasm` for remaining `CLC`/`CLCL`/`memcmp` call sites in hot loops (`var.c` name lookup, `exec.c` command hash table) where `VLL` + `VFENEB` could eliminate length-dispatch overhead for `n <= 16`.
+- **Done:** Gate z15+ decimal instructions on `ZASH_HAS_ZVEC_Z15`.
+- **Done:** Vectorize lexer word-body scanning (`pb_run`, `read_single_quoted`)
+  and `worth_globbing()`.
+- **Done:** ASCII case conversion (`simd_ascii_upper` / `simd_ascii_lower`) and
+  short-string equality (`simd_memeq` with outlined `>16`-byte fallback).
+- **Done:** Automated disassembly regression check (`lua build.lua zos-dasmcheck`).
 
-### Medium-Term / Hardware Evolution
+### Remaining Opportunities
 
-5. **z17 (`arch15`, `ZASH_HAS_ZVEC_Z17`) instructions:**
-   - `zvector.h` already defines `ZASH_HAS_ZVEC_Z17` for Vector Enhancements Facility 3 (`VEVAL` -- arbitrary 3-input bitwise truth table in one instruction). Once z17 hardware and Open XL support are available, `VEVAL` can collapse multi-character mask/classify operations (e.g., combining quote-mask and delimiter-mask checks) into a single instruction.
-6. **x86-64 AVX2 nibble-LUT for `simd_find_set16` (`VPSHUFB`):**
-   - If profiling on Linux ever shows `simd_find_set16` or lexer scanning as a bottleneck on long inputs, a 32-byte AVX2 `vpshufb` lookup table scans 32 bytes per iteration instead of 16 bytes with `PCMPESTRI`. For typical short shell words (< 32 bytes), the current SSE4.2 path is already optimal.
-7. **Automated disassembly regression check (`zos-dasm`):**
-   - `build.lua` already has `zos-dasm` (`ASMDASM`). Adding a lightweight check that counts `SRST`, `CLST`, and `CELQLIB` calls in `build/dasm/` would catch accidental regressions where a hot path silently falls back to a C library DLL call.
+1. **x86-64 AVX2 nibble-LUT for `simd_find_set16` (`VPSHUFB`):**
+   - If profiling on Linux ever shows `simd_find_set16` or lexer scanning as a
+     bottleneck on long inputs, a 32-byte AVX2 `vpshufb` lookup table scans
+     32 bytes per iteration instead of 16 bytes with `PCMPESTRI`.
+2. **Audit remaining large non-recursive stack frames (`docs/dasm-analysis-2026-12-23.md`):**
+   - MVS dataset read/write paths (`8,544 B`, `8,576 B`), `0x032050` (`6,400 B`),
+     and `interact.c` prompt loop (`4,480 B`).
+3. **Post-z15 hardware (deferred):**
+   - z15 remains the hard ceiling unless the deployment baseline changes.
