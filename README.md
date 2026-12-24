@@ -158,8 +158,10 @@ is for tests and development:
 ```
 
 The build is one POSIX shell script, `build.sh` (runs under `dash`, `zash`, and
-IBM's `/bin/sh` ksh88 on z/OS; no Lua required), and needs
-[Ninja](https://ninja-build.org); zopen has Ninja for z/OS. `./build.sh help`
+IBM's `/bin/sh` ksh88 on z/OS; no Lua required). It uses
+[Ninja](https://ninja-build.org) or `samu` when found on `PATH` or in standard
+system directories (zopen has Ninja for z/OS), and otherwise generates a
+`.POSIX:` `build/Makefile` for `make` (including IBM `/bin/make`). `./build.sh --help`
 lists every target and option, and an option goes on the same line:
 `./build.sh check CC=clang-21`. Those that change what is built (`CC`,
 `TARGET`, `CFLAGS`, `LDFLAGS` and so on) are kept for later runs until

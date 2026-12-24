@@ -1,13 +1,15 @@
 #!/bin/sh
 # The build of zash: ./build.sh [-h | --help] [-u | --usage] [NAME=value ...] [TARGET ...]
 #
-# `./build.sh` alone builds everything a user runs; `./build.sh --help` lists
+# `build.sh` alone builds everything a user runs; `./build.sh --help` lists
 # the targets and options.  Requires a POSIX shell (runs under dash, zash, and
-# IBM's /bin/sh ksh88 on z/OS) and Ninja.  A target is a file or a task:
+# IBM's /bin/sh ksh88 on z/OS).  Uses Ninja or samu when found on PATH or in
+# standard system directories, and falls back to generating a .POSIX:
+# build/Makefile for POSIX make (including IBM /bin/make) otherwise.
+# A target is a file or a task:
 #
-#   file  Ninja makes it, with the commands this script writes to
-#         build/build.ninja, and rebuilds only what changed: clang tells
-#         it which headers each object used.
+#   file  Ninja (build/build.ninja) or POSIX make (build/Makefile) makes it
+#         and rebuilds only what changed.
 #   task  a shell function, run when the files it needs are up to date.
 #
 # Kept strictly POSIX / IBM ksh88 compatible: no `local`, no arrays, no [[ ]],
@@ -127,7 +129,8 @@ REM_LDLIBS=0
 
 OPT_JOBS=''
 OPT_V=''
-OPT_NINJA='ninja'
+OPT_NINJA=''
+OPT_MAKE='make'
 OPT_PREFIX='/usr/local'
 OPT_BINDIR=''
 OPT_MANDIR=''
@@ -189,7 +192,7 @@ targets:
   clean                 remove everything the build and the tests write
   usage                 brief usage line
   help                  this list
-  FILE                  any file Ninja makes: zash-asan, fuzz-arith
+  FILE                  any file the build makes: zash-asan, fuzz-arith
 
 options (*: kept for later runs until \`clean\`):
   CC           * the compiler [$def_CC]
@@ -200,7 +203,8 @@ options (*: kept for later runs until \`clean\`):
   LDLIBS       * release build only
   JOBS           commands Ninja runs at once
   V              1: show whole commands
-  NINJA          samu also works [ninja]
+  NINJA          ninja or samu path, or 'none' to force make [auto]
+  MAKE           POSIX make used when Ninja/samu is absent [make]
   PREFIX         install below this [/usr/local]
   BINDIR         PREFIX/bin
   MANDIR         PREFIX/share/man
@@ -267,6 +271,7 @@ while [ "$#" -gt 0 ]; do
         JOBS) OPT_JOBS=$_v ;;
         V) OPT_V=$_v ;;
         NINJA) OPT_NINJA=$_v ;;
+        MAKE) OPT_MAKE=$_v ;;
         PREFIX) OPT_PREFIX=$_v ;;
         BINDIR) OPT_BINDIR=$_v ;;
         MANDIR) OPT_MANDIR=$_v ;;
@@ -295,6 +300,50 @@ fi
 if [ -z "$OPT_BINDIR" ]; then OPT_BINDIR="$OPT_PREFIX/bin"; fi
 if [ -z "$OPT_MANDIR" ]; then OPT_MANDIR="$OPT_PREFIX/share/man"; fi
 if [ -z "$OPT_SYSCONFDIR" ]; then OPT_SYSCONFDIR="$OPT_PREFIX/etc"; fi
+
+# Resolve build backend: Ninja/samu on PATH or standard system dirs, else .POSIX: make.
+build_tool='make'
+ninja_bin=''
+case $OPT_NINJA in
+none | make)
+    build_tool='make'
+    ;;
+'')
+    if _nb=$(command -v ninja 2>/dev/null); then
+        build_tool='ninja'
+        ninja_bin=$_nb
+    elif _nb=$(command -v samu 2>/dev/null); then
+        build_tool='ninja'
+        ninja_bin=$_nb
+    else
+        for _d in /usr/bin /usr/local/bin /usr/local/zopen/usr/local/bin \
+            /opt/local/bin /opt/homebrew/bin "${HOME:-}/.local/bin" \
+            "${HOME:-}/zopen/usr/local/bin"; do
+            if [ -x "$_d/ninja" ] && [ ! -d "$_d/ninja" ]; then
+                build_tool='ninja'
+                ninja_bin="$_d/ninja"
+                break
+            fi
+            if [ -x "$_d/samu" ] && [ ! -d "$_d/samu" ]; then
+                build_tool='ninja'
+                ninja_bin="$_d/samu"
+                break
+            fi
+        done
+    fi
+    ;;
+*)
+    build_tool='ninja'
+    ninja_bin=$OPT_NINJA
+    ;;
+esac
+
+TAB=$(printf '\t')
+if [ -n "$OPT_V" ]; then
+    make_q=''
+else
+    make_q='@'
+fi
 
 # ---- flags -----------------------------------------------------------------
 
@@ -367,10 +416,11 @@ if [ "$zos" = 1 ]; then
     stub='build/obj/zos_os31.o'
 fi
 
-# ---- Ninja graph builder ---------------------------------------------------
+# ---- build graph builder (Ninja or .POSIX: Makefile) -----------------------
 
 DEFINED=' '
 NINJA_EDGES=''
+MAKE_RULES=''
 
 add_defined() {
     for _tok in $1; do
@@ -400,9 +450,27 @@ emit_obj() {
     if ! is_defined "$_eo_obj"; then
         add_defined "$_eo_obj"
         _eo_fl=$(ninja_escape "$(variant_flags "$_eo_var")")
-        NINJA_EDGES="${NINJA_EDGES}build $_eo_obj: cc $_eo_src
+        if [ "$build_tool" = 'ninja' ]; then
+            NINJA_EDGES="${NINJA_EDGES}build $_eo_obj: cc $_eo_src
   flags = $_eo_fl
 "
+        else
+            _eo_dir=${_eo_obj%/*}
+            if [ "$_eo_src" = 'src/unity.c' ]; then
+                _eo_deps="$_eo_src \$(SOURCES) \$(HEADERS)"
+            else
+                _eo_deps="$_eo_src \$(HEADERS)"
+            fi
+            _eo_msg=''
+            if [ -z "$OPT_V" ]; then
+                _eo_msg="${TAB}@printf 'CC %s\\n' '$_eo_obj'
+"
+            fi
+            MAKE_RULES="${MAKE_RULES}$_eo_obj: $_eo_deps
+${TAB}@mkdir -p $_eo_dir
+${_eo_msg}${TAB}${make_q}\$(CC_CMD) \$(ASMLIB) $_eo_fl -Isrc -c -o $_eo_obj $_eo_src
+"
+        fi
     fi
 }
 
@@ -423,15 +491,33 @@ emit_prog() {
     _ep_fl=$(ninja_escape "$(variant_flags "$_ep_var")")
     _ep_ldf=$(ninja_escape "$(variant_ldflags "$_ep_var")")
     _ep_ldl=$(ninja_escape "$(variant_ldlibs "$_ep_var")")
-    NINJA_EDGES="${NINJA_EDGES}build $_ep_name: link $_ep_objs
+    if [ "$build_tool" = 'ninja' ]; then
+        NINJA_EDGES="${NINJA_EDGES}build $_ep_name: link $_ep_objs
   flags = $_ep_fl
 "
-    if [ -n "$_ep_ldf" ]; then
-        NINJA_EDGES="${NINJA_EDGES}  ldflags = $_ep_ldf
+        if [ -n "$_ep_ldf" ]; then
+            NINJA_EDGES="${NINJA_EDGES}  ldflags = $_ep_ldf
 "
-    fi
-    if [ -n "$_ep_ldl" ]; then
-        NINJA_EDGES="${NINJA_EDGES}  ldlibs = $_ep_ldl
+        fi
+        if [ -n "$_ep_ldl" ]; then
+            NINJA_EDGES="${NINJA_EDGES}  ldlibs = $_ep_ldl
+"
+        fi
+    else
+        _ep_mk=''
+        case $_ep_name in
+        */*)
+            _ep_mk="${TAB}@mkdir -p ${_ep_name%/*}
+"
+            ;;
+        esac
+        _ep_msg=''
+        if [ -z "$OPT_V" ]; then
+            _ep_msg="${TAB}@printf 'LINK %s\\n' '$_ep_name'
+"
+        fi
+        MAKE_RULES="${MAKE_RULES}$_ep_name: $_ep_objs
+${_ep_mk}${_ep_msg}${TAB}${make_q}\$(CC_CMD) $_ep_fl${_ep_ldf:+ $_ep_ldf} -o $_ep_name $_ep_objs${_ep_ldl:+ $_ep_ldl}
 "
     fi
 }
@@ -472,9 +558,22 @@ tidy_extra_flag() {
 
 if [ "$zos" = 1 ]; then
     add_defined "$stub $stub_listing"
-    NINJA_EDGES="${NINJA_EDGES}build $stub | $stub_listing: as src/zos_os31.s
+    if [ "$build_tool" = 'ninja' ]; then
+        NINJA_EDGES="${NINJA_EDGES}build $stub | $stub_listing: as src/zos_os31.s
   listing = $stub_listing
 "
+    else
+        _as_msg=''
+        if [ -z "$OPT_V" ]; then
+            _as_msg="${TAB}@printf 'AS %s\\n' '$stub'
+"
+        fi
+        MAKE_RULES="${MAKE_RULES}$stub: src/zos_os31.s
+${TAB}@mkdir -p build/obj
+${_as_msg}${TAB}${make_q}as -mgoff -I CEE.SCEEMAC -aers=$stub_listing -o $stub src/zos_os31.s
+$stub_listing: $stub
+"
+    fi
 fi
 
 emit_prog zash release src/unity.c "$stub"
@@ -516,9 +615,27 @@ for _src in $sources_ws; do
     src/sys_zos.c | src/unity.c) _lf=$(ninja_escape "$shim") ;;
     *) _lf=$(ninja_escape "$strict -DZASH_LINT_MVS") ;;
     esac
-    NINJA_EDGES="${NINJA_EDGES}build $_out: lint $_src
+    if [ "$build_tool" = 'ninja' ]; then
+        NINJA_EDGES="${NINJA_EDGES}build $_out: lint $_src
   flags = $_lf
 "
+    else
+        _l_dir=${_out%/*}
+        if [ "$_src" = 'src/unity.c' ]; then
+            _l_deps="$_src \$(SOURCES) \$(HEADERS)"
+        else
+            _l_deps="$_src \$(HEADERS)"
+        fi
+        _l_msg=''
+        if [ -z "$OPT_V" ]; then
+            _l_msg="${TAB}@printf 'LINT %s\\n' '$_src'
+"
+        fi
+        MAKE_RULES="${MAKE_RULES}$_out: $_l_deps
+${TAB}@mkdir -p $_l_dir
+${_l_msg}${TAB}${make_q}\$(CC_CMD) $_lf -Isrc -fsyntax-only $_src && touch $_out
+"
+    fi
     linted="${linted:+$linted }$_out"
 done
 
@@ -536,8 +653,21 @@ tidy_ok=''
 for _src in $tidied; do
     _out="build/obj/tidy/$_src.ok"
     add_defined "$_out"
-    NINJA_EDGES="${NINJA_EDGES}build $_out: tidy $_src | $headers_ws .clang-tidy $database
+    if [ "$build_tool" = 'ninja' ]; then
+        NINJA_EDGES="${NINJA_EDGES}build $_out: tidy $_src | $headers_ws .clang-tidy $database
 "
+    else
+        _t_dir=${_out%/*}
+        _t_msg=''
+        if [ -z "$OPT_V" ]; then
+            _t_msg="${TAB}@printf 'TIDY %s\\n' '$_src'
+"
+        fi
+        MAKE_RULES="${MAKE_RULES}$_out: $_src \$(HEADERS) .clang-tidy $database
+${TAB}@mkdir -p $_t_dir
+${_t_msg}${TAB}${make_q}\$(TIDY) -p build --quiet $_src && touch $_out
+"
+    fi
     tidy_ok="${tidy_ok:+$tidy_ok }$_out"
 done
 
@@ -633,8 +763,9 @@ configure() {
 
     _cc_n=$(ninja_escape "$cc")
     _tidy_n=$(ninja_escape "$OPT_CLANG_TIDY")
-    {
-        cat <<EOF
+    if [ "$build_tool" = 'ninja' ]; then
+        {
+            cat <<EOF
 # Written by build.sh.
 builddir = build
 cc = $_cc_n
@@ -658,28 +789,60 @@ rule as
   command = as -mgoff -I CEE.SCEEMAC -aers=\$listing -o \$out \$in
   description = AS \$out
 EOF
-        printf '%s' "$NINJA_EDGES"
-    } | write_if_changed build/build.ninja
+            printf '%s' "$NINJA_EDGES"
+        } | write_if_changed build/build.ninja
+    else
+        _asmlib_m=$(ninja_escape "$asmlib")
+        {
+            cat <<EOF
+.POSIX:
+# Written by build.sh.
+CC_CMD = $_cc_n
+ASMLIB = $_asmlib_m
+TIDY = $_tidy_n
+HEADERS = $headers_ws
+SOURCES = $sources_ws
+EOF
+            printf '%s' "$MAKE_RULES"
+        } | write_if_changed build/Makefile
+    fi
 }
 
 make_files() {
     if [ -z "${1:-}" ]; then
         return 0
     fi
-    if ! have "$OPT_NINJA"; then
-        die "needs Ninja (ninja-build.org); NINJA=PATH names another one"
+    if [ "$build_tool" = 'ninja' ]; then
+        if ! have "$ninja_bin" && { [ ! -x "$ninja_bin" ] || [ -d "$ninja_bin" ]; }; then
+            die "no Ninja at $ninja_bin; set NINJA=PATH or NINJA=none"
+        fi
+    else
+        if have "$OPT_MAKE"; then
+            make_bin=$OPT_MAKE
+        elif [ "$OPT_MAKE" = 'make' ] && [ -x /bin/make ]; then
+            make_bin='/bin/make'
+        else
+            die "needs Ninja, samu, or POSIX make; set NINJA=PATH or MAKE=PATH"
+        fi
     fi
     _cc_bin=${OPT_CC%% *}
     if ! have "$_cc_bin"; then
         die "no compiler $OPT_CC; CC=NAME names another one"
     fi
     configure
-    _nargs="-f build/build.ninja"
-    if [ -n "$OPT_V" ]; then _nargs="$_nargs -v"; fi
-    if [ -n "$OPT_JOBS" ]; then _nargs="$_nargs -j $OPT_JOBS"; fi
-    # shellcheck disable=SC2086
-    if ! "$OPT_NINJA" $_nargs $1; then
-        exit 1
+    if [ "$build_tool" = 'ninja' ]; then
+        _nargs="-f build/build.ninja"
+        if [ -n "$OPT_V" ]; then _nargs="$_nargs -v"; fi
+        if [ -n "$OPT_JOBS" ]; then _nargs="$_nargs -j $OPT_JOBS"; fi
+        # shellcheck disable=SC2086
+        if ! "$ninja_bin" $_nargs $1; then
+            exit 1
+        fi
+    else
+        # shellcheck disable=SC2086
+        if ! "$make_bin" -f build/Makefile $1; then
+            exit 1
+        fi
     fi
 }
 

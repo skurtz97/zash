@@ -307,7 +307,7 @@ When interfacing assembler with XPLINK C modules:
 ## 7. Build System
 
 ### 7.1 build.sh
-`build.sh` is the whole build, on both systems. It requires a POSIX shell (runs under `dash`, `zash`, and IBM's `/bin/sh` ksh88 on z/OS; no Lua dependency) and Ninja, writes `build/build.ninja`, and runs Ninja on it.
+`build.sh` is the whole build, on both systems. It requires only a POSIX shell (runs under `dash`, `zash`, and IBM's `/bin/sh` ksh88 on z/OS; no Lua dependency). It auto-detects `ninja` or `samu` (on `PATH` and in standard directories), writing and running `build/build.ninja`, and falls back to generating a strict `.POSIX:` `build/Makefile` for POSIX `make` (including IBM `/bin/make`) when neither is installed.
 
 * A target is a file or a task. Files are Ninja's: `emit_prog()` and `emit_obj()` describe them, and nothing else compiles anything that is kept. A task is a shell branch in `run_task()` with its prerequisites in `task_needs()`.
 * Everything is compiled by one rule, to `build/obj/VARIANT/PATH.o` with the flags of that variant. A new kind of build is a case in `variant_flags()` and an `emit_prog()`, not a new compile command.
