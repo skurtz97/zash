@@ -1,5 +1,5 @@
-dasm-check: vec=6 srst=1 clst=0 post_z15=0
+dasm-check: vec=6 srst=0 clst=0 post_z15=0
 good=0
-dasm-check: vec=0 srst=3 clst=2 post_z15=1
+dasm-check: vec=0 srst=1 clst=1 post_z15=1
 bad=1
 [status 0]

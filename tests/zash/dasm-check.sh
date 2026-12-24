@@ -9,16 +9,15 @@ L00001   VLBB  24,0(2),6
          VSTRS 25,24,26,27,0
          VPKZR 24,25,24,31,6
          VCVBG 2,24,0,8
-         SRST  2,3
+         DC    H'0008'
+         SRSTU R0,R0
+         DC    H'0'
 EOF
 MIN_VEC=5 "$TSH" "$check" good.s
 echo "good=$?"
 
 cat > bad.s <<'EOF'
          SRST  2,3
-         SRST  2,3
-         SRST  2,3
-         CLST  2,3
          CLST  2,3
          VEVAL 24,25,26,27,0
 EOF

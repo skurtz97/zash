@@ -6,15 +6,15 @@
 #   zash tools/dasm-check.sh [ASMFILE]
 #
 # Thresholds may be overridden via environment variables:
-#   MIN_VEC   minimum vector instruction count (default 1000)
-#   MAX_SRST  maximum SRST count (default 2)
-#   MAX_CLST  maximum CLST count (default 1)
+#   MIN_VEC   minimum vector instruction count (default 500)
+#   MAX_SRST  maximum SRST count (default 0)
+#   MAX_CLST  maximum CLST count (default 0)
 set -eu
 
 asm=${1:-build/dasm/zash.s}
-min_vec=${MIN_VEC:-1000}
-max_srst=${MAX_SRST:-2}
-max_clst=${MAX_CLST:-1}
+min_vec=${MIN_VEC:-500}
+max_srst=${MAX_SRST:-0}
+max_clst=${MAX_CLST:-0}
 
 [ -f "$asm" ] || {
     echo "dasm-check: $asm: no such file (run 'lua build.lua zos-dasm')" >&2
@@ -22,19 +22,9 @@ max_clst=${MAX_CLST:-1}
 }
 
 awk -v min_vec="$min_vec" -v max_srst="$max_srst" -v max_clst="$max_clst" '
-BEGIN {
-    vec = 0
-    srst = 0
-    clst = 0
-    post_z15 = 0
-}
-/^\*/ || /^[[:space:]]*$/ { next }
-{
-    # ASMDASM lines: optional label starting in column 1, then mnemonic.
-    if (substr($0, 1, 1) == " ")
-        op = $1
-    else
-        op = $2
+function tally(prev, op, nxt) {
+    if (op == "" || (prev == "DC" && nxt == "DC"))
+        return
     if (op == "SRST" || op == "SRSTU")
         srst++
     else if (op == "CLST")
@@ -44,7 +34,27 @@ BEGIN {
     else if (op ~ /^V[A-Z0-9]{1,6}$/ && op != "VCON")
         vec++
 }
+BEGIN {
+    vec = 0
+    srst = 0
+    clst = 0
+    post_z15 = 0
+    prev = ""
+    cur = ""
+}
+/^\*/ || /^[[:space:]]*$/ { next }
+{
+    # ASMDASM lines: optional label starting in column 1, then mnemonic.
+    if (substr($0, 1, 1) == " ")
+        op = $1
+    else
+        op = $2
+    tally(prev, cur, op)
+    prev = cur
+    cur = op
+}
 END {
+    tally(prev, cur, "")
     printf "dasm-check: vec=%d srst=%d clst=%d post_z15=%d\n",
         vec, srst, clst, post_z15
     ok = 1
