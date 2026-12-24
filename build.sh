@@ -237,7 +237,9 @@ fi
 
 goals=''
 easy=1
-for _arg; do
+while [ "$#" -gt 0 ]; do
+    _arg=$1
+    shift
     case $_arg in
     -h | --help | -\?)
         print_help
