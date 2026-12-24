@@ -99,11 +99,17 @@ creation and character encoding.
   arithmetic, so that they can be model-checked. Bounded model checking
   (**ESBMC**, `lua build.lua prove`, before every release) proves for all inputs up
   to a size that these have no undefined behaviour and keep their
-  promises: the decoders of `mvsfmt.c`, the arena and string builder, the
-  arithmetic operators and the reading of numbers, the line editor's
-  editing functions, history words, prompt escapes and `STACK64` sizes
-  (`formal/`). The rest is checked by `clang-tidy` (`lua build.lua tidy`),
-  ASan/UBSan/LSan and `libFuzzer` in CI.
+  promises across **59 proofs in 12 modules** (`formal/`): the decoders of
+  `mvsfmt.c`, the arena and string builder (`util.c`, including empty arenas),
+  the arithmetic operators and reading of numbers (`arith.c`), the line editor's
+  editing functions (`edit_builtin.c`), pattern matching helpers (`pattern.c`),
+  `printf` escape/width/integer formatting (`printf.c`), portable `vector.h`
+  algorithmic equivalence (`vector.c`), ANSI-C quoting, parameter classification
+  and `[[ ]]` operators (`parser.c`), literal search/trim and pure
+  `substr_range()` slice bounds (`expand.c`), history words (`history.c`),
+  prompt escapes (`interact.c`), and `STACK64` sizes (`sys_zos.c`). The rest is
+  checked by `clang-tidy` (`lua build.lua tidy`), ASan/UBSan/LSan, and
+  `libFuzzer` in CI.
 - Warnings: `-Wall -Wextra -Wshadow -Wstrict-prototypes
   -Wmissing-prototypes -Wconversion -Wpedantic -Werror` (with
   `-Wno-sign-conversion`), and the tree stays warning-free.
@@ -168,11 +174,12 @@ tools live in `tools/`.
 | `zos_os31.s` | LE-conforming XPLINK HLASM thunk (`ZASHOS31`) that `LOAD`s and calls AMODE 31 OS-linkage services (`IGGCSI00`, `BPXWDY2`) via `SAM31` / `BASR R14,R15` / `SAM64` |
 | `main.c` | startup, options, exit |
 | `linkage.h` | linkage in the unity and separate-file builds |
-| `vector.h` | vector and byte-search helpers |
+| `vector.h`, `zvector.h`, `x64vector.h` | SIMD dispatch and z15 (arch13) / SSE4.2 / AVX2 backends |
 | `unity.c` | `#include`s the C sources in `src/`: the one file a build of zash compiles |
 | `tools/zashcheck.c` | the portability checker, a separate program ([zashcheck](#zashcheck)) |
 | `tools/zashfmt.c` | the formatter, a separate program |
 | `tools/tool_stubs.c` | shell-core hooks shared by the two standalone tools |
+| `tools/dasm.sh`, `tools/dasm-check.sh` | z/OS ASMDASM disassembly wrapper and SIMD regression checker (run under `zash`) |
 
 zash is a unity build: the builds of the shell compile `unity.c` alone, so the compiler can inline across files on z/OS as well, without link-time
 optimisation. The files stay separate modules all the same. `lua build.lua zos-lint`,
@@ -1327,9 +1334,19 @@ what was turned down is under
 [Deferred or declined](#deferred-or-declined).
 
 1. **The zopen port.** `zopencommunity/zashport` does not exist yet.
-   `buildenv` and the `cicd-*.groovy` files are written for it; it needs
-   the repository, and releases with `.pax.Z` artifacts and SHA-256
-   checksums.
+   `buildenv` and the `cicd-*.groovy` files are written and updated for v0.8.6
+   (`ZOPEN_SYSTEM_PREREQ="zos31"`, parallel `JOBS`, `ZOPEN_CLEAN`, standalone
+   `zopen_append_to_validate_install()`, and `zopen_install_caveats()`); no PR
+   has been opened against `zopencommunity`. All installs and packages ship
+   `etc/zashrc`, `etc/skel/.zashrc`, and `etc/skel/.profile` (tagged
+   ISO8859-1 on z/OS; Debian `.deb` places the example profile at
+   `/usr/share/doc/zash/examples/dot.profile` to avoid colliding with `bash`).
+   z/OS builds target IBM z15 (`arch13`) as both minimum and ceiling
+   (`ZASH_HAS_ZVEC_Z15`, cold-path outlining in `src/zvector.h` cutting
+   `C_CODE64` by 16.5%, and `lua build.lua zos-dasmcheck` enforcing zero
+   `SRST`, `CLST`, and post-z15 instructions). See [docs/simd.md](docs/simd.md),
+   [docs/esbmc.md](docs/esbmc.md), and
+   [docs/dasm-analysis-2026-12-23.md](docs/dasm-analysis-2026-12-23.md).
 2. **The RPM on z/OS.** `packaging/rpm/` builds one `zash` package for
    both systems, and CI builds and installs the Linux one. The z/OS half
    (`/opt/pkg`, file tags kept, formatted `cat1` pages) follows

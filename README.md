@@ -134,14 +134,14 @@ lua build.lua                       # Linux, clang, -std=c23
 lua build.lua zash                  # Linux: the same build, named exactly
 lua build.lua check                 # run the test suite
 lua build.lua fuzz                  # 21 libFuzzer targets, 60 seconds each by default
-lua build.lua prove                 # 39 ESBMC proofs
+lua build.lua prove                 # 59 ESBMC proofs
 lua build.lua conform               # the whole FreeBSD sh test suite
 lua build.lua asan                  # build zash-asan (ASan + UBSan) and run the tests
 lua build.lua valgrind              # run the tests under Valgrind
 lua build.lua bench                 # CPU time against dash, bash, ksh, zsh, oksh (or /bin/sh)
 lua build.lua compdb                # write compile_commands.json for clangd
 lua build.lua format tidy           # clang-format, clang-tidy
-lua build.lua install               # copy all three programs and the man pages into $(DESTDIR)$(PREFIX)
+lua build.lua install               # copy programs, man pages, and startup files into $(DESTDIR)$(PREFIX)
 lua build.lua man                   # check all four man pages with groff -mdoc
 lua build.lua doc                   # the source reference: build/docs/html, build/docs/zash-reference.pdf
 lua build.lua docs                  # that, plus HTML and PDF of this file and DESIGN.md
@@ -154,6 +154,7 @@ lua build.lua check          # z/OS: functional tests only, no sanitizers
 lua build.lua zos-heapcheck  # z/OS: the same tests under LE HEAPCHK, then HEAPZONES
 lua build.lua zos-storage    # z/OS: heap and stack use, from LE's storage report
 lua build.lua zos-dasm       # z/OS: ASMDASM disassembly of ./zash into build/dasm/
+lua build.lua zos-dasmcheck  # z/OS: check build/dasm/zash.s for SIMD regressions
 ```
 
 The build is one program, `build.lua`, and needs Lua 5.4 or later and
@@ -164,9 +165,10 @@ lists every target and option, and an option goes on the same line:
 `./build.lua clean`, so `./build.lua install` installs what was built.
 `build/options` lists them, and can be edited.
 
-By default the programs need z/OS 3.1 on a z16, or, on x86-64 Linux, a CPU
-with AVX2 (`x86-64-v3`). `TARGET` holds the flags for that: on Linux,
-`TARGET=` builds for any x86-64 CPU.
+By default the programs need z/OS 3.1 on a z15 (arch13) or later (no
+post-z15 instructions are emitted), or, on x86-64 Linux, a CPU with AVX2
+(`x86-64-v3`). `TARGET` holds the flags for that: on Linux, `TARGET=` builds
+for any x86-64 CPU.
 
 The shell itself compiles as one file, `src/unity.c`, which includes the
 other sources. Objects go to `build/obj/`, a directory for each kind of
@@ -222,8 +224,9 @@ The project is tested at several levels:
 - AddressSanitizer and UndefinedBehaviorSanitizer builds run the whole
   suite on Linux.
 - Valgrind runs the whole suite on Linux, including leak checking.
-- Selected tests from FreeBSD and NetBSD run in every `lua build.lua check`. The
-  whole FreeBSD suite is run by hand (`lua build.lua conform`). The 39 ESBMC
+- Selected tests from FreeBSD and NetBSD (`tests/conformance/{freebsd,netbsd}`)
+  run in every `lua build.lua check`, alongside native edge-case tests. The
+  whole FreeBSD suite is run by hand (`lua build.lua conform`). The 59 ESBMC
   proofs run on a release's pull request and tag, not on every push.
 - The 21 libFuzzer targets run under ASan/UBSan. CI smoke-fuzzes each one;
   a parser changed for a release also gets a longer run.

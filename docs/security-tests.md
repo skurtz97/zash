@@ -12,7 +12,7 @@ What the tests that guard zash's security cover, written down on
 | The same under ASan, UBSan and LeakSanitizer | `lua build.lua asan` | every push and pull request |
 | Valgrind memcheck | `lua build.lua valgrind` | by hand |
 | clang-tidy as a hard gate | `lua build.lua tidy` | every push and pull request |
-| 39 ESBMC proofs with Bitwuzla (`formal/run.sh`) | `lua build.lua prove` | every release |
+| 59 ESBMC proofs with Bitwuzla (`formal/run.sh`) | `lua build.lua prove` | every release |
 | 21 libFuzzer targets under ASan and UBSan, plus LSan in CI | `lua build.lua fuzz` (`FUZZTIME=3` in CI, 60 s each by hand) | every push and pull request |
 | Resource exhaustion and isolation | `tests/zash/security.sh` | with `lua build.lua check` |
 | Data never becomes code | `tests/zash/data-as-code.sh` | with `lua build.lua check` |

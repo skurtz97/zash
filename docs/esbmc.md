@@ -129,9 +129,15 @@ Suppose you want to prove a parser helper `foo_parse(const char *s, size_t len)`
 
 ## 3. Where We Want to Go
 
-1. **Prove empty-arena allocation (`src/util.c`):** `formal/util.c` currently starts from `used_arena()` because `arena_alloc()` subtracts `a->end - a->next` on a zero-initialized (`nullptr`) arena. Guarding `if (!a->head || ...)` in `arena_alloc()` removes that C23 UB and lets `check_arena_alloc` cover empty arenas directly.
-2. **Pattern matcher (`src/pattern.c`) and glob expansion:** Prove bounded termination and zero out-of-bounds reads in `pat_match()` (including bracket expressions `[...]`, character classes, and extended globs `*(...)`, `@(...)`, `!(...)`), which process untrusted filenames and user patterns.
-3. **`printf` format engine (`src/printf.c`):** Now that `src/printf.c` formats integers and strings directly without `snprintf`, prove that format-specifier parsing, width/precision handling, and buffer writes never overflow or read past NUL.
-4. **Input / lexer / parameter-expansion primitives (`src/parser.c`, `src/expand.c`):** Target self-contained pure helpers (e.g., `$'...'` ANSI-C escape decoding, quote-mask bookkeeping, parameter-name/number parsing) with small bounded buffers.
-5. **Scalar-vs-SIMD equivalence for `vector.h` algorithms:** While ESBMC does not model z/Architecture inline assembler, the algorithmic logic of `simd_memmem`, `simd_strpbrk`, and future portable vector helpers can be proved equivalent to reference loops for all lengths and alignments up to 32 bytes.
-6. **Tighter CI feedback:** Keep the full proof suite on `release/*` PRs and tags, and consider running a fast subset (or proofs touched by changed `src/` files) on regular PRs when `formal/` or its target `src/` files change.
+### Completed in v0.8.6
+
+1. **Empty-arena allocation (`src/util.c`):** Guarded `arena_alloc()` against subtracting `nullptr` pointers, removed the `used_arena()` workaround in `formal/util.c`, and proved empty arenas directly.
+2. **Pattern matcher helpers (`src/pattern.c`):** Added 4 proofs (`in_class`, `match_bracket`, `find_extglob_end`, `has_meta`).
+3. **`printf` format engine (`src/printf.c`):** Added 4 proofs (`out_escaped`, `read_number`, `put_int_bits`, `put_int_dec`).
+4. **Input / lexer / parameter-expansion helpers (`src/parser.c`, `src/expand.c`):** Added 4 proofs in `formal/parser.c` (`read_escape_digits`, `read_ansi_quoted`, `new_param`, `cond_ops`) and 3 proofs in `formal/expand.c` (`find_first_last`, `trim_literal`, `substr_bounds` over extracted `substr_range()`).
+5. **Scalar-vs-SIMD equivalence (`src/vector.h`):** Added 5 proofs in `formal/vector.c` (`vec_find`, `vec_find_set16`, `vec_has_pair`, `vec_memeq_case`, `vec_memmem`).
+
+### Next Frontiers
+
+1. **Full `pat_match()` recursion:** Extend `formal/pattern.c` beyond bracket/class/extglob helpers to bounded full-pattern matching.
+2. **Tighter CI feedback:** Keep the full 59-proof suite on `release/*` PRs and tags, and consider running proofs touched by changed `src/` files on regular PRs.
