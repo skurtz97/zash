@@ -29,6 +29,8 @@ static bool in_range(unsigned char lo, unsigned char hi, unsigned char c) {
  * @param c    The character.
  */
 static bool in_class(const char *name, size_t len, unsigned char c) {
+    if (len < 5 || len > 6)
+        return false;
     static const struct {
         const char *name;
         int (*test)(int);
