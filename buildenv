@@ -19,14 +19,18 @@ export ZOPEN_DEV_DEPS="lua ninja gzip"
 export ZOPEN_STABLE_DEPS="lua ninja gzip"
 export ZOPEN_CATEGORIES="shell"
 export ZOPEN_COMP="CLANG"
+# zash targets z/OS 3.1+ (-mzos-target=zosv3r1) and IBM z15+ (-march=z15).
+export ZOPEN_SYSTEM_PREREQ="zos31"
 # zash uses only POSIX/POSIX-adjacent libc calls; zoslib would add a runtime
 # dependency the package does not declare.
 export ZOPEN_DONT_ADD_ZOSLIB_DEP="1"
 
 # The build is build.lua, which runs Ninja; no autotools.
 export ZOPEN_MAKE="lua"
-export ZOPEN_MAKE_OPTS="build.lua"
+export ZOPEN_MAKE_OPTS="build.lua JOBS=\$ZOPEN_NUM_JOBS"
 export ZOPEN_CONFIGURE="skip"
+export ZOPEN_CLEAN="lua"
+export ZOPEN_CLEAN_OPTS="build.lua clean"
 # Do not pass zopen's CC/CFLAGS/LDFLAGS/LDLIBS: build.lua has its own for
 # z/OS, and on the command line they would replace those.
 export ZOPEN_MAKE_MINIMAL="1"
@@ -43,9 +47,8 @@ export ZOPEN_CHECK_TIMEOUT="0"
 export ZOPEN_CHECK_MINIMAL="1"
 
 # build.lua uses PREFIX, not the autotools prefix variable.  Its install
-# also places a default etc/zashrc (tagged ISO8859-1) under
-# $ZOPEN_INSTALL_DIR/etc/zashrc (symlinked by zopen into usr/local/etc/zashrc);
-# it never touches or replaces /etc/profile.
+# places default startup files (tagged ISO8859-1) under $ZOPEN_INSTALL_DIR/etc/
+# (zashrc, skel/.zashrc, and skel/.profile); it never replaces /etc/profile.
 export ZOPEN_INSTALL="lua"
 export ZOPEN_INSTALL_MINIMAL="1"
 export ZOPEN_INSTALL_OPTS="build.lua install PREFIX=\$ZOPEN_INSTALL_DIR"
@@ -79,10 +82,46 @@ zopen_check_results()
       print "totalTests:" (total ? total : 1)
       print "expectedFailures:0"
       # A suite that stops running must not read as green: the suite is
-      # 175 tests on z/OS and 186 on Linux (2026-12-08).
-      print "expectedTotalTests:150"
+      # ~303 tests on z/OS and ~279 on Linux (2026-12-23).
+      print "expectedTotalTests:250"
     }
   ' "$chk"
+}
+
+zopen_append_to_validate_install()
+{
+  cat <<'EOF'
+d=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+for f in bin/zash bin/zashcheck bin/zashfmt etc/zashrc etc/skel/.zashrc etc/skel/.profile; do
+  if [ ! -e "$d/$f" ]; then
+    echo "Missing installed file: $f" >&2
+    exit 1
+  fi
+done
+out=$("$d/bin/zash" -c 'echo ok')
+if [ "$out" != "ok" ]; then
+  echo "Smoke test failed: expected 'ok', got '$out'" >&2
+  exit 1
+fi
+EOF
+}
+
+zopen_install_caveats()
+{
+  cat <<'EOF'
+zash requires z/OS 3.1 or later on IBM z15 (arch13) or later hardware.
+
+Default startup files are installed under $ZOPEN_INSTALL_DIR/etc/:
+  - etc/zashrc        system-wide interactive defaults (fallback if /etc/zashrc is absent)
+  - etc/skel/.zashrc  example per-user interactive rc file (~/.zashrc)
+  - etc/skel/.profile example per-user POSIX login profile (~/.profile)
+Existing /etc/profile is never modified.
+
+To use zash as a login shell via RACF (test in a second session before logging out):
+  ALTUSER userid OMVS(PROGRAM('/usr/local/zopen/usr/local/bin/zash'))
+Revert with:
+  ALTUSER userid OMVS(PROGRAM('/bin/sh'))
+EOF
 }
 
 zopen_get_version()

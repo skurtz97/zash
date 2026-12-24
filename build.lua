@@ -714,15 +714,17 @@ task("install", "install below DESTDIR and PREFIX", programs, function()
     local bin = q(opt.DESTDIR .. opt.BINDIR)
     local man = opt.DESTDIR .. opt.MANDIR
     local etc = q(opt.DESTDIR .. opt.SYSCONFDIR)
-    run(words("mkdir -p", bin, q(man .. "/man1"), etc))
+    run(words("mkdir -p", bin, q(man .. "/man1"), etc, q(opt.DESTDIR .. opt.SYSCONFDIR .. "/skel")))
     run(words("cp", programs, bin))
     run(words("cp", manuals, q(man .. "/man1")))
-    run(("[ -f %s/zashrc ] || cp packaging/zashrc %s"):format(etc, etc))
+    run(("[ -f %s/zashrc ] || cp packaging/zashrc %s/zashrc"):format(etc, etc))
+    run(("[ -f %s/skel/.zashrc ] || cp packaging/skel.zashrc %s/skel/.zashrc"):format(etc, etc))
+    run(("[ -f %s/skel/.profile ] || cp packaging/skel.profile %s/skel/.profile"):format(etc, etc))
     if not zos then return end
 
     -- Tag the text, and format the manual for the system's man.  groff writes
     -- ASCII to a file that is tagged so, and EBCDIC to an untagged one.
-    run(("chtag -tc ISO8859-1 %s/zashrc"):format(etc))
+    run(("chtag -tc ISO8859-1 %s/zashrc %s/skel/.zashrc %s/skel/.profile"):format(etc, etc, etc))
     run("mkdir -p " .. q(man .. "/cat1"))
     for _, source in ipairs(manuals) do
         local name = source:match("[^/]*$")

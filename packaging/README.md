@@ -20,12 +20,14 @@ Files live under [packaging/rpm/](rpm/):
 | z/OS (zopencommunity DNF5/RPM) | `/opt/pkg` | `/opt/pkg/bin/zash{,check,fmt}` | `/opt/pkg/share/man/man1/*.1` (+ `cat1/*.1` when `groff` is installed) |
 
 On Linux, the package registers `/usr/bin/zash` in `/etc/shells` on install
-and removes it on full uninstall, and installs default interactive startup
-files at `/etc/zashrc` and `/etc/skel/.zashrc` (used when `ENV` is unset;
-`ENV=''` disables both). Neither the RPM nor the `.deb` nor zopen replaces
-`/etc/profile`. On z/OS, zopen and the relocatable RPM (`Prefix: /opt/pkg`)
-install the default startup file at `$PREFIX/etc/zashrc` (tagged ISO8859-1),
-which `zash` falls back to when `/etc/zashrc` does not exist, and preserve
+and removes it on full uninstall, and installs default startup files at
+`/etc/zashrc`, `/etc/skel/.zashrc`, and `/etc/skel/.profile` (used when
+`ENV` is unset; `ENV=''` disables `zashrc` files). Neither the RPM nor the
+`.deb` nor zopen nor `lua build.lua install` replaces `/etc/profile`. On z/OS,
+zopen, the relocatable RPM (`Prefix: /opt/pkg`), and `lua build.lua install`
+install all three startup files under `$PREFIX/etc/` (`zashrc`,
+`skel/.zashrc`, `skel/.profile`, tagged ISO8859-1); `zash` falls back to
+`$PREFIX/etc/zashrc` when `/etc/zashrc` does not exist, and the RPM preserves
 the USS file tags applied by `lua build.lua install`.
 
 ### Building locally
@@ -64,8 +66,9 @@ sudo rpm -Uvh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
 ## Debian / Ubuntu (`.deb`)
 
 Files live under [packaging/deb/](deb/) using a standard `debian/` source
-package layout (`3.0 (quilt)`), sharing [zashrc](zashrc) and
-[skel.zashrc](skel.zashrc) with the RPM package:
+package layout (`3.0 (quilt)`), sharing [zashrc](zashrc),
+[skel.zashrc](skel.zashrc), and [skel.profile](skel.profile) with the RPM
+package and `lua build.lua install`:
 
 - `debian/` -- `control`, `rules`, `changelog`, `copyright`, `postinst`,
   `postrm`, `docs`, and `source/format`.
@@ -73,9 +76,10 @@ package layout (`3.0 (quilt)`), sharing [zashrc](zashrc) and
   runs `dpkg-buildpackage` into `build/deb/` (removed by `lua build.lua clean`).
 
 The package installs `/usr/bin/zash{,check,fmt}`, manual pages under
-`/usr/share/man/man1/`, default interactive startup files at `/etc/zashrc`
-and `/etc/skel/.zashrc` (as Debian `conffiles`), and registers `/usr/bin/zash`
-in `/etc/shells` on install (removed on remove/purge).
+`/usr/share/man/man1/`, default startup files at `/etc/zashrc`,
+`/etc/skel/.zashrc`, and `/etc/skel/.profile` (as Debian `conffiles`), and
+registers `/usr/bin/zash` in `/etc/shells` on install (removed on
+remove/purge).
 
 ### Building locally
 

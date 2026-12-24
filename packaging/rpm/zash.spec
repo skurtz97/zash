@@ -59,10 +59,10 @@ lua build.lua V=1 JOBS=%{_smp_build_ncpus} TARGET= CFLAGS="-std=c23 -Wall -Wextr
 %install
 %if %{is_zos}
 lua build.lua install DESTDIR=%{buildroot} PREFIX=%{_prefix}
-chmod 0644 %{buildroot}%{_prefix}/etc/zashrc
+chmod 0644 %{buildroot}%{_prefix}/etc/zashrc %{buildroot}%{_prefix}/etc/skel/.zashrc %{buildroot}%{_prefix}/etc/skel/.profile
 %else
 lua build.lua install DESTDIR=%{buildroot} PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir}
-chmod 0644 %{buildroot}%{_sysconfdir}/zashrc
+chmod 0644 %{buildroot}%{_sysconfdir}/zashrc %{buildroot}%{_sysconfdir}/skel/.zashrc %{buildroot}%{_sysconfdir}/skel/.profile
 %endif
 chmod 0755 %{buildroot}%{_bindir}/zash %{buildroot}%{_bindir}/zashcheck %{buildroot}%{_bindir}/zashfmt
 chmod 0644 %{buildroot}%{_mandir}/man1/zash.1 %{buildroot}%{_mandir}/man1/zashbuiltins.1 %{buildroot}%{_mandir}/man1/zashcheck.1 %{buildroot}%{_mandir}/man1/zashfmt.1
@@ -74,9 +74,6 @@ for p in zash zashbuiltins zashcheck zashfmt; do
         echo "%{_mandir}/cat1/$p.1" >> zos-man.files
     fi
 done
-%else
-mkdir -p %{buildroot}%{_sysconfdir}/skel
-install -m 0644 packaging/skel.zashrc %{buildroot}%{_sysconfdir}/skel/.zashrc
 %endif
 
 %check
@@ -101,10 +98,13 @@ fi
 %if %{is_zos}
 %files -f zos-man.files
 %config(noreplace) %{_prefix}/etc/zashrc
+%config(noreplace) %{_prefix}/etc/skel/.zashrc
+%config(noreplace) %{_prefix}/etc/skel/.profile
 %else
 %files
 %config(noreplace) %{_sysconfdir}/zashrc
 %config(noreplace) %{_sysconfdir}/skel/.zashrc
+%config(noreplace) %{_sysconfdir}/skel/.profile
 %{_mandir}/man1/zash.1*
 %{_mandir}/man1/zashbuiltins.1*
 %{_mandir}/man1/zashcheck.1*
