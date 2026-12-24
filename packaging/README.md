@@ -76,10 +76,11 @@ package and `lua build.lua install`:
   runs `dpkg-buildpackage` into `build/deb/` (removed by `lua build.lua clean`).
 
 The package installs `/usr/bin/zash{,check,fmt}`, manual pages under
-`/usr/share/man/man1/`, default startup files at `/etc/zashrc`,
-`/etc/skel/.zashrc`, and `/etc/skel/.profile` (as Debian `conffiles`), and
-registers `/usr/bin/zash` in `/etc/shells` on install (removed on
-remove/purge).
+`/usr/share/man/man1/`, default startup files at `/etc/zashrc` and
+`/etc/skel/.zashrc` (as Debian `conffiles`), the example `.profile` at
+`/usr/share/doc/zash/examples/dot.profile` (because Debian's `bash` package
+owns `/etc/skel/.profile`), and registers `/usr/bin/zash` in `/etc/shells` on
+install (removed on remove/purge).
 
 ### Building locally
 
