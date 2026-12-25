@@ -1,10 +1,11 @@
-# set -o jobnames and shareas: the variables they add for each command.
+# set -o jobnames and shareas: SPAWN_SETJOBNAME and _BPX_SHAREAS.
 [ "$(command -v tag)" = tag ] || exit 77 # needs the z/OS code: ./build.sh mvs-paths-linux-asan
 echo "-- set -o jobnames"
 env | grep '^_BPX_' || echo none
 set -o jobnames
-env | grep '^_BPX_JOBNAME'
-/usr/bin/env | grep '^_BPX_JOBNAME'
+# SPAWN_SETJOBNAME sets the job name via __spawn2() without polluting env.
+env | grep -c '^_BPX_JOBNAME'
+/usr/bin/env | grep -c '^_BPX_JOBNAME'
 _BPX_JOBNAME=MINE env | grep '^_BPX_JOBNAME'
 set +o jobnames
 env | grep -c '^_BPX_JOBNAME'
