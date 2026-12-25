@@ -54,9 +54,6 @@ zash does not yet use or that LE's C headers omit completely:
   - `BPX4FCT` `F_DUPFD3` (`EQU 17`, `Fdup3CloExec = 0x1000`): atomic
     `dup2()` + `FD_CLOEXEC`, absent from `/usr/include/fcntl.h` (directly
     resolving the two-syscall workaround noted in `src/sys_zos.c:1909`).
-  - `BPX4EXM` (`execmvs`), `BPX4ATM` (`attach_execmvs`), and `BPX4ATX`
-    (`attach_exec`): direct invocation of MVS load modules from
-    `STEPLIB`/`LNKLST`/`LPA` with an MVS `PARM` string (no LE C wrappers).
   - `BPX4SPN` `BPXYINHE` 32-bit `INHEFLAGS` + `INHESETDEBUGENV` (`0x08`)
     omitted from `<spawn.h>`'s 16-bit `short flags`.
   - `BPX4CRA` (`chattrat`), `BPX4RDX` (`read_extlink`), `BPX4GTH`
@@ -64,6 +61,10 @@ zash does not yet use or that LE's C headers omit completely:
     (`resource`, kernel-wide OMVS metrics), `BPX4PIO` (`w_pioctl`), `BPX4PCT`
     (`pfsctl`), `BPX4SEL` (`selectex` with MVS ECB wait), and `BPX4DEL`
     (`deletehfs`).
+  - *Note on `BPX4EXM` (`execmvs`) / `BPX4ATM` (`attach_execmvs`):* Although
+    callable in problem state, direct MVS load-module execution is
+    intentionally left to IBM ZOAU (`mvscmd`) so `zash` remains complementary
+    to ZOAU rather than competitive.
 
 ---
 
@@ -188,7 +189,7 @@ capabilities that LE's C library omits or that `zash` does not yet leverage**.
 | `readdir2` (`BPX4RD2`) | `__readdir2()` / `__readdir2_64()` in `<dirent.h>` | Returns directory entries **and** full `stat` (`BPXYATTR`) in batched kernel buffers in a single syscall. Direct `BPX4RD2` lets the caller size the batch buffer directly. | Eliminate per-entry `lstat()` syscalls in globbing (`*.c`, `**/*`) and interactive tab completion (`src/pattern.c`, `src/complete.c`), where `zash` currently calls `readdir()` + `stat()`/`lstat()`. |
 | `__sigactionset` (`BPX4SA2`, `BPXYSSET`) | `__sigactionset()` in `<signal.h>` | Examines or modifies up to 64 signal actions in **one** syscall using `ConsolMask` bitmasks, `UserData`, and `SsetOption_flags` (`SSET_IGINVAL`). | Replace multi-signal `sigaction()` loops during shell startup, `trap` reset, and subshell signal restoration with a single batched call. |
 | `wait-extension` (`BPX4WTE`) | `wait4()` / `waitid()` in `<sys/wait.h>` under `_XPLATFORM_SOURCE` | Dispatches `#wait3`, `#wait4`, `#waitid` (`P_PID`, `P_PGID`, `P_ALL`, `WEXITED`, `WSTOPPED`, `WCONTINUED`, `WNOWAIT`) and returns child `rusage` in the same wait syscall. | Use `wait4()` for exact per-command CPU/resource accounting (`time` builtin) without a separate `getrusage()` race, and `WNOWAIT` if non-destructive status peeks are ever needed. |
-| `execmvs` (`BPX4EXM`), `attach_execmvs` (`BPX4ATM`), `attach_exec` (`BPX4ATX`) | **No LE C wrappers** | Run (`execmvs`) or attach as a subtask (`attach_execmvs`) an MVS load module (1-8 char uppercase member in `STEPLIB`/`LNKLST`/`LPA`) with an MVS `PARM` string and optional exit routine, directly from problem state. | Enables a native z/OS builtin (e.g., `call` / `execmvs`) to run MVS utilities (`IEBGENER`, `IDCAMS`, `IKJEFT01`, user load modules) directly without external-link stubs or TSO wrappers. |
+| `execmvs` (`BPX4EXM`), `attach_execmvs` (`BPX4ATM`), `attach_exec` (`BPX4ATX`) | **No LE C wrappers** | Run (`execmvs`) or attach as a subtask (`attach_execmvs`) an MVS load module (1-8 char uppercase member in `STEPLIB`/`LNKLST`/`LPA`) with an MVS `PARM` string directly from problem state. | **Out of scope for `zash` (ZOAU boundary):** direct MVS load-module execution is intentionally left to IBM ZOAU (`mvscmd`) so `zash` complements ZOAU rather than competing with it. |
 | `openat`/`openat2` (`BPX4OAT`) & `open` (`BPX4OPN`, `BPXYOPNF`) | `openat()` / `openat2()` in `<fcntl.h>` under `_XPLATFORM_SOURCE` | `openat2()` supports `RESOLVE_BENEATH`, `RESOLVE_IN_ROOT`, `RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_XDEV`, `RESOLVE_CACHED`. Direct `BPX4OPN` (`BPXYOPNF`) additionally defines **`OPNFEXEC`** (`O_FLAGS2 X'80'`, execute-only open) and **`O_NOLARGEFILE`**, absent from `<fcntl.h>`. | Safer directory-relative opens and symlink-restricted path traversal for `cd -P`, dot-scripts, and security-hardened redirections; `OPNFEXEC` can check execute-only files without read permission. |
 | `pipe2` (`BPX4PI2`) | `pipe2()` in `<unistd.h>` under `_XPLATFORM_SOURCE` | Supports `O_CLOEXEC` (already used in `src/sys_zos.c:1918`), `O_NONBLOCK`, and **`O_DIRECT`** (packet-mode pipes, `BPXYOPNF`). | Already leveraged for `O_CLOEXEC`; `O_DIRECT` is available if message-framed internal IPC is ever needed. |
 
@@ -224,6 +225,9 @@ special `FACILITY`/`UNIXPRIV` profiles -- including `mount`/`umount`, `chroot`,
 
 ## 5. Prioritized Implementation Roadmap for `zash`
 
+Direct MVS load-module execution (`BPX4EXM` / `BPX4ATM`) is intentionally
+omitted from this roadmap and left to IBM ZOAU (`mvscmd`).
+
 | Priority | Opportunity | Interface | Effort | Expected Benefit |
 | --- | --- | --- | --- | --- |
 | 1 | Switch `sys_spawn()` from `spawn()` to `__spawn2()` (`SPAWN_SETCWD`, `SPAWN_SETUMASK`, `SPAWN_SETJOBNAME`, `SPAWN_MUSTBELOCAL`) | LE C (`<spawn.h>`) | Low | Avoids `fork()` for `(cd ... && cmd)` / `(umask ... && cmd)`, removes `_BPX_JOBNAME` env mutation, guarantees local spawn |
@@ -231,5 +235,9 @@ special `FACILITY`/`UNIXPRIV` profiles -- including `mount`/`umount`, `chroot`,
 | 3 | Atomic `dup2` + `FD_CLOEXEC` via `BPX4FCT` `F_DUPFD3` (`17`) + bulk close via `F_CLOSFD` | Direct `BPX4FCT` / `fcntl()` | Low | Cuts extra `fcntl(F_SETFD)` in `sys_dup_cloexec()` (`src/sys_zos.c:1909`) and speeds up FD cleanup |
 | 4 | Batch signal setup/reset via `__sigactionset()` (`BPX4SA2`) | LE C (`<signal.h>`) | Low | Collapses ~30 `sigaction()` syscalls at startup/subshell reset into 1 syscall |
 | 5 | Use `getrandom()` (`BPX4GRD`) for `$RANDOM` seeding and `wait4()` (`BPX4WTE`) for `time` | LE C (`_XPLATFORM_SOURCE`) | Low | Zero-FD entropy seeding; race-free per-child `rusage` in `time` |
-| 6 | Native MVS load-module execution builtin via `BPX4EXM` / `BPX4ATM` | Direct `BPX4*` (64-bit OS linkage) | Medium | Run MVS programs (`IDCAMS`, `IEBGENER`, user modules) directly from `zash` without stubs |
-| 7 | `BPX4CLN` / `BPX4UNS` / `BPX4SNS` container-namespace builtin | LE `<sched.h>` or `BPX4CLN` | Medium | Optional future feature for `UNIXPRIV/CONTAINERS` users only; not a `spawn()` replacement |
+| 6 | Race-free directory-relative opens (`openat2` `RESOLVE_*`) and dirfd-relative tags (`BPX4CRA` `chattrat`) | LE C + direct `BPX4CRA` | Medium | Eliminates TOCTOU path races in file operations and tagging |
+| 7 | MVS system symbol substitution (`ASASYMBM`/`ASASYMBF`) and CPC/LPAR info (`CSRSI`) | Problem-state MVS services | Medium | Exposes site-defined MVS symbols and machine identity lazily with zero forks |
+| 8 | `prctl` (`PR_SET_NAME`/`PDEATHSIG`/`SUBREAPER`), `prlimit` (`RLIMIT_MEMLIMIT`), and `BPX4RDX` (`read_extlink`) | LE C + direct `BPX4RDX` | Low | Better SDSF/`ps` visibility, `ulimit` control, and external-symlink awareness |
+| 9 | 64-bit diagnostics (`BPX4GTH` `__getthent`, `BPX4RMG` `resource`, `BPX4PIO` `w_pioctl`, `BPX4PCT` `pfsctl`) & `inotify` (`BPX4INI`) | Direct `BPX4*` + LE `_XPLATFORM_SOURCE` | Medium | Native 64-bit process/FD/OMVS/zFS queries without 31-bit thunks; event-driven `MAILCHECK` |
+| 10 | Evaluate `loadhfs`/`deletehfs` (`BPX4LOD`/`BPX4LDX`/`BPX4DEL`) for optional loadable builtins | Direct `BPX4*` | High | Problem-state dynamic loading of USS modules into the shell process |
+| 11 | `BPX4CLN` / `BPX4UNS` / `BPX4SNS` container-namespace builtin | LE `<sched.h>` or `BPX4CLN` | Medium | Optional future feature for `UNIXPRIV/CONTAINERS` users only; not a `spawn()` replacement |
