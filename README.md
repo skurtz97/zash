@@ -551,10 +551,67 @@ for tags and character sets.
 
 ## Roadmap
 
-Linux is feature-complete for the first release (see [Status](#status)).
-What is left is on z/OS: publishing the zopen port and building the RPM
-there. On both systems, process substitution is to be added if it can be done
-without the fork that makes it slow elsewhere.
+Linux is feature-complete for the first release (see [Status](#status)). The
+next wave of work focuses on z/OS batch execution, `BPX4*` and MVS callable
+services that unlock capabilities not exposed by the LE C runtime or base
+`/bin/sh`, and packaging:
+
+### Batch & Packaging
+- **`ZASHBTCH` native MVS batch runner** ([docs/notes/zashbtch-todo.md](docs/notes/zashbtch-todo.md)):
+  a small 64-bit ASCII PDSE Program Object (`COZBATCH`-style) that bridges
+  `//STDIN DD *`, `//STDOUT`, `//STDERR`, `//STDENV`, and `//STDPARM` and
+  spawns `zash` locally (`__spawn2` + `SPAWN_MUSTBELOCAL`, no UID 0 required)
+  so static JCL DDs stay live in the TIOT for `//DD:NAME` redirections with
+  1:1 MVS step return codes.
+- **zopen port & z/OS RPM**: publish `zopencommunity/zashport` and build the
+  native z/OS RPM once z/OS `rpmbuild` prerequisites settle.
+
+### z/OS Performance & `BPX4*` Callable-Service Upgrades
+Full audit in [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
+- **`__spawn2()` / `BPX4SPN` forkless fast paths**: upgrade `sys_spawn()` from
+  `spawn()` to `__spawn2()` for atomic `SPAWN_SETCWD`, `SPAWN_SETUMASK`,
+  `SPAWN_SETJOBNAME`, `SPAWN_MUSTBELOCAL`, and per-child `MEMLIMIT` /
+  `REGIONSZ` / `TIMELIMIT` -- running `(cd dir && cmd)` and
+  `(umask ... && cmd)` without `fork()`.
+- **`BPX4RD2` (`__readdir2_64`) batched directory + `stat`**: eliminate
+  per-entry `lstat()` syscalls in globbing and tab completion.
+- **`BPX4FCT` `F_DUPFD3` & `F_CLOSFD`**: atomic `dup2` + `FD_CLOEXEC`
+  (removing the two-`fcntl` workaround in `src/sys_zos.c`) and single-syscall
+  FD-range cleanup.
+- **`BPX4SA2` (`__sigactionset`)**: collapse startup, `trap`, and subshell
+  signal resets from ~30 `sigaction()` calls into one batched syscall.
+- **`BPX4WTE` (`wait4`/`waitid`) & `BPX4GRD` (`getrandom`)**: race-free
+  per-child `rusage` in `time` and zero-FD kernel CSPRNG entropy for `$RANDOM`
+  and temporary files.
+- **`BPX4OAT` (`openat2` `RESOLVE_*`) & `BPX4CRA` (`chattrat`)**: race-free
+  directory-relative opens (`RESOLVE_BENEATH`, `RESOLVE_NO_SYMLINKS`) and
+  dirfd-relative file-tag and attribute updates.
+
+### z/OS System Integration & Shell Features
+- **`ASASYMBM` / `ASASYMBF` MVS system symbol substitution & `CSRSI` system
+  info**: expose site-defined MVS static/dynamic symbols and CPC/LPAR capacity
+  identity lazily without spawning external utilities.
+- **`BPX4PRC` (`prctl`) & `BPX4PRL` (`prlimit`)**: `PR_SET_NAME` for SDSF/`ps`
+  visibility, `PR_SET_PDEATHSIG` / `PR_SET_CHILD_SUBREAPER`, and `prlimit`
+  inspection/control of `RLIMIT_MEMLIMIT` in `ulimit`.
+- **`BPX4RDX` (`read_extlink`)**: native external symbolic link inspection in
+  `test` and tab completion.
+- **`BPX4GTH` (`__getthent`), `BPX4RMG` (`resource`), `BPX4PIO` (`w_pioctl`),
+  & `BPX4PCT` (`pfsctl`)**: native 64-bit process/FD/OMVS-metric inspection and
+  open-free zFS queries without 31-bit thunks.
+- **`BPX4INI` (`inotify`)**: event-driven `MAILCHECK` and file-change watching
+  without periodic `stat()` polling.
+- **`BPX4LOD` / `BPX4LDX` / `BPX4DEL` (`loadhfs`/`deletehfs`)**: evaluate
+  problem-state dynamic loading of USS modules for optional loadable shell
+  builtins.
+- **Process substitution (`<(list)` and `>(list)`)**: on both Linux and z/OS,
+  using a spawn-first, forkless-when-possible plan.
+
+**Boundary with IBM ZOAU:** Direct MVS load-module execution (`BPX4EXM` /
+`BPX4ATM`) and general dataset/JES/operator administration stay intentionally
+with IBM ZOAU (`mvscmd`, `dls`, `dcp`, `jsub`, `opercmd`) so `zash` remains
+complementary rather than competitive.
+
 [DESIGN.md](DESIGN.md#roadmap) has the detail and the open questions, and
 [what was declined](DESIGN.md#deferred-or-declined) and why.
 

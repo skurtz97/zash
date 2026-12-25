@@ -1375,6 +1375,39 @@ what was turned down is under
    z/OS programs can open `/dev/fd/N` on an inherited pipe. Then measure
    it against `$( )` and a temporary file, and against bash, and drop it
    if it does not win.
+4. **`ZASHBTCH` native MVS batch runner.** A small 64-bit ASCII PDSE
+   Program Object (`tools/zashbatch.c`, ~25-40 KB) that bridges
+   `//STDIN DD *`, `//STDOUT`, `//STDERR`, `//STDENV`, and `//STDPARM` and
+   spawns `zash` locally (`__spawn2` + `SPAWN_MUSTBELOCAL`, no UID 0
+   required) so static JCL DDs stay live in the TIOT for `//DD:NAME`
+   redirections with 1:1 MVS step return codes. See
+   [docs/notes/zashbtch-todo.md](docs/notes/zashbtch-todo.md).
+5. **`BPX4*` callable-service performance upgrades.** Detailed in
+   [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
+   - `__spawn2()` / `BPX4SPN`: atomic `SPAWN_SETCWD`, `SPAWN_SETUMASK`,
+     `SPAWN_SETJOBNAME`, `SPAWN_MUSTBELOCAL`, and per-child resource
+     limits for forkless `(cd ... && cmd)` / `(umask ... && cmd)`.
+   - `BPX4RD2` (`__readdir2_64`): batched `dirent` + `stat` for globbing
+     and tab completion.
+   - `BPX4FCT` `F_DUPFD3` (atomic `dup2` + `FD_CLOEXEC`) and `F_CLOSFD`
+     (single-syscall FD-range close).
+   - `BPX4SA2` (`__sigactionset`) for single-syscall signal batching,
+     `BPX4WTE` (`wait4`/`waitid`) for per-child `rusage`, `BPX4GRD`
+     (`getrandom`) for zero-FD `$RANDOM`/tempfile entropy, and `BPX4OAT`
+     (`openat2` `RESOLVE_*`) / `BPX4CRA` (`chattrat`) for race-free
+     directory-relative opens and tag updates.
+6. **z/OS system integration & callable-service enhancements.**
+   - `ASASYMBM` / `ASASYMBF` MVS system symbol substitution and `CSRSI`
+     CPC/LPAR system information exposed lazily with zero external
+     processes.
+   - `BPX4PRC` (`prctl`), `BPX4PRL` (`prlimit`), `BPX4RDX`
+     (`read_extlink`), `BPX4GTH` (`__getthent`), `BPX4RMG` (`resource`),
+     `BPX4PIO` (`w_pioctl`), `BPX4PCT` (`pfsctl`), `BPX4INI` (`inotify`
+     for `MAILCHECK`), and evaluating `BPX4LOD`/`BPX4LDX`/`BPX4DEL`
+     (`loadhfs`/`deletehfs`) for optional loadable builtins.
+   - **Boundary with IBM ZOAU:** Direct MVS load-module execution
+     (`BPX4EXM`/`BPX4ATM`) is intentionally excluded and left to IBM ZOAU
+     (`mvscmd`) so `zash` complements ZOAU rather than competing with it.
 
 [docs/mvs-redirection.md](docs/mvs-redirection.md) lists what data set
 redirection does not do yet.
