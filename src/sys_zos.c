@@ -1,11 +1,14 @@
 /**
  * @file sys_zos.c
- * @brief Platform layer for z/OS UNIX, built on spawn().
+ * @brief Platform layer for z/OS UNIX, built on __spawn2().
  *
- * spawn() is the reason this shell exists: unlike fork() it does not copy
+ * __spawn2() is the reason this shell exists: unlike fork() it does not copy
  * the address space, and with `_BPX_SHAREAS=YES` in the child's
  * environment the child runs in the shell's own address space.  The fd
- * map the rest of the shell builds is exactly spawn()'s fd_map argument.
+ * map the rest of the shell builds is exactly __spawn2()'s fd_map argument,
+ * and struct __inheritance lets the child start in another directory, with
+ * another umask, or under a per-command MVS job name without forking or
+ * mutating the parent's environment.
  *
  * This file is compiled and run on z/OS: `./build.sh zash` builds it there,
  * and the tests under `tests/zos` exercise it on the machine.
@@ -19,6 +22,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <iconv.h>
+#include <limits.h>
 #include <setjmp.h>
 #include <spawn.h>
 #include <stddef.h>
@@ -98,7 +102,7 @@ UNITY_STATIC const char *sys_strsignal(int sig) {
 }
 
 /**
- * @brief Create a process running a program, with z/OS spawn().
+ * @brief Create a process running a program, with z/OS __spawn2().
  * @param rq What to run and how to set it up.
  * @return The child's pid, or -1 with errno set.
  */
@@ -109,7 +113,7 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
     pid_t pid = -1;
     const int map_max = (int)ARRAY_LEN(fd_map);
     int fd_count = 1; /* 0 would mean "inherit everything" */
-    struct inheritance inh = {};
+    struct __inheritance inh = {};
 
     for (int i = 0; i < SYS_NFD; i++) {
         int src = rq->fdmap[i];
@@ -170,13 +174,36 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
         inh.flags |= SPAWN_SETTCPGRP;
         inh.ctlttyfd = rq->tty_fd;
     }
+    if (rq->cwd) {
+        size_t cwd_len = strlen(rq->cwd);
+        if (cwd_len == 0 || cwd_len > (size_t)INT_MAX) {
+            errno = EINVAL;
+            goto cleanup;
+        }
+        /* cwdlen excludes the trailing NUL; including it fails with EINVAL. */
+        inh.flags |= SPAWN_SETCWD;
+        inh.cwdptr = (char *)rq->cwd;
+        inh.cwdlen = (int)cwd_len;
+    }
+    if (rq->set_umask) {
+        inh.flags |= SPAWN_SETUMASK;
+        inh.umask = (int)(rq->umask & 0777u);
+    }
+    if (rq->jobname && rq->jobname[0]) {
+        size_t jlen = strlen(rq->jobname);
+        if (jlen > 8)
+            jlen = 8;
+        inh.flags |= SPAWN_SETJOBNAME;
+        memcpy(inh.jobname, rq->jobname, jlen);
+    }
     /*
      * In an ASCII-mode build (-fzos-le-char-mode=ascii), the LE runtime
-     * converts path, argv and envp and honours _BPX_SHAREAS,
-     * _BPX_SPAWN_SCRIPT and STEPLIB from `envp` (verified on z/OS 3.1).
+     * (____spawn2_a) converts path, argv, envp, cwdptr and jobname and
+     * honours _BPX_SHAREAS, _BPX_SPAWN_SCRIPT and STEPLIB from `envp`
+     * (verified on z/OS 3.1).
      */
-    pid = spawn(rq->path, fd_count, fd_map, &inh, (const char **)rq->argv,
-                (const char **)rq->envp);
+    pid = __spawn2(rq->path, fd_count, fd_map, &inh, (const char **)rq->argv,
+                   (const char **)rq->envp);
 
 cleanup:;
     int errnum = errno;
@@ -190,6 +217,20 @@ cleanup:;
  * @brief Can sys_spawn() hand the terminal to the child's process group?
  */
 UNITY_STATIC bool sys_spawn_gives_tty(void) {
+    return true;
+}
+
+/**
+ * @brief Can sys_spawn() start the child in another working directory?
+ */
+UNITY_STATIC bool sys_spawn_has_chdir(void) {
+    return true;
+}
+
+/**
+ * @brief Can sys_spawn() start the child with another file creation mask?
+ */
+UNITY_STATIC bool sys_spawn_has_umask(void) {
     return true;
 }
 

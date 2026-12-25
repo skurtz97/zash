@@ -27,16 +27,22 @@
 
 /*
  * glibc 2.35 added a file action that hands the terminal to the child's
- * process group.  Without it the parent does the hand-over after the
- * fact (see sys_spawn_gives_tty()).
+ * process group, and glibc 2.29 added addchdir_np.  Without them the
+ * caller falls back (see sys_spawn_gives_tty() and sys_spawn_has_chdir()).
  */
 #if defined(__GLIBC__) && defined(__GLIBC_PREREQ)
 #if __GLIBC_PREREQ(2, 35)
 #define HAVE_SPAWN_TCSETPGRP 1
 #endif
+#if __GLIBC_PREREQ(2, 29)
+#define HAVE_SPAWN_CHDIR 1
+#endif
 #endif
 #ifndef HAVE_SPAWN_TCSETPGRP
 #define HAVE_SPAWN_TCSETPGRP 0
+#endif
+#ifndef HAVE_SPAWN_CHDIR
+#define HAVE_SPAWN_CHDIR 0
 #endif
 
 /**
@@ -49,6 +55,20 @@
  */
 UNITY_STATIC bool sys_spawn_gives_tty(void) {
     return HAVE_SPAWN_TCSETPGRP;
+}
+
+/**
+ * @brief Can sys_spawn() start the child in another working directory?
+ */
+UNITY_STATIC bool sys_spawn_has_chdir(void) {
+    return HAVE_SPAWN_CHDIR;
+}
+
+/**
+ * @brief Can sys_spawn() start the child with another file creation mask?
+ */
+UNITY_STATIC bool sys_spawn_has_umask(void) {
+    return false;
 }
 
 /**
@@ -127,6 +147,18 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
     pid_t pid = -1;
     int rc = 0;
 
+    if (rq->set_umask) {
+        errno = ENOSYS;
+        return -1;
+    }
+    if (rq->cwd) {
+#if HAVE_SPAWN_CHDIR
+        need_fa = true;
+#else
+        errno = ENOSYS;
+        return -1;
+#endif
+    }
     for (int i = 0; i < SYS_NFD && !need_fa; i++)
         need_fa = rq->fdmap[i] != i;
 #if HAVE_SPAWN_TCSETPGRP
@@ -148,6 +180,10 @@ UNITY_STATIC pid_t sys_spawn(const spawn_req *rq) {
          */
         if (rq->tty_fd >= 0)
             rc = posix_spawn_file_actions_addtcsetpgrp_np(&fa, rq->tty_fd);
+#endif
+#if HAVE_SPAWN_CHDIR
+        if (!rc && rq->cwd)
+            rc = posix_spawn_file_actions_addchdir_np(&fa, rq->cwd);
 #endif
         if (!rc)
             rc = add_fd_actions(&fa, rq->fdmap);
