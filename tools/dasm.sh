@@ -74,20 +74,33 @@ done
 
 hlq=$(id -un | tr '[:lower:]' '[:upper:]')
 lib=$hlq.ZASH.A$(($$ % 10000000))
-dtouch -tpdse -ru "$lib" </dev/null
+# Redirect ZOAU stdout away from the caller's fd 1: ZOAU truncates regular
+# files inherited on stdout, leaving leading NUL holes in redirected CI logs.
+dtouch -tpdse -ru "$lib" </dev/null >/dev/null
 trap 'drm "$lib" </dev/null >/dev/null 2>&1 || echo "dasm.sh: delete $lib" >&2' EXIT
 cp -X "$prog" "//'$lib(ZASH)'"
 
 # dasm NAME [CSECT CLASS]: one Module-CSECT statement, one run.
 dasm() {
-    rm -f "$out/$1.s.ebc" "$out/$1.lst.ebc"
     name=$1
     shift
-    printf 'ZASH %s\n' "$*" |
-        mvscmd --pgm=ASMDASM --steplib="$steplib" --syslib="$lib" \
-            --sysin=stdin \
+    rm -f "$out/$name.in.asc" "$out/$name.in.ebc" "$out/$name.mvscmd.log" \
+        "$out/$name.s.ebc" "$out/$name.lst.ebc"
+    # Pass SYSIN as an untagged IBM-1047 file rather than --sysin=stdin to
+    # avoid short-pipe races with mvscmd (ASMD001) and keep ZOAU off stdout.
+    printf 'ZASH %s\n' "$*" > "$out/$name.in.asc"
+    iconv -f ISO8859-1 -t IBM-1047 "$out/$name.in.asc" > "$out/$name.in.ebc"
+    chtag -r "$out/$name.in.ebc"
+    if ! mvscmd --pgm=ASMDASM --steplib="$steplib" --syslib="$lib" \
+            --sysin="$out/$name.in.ebc,recfm=FB,lrecl=80,filedata=text" \
             --sysprint="$out/$name.lst.ebc,recfm=FBA,lrecl=121,blksize=3630,filedata=text" \
-            --syspunch="$out/$name.s.ebc,recfm=FB,lrecl=80,blksize=3200,filedata=text"
+            --syspunch="$out/$name.s.ebc,recfm=FB,lrecl=80,blksize=3200,filedata=text" \
+            </dev/null > "$out/$name.mvscmd.log" 2>&1; then
+        cat "$out/$name.mvscmd.log" >&2
+        rm -f "$out/$name.in.asc" "$out/$name.in.ebc" "$out/$name.mvscmd.log"
+        return 1
+    fi
+    rm -f "$out/$name.in.asc" "$out/$name.in.ebc" "$out/$name.mvscmd.log"
     for f in "$name.s" "$name.lst"; do
         iconv -f IBM-1047 -t ISO8859-1 "$out/$f.ebc" > "$out/$f"
         chtag -tc ISO8859-1 "$out/$f"

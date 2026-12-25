@@ -194,7 +194,8 @@ fi
 # What failed, from the logs: the FAIL lines with a few lines of diff.
 zos "cd '$dir' && for f in build check thunkcheck dasmcheck conform; do
         [ -f \$f.log ] || continue
-        awk '/^(FAIL|XPASS) |error/{n=9} n>0{print NR\":\"\$0; n--}' \$f.log |
+        tr -d '\000' < \$f.log |
+            awk '/^(FAIL|XPASS) |error/{n=9} n>0{print NR\":\"\$0; n--}' |
             head -80 | sed \"s/^/\$f: /\"
      done" >&2 || :
 
