@@ -33,4 +33,6 @@ shebang-rc=1
 NO-SHEBANG bad.sh
 retry-ok=0
 retry-fail=1
+sysinfo=ok
+iterations=10 sum=55 regex_hits=10
 [status 0]

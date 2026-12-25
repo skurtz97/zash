@@ -73,17 +73,27 @@ PATH="$mock:$PATH" "$Z" "$EX/zos-rexx-bridge.sh" "LISTALC STATUS"
 PATH="$mock:$PATH" "$Z" "$EX/zos-rexx-bridge.sh" "FAIL" 2>/dev/null
 echo "rexx-fail=$?"
 
-# 4. zos-ascii-ebcdic-convert.sh (mocked iconv + chtag)
+# 4. zos-ascii-ebcdic-convert.sh (real tag builtin on z/OS, mocked chtag off z/OS)
 printf 'hello zos\n' > "$work/sample.txt"
-CHTAG_LOG="$work/chtag.log" PATH="$mock:$PATH" \
-    "$Z" "$EX/zos-ascii-ebcdic-convert.sh" IBM-1047 ISO8859-1 "$work/sample.txt" >/dev/null
-echo "cvt=$(cat "$work/sample.txt")"
-grep -q 'chtag:-tc ISO8859-1' "$work/chtag.log" && echo "chtag=ok"
+if "$Z" -c 'command -v tag >/dev/null 2>&1'; then
+    "$Z" -c 'tag -r "$1"' _ "$work/sample.txt"
+    PATH="$mock:$PATH" "$Z" "$EX/zos-ascii-ebcdic-convert.sh" IBM-1047 ISO8859-1 "$work/sample.txt" >/dev/null
+    echo "cvt=$(cat "$work/sample.txt")"
+    "$Z" -c 'tag -q -t -c ISO8859-1 "$1"' _ "$work/sample.txt" && echo "chtag=ok"
+else
+    CHTAG_LOG="$work/chtag.log" PATH="$mock:$PATH" \
+        "$Z" "$EX/zos-ascii-ebcdic-convert.sh" IBM-1047 ISO8859-1 "$work/sample.txt" >/dev/null
+    echo "cvt=$(cat "$work/sample.txt")"
+    grep -q 'chtag:-tc ISO8859-1' "$work/chtag.log" && echo "chtag=ok"
+fi
 
-# 5. zos-file-tag-audit.sh (mocked ls -T)
+# 5. zos-file-tag-audit.sh (real tag builtin on z/OS, mocked ls -T off z/OS)
 mkdir -p "$work/tags"
 : > "$work/tags/a_ascii.txt"
 : > "$work/tags/b_untagged.txt"
+if "$Z" -c 'command -v tag >/dev/null 2>&1'; then
+    "$Z" -c 'tag -t -c ISO8859-1 "$1" && tag -r "$2"' _ "$work/tags/a_ascii.txt" "$work/tags/b_untagged.txt"
+fi
 PATH="$mock:$PATH" "$Z" "$EX/zos-file-tag-audit.sh" "$work/tags" | sort | sed "s|$work/tags/||"
 
 # 6. zos-tmpdir-safe-scratch.sh (sets TMPDIR and cleans up after exit)
@@ -159,3 +169,7 @@ printf '%s\n' "$out" | sed "s|$work/shebang/||"
 echo "retry-ok=$?"
 "$Z" "$EX/unix-retry-backoff.sh" 2 0 false 2>/dev/null
 echo "retry-fail=$?"
+
+# 20. zos-sysinfo-dashboard.sh & zos-jobnames-pipeline-bench.sh
+"$Z" "$EX/zos-sysinfo-dashboard.sh" | grep '^SYSNAME:' >/dev/null && echo "sysinfo=ok"
+"$Z" "$EX/zos-jobnames-pipeline-bench.sh" 10 2>/dev/null | grep '^iterations=10 sum=55 regex_hits=10$'

@@ -1,13 +1,42 @@
 #!/usr/bin/env zash
-# zos-dd-pipeline-transform.sh: Read records from an input MVS dataset,
-# filter and sort them with standard UNIX utilities, and write the result
-# directly to an output DD without creating intermediate UNIX files.
+# zos-dd-pipeline-transform.sh: Stream an MVS input dataset through a UNIX
+# pipeline directly into an output dataset using zash's scoped `withdd`
+# (zero manual trap/free), `set -o pipefail`, `set -o shareas`, `set -C`
+# noclobber protection, optional ZASH_DSN_CODESET, and built-in `time`.
 #
-# Usage: zos-dd-pipeline-transform.sh IN_DSN OUT_DSN PATTERN
+# Usage: zos-dd-pipeline-transform.sh [-f] [-c CODESET] IN_DSN OUT_DSN PATTERN
 set -eu
+set -o pipefail
+
+force=0
+codeset=${ZASH_DSN_CODESET:-}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+    -f)
+        force=1
+        shift
+        ;;
+    -c)
+        codeset=$2
+        shift 2
+        ;;
+    --)
+        shift
+        break
+        ;;
+    -*)
+        printf 'usage: %s [-f] [-c CODESET] IN_DSN OUT_DSN PATTERN\n' "$0" >&2
+        exit 2
+        ;;
+    *)
+        break
+        ;;
+    esac
+done
 
 if [ $# -ne 3 ]; then
-    printf 'usage: %s IN_DSN OUT_DSN PATTERN\n' "$0" >&2
+    printf 'usage: %s [-f] [-c CODESET] IN_DSN OUT_DSN PATTERN\n' "$0" >&2
     exit 2
 fi
 
@@ -15,14 +44,23 @@ in_dsn=$1
 out_dsn=$2
 pattern=$3
 
-cleanup() {
-    free ZPIPEIN 2>/dev/null || true
-    free ZPIPEOUT 2>/dev/null || true
+if [ -n "$codeset" ]; then
+    ZASH_DSN_CODESET=$codeset
+    export ZASH_DSN_CODESET
+fi
+
+# Run foreground commands in the same address space on z/OS.
+set -o shareas 2>/dev/null || true
+
+transform() {
+    if [ "$force" -eq 1 ]; then
+        set -C
+        time grep -F -- "$pattern" < //DD:ZPIPEIN | sort >| //DD:ZPIPEOUT
+    else
+        time grep -F -- "$pattern" < //DD:ZPIPEIN | sort > //DD:ZPIPEOUT
+    fi
 }
-trap 'cleanup' EXIT
 
-alloc "dd(ZPIPEIN)" "da('$in_dsn')" shr
-alloc "dd(ZPIPEOUT)" "da('$out_dsn')" old
-
-grep -F -- "$pattern" < "//DD:ZPIPEIN" | sort > "//DD:ZPIPEOUT"
-printf 'Filtered %s -> %s (pattern: %s)\n' "$in_dsn" "$out_dsn" "$pattern"
+withdd "ZPIPEIN=${in_dsn}:shr" "ZPIPEOUT=${out_dsn}:old" -- transform
+printf 'Filtered %s -> %s (pattern: %s, codeset: %s)\n' \
+    "$in_dsn" "$out_dsn" "$pattern" "${ZASH_DSN_CODESET:-IBM-1047}"
