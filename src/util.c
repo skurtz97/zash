@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -1252,13 +1253,34 @@ fail:;
  * @return Open descriptor, or -1 with errno set (ENAMETOOLONG on truncation).
  */
 int sh_tmpfile(const char *tmpdir, const char *prefix, char *path, size_t sz) {
+    static const char alphabet[] =
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-";
+    static constexpr size_t RAND_LEN = 6;
+    static constexpr int MAX_TRIES = 128;
+
     int n = snprintf(path, sz, "%s/%sXXXXXX",
                      tmpdir && *tmpdir ? tmpdir : "/tmp", prefix);
     if (n < 0 || (size_t)n >= sz) {
         errno = ENAMETOOLONG;
         return -1;
     }
-    return mkstemp(path);
+    char *suffix = path + (size_t)n - RAND_LEN;
+    unsigned char rnd[RAND_LEN];
+    for (int tries = 0; tries < MAX_TRIES; tries++) {
+        if (!sys_random_bytes(rnd, sizeof rnd)) {
+            memcpy(suffix, "XXXXXX", RAND_LEN);
+            return mkstemp(path);
+        }
+        for (size_t i = 0; i < RAND_LEN; i++)
+            suffix[i] = alphabet[rnd[i] & 63u];
+        int fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
+        if (fd >= 0)
+            return fd;
+        if (errno != EEXIST)
+            return -1;
+    }
+    errno = EEXIST;
+    return -1;
 }
 
 /**
