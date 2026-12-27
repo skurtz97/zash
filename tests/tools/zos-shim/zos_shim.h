@@ -38,6 +38,7 @@
  * value from z/OS 3.1). */
 #define RLIMIT_MEMLIMIT 7
 
+#define F_CLOSFD 9
 #define F_SETTAG 12
 #define F_CONTROL_CVT 13
 struct f_cnvrt {

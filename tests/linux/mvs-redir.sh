@@ -61,4 +61,19 @@ TMPDIR="$PWD/no-such-tmp"
 echo "unexported bad tmpdir in status: $?"
 INNER
 )
+
+# 10. Background external commands writing to MVS data sets (exercises
+#     spawn_dsn_writer() + close_above_except() / sys_close_range()).
+/bin/echo "bg single" > "//'SKURTZ.TEST.BG1'" &
+wait
+cat < "//'SKURTZ.TEST.BG1'"
+
+/bin/sh -c 'echo bg_out; echo bg_err >&2' > "//'SKURTZ.TEST.BG2'" 2> "//'SKURTZ.TEST.BG3'" &
+wait
+cat < "//'SKURTZ.TEST.BG2'"
+cat < "//'SKURTZ.TEST.BG3'"
+
+x=$(/bin/echo "bg cmdsub" > "//'SKURTZ.TEST.BG4'" & wait; echo cmdsub_done)
+echo "$x"
+cat < "//'SKURTZ.TEST.BG4'"
 END

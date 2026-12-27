@@ -1297,6 +1297,39 @@ static bool dsn_copy_args(simple_cmd *sc, char ***envp) {
 }
 
 /**
+ * @brief Close every descriptor `>= min` except those listed in `keep`.
+ *
+ * Sorts the small keep-list and closes each gap with a single
+ * sys_close_range() call (BPX4FCT F_CLOSFD on z/OS, close_range() on Linux).
+ */
+static void close_above_except(int min, const int *keep, int nkeep) {
+    int small[SYS_NFD];
+    int *sorted = nkeep <= SYS_NFD
+                      ? small
+                      : arena_alloc(&scratch, (size_t)nkeep * sizeof *sorted);
+    int n = 0;
+    for (int i = 0; i < nkeep; i++) {
+        if (keep[i] < min)
+            continue;
+        int v = keep[i];
+        int j = n++;
+        while (j > 0 && sorted[j - 1] > v) {
+            sorted[j] = sorted[j - 1];
+            j--;
+        }
+        sorted[j] = v;
+    }
+    int cur = min;
+    for (int i = 0; i < n; i++) {
+        if (sorted[i] > cur)
+            sys_close_range(cur, sorted[i] - 1);
+        if (sorted[i] >= cur)
+            cur = sorted[i] + 1;
+    }
+    sys_close_range(cur, -1);
+}
+
+/**
  * @brief Start a background command that writes a data set, with a process
  *        that waits for it and then writes the staged output.
  *
@@ -1323,17 +1356,15 @@ static int spawn_dsn_writer(simple_cmd *sc, char **envp, fdplan *plan,
         spawn_command(sc->cmd.path, sc->argv, envp, plan, nullptr, &st);
     plan_close(plan);
     /* Drop inherited pipe ends, so that the other stages of a pipeline see
-     * end of file while this process waits. */
-    for (int fd = SYS_NFD; fd < 256; fd++) {
-        int fl = fcntl(fd, F_GETFD);
-        if (fl < 0 || !(fl & FD_CLOEXEC))
-            continue;
-        bool keep = false;
-        for (int k = 0; k < plan->outs.n && !keep; k++)
-            keep = sys_mvs_out_fd(plan->outs.v[k]) == fd;
-        if (!keep)
-            close(fd);
-    }
+     * end of file while this process waits, keeping only our staging fds. */
+    int keep_small[SYS_NFD];
+    int *keep =
+        plan->outs.n <= SYS_NFD
+            ? keep_small
+            : arena_alloc(&scratch, (size_t)plan->outs.n * sizeof *keep);
+    for (int k = 0; k < plan->outs.n; k++)
+        keep[k] = sys_mvs_out_fd(plan->outs.v[k]);
+    close_above_except(SYS_NFD, keep, plan->outs.n);
     if (cpid < 0) {
         (void)plan_finish(plan, false);
         _exit(st);

@@ -38,12 +38,18 @@
 #if __GLIBC_PREREQ(2, 29)
 #define HAVE_SPAWN_CHDIR 1
 #endif
+#if __GLIBC_PREREQ(2, 34)
+#define HAVE_CLOSE_RANGE 1
+#endif
 #endif
 #ifndef HAVE_SPAWN_TCSETPGRP
 #define HAVE_SPAWN_TCSETPGRP 0
 #endif
 #ifndef HAVE_SPAWN_CHDIR
 #define HAVE_SPAWN_CHDIR 0
+#endif
+#ifndef HAVE_CLOSE_RANGE
+#define HAVE_CLOSE_RANGE 0
 #endif
 
 /**
@@ -409,4 +415,24 @@ UNITY_STATIC void sys_dir_close(sys_dir *d) {
         closedir(d->handle);
         d->handle = nullptr;
     }
+}
+
+/**
+ * @brief Close every open descriptor in `[lo..hi]`, or `[lo..OPEN_MAX)` when
+ *        `hi < 0`, using close_range() when available.
+ */
+UNITY_STATIC void sys_close_range(int lo, int hi) {
+    if (lo < 0 || (hi >= 0 && hi < lo))
+        return;
+#if HAVE_CLOSE_RANGE
+    if (close_range((unsigned)lo, hi < 0 ? ~0u : (unsigned)hi, 0) == 0)
+        return;
+#endif
+    int max_fd = hi;
+    if (max_fd < 0) {
+        long lim = sysconf(_SC_OPEN_MAX);
+        max_fd = lim > 0 && lim <= 4096 ? (int)(lim - 1) : 1023;
+    }
+    for (int fd = lo; fd <= max_fd; fd++)
+        close(fd);
 }
