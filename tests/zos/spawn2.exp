@@ -1,0 +1,11 @@
+0077
+cmdsub_umask=0027
+0077
+zash: spawns=5 forks=0
+parent_umask_ok
+-rw-------
+0
+shareas_yes_ok
+shareas_must_ok
+_BPX_JOBNAME=MINE
+[status 0]

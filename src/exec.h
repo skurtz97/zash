@@ -92,6 +92,7 @@ enum : unsigned {
     /** Changes what a command substitution run without a fork cannot put
      *  back (cmdsub_forkless()): job, trap, alias or limit state. */
     BI_FORK = 1u << 4,
+    BI_UMASK = 1u << 5, /**< `umask`: can be passed via SPAWN_SETUMASK */
 };
 
 /**
@@ -151,6 +152,12 @@ enum : unsigned {
 UNITY_STATIC void find_command(const char *name, cmdinfo *ci, unsigned flags,
                                cmdent **known);
 UNITY_STATIC void builtin_cd_isolated(int argc, char **argv, int *status);
+UNITY_STATIC int builtin_cd_resolve(int argc, char **argv, const char **dir_out,
+                                    const char **pwd_out, const char **old_out,
+                                    bool *print_out);
+UNITY_STATIC int builtin_umask_parse(int argc, char **argv, mode_t *mask_out,
+                                     bool *has_mask, bool *symbolic_out);
+UNITY_STATIC void builtin_umask_format(mode_t mask, bool symbolic, strbuf *sb);
 
 /** @brief The working directory saved by cwd_save(). */
 typedef struct cwdsave {

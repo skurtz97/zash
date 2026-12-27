@@ -275,66 +275,64 @@ static bool env_has(char **envp, const char *name) {
 }
 
 /**
- * @brief Add the z/OS per-command variables to a command's environment.
+ * @brief Does an environment vector contain an exact `NAME=VALUE` entry?
+ */
+static bool env_is(char **envp, const char *entry) {
+    for (; *envp; envp++) {
+        if (streq(*envp, entry))
+            return true;
+    }
+    return false;
+}
+
+/**
+ * @brief Format an MVS job name (1..8 upper-case characters) from `argv[0]`.
  *
- * Called only when `set -o jobnames` or `set -o shareas` is on, so a
- * shell that uses neither pays two byte tests per external command.
+ * Used by `set -o jobnames` with `__spawn2()`'s `SPAWN_SETJOBNAME`, so that
+ * each command is visible under its own name in SDSF, SMF type 30 records
+ * and WLM classification without mutating the child's environment vector.
  *
- * - **jobnames:** `_BPX_JOBNAME` is set to the command's name in upper
- *   case (up to 8 characters valid in a job name), so that each command
- *   is visible under its own name in SDSF, SMF type 30 records and WLM
- *   classification, instead of as `USERID1` to `USERID9`.  z/OS honours
- *   it only for a process that gets its own address space and only if
- *   the user may read `BPX.JOBNAME` in FACILITY (or is a superuser).
- * - **shareas:** `_BPX_SHAREAS=YES` for a foreground command, which then
- *   runs in the shell's address space: no address space creation, which
- *   is most of the cost of starting a command on z/OS.  Background
- *   commands and pipeline stages are left alone: they outlive or run
- *   beside the shell, and a shared address space serialises storage
- *   and is torn down with its owner.
+ * @param name `argv[0]`.
+ * @param out  Buffer of at least 9 bytes.
+ * @return `out` if at least one valid character was written, else nullptr.
+ */
+static const char *zos_jobname(const char *name, char out[9]) {
+    const char *base = simd_strrchr(name, '/');
+    base = base ? base + 1 : name;
+    char *p = out;
+    for (; *base && p - out < 8; base++) {
+        char c = (char)toupper((unsigned char)*base);
+        if (!jobname_char(c) || (p == out && c >= '0' && c <= '9'))
+            continue;
+        *p++ = c;
+    }
+    *p = '\0';
+    return p > out ? out : nullptr;
+}
+
+/**
+ * @brief Add `_BPX_SHAREAS=YES` to a foreground command's environment when
+ *        `set -o shareas` is on and the user did not set `_BPX_SHAREAS`.
  *
- * A variable the user has exported, or given on the command itself, is
- * never overridden.
+ * Background commands and pipeline stages are left alone: they outlive or
+ * run beside the shell, and a shared address space serialises storage and
+ * is torn down with its owner.  A variable the user has exported, or given
+ * on the command itself, is never overridden.
  *
- * @param envp       The command's environment.
- * @param name       argv[0].
- * @param foreground The shell waits for this command alone.
+ * @param envp The command's environment.
  * @return The environment to use, in scratch memory.
  */
-static char **zos_environ(char **envp, const char *name, bool foreground) {
-    char *add[2];
-    int nadd = 0;
-    if (opt.jobnames && !env_has(envp, "_BPX_JOBNAME=")) {
-        const char *base = simd_strrchr(name, '/');
-        base = base ? base + 1 : name;
-        char *text = arena_alloc(&scratch, sizeof "_BPX_JOBNAME=" + 8);
-        memcpy(text, "_BPX_JOBNAME=", sizeof "_BPX_JOBNAME=" - 1);
-        char *p = text + sizeof "_BPX_JOBNAME=" - 1; /* no stpcpy on z/OS */
-        char *start = p;
-        for (; *base && p - start < 8; base++) {
-            char c = (char)toupper((unsigned char)*base);
-            if (!jobname_char(c) || (p == start && c >= '0' && c <= '9'))
-                continue;
-            *p++ = c;
-        }
-        *p = '\0';
-        if (p > start)
-            add[nadd++] = text;
-    }
-    if (opt.shareas && foreground && !env_has(envp, "_BPX_SHAREAS=")) {
-        static char shareas[] = "_BPX_SHAREAS=YES";
-        add[nadd++] = shareas;
-    }
-    if (!nadd)
+static char **zos_environ(char **envp) {
+    if (env_has(envp, "_BPX_SHAREAS="))
         return envp;
+    static char shareas[] = "_BPX_SHAREAS=YES";
     size_t n = 0;
     while (envp[n])
         n++;
-    char **env = arena_alloc(&scratch, (n + (size_t)nadd + 1) * sizeof *env);
+    char **env = arena_alloc(&scratch, (n + 2) * sizeof *env);
     memcpy(env, envp, n * sizeof *env);
-    for (int i = 0; i < nadd; i++)
-        env[n + (size_t)i] = add[i];
-    env[n + (size_t)nadd] = nullptr;
+    env[n] = shareas;
+    env[n + 1] = nullptr;
     return env;
 }
 
@@ -932,20 +930,34 @@ UNITY_STATIC int shell_exec_try(char **argv, char **envp) {
 static const sigset_t *spawn_sigmask;
 
 /**
+ * @brief Per-spawn working directory and umask overrides for forkless
+ *        `(cd ... && cmd)` and `(umask ... && cmd)`.
+ */
+typedef struct spawn_override {
+    const char *cwd;
+    mode_t umask;
+    bool set_umask;
+} spawn_override;
+
+static spawn_override spawn_ov;
+
+/**
  * @brief spawn() a program.
  *
  * On failure the message goes where the command's own stderr would have
  * gone, so `cmd 2>/dev/null` silences it.
  *
- * @param path   Program file.
- * @param argv   Arguments.
- * @param envp   Environment.
- * @param plan   The child's descriptors.
- * @param status Receives the exit status to report if the spawn fails.
+ * @param path    Program file.
+ * @param argv    Arguments.
+ * @param envp    Environment.
+ * @param plan    The child's descriptors.
+ * @param jobname Optional z/OS MVS job name (1..8 chars), or nullptr.
+ * @param status  Receives the exit status to report if the spawn fails.
  * @return The child's pid, or -1.
  */
 static pid_t spawn_command(const char *path, char **argv, char **envp,
-                           const fdplan *plan, int *status) {
+                           const fdplan *plan, const char *jobname,
+                           int *status) {
     spawn_req rq = {
         .path = path,
         .argv = argv,
@@ -956,6 +968,10 @@ static pid_t spawn_command(const char *path, char **argv, char **envp,
         .sigmask = spawn_sigmask,
         .pgroup = job_launch_pgid(),
         .tty_fd = job_launching ? job_tty() : -1,
+        .cwd = spawn_ov.cwd,
+        .umask = spawn_ov.umask,
+        .set_umask = spawn_ov.set_umask,
+        .jobname = jobname,
     };
     flush_all();
     read_sync();
@@ -1303,7 +1319,8 @@ static int spawn_dsn_writer(simple_cmd *sc, char **envp, fdplan *plan,
         return 0;
     }
     int st = 0;
-    pid_t cpid = spawn_command(sc->cmd.path, sc->argv, envp, plan, &st);
+    pid_t cpid =
+        spawn_command(sc->cmd.path, sc->argv, envp, plan, nullptr, &st);
     plan_close(plan);
     /* Drop inherited pipe ends, so that the other stages of a pipeline see
      * end of file while this process waits. */
@@ -1345,8 +1362,14 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
     const node *n = sc->n;
     char **envp =
         sc->nassign ? var_environ_with(sc->atext, sc->nassign) : var_environ();
-    if (SYS_MVS && (opt.jobnames || opt.shareas))
-        envp = zos_environ(envp, sc->argv[0], !async && in < 0 && out < 0);
+    if (SYS_MVS && opt.shareas && !async && in < 0 && out < 0)
+        envp = zos_environ(envp);
+    char jbuf[9];
+    const char *jobname = nullptr;
+    /* _BPX_SHAREAS=MUST rejects SPAWN_SETJOBNAME (EMVSERR 0x0b1b0473). */
+    if (SYS_MVS && opt.jobnames && !env_has(envp, "_BPX_JOBNAME=") &&
+        !env_is(envp, "_BPX_SHAREAS=MUST"))
+        jobname = zos_jobname(sc->argv[0], jbuf);
     bool to_dsn = SYS_MVS && copies_to_dsn(sc);
     if (SYS_MVS && to_dsn && !dsn_copy_args(sc, &envp))
         return 2;
@@ -1376,7 +1399,8 @@ static int run_external(simple_cmd *sc, unsigned flags, int in, int out,
     job *jb =
         !async && jc_active() && !job_launching ? job_begin(n, true) : nullptr;
     int status = 0;
-    pid_t pid = spawn_command(sc->cmd.path, sc->argv, envp, &plan, &status);
+    pid_t pid =
+        spawn_command(sc->cmd.path, sc->argv, envp, &plan, jobname, &status);
     plan_close(&plan);
     if (pid < 0) {
         (void)plan_finish(&plan, false);
@@ -2696,6 +2720,288 @@ static int open_input(const redir *r, const char *path) {
     return fd;
 }
 
+/** An in-process stand-in for a subshell is running: it has no jobs. */
+bool subshell_jobless;
+
+/**
+ * @brief Does any word in `w` contain a command substitution?
+ */
+static bool words_has_cmdsub(const word *w) {
+    for (; w; w = w->next) {
+        for (const wpart *p = w->parts; p; p = p->next) {
+            if (p->kind == P_CMDSUB)
+                return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * @brief Can `w` be expanded before changing the working directory?
+ *
+ * Rejects command substitutions (which could observe CWD) and, unless
+ * `set -f` is active, any unquoted parameter/arithmetic expansion or
+ * unquoted glob metacharacter (which would glob against the parent's CWD).
+ */
+static bool words_cwd_free(const word *w) {
+    for (; w; w = w->next) {
+        for (const wpart *p = w->parts; p; p = p->next) {
+            if (p->kind == P_CMDSUB)
+                return false;
+            if (opt.noglob || p->quoted)
+                continue;
+            if (p->kind == P_PARAM || p->kind == P_ARITH)
+                return false;
+            if (p->kind == P_LIT &&
+                simd_has_any4(p->u.lit.s, p->u.lit.len, '*', '?', '[', '('))
+                return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief Does `PATH` contain any relative or empty component?
+ */
+static bool path_has_relative(void) {
+    const char *path = var_get("PATH");
+    if (!path)
+        path = default_path;
+    if (!*path)
+        return true;
+    for (const char *p = path;;) {
+        if (*p != '/')
+            return true;
+        const char *colon = simd_strchr(p, ':');
+        if (!colon)
+            return false;
+        p = colon + 1;
+    }
+}
+
+/**
+ * @brief Does any assignment word in `a` set `PATH`?
+ */
+static bool assigns_set_path(const word *a) {
+    for (; a; a = a->next) {
+        if (a->assign_len == 4 && a->parts && a->parts->kind == P_LIT &&
+            a->parts->u.lit.len >= 4 && !memcmp(a->parts->u.lit.s, "PATH", 4))
+            return true;
+    }
+    return false;
+}
+
+/**
+ * @brief Are all redirections independent of the working directory?
+ */
+static bool redirs_cwd_free(const redir *r) {
+    for (; r; r = r->next) {
+        if (r->op == R_DUPIN || r->op == R_DUPOUT || r->op == R_HERE ||
+            r->op == R_HERESTR)
+            continue;
+        if (!r->target || !r->target->plain || r->target->plain[0] != '/')
+            return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Are all redirections unaffected by a child's `umask`?
+ */
+static bool redirs_umask_free(const redir *r) {
+    for (; r; r = r->next) {
+        if (r->op == R_OUT || r->op == R_CLOBBER || r->op == R_APPEND ||
+            r->op == R_RDWR)
+            return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Run `(cd dir && cmd)`, `(umask m && cmd)`, or their `$(...)`
+ *        forms without `fork()`, using `sys_spawn()`'s `cwd`/`umask` support.
+ *
+ * Pre-checks every constraint before touching any state so the fast path
+ * never falls back after printing `cd -` output or diagnostics.
+ *
+ * @param body       The subshell or command-substitution body.
+ * @param cap        Output buffer for `$(...)`, or nullptr for `( ... )`.
+ * @param status_out Receives the exit status when this function returns true.
+ * @return true if handled without forking; false to fall back to fork().
+ */
+static bool try_subshell_spawn(node *body, strbuf *cap, int *status_out) {
+    if (!body || (body->kind != N_AND && body->kind != N_SEQ))
+        return false;
+
+    node *pref[2];
+    node_kind pop[2];
+    unsigned pflag[2];
+    int npref;
+    node *right = body->u.bin.right;
+    node *left = body->u.bin.left;
+    if (left->kind == N_AND || left->kind == N_SEQ) {
+        pref[0] = left->u.bin.left;
+        pop[0] = left->kind;
+        pref[1] = left->u.bin.right;
+        pop[1] = body->kind;
+        npref = 2;
+    } else {
+        pref[0] = left;
+        pop[0] = body->kind;
+        npref = 1;
+    }
+
+    bool has_cd = false;
+    bool has_umask = false;
+    for (int i = 0; i < npref; i++) {
+        node *p = pref[i];
+        if (!p || p->kind != N_SIMPLE || p->redirs || p->u.simple.assigns ||
+            !p->u.simple.args || !p->u.simple.args->plain)
+            return false;
+        cmdinfo ci;
+        find_command(p->u.simple.args->plain, &ci, 0,
+                     &p->u.simple.args->known.cmd);
+        if (ci.kind != C_BUILTIN)
+            return false;
+        if (ci.bi->flags & BI_CD) {
+            if (has_cd || !sys_spawn_has_chdir() || !var_is_plain("PWD") ||
+                !var_is_plain("OLDPWD"))
+                return false;
+            has_cd = true;
+            pflag[i] = BI_CD;
+        } else if (ci.bi->flags & BI_UMASK) {
+            if (has_umask || !sys_spawn_has_umask())
+                return false;
+            has_umask = true;
+            pflag[i] = BI_UMASK;
+        } else {
+            return false;
+        }
+    }
+    if (npref == 2 && words_has_cmdsub(pref[1]->u.simple.args))
+        return false;
+
+    if (!right || right->kind != N_SIMPLE || !right->u.simple.args ||
+        !right->u.simple.args->plain ||
+        assigns_set_path(right->u.simple.assigns))
+        return false;
+    if (has_cd) {
+        const char *cmd = right->u.simple.args->plain;
+        if (cmd[0] != '/' && (simd_strchr(cmd, '/') || path_has_relative()))
+            return false;
+        if (!words_cwd_free(right->u.simple.args) ||
+            !words_cwd_free(right->u.simple.assigns) ||
+            !redirs_cwd_free(right->redirs))
+            return false;
+    }
+    if (has_umask && (words_has_cmdsub(right->u.simple.args) ||
+                      words_has_cmdsub(right->u.simple.assigns) ||
+                      !redirs_umask_free(right->redirs)))
+        return false;
+
+    cmdinfo rci;
+    find_command(right->u.simple.args->plain, &rci, 0,
+                 &right->u.simple.args->known.cmd);
+    if (rci.kind != C_EXTERNAL || !rci.path || rci.path[0] != '/')
+        return false;
+
+    bool outer_jobless = subshell_jobless;
+    if (!cap)
+        subshell_jobless = true;
+    varscope vs;
+    scope_push(&vs, true, false);
+
+    spawn_override ov = {};
+    for (int i = 0; i < npref; i++) {
+        simple_cmd psc;
+        if (!guarded_prep(pref[i], &psc)) {
+            subshell_jobless = outer_jobless;
+            scope_pop();
+            *status_out = exitstatus;
+            return true;
+        }
+        int st;
+        if (pflag[i] == BI_CD) {
+            const char *dir = nullptr;
+            const char *new_pwd = nullptr;
+            const char *old_pwd = nullptr;
+            bool should_print = false;
+            st = builtin_cd_resolve(psc.argc, psc.argv, &dir, &new_pwd,
+                                    &old_pwd, &should_print);
+            if (st == 0) {
+                var_set("OLDPWD", old_pwd, V_EXPORT);
+                var_set("PWD", new_pwd, V_EXPORT);
+                ov.cwd = dir;
+                if (should_print) {
+                    if (cap) {
+                        sb_puts(cap, new_pwd);
+                        sb_putc(cap, '\n');
+                    } else {
+                        out_printf(&out1, "%s\n", new_pwd);
+                        st = finish_builtin(0);
+                    }
+                }
+            }
+        } else {
+            mode_t mask = 0;
+            bool has_mask = false;
+            bool symbolic = false;
+            st = builtin_umask_parse(psc.argc, psc.argv, &mask, &has_mask,
+                                     &symbolic);
+            if (st == 0) {
+                if (has_mask) {
+                    ov.set_umask = true;
+                    ov.umask = mask;
+                } else if (cap) {
+                    builtin_umask_format(mask, symbolic, cap);
+                } else {
+                    strbuf tmp;
+                    sb_init(&tmp, &scratch);
+                    builtin_umask_format(mask, symbolic, &tmp);
+                    out_puts(&out1, sb_cstr(&tmp));
+                    st = finish_builtin(0);
+                }
+            }
+        }
+        if (st != 0 && pop[i] == N_AND) {
+            subshell_jobless = outer_jobless;
+            scope_pop();
+            *status_out = st;
+            return true;
+        }
+    }
+
+    simple_cmd sc;
+    if (!guarded_prep(right, &sc)) {
+        subshell_jobless = outer_jobless;
+        scope_pop();
+        *status_out = exitstatus;
+        return true;
+    }
+
+    spawn_override saved_ov = spawn_ov;
+    spawn_ov = ov;
+    volatile int status = 0;
+    volatile bool raised = false;
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    if (setjmp(jl.buf) == 0) {
+        exc_catch(&jl);
+        status = cap ? cmdsub_pipe(&sc, cap)
+                     : run_external(&sc, 0, -1, -1, nullptr, nullptr);
+    } else {
+        raised = true;
+    }
+    exc_handler = prev;
+    spawn_ov = saved_ov;
+    subshell_jobless = outer_jobless;
+    scope_pop();
+    if (raised)
+        exc_raise(exc_code);
+    *status_out = status;
+    return true;
+}
+
 /**
  * @brief Pick the cheapest way to run a command substitution and collect its
  * output.
@@ -2708,6 +3014,12 @@ static int open_input(const redir *r, const char *path) {
 static int cmdsub_collect(node *n, strbuf *sb) {
     if (n->kind == N_PIPE)
         return eval_pipe(n, 0, sb);
+    if ((n->kind == N_AND || n->kind == N_SEQ) && !trap_err_set &&
+        !trap_debug_set) {
+        int status = 0;
+        if (try_subshell_spawn(n, sb, &status))
+            return status;
+    }
     if (n->kind != N_SIMPLE)
         return cmdsub_fork(n, nullptr, sb);
 
@@ -2952,9 +3264,6 @@ static int eval_case(node *n, unsigned flags) {
     return status;
 }
 
-/** An in-process stand-in for a subshell is running: it has no jobs. */
-bool subshell_jobless;
-
 /**
  * @brief Run `( list )` in a forked copy of the shell, or in this process if
  * the shell was about to exit anyway.
@@ -2988,6 +3297,12 @@ static int eval_subshell(node *n, unsigned flags) {
             scope_pop();
             if (!ok)
                 return exitstatus;
+        }
+        if (!n->redirs && !job_launching && !opt.errexit && !trap_err_set &&
+            !trap_debug_set) {
+            int status = 0;
+            if (try_subshell_spawn(n->u.body, nullptr, &status))
+                return status;
         }
         job *jb = jc_active() && !job_launching ? job_begin(n, true) : nullptr;
         pid_t pid = fork_shell();

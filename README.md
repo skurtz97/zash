@@ -568,11 +568,12 @@ services that unlock capabilities not exposed by the LE C runtime or base
 
 ### z/OS Performance & `BPX4*` Callable-Service Upgrades
 Full audit in [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
-- **`__spawn2()` / `BPX4SPN` forkless fast paths**: upgrade `sys_spawn()` from
-  `spawn()` to `__spawn2()` for atomic `SPAWN_SETCWD`, `SPAWN_SETUMASK`,
-  `SPAWN_SETJOBNAME`, `SPAWN_MUSTBELOCAL`, and per-child `MEMLIMIT` /
-  `REGIONSZ` / `TIMELIMIT` -- running `(cd dir && cmd)` and
-  `(umask ... && cmd)` without `fork()`.
+- ~~**`__spawn2()` / `BPX4SPN` forkless fast paths**~~ (**done**): `sys_spawn()`
+  uses `__spawn2()` for atomic `SPAWN_SETCWD`, `SPAWN_SETUMASK`, and
+  `SPAWN_SETJOBNAME`, running `(cd dir && cmd)` and `(umask ... && cmd)`
+  without `fork()` and setting job names without mutating child `envp`
+  (`SPAWN_MUSTBELOCAL` is intentionally not forced on `set -o shareas` so
+  setuid/APF/sticky/jobname commands still fall back cleanly).
 - **`BPX4RD2` (`__readdir2_64`) batched directory + `stat`**: eliminate
   per-entry `lstat()` syscalls in globbing and tab completion.
 - **`BPX4FCT` `F_DUPFD3` & `F_CLOSFD`**: atomic `dup2` + `FD_CLOEXEC`
@@ -588,6 +589,11 @@ Full audit in [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
   dirfd-relative file-tag and attribute updates.
 
 ### z/OS System Integration & Shell Features
+- **`ddlist` builtin (ISPF `DDLIST` / `ISRDDN`-style)**: inspect active
+  TIOT/XTIOT DD allocations and concatenations in-process (DD names, dataset
+  names, volumes, dispositions, `MEMBER <name>` search across allocated
+  PDS/PDSEs, `ONLY`/`EXCLUDE` filtering, and `ENQ` contention info) without
+  leaving the shell.
 - **`ASASYMBM` / `ASASYMBF` MVS system symbol substitution & `CSRSI` system
   info**: expose site-defined MVS static/dynamic symbols and CPC/LPAR capacity
   identity lazily without spawning external utilities.

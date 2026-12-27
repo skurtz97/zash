@@ -41,11 +41,20 @@ typedef struct spawn_req {
     /** When not -1: the terminal to make the child's group the foreground
      * group of, as part of creating the child.  (Job control.) */
     int tty_fd;
+    /** Working directory for the child, or nullptr to inherit the shell's. */
+    const char *cwd;
+    /** File creation mask for the child when set_umask is true. */
+    mode_t umask;
+    bool set_umask;
+    /** z/OS MVS job name (1..8 chars, NUL-terminated), or nullptr. */
+    const char *jobname;
 } spawn_req;
 
 /* Create a process running `path`.  Returns its pid, or -1 with errno. */
 [[nodiscard]] UNITY_STATIC pid_t sys_spawn(const spawn_req *rq);
 UNITY_STATIC bool sys_spawn_gives_tty(void);
+UNITY_STATIC bool sys_spawn_has_chdir(void);
+UNITY_STATIC bool sys_spawn_has_umask(void);
 
 /* Like pipe(), dup-above-min and open(), with close-on-exec set. */
 [[nodiscard]] UNITY_STATIC int sys_pipe(int fd[2]);

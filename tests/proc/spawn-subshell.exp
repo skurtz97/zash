@@ -1,0 +1,14 @@
+sub_and=sub
+cmdsub=sub
+pwd_kept=yes
+env=sub|ok
+seq_ran
+fail_and=1 fail_seq=0
+sub_seq=sub
+safe_redir=0
+phys=sub
+hello
+f.txt
+cmdsub_arg=sub
+zash: spawns=9 forks=3
+[status 0]

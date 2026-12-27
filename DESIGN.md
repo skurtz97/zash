@@ -270,6 +270,7 @@ LPA change for a z/OS system.
 | `$(function args)` | none: the function runs in the shell as a subshell would, and what it changes is put back; the first thing it does that cannot be put back (an external command, a pipeline, `trap`, ...) forks there, and the child carries on |
 | `$(a \| b)`, all external | one `spawn()` each, no forks: the shell reads the last stage's pipe itself |
 | `$(echo "$x" \| sed ...)` | one `spawn()`: the builtin's output is written into the pipe by the shell |
+| `(cd dir && cmd)`, `(umask m && cmd)`, `$(cd dir && cmd)` (external, CWD/umask-free args & redirs) | one `__spawn2()` (`SPAWN_SETCWD` / `SPAWN_SETUMASK`) on z/OS or `posix_spawn_file_actions_addchdir_np()` on Linux, no forks |
 | a command that is not found, in any of the positions above | none: only the message is printed |
 | `cmd &` (external) | one `spawn()` |
 | `sh -c 'cmd'`, last command of a script | `exec` in place, no new process |
@@ -654,8 +655,23 @@ each case above and compares it with what zash did before.
 `sys_zos.c` is the only C file that knows about z/OS, paired with
 `zos_os31.s` for AMODE 31 OS-linkage calls. It provides:
 
-- `sys_spawn()`: `spawn()` with `fd_map` taken from the fd plan and a
-  `struct inheritance` for signal defaults and process group.
+- `sys_spawn()`: `__spawn2()` (`BPX4SPN`) with `fd_map` taken from the fd plan
+  and a `struct __inheritance` for signal defaults, process group, controlling
+  tty, child working directory (`SPAWN_SETCWD`, `cwdlen = strlen(cwd)` without
+  NUL), child file creation mask (`SPAWN_SETUMASK`), and per-command MVS job
+  name (`SPAWN_SETJOBNAME`). Measured on z/OS 3.1 (`cbt`, 30 iterations of
+  `/bin/true` in `/tmp`): `fork()+chdir()+execve()` took 1.61 ms/iter,
+  `__spawn2(SPAWN_SETCWD)` took 1.07 ms/iter, and `__spawn2(SPAWN_SETCWD)`
+  with `_BPX_SHAREAS=YES` took 0.41 ms/iter (3.9x faster).
+  **Manual vs `cbt` note:** the IBM C/C++ Runtime Library Reference states
+  that `SPAWN_SETUMASK` requires superuser privileges, and `bpxb100_v3r2`
+  notes "appropriate privileges" for `INHESETCWD` / `INHESETUMASK`; tested on
+  z/OS 3.1 as unprivileged `ZASHTST` (UID 435), both `SPAWN_SETCWD` and
+  `SPAWN_SETUMASK` succeed without superuser privileges, including under
+  `SPAWN_MUSTBELOCAL`. `SPAWN_MUSTBELOCAL` is not forced by `set -o shareas`
+  because it rejects setuid/APF/sticky/jobname spawns with `EMVSERR`
+  (`JRLocalSpawnNotAllowed`, `0x0b1b0473`) instead of falling back to a new
+  address space.
 - `sys_pipe()`, `sys_dupfd()`, `sys_open()`: close-on-exec variants.
 - File tags and conversion (below).
 - System facts from control blocks, the catalog, PDS directories, the
@@ -909,7 +925,7 @@ stop at 256 matches.
 
 | Option or feature | What it does | Cost when off |
 | --- | --- | --- |
-| `set -o jobnames` | `_BPX_JOBNAME=` the command name (upper case, 8 valid characters) for each external command, so SDSF, SMF 30 and WLM see `CC` or `MAKE` rather than `USERID3`. Needs READ to `BPX.JOBNAME` | two byte tests per external command |
+| `set -o jobnames` | passes the command name (upper case, 8 valid characters) via `__spawn2()`'s `SPAWN_SETJOBNAME` for each external command (leaving child `env` clean and skipping when `_BPX_JOBNAME` is already set or `_BPX_SHAREAS=MUST`), so SDSF, SMF 30 and WLM see `CC` or `MAKE` rather than `USERID3`. Needs READ to `BPX.JOBNAME` | two byte tests per external command |
 | `set -o shareas` | `_BPX_SHAREAS=YES` for foreground commands only: background jobs and pipeline stages keep their own address spaces | same two tests |
 | `set -o msgid` | `ZSHnnnnE`/`ZSHnnnnW` in front of every diagnostic. The number is a hash of the message's format string over the portable character set, so it is the same in both builds and stable while the wording is | one byte test per message |
 | `time [-p] pipeline` | a keyword (times builtins, functions, whole pipelines, no process). Reports shell and children CPU separately | none |
@@ -1384,9 +1400,10 @@ what was turned down is under
    [docs/notes/zashbtch-todo.md](docs/notes/zashbtch-todo.md).
 5. **`BPX4*` callable-service performance upgrades.** Detailed in
    [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
-   - `__spawn2()` / `BPX4SPN`: atomic `SPAWN_SETCWD`, `SPAWN_SETUMASK`,
-     `SPAWN_SETJOBNAME`, `SPAWN_MUSTBELOCAL`, and per-child resource
-     limits for forkless `(cd ... && cmd)` / `(umask ... && cmd)`.
+   - ~~`__spawn2()` / `BPX4SPN`~~ (**done**): `sys_spawn()` now uses
+     `__spawn2()` with `SPAWN_SETCWD`, `SPAWN_SETUMASK`, and
+     `SPAWN_SETJOBNAME` for forkless `(cd ... && cmd)` / `(umask ... && cmd)`
+     and clean per-command job names.
    - `BPX4RD2` (`__readdir2_64`): batched `dirent` + `stat` for globbing
      and tab completion.
    - `BPX4FCT` `F_DUPFD3` (atomic `dup2` + `FD_CLOEXEC`) and `F_CLOSFD`
@@ -1397,6 +1414,11 @@ what was turned down is under
      (`openat2` `RESOLVE_*`) / `BPX4CRA` (`chattrat`) for race-free
      directory-relative opens and tag updates.
 6. **z/OS system integration & callable-service enhancements.**
+   - **`ddlist` builtin (ISPF `DDLIST` / `ISRDDN`-style):** inspect active
+     TIOT/XTIOT DD allocations and concatenations in-process (DD name,
+     dataset names, volumes, dispositions, `MEMBER <name>` search across
+     allocated PDS/PDSEs, `ONLY`/`EXCLUDE` filtering, and `ENQ` contention
+     display) without leaving the shell or spawning TSO/ISPF.
    - `ASASYMBM` / `ASASYMBF` MVS system symbol substitution and `CSRSI`
      CPC/LPAR system information exposed lazily with zero external
      processes.

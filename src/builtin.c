@@ -1087,90 +1087,111 @@ static const char *cdpath_search(const char *dest, bool *print) {
  *  directory it found through CDPATH.  b_cd() clears it on entry. */
 static bool cd_quiet;
 
+/** @brief Parsed target for `cd`, shared by b_cd() and builtin_cd_resolve(). */
+typedef struct cd_plan {
+    const char *old;
+    const char *dest;
+    const char *target;
+    int fail;
+    bool physical;
+    bool err_on_pwd;
+    bool print;
+    bool quiet;
+} cd_plan;
+
 /**
- * @brief The `cd` and `chdir` builtins: `cd [-L | -P] [dir | -]`.
- *
- * Keeps PWD and OLDPWD up to date.
+ * @brief Parse `cd` options and compute the logical/physical destination.
+ * @return 0 on success, or a non-zero exit status (with diagnostic printed).
  */
-static int b_cd(int argc, char **argv) {
-    bool quiet = cd_quiet;
+static int cd_prepare(int argc, char **argv, cd_plan *p) {
+    *p = (cd_plan){.quiet = cd_quiet};
     cd_quiet = false;
-    bool physical = false;
-    bool err_on_pwd = false; /* POSIX.1-2024: -e */
-    bool print = false;
     opt_state st = {.idx = 1};
     int c;
     while ((c = next_opt(argc, argv, &st, "PLe", "cd")) != 0) {
         if (c < 0)
             return 2;
         if (c == 'P')
-            physical = true;
+            p->physical = true;
         else if (c == 'L')
-            physical = false;
+            p->physical = false;
         else
-            err_on_pwd = true;
+            p->err_on_pwd = true;
     }
     int i = st.idx;
     /* POSIX.1-2024: with -e, 1 means "changed, but PWD is unknown", so a
      * failure to change is more than 1. */
-    int fail = err_on_pwd ? 2 : 1;
+    p->fail = p->err_on_pwd ? 2 : 1;
     if (i < argc && !argv[i][0]) {
         sh_warn("cd: empty directory name"); /* POSIX.1-2024 */
-        return fail;
+        return p->fail;
     }
-    const char *old =
-        arena_strndup(&scratch, get_curdir(), strlen(get_curdir()));
-    const char *dest;
+    p->old = arena_strndup(&scratch, get_curdir(), strlen(get_curdir()));
     if (i < argc - 1) {
         /* ksh88: `cd old new` replaces first occurrence of `old` in PWD. */
         const char *sub_old = argv[i];
         const char *sub_new = argv[i + 1];
-        const char *at = simd_strstr(old, sub_old);
+        const char *at = simd_strstr(p->old, sub_old);
         if (!at) {
             sh_warn("cd: bad substitution");
-            return fail;
+            return p->fail;
         }
         strbuf sb;
         sb_init(&sb, &scratch);
-        sb_put(&sb, old, (size_t)(at - old));
+        sb_put(&sb, p->old, (size_t)(at - p->old));
         sb_puts(&sb, sub_new);
         sb_puts(&sb, at + strlen(sub_old));
-        dest = sb_cstr(&sb);
-        print = true;
+        p->dest = sb_cstr(&sb);
+        p->print = true;
     } else {
-        dest = i < argc ? argv[i] : var_get("HOME");
-        if (!dest) {
+        p->dest = i < argc ? argv[i] : var_get("HOME");
+        if (!p->dest) {
             sh_warn("cd: HOME not set");
-            return fail;
+            return p->fail;
         }
-        if (streq(dest, "-")) {
-            dest = var_get("OLDPWD");
-            if (!dest) {
+        if (streq(p->dest, "-")) {
+            p->dest = var_get("OLDPWD");
+            if (!p->dest) {
                 sh_warn("cd: OLDPWD not set");
-                return fail;
+                return p->fail;
             }
-            print = true;
+            p->print = true;
         } else {
-            dest = cdpath_search(dest, &print);
+            p->dest = cdpath_search(p->dest, &p->print);
         }
     }
 
-    const char *target =
-        physical || dest[0] == '/' ? dest : join_path(old, dest);
-    if (!physical) {
-        target = normalize_path(target);
-        if (!target) {
-            sh_warn("cd: %s: %s", dest, strerror(ENOENT));
-            return fail;
+    p->target =
+        p->physical || p->dest[0] == '/' ? p->dest : join_path(p->old, p->dest);
+    if (!p->physical) {
+        p->target = normalize_path(p->target);
+        if (!p->target) {
+            sh_warn("cd: %s: %s", p->dest, strerror(ENOENT));
+            return p->fail;
         }
     }
+    return 0;
+}
+
+/**
+ * @brief The `cd` and `chdir` builtins: `cd [-L | -P] [dir | -]`.
+ *
+ * Keeps PWD and OLDPWD up to date.
+ */
+static int b_cd(int argc, char **argv) {
+    cd_plan p;
+    int rc = cd_prepare(argc, argv, &p);
+    if (rc)
+        return rc;
+
+    const char *target = p.target;
     char buf[PATH_MAX];
-    bool need_cwd = physical;
+    bool need_cwd = p.physical;
     forkless_before_cd();
     if (chdir(target) < 0) {
-        if (chdir(dest) < 0) {
-            sh_warn("cd: %s: %s", dest, strerror(errno));
-            return fail;
+        if (chdir(p.dest) < 0) {
+            sh_warn("cd: %s: %s", p.dest, strerror(errno));
+            return p.fail;
         }
         /* The logical path did not exist: record where we really are. */
         need_cwd = true;
@@ -1178,18 +1199,82 @@ static int b_cd(int argc, char **argv) {
     if (need_cwd) {
         if (getcwd(buf, sizeof buf)) {
             target = buf;
-        } else if (physical && err_on_pwd) {
+        } else if (p.physical && p.err_on_pwd) {
             sh_warn("cd: cannot determine current directory: %s",
                     strerror(errno));
             return 1;
         }
     }
-    var_set("OLDPWD", old, V_EXPORT);
+    var_set("OLDPWD", p.old, V_EXPORT);
     var_set("PWD", target, V_EXPORT);
     free(curdir);
     curdir = xstrdup(target);
-    if (print && !quiet)
+    if (p.print && !p.quiet)
         out_printf(&out1, "%s\n", target);
+    return 0;
+}
+
+/**
+ * @brief Can the current process search (enter) `path` as a directory?
+ */
+static bool dir_reachable(const char *path) {
+    struct stat st;
+    if (stat(path, &st) < 0)
+        return false;
+    if (!S_ISDIR(st.st_mode)) {
+        errno = ENOTDIR;
+        return false;
+    }
+    return access(path, X_OK) == 0;
+}
+
+/**
+ * @brief Resolve `cd` without changing the parent shell's working directory.
+ *
+ * Used by forkless `(cd dir && cmd)` to validate the target and supply the
+ * child's `SPAWN_SETCWD` path and `PWD`/`OLDPWD` values.
+ *
+ * @param argc      Argument count.
+ * @param argv      Arguments.
+ * @param dir_out   Receives the directory path to pass to sys_spawn().
+ * @param pwd_out   Receives the new `PWD` value.
+ * @param old_out   Receives the new `OLDPWD` value.
+ * @param print_out Receives whether `cd` should print the resolved directory.
+ * @return 0 on success, or the `cd` failure status.
+ */
+UNITY_STATIC int builtin_cd_resolve(int argc, char **argv, const char **dir_out,
+                                    const char **pwd_out, const char **old_out,
+                                    bool *print_out) {
+    cd_plan p;
+    int rc = cd_prepare(argc, argv, &p);
+    if (rc)
+        return rc;
+
+    const char *target = p.target;
+    bool need_cwd = p.physical;
+    if (!dir_reachable(target)) {
+        if (!p.physical && !streq(target, p.dest) && dir_reachable(p.dest)) {
+            target = p.dest;
+            need_cwd = true;
+        } else {
+            sh_warn("cd: %s: %s", p.dest, strerror(errno));
+            return p.fail;
+        }
+    }
+    if (need_cwd) {
+        char buf[PATH_MAX];
+        if (realpath(target, buf)) {
+            target = arena_strndup(&scratch, buf, strlen(buf));
+        } else if (p.physical && p.err_on_pwd) {
+            sh_warn("cd: cannot determine current directory: %s",
+                    strerror(errno));
+            return 1;
+        }
+    }
+    *dir_out = target;
+    *pwd_out = target;
+    *old_out = p.old;
+    *print_out = p.print && !p.quiet;
     return 0;
 }
 
@@ -1791,17 +1876,32 @@ static int b_hash(int argc, char **argv) {
 /* ---- process attributes ---------------------------------------------- */
 
 /**
- * @brief Print a file mode mask in the `u=rwx,g=rx,o=rx` form.
+ * @brief Format a file mode mask (symbolic `u=rwx,g=rx,o=rx` or octal) into
+ *        `sb`, with a trailing newline.
  */
-static void print_umask_symbolic(mode_t mask) {
-    static const char who[] = "ugo";
-    for (int i = 0; i < 3; i++) {
-        unsigned bits = (~mask >> (6 - 3 * i)) & 7u;
-        out_printf(&out1, "%s%c=%s%s%s", i ? "," : "", who[i],
-                   bits & 4 ? "r" : "", bits & 2 ? "w" : "",
-                   bits & 1 ? "x" : "");
+UNITY_STATIC void builtin_umask_format(mode_t mask, bool symbolic, strbuf *sb) {
+    if (symbolic) {
+        static const char who[] = "ugo";
+        for (int i = 0; i < 3; i++) {
+            unsigned bits = (~mask >> (6 - 3 * i)) & 7u;
+            if (i)
+                sb_putc(sb, ',');
+            sb_putc(sb, who[i]);
+            sb_putc(sb, '=');
+            if (bits & 4u)
+                sb_putc(sb, 'r');
+            if (bits & 2u)
+                sb_putc(sb, 'w');
+            if (bits & 1u)
+                sb_putc(sb, 'x');
+        }
+        sb_putc(sb, '\n');
+    } else {
+        char buf[8];
+        int n = snprintf(buf, sizeof buf, "%04o\n", (unsigned)mask);
+        if (n > 0)
+            sb_put(sb, buf, (size_t)n);
     }
-    out_putc(&out1, '\n');
 }
 
 /**
@@ -1866,9 +1966,20 @@ static bool parse_symbolic_umask(const char *s, mode_t *maskp) {
 }
 
 /**
- * @brief The `umask` builtin: `umask [-S] [mask]`.
+ * @brief Parse `umask [-S] [mask]` without changing the process mask.
+ *
+ * For an octal mask operand no umask() syscall is issued; for a query or a
+ * symbolic mask the current mask is read once and restored immediately.
+ *
+ * @param argc         Argument count.
+ * @param argv         Arguments.
+ * @param mask_out     Receives the parsed (or current) mask.
+ * @param has_mask     Receives true if a new mask operand was given.
+ * @param symbolic_out Receives true if `-S` was specified.
+ * @return 0 on success, or 1 on an invalid mask.
  */
-static int b_umask(int argc, char **argv) {
+UNITY_STATIC int builtin_umask_parse(int argc, char **argv, mode_t *mask_out,
+                                     bool *has_mask, bool *symbolic_out) {
     int i = 1;
     bool symbolic = false;
     if (i < argc && streq(argv[i], "-S")) {
@@ -1877,16 +1988,16 @@ static int b_umask(int argc, char **argv) {
     }
     if (i < argc && streq(argv[i], "--"))
         i++;
-    mode_t mask = umask(0);
-    umask(mask);
+    *symbolic_out = symbolic;
     if (i >= argc) {
-        if (symbolic)
-            print_umask_symbolic(mask);
-        else
-            out_printf(&out1, "%04o\n", (unsigned)mask);
+        mode_t cur = umask(0);
+        umask(cur);
+        *mask_out = cur;
+        *has_mask = false;
         return 0;
     }
     const char *arg = argv[i];
+    mode_t mask;
     if (arg[0] >= '0' && arg[0] <= '7') {
         char *end;
         unsigned long v = strtoul(arg, &end, 8);
@@ -1895,9 +2006,35 @@ static int b_umask(int argc, char **argv) {
             return 1;
         }
         mask = (mode_t)v;
-    } else if (!parse_symbolic_umask(arg, &mask)) {
-        sh_warn("umask: %s: bad mask", arg);
-        return 1;
+    } else {
+        mask = umask(0);
+        umask(mask);
+        if (!parse_symbolic_umask(arg, &mask)) {
+            sh_warn("umask: %s: bad mask", arg);
+            return 1;
+        }
+    }
+    *mask_out = mask;
+    *has_mask = true;
+    return 0;
+}
+
+/**
+ * @brief The `umask` builtin: `umask [-S] [mask]`.
+ */
+static int b_umask(int argc, char **argv) {
+    mode_t mask = 0;
+    bool has_mask = false;
+    bool symbolic = false;
+    int rc = builtin_umask_parse(argc, argv, &mask, &has_mask, &symbolic);
+    if (rc)
+        return rc;
+    if (!has_mask) {
+        strbuf sb;
+        sb_init(&sb, &scratch);
+        builtin_umask_format(mask, symbolic, &sb);
+        out_puts(&out1, sb_cstr(&sb));
+        return 0;
     }
     umask(mask);
     return 0;
@@ -2002,7 +2139,7 @@ const builtin builtins[] = {
     {"type", b_type, BI_PURE | BI_WRITER},
     {"typeset", builtin_typeset, 0},
     {"ulimit", builtin_ulimit, BI_FORK},
-    {"umask", b_umask, BI_FORK},
+    {"umask", b_umask, BI_FORK | BI_UMASK},
     {"unalias", builtin_unalias, BI_FORK},
     {"unset", b_unset, BI_SPECIAL},
     {"wait", builtin_wait, BI_FORK},

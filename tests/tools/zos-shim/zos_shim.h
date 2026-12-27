@@ -117,7 +117,7 @@ int release(void (*)(void));
 #define SIGABND 18
 #endif
 
-/* <spawn.h> (z/OS spawn(), not posix_spawn) */
+/* <spawn.h> (z/OS spawn() / __spawn2(), not posix_spawn) */
 struct inheritance {
     short flags;
     pid_t pgroup;
@@ -125,14 +125,36 @@ struct inheritance {
     sigset_t sigdefault;
     int ctlttyfd;
 };
+struct __inheritance {
+    short flags;
+    pid_t pgroup;
+    sigset_t sigmask;
+    sigset_t sigdefault;
+    int ctlttyfd;
+    char *cwdptr;
+    int cwdlen;
+    int acctdatalen;
+    char *acctdataptr;
+    int umask;
+    char userid[9];
+    char jobname[9];
+    int regionsize;
+    int timelimit;
+};
 #define SPAWN_SETGROUP 0x01
 #define SPAWN_SETSIGMASK 0x02
 #define SPAWN_SETSIGDEF 0x04
 #define SPAWN_SETTCPGRP 0x08
+#define SPAWN_SETCWD 0x10
+#define SPAWN_SETUMASK 0x20
+#define SPAWN_SETJOBNAME 0x40
+#define SPAWN_MUSTBELOCAL 0x80
 #define SPAWN_NEWPGROUP (-1)
 #define SPAWN_FDCLOSED (-1)
 pid_t spawn(const char *, const int, const int[], const struct inheritance *,
             const char *[], const char *[]);
+pid_t __spawn2(const char *, const int, const int[],
+               const struct __inheritance *, const char *[], const char *[]);
 
 /* #pragma linkage is ignored by clang on Linux */
 #pragma GCC diagnostic ignored "-Wunknown-pragmas"
