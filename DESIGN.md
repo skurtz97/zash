@@ -673,6 +673,15 @@ each case above and compares it with what zash did before.
   (`JRLocalSpawnNotAllowed`, `0x0b1b0473`) instead of falling back to a new
   address space.
 - `sys_pipe()`, `sys_dupfd()`, `sys_open()`: close-on-exec variants.
+- `sys_dir_open()`, `sys_dir_next()`, `sys_dir_close()`: batched directory
+  reading with entry types (`__opendir2(path, 32768)` + `__readdir2()` /
+  `BPX4RD2` on z/OS; `d_type` on Linux) for globbing (`pattern.c`) and tab
+  completion (`complete.c`). Measured on z/OS 3.1 (`cbt`, `/bin` with 318
+  entries, 30 scans): `opendir()+readdir()+lstat()` took 2.22 ms/scan against
+  0.17 ms/scan for `__opendir2(32K)+__readdir2()` (13.1x faster). When a glob
+  needs only names (no trailing `/`, no deeper component, `markdirs` off),
+  `sys_dir_open()` uses plain `opendir()`/`readdir()` (0.05 ms/scan vs
+  0.17 ms/scan for `__readdir2(d, nullptr)`).
 - File tags and conversion (below).
 - System facts from control blocks, the catalog, PDS directories, the
   TIOT and BPXWDYN (below).
@@ -1404,8 +1413,10 @@ what was turned down is under
      `__spawn2()` with `SPAWN_SETCWD`, `SPAWN_SETUMASK`, and
      `SPAWN_SETJOBNAME` for forkless `(cd ... && cmd)` / `(umask ... && cmd)`
      and clean per-command job names.
-   - `BPX4RD2` (`__readdir2_64`): batched `dirent` + `stat` for globbing
-     and tab completion.
+   - ~~`BPX4RD2` (`__readdir2_64`)~~ (**done**): `sys_dir_open()` /
+     `sys_dir_next()` uses `__opendir2(32K)` + `__readdir2()` (64-bit
+     `struct stat` under `-m64`) on z/OS and `d_type` on Linux for globbing
+     and tab completion (13.1x faster directory+stat scans on `cbt`).
    - `BPX4FCT` `F_DUPFD3` (atomic `dup2` + `FD_CLOEXEC`) and `F_CLOSFD`
      (single-syscall FD-range close).
    - `BPX4SA2` (`__sigactionset`) for single-syscall signal batching,
