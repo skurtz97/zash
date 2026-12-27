@@ -124,6 +124,22 @@ size_t sys_stack_size(void);
 UNITY_STATIC const char *sys_strsignal(int sig);
 
 /**
+ * @brief One entry in a batched signal-action update (sys_sigaction_set()).
+ */
+typedef struct sys_sigact {
+    sigset_t signals;
+    void (*handler)(int);
+} sys_sigact;
+
+/**
+ * @brief Install signal actions for one or more sets of signals.
+ *
+ * On z/OS uses `__sigactionset()` (`BPX4SA2`) with `__SSET_IGINVALID` in a
+ * single syscall; on other POSIX systems loops over `sigaction()`.
+ */
+UNITY_STATIC void sys_sigaction_set(const sys_sigact *acts, size_t n);
+
+/**
  * @brief 1 when built for z/OS (file tags, MVS services), else 0.
  *
  * Code shared by both platforms puts what only z/OS has behind

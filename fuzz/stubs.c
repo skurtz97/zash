@@ -226,6 +226,9 @@ WEAK int sys_open(const char *, int, mode_t) {
 WEAK void sys_close_range(int, int) {
 }
 
+WEAK void sys_sigaction_set(const sys_sigact *, size_t) {
+}
+
 WEAK bool sys_pds_members(const char *, mvs_name_fn *, void *) {
     return false;
 }

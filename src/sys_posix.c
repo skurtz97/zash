@@ -436,3 +436,17 @@ UNITY_STATIC void sys_close_range(int lo, int hi) {
     for (int fd = lo; fd <= max_fd; fd++)
         close(fd);
 }
+
+/**
+ * @brief Install signal actions for one or more sets of signals.
+ */
+UNITY_STATIC void sys_sigaction_set(const sys_sigact *acts, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        struct sigaction sa = {.sa_handler = acts[i].handler};
+        sigemptyset(&sa.sa_mask);
+        for (int sig = 1; sig <= 64; sig++) {
+            if (sigismember(&acts[i].signals, sig) == 1)
+                sigaction(sig, &sa, nullptr);
+        }
+    }
+}

@@ -585,8 +585,10 @@ Full audit in [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
   FD-range cleanup in `spawn_dsn_writer()`; verified on z/OS 3.1 that
   `F_DUPFD3` (`dup3()`) is exact-target `dup2` + `O_CLOEXEC` (not
   `F_DUPFD_CLOEXEC`), so `sys_dupfd()` keeps `F_DUPFD` + `F_SETFD`.
-- **`BPX4SA2` (`__sigactionset`)**: collapse startup, `trap`, and subshell
-  signal resets from ~30 `sigaction()` calls into one batched syscall.
+- ~~**`BPX4SA2` (`__sigactionset`)**~~ (**done**): `sys_sigaction_set()`
+  batches startup, job-control, async-ignore, subshell/exec reset, and
+  multi-signal `trap` updates into a single syscall on z/OS (1.70x faster
+  for 6-signal resets on `cbt`: 1.80 us -> 1.06 us).
 - **`BPX4WTE` (`wait4`/`waitid`) & `BPX4GRD` (`getrandom`)**: race-free
   per-child `rusage` in `time` and zero-FD kernel CSPRNG entropy for `$RANDOM`
   and temporary files.

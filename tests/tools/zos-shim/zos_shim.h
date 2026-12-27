@@ -118,10 +118,21 @@ typedef int (*__fetch_t)(void);
 __fetch_t fetch(const char *);
 int release(void (*)(void));
 
-/* <signal.h>: LE's abend signal.  The value is from EDC4H023. */
+/* <signal.h>: LE's abend signal and __sigactionset() (BPX4SA2). */
 #ifndef SIGABND
 #define SIGABND 18
 #endif
+#define __SSET_IGINVALID 0x80000000
+typedef struct __sigactionset_s {
+    sigset_t __sa_signals;
+    void (*__sa_handler)(int);
+    sigset_t __sa_mask;
+    void (*__sa_sigaction)(int, siginfo_t *, void *);
+    int __sa_flags;
+    char __sa_resv[4];
+} __sigactionset_t;
+int __sigactionset(size_t, const __sigactionset_t[], size_t *,
+                   __sigactionset_t[], int);
 
 /* <spawn.h> (z/OS spawn() / __spawn2(), not posix_spawn) */
 struct inheritance {
