@@ -2013,8 +2013,10 @@ quit:
     return ok;
 }
 
-/* z/OS has pipe2() and O_CLOEXEC under _XPLATFORM_SOURCE, but no
- * F_DUPFD_CLOEXEC, so a duplicate still takes a second fcntl(). */
+/* z/OS has pipe2(), O_CLOEXEC, and dup3() (BPX4FCT F_DUPFD3 = 17, exact target
+ * newfd + O_CLOEXEC) under _XPLATFORM_SOURCE, but still has no F_DUPFD_CLOEXEC
+ * (lowest free >= min + FD_CLOEXEC; verified on z/OS 3.1), so sys_dupfd()
+ * keeps F_DUPFD + F_SETFD. */
 
 UNITY_STATIC int sys_dupfd(int fd, int min);
 
@@ -2061,6 +2063,16 @@ UNITY_STATIC int sys_dupfd(int fd, int min) {
  */
 UNITY_STATIC int sys_open(const char *path, int flags, mode_t mode) {
     return open(path, flags | O_CLOEXEC, mode);
+}
+
+/**
+ * @brief Close every open descriptor in `[lo..hi]`, or `[lo..OPEN_MAX)` when
+ *        `hi < 0`, in a single BPX4FCT F_CLOSFD syscall.
+ */
+UNITY_STATIC void sys_close_range(int lo, int hi) {
+    if (lo < 0 || (hi >= 0 && hi < lo))
+        return;
+    (void)fcntl(lo, F_CLOSFD, hi);
 }
 
 /* ---- privileges ------------------------------------------------------- */

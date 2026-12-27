@@ -1,0 +1,6 @@
+zos bg single
+zos_bg_out
+zos_bg_err
+cmdsub_done
+zos bg cmdsub
+[status 0]

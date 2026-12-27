@@ -61,6 +61,11 @@ UNITY_STATIC bool sys_spawn_has_umask(void);
 [[nodiscard]] UNITY_STATIC int sys_dupfd(int fd, int min);
 [[nodiscard]] UNITY_STATIC int sys_open(const char *path, int flags,
                                         mode_t mode);
+/**
+ * @brief Close every open descriptor in `[lo..hi]`, or `[lo..OPEN_MAX)` when
+ *        `hi < 0`.  Unused descriptors in the range are ignored.
+ */
+UNITY_STATIC void sys_close_range(int lo, int hi);
 
 /**
  * @brief File type of a directory entry returned by sys_dir_next().
