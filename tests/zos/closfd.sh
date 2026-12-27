@@ -1,31 +1,35 @@
 # z/OS: BPX4FCT F_CLOSFD (sys_close_range) in spawn_dsn_writer() for
-# background external commands writing to 1 or 2 MVS DD outputs.
-q=$(printf '\047')
-f1="$PWD/out1"
-f2="$PWD/out2"
-f3="$PWD/out3"
-: > "$f1"
-: > "$f2"
-: > "$f3"
+# background external commands writing to 1 or 2 cataloged MVS data sets.
+command -v tso >/dev/null 2>&1 || exit 77
+hlq=${ZASH_TEST_HLQ:-$(id -un | tr '[:lower:]' '[:upper:]')}
+q=Z$(($$ % 9999999))
+ds1=$hlq.ZASHCF.$q.S1
+ds2=$hlq.ZASHCF.$q.S2
+ds3=$hlq.ZASHCF.$q.S3
+cleanup() {
+    tso -t "DELETE '$ds1'" >/dev/null 2>&1
+    tso -t "DELETE '$ds2'" >/dev/null 2>&1
+    tso -t "DELETE '$ds3'" >/dev/null 2>&1
+}
+trap cleanup EXIT
 
-alloc -v dd1 "path(${q}${f1}${q}) pathopts(ordwr,ocreat,otrunc) pathmode(sirusr,siwusr)"
-alloc -v dd2 "path(${q}${f2}${q}) pathopts(ordwr,ocreat,otrunc) pathmode(sirusr,siwusr)"
-alloc -v dd3 "path(${q}${f3}${q}) pathopts(ordwr,ocreat,otrunc) pathmode(sirusr,siwusr)"
+for ds in "$ds1" "$ds2" "$ds3"; do
+    tso -t "ALLOCATE DATASET('$ds') NEW CATALOG TRACKS SPACE(1,1) RECFM(V,B) LRECL(255) BLKSIZE(3120) DSORG(PS)" >/dev/null 2>&1
+    tso -t "FREE DATASET('$ds')" >/dev/null 2>&1
+done
 
-# Single staged DD output in background (nkeep == 1)
-/bin/echo "zos bg single" > "//DD:$dd1" &
+# Single staged data set output in background (nkeep == 1)
+/bin/echo "zos bg single" > "//'$ds1'" &
 wait
-cat < "//DD:$dd1"
+cat < "//'$ds1'"
 
-# Two simultaneous staged DD outputs in background (nkeep == 2)
-/bin/sh -c 'echo zos_bg_out; echo zos_bg_err >&2' > "//DD:$dd2" 2> "//DD:$dd3" &
+# Two simultaneous staged data set outputs in background (nkeep == 2)
+/bin/sh -c 'echo zos_bg_out; echo zos_bg_err >&2' > "//'$ds2'" 2> "//'$ds3'" &
 wait
-cat < "//DD:$dd2"
-cat < "//DD:$dd3"
+cat < "//'$ds2'"
+cat < "//'$ds3'"
 
-# Background DD output inside command substitution (drops inherited pipe ends)
-res=$(/bin/echo "zos bg cmdsub" > "//DD:$dd1" & wait; echo cmdsub_done)
+# Background data set output inside command substitution (drops inherited pipe ends)
+res=$(/bin/echo "zos bg cmdsub" > "//'$ds1'" & wait; echo cmdsub_done)
 echo "$res"
-cat < "//DD:$dd1"
-
-free "dd($dd1)" "dd($dd2)" "dd($dd3)"
+cat < "//'$ds1'"
