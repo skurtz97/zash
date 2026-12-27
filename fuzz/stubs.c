@@ -230,6 +230,14 @@ WEAK bool sys_setid(void) {
     return false;
 }
 
+WEAK bool sys_spawn_has_chdir(void) {
+    return false;
+}
+
+WEAK bool sys_spawn_has_umask(void) {
+    return false;
+}
+
 WEAK size_t sys_stack_size(void) {
     return 0;
 }
