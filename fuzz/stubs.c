@@ -423,3 +423,9 @@ WEAK pid_t sys_wait(pid_t, int *, int, struct rusage *) {
 WEAK bool sys_wait_rusage_exact(void) {
     return false;
 }
+
+WEAK void jobs_time_begin(time_scope *) {
+}
+
+WEAK void jobs_time_end(time_scope *) {
+}

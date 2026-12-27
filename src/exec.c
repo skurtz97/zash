@@ -212,28 +212,51 @@ static void put_time(const char *label, long long us, bool posix) {
  */
 static int eval_time(const node *n, unsigned flags) {
     struct rusage s0;
-    struct rusage c0;
+    struct rusage c0 = {};
     struct rusage s1;
-    struct rusage c1;
+    struct rusage c1 = {};
     struct timeval t0;
     struct timeval t1;
+    bool exact_wait = sys_wait_rusage_exact();
+    time_scope ts = {};
+    jmploc jl;
+    jmploc *prev = exc_handler;
+    volatile int caught = 0;
+    volatile int status = 0;
+
     getrusage(RUSAGE_SELF, &s0);
-    getrusage(RUSAGE_CHILDREN, &c0);
+    if (!exact_wait)
+        getrusage(RUSAGE_CHILDREN, &c0);
     gettimeofday(&t0, nullptr);
-    int status =
-        n->u.time.body ? eval_node(n->u.time.body, flags & ~EV_EXIT) : 0;
+    jobs_time_begin(&ts);
+    if (setjmp(jl.buf)) {
+        caught = exc_code;
+    } else {
+        exc_catch(&jl);
+        if (n->u.time.body)
+            status = eval_node(n->u.time.body, flags & ~EV_EXIT);
+    }
+    exc_handler = prev;
+    jobs_time_end(&ts);
+    if (caught)
+        exc_raise(caught);
     gettimeofday(&t1, nullptr);
     getrusage(RUSAGE_SELF, &s1);
-    getrusage(RUSAGE_CHILDREN, &c1);
+    if (!exact_wait)
+        getrusage(RUSAGE_CHILDREN, &c1);
     bool posix = n->u.time.posix;
     long long self[2] = {
         tv_diff(s0.ru_utime, s1.ru_utime),
         tv_diff(s0.ru_stime, s1.ru_stime),
     };
-    long long kids[2] = {
-        tv_diff(c0.ru_utime, c1.ru_utime),
-        tv_diff(c0.ru_stime, c1.ru_stime),
-    };
+    long long kids[2];
+    if (exact_wait) {
+        kids[0] = ts.child_u_us;
+        kids[1] = ts.child_s_us;
+    } else {
+        kids[0] = tv_diff(c0.ru_utime, c1.ru_utime) - ts.excl_u_us;
+        kids[1] = tv_diff(c0.ru_stime, c1.ru_stime) - ts.excl_s_us;
+    }
     static const char *const label[2] = {"user", "sys"};
     out_flush(&out1);
     put_time("real", tv_diff(t0, t1), posix);
