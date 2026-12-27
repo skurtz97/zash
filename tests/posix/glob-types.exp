@@ -1,0 +1,28 @@
+-- trailing slash
+dir_a/
+dir_b/
+lnk_dir/
+-- double slash
+dir_a//
+dir_b//
+lnk_dir//
+-- multi-component
+dir_a/x.txt
+lnk_dir/x.txt
+-- markdirs on
+dir_a/
+dir_b/
+file1.txt
+file2.dat
+lnk_broken
+lnk_dir/
+lnk_file
+-- markdirs off
+dir_a
+dir_b
+file1.txt
+file2.dat
+lnk_broken
+lnk_dir
+lnk_file
+[status 0]
