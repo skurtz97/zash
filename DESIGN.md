@@ -672,7 +672,15 @@ each case above and compares it with what zash did before.
   because it rejects setuid/APF/sticky/jobname spawns with `EMVSERR`
   (`JRLocalSpawnNotAllowed`, `0x0b1b0473`) instead of falling back to a new
   address space.
-- `sys_pipe()`, `sys_dupfd()`, `sys_open()`: close-on-exec variants.
+- `sys_pipe()`, `sys_dupfd()`, `sys_open()`, `sys_close_range()`: close-on-exec
+  variants plus single-syscall FD-range closing (`fcntl(lo, F_CLOSFD, hi)` via
+  `BPX4FCT` on z/OS; `close_range()` on Linux), used by `spawn_dsn_writer()`
+  to replace a 246-syscall `F_GETFD` loop and lift the hardcoded 256-FD limit.
+  **Empirical z/OS 3.1 note on `F_DUPFD3`:** `BPX4FCT` action `17`
+  (`F_DUPFD3`, exposed in `<unistd.h>` as `dup3()`) duplicates to an exact
+  target descriptor (`dup2` + `O_CLOEXEC`, clobbering `newfd`), not lowest-free
+  `>= min`, and z/OS 3.1 still lacks `F_DUPFD_CLOEXEC` (actions 14..16 and
+  18..22 return `EINVAL`), so `sys_dupfd()` keeps `F_DUPFD` + `F_SETFD`.
 - `sys_dir_open()`, `sys_dir_next()`, `sys_dir_close()`: batched directory
   reading with entry types (`__opendir2(path, 32768)` + `__readdir2()` /
   `BPX4RD2` on z/OS; `d_type` on Linux) for globbing (`pattern.c`) and tab
@@ -1417,8 +1425,12 @@ what was turned down is under
      `sys_dir_next()` uses `__opendir2(32K)` + `__readdir2()` (64-bit
      `struct stat` under `-m64`) on z/OS and `d_type` on Linux for globbing
      and tab completion (13.1x faster directory+stat scans on `cbt`).
-   - `BPX4FCT` `F_DUPFD3` (atomic `dup2` + `FD_CLOEXEC`) and `F_CLOSFD`
-     (single-syscall FD-range close).
+   - ~~`BPX4FCT` `F_DUPFD3` & `F_CLOSFD`~~ (**done**): `sys_close_range()`
+     uses `F_CLOSFD` on z/OS (and `close_range()` on Linux) to replace the
+     246-syscall `F_GETFD` loop in `spawn_dsn_writer()`; empirically verified
+     on z/OS 3.1 that `F_DUPFD3` (`17`, `dup3()`) is exact-target `dup2` +
+     `O_CLOEXEC` (not `F_DUPFD_CLOEXEC`), so `sys_dupfd()` keeps `F_DUPFD` +
+     `F_SETFD`.
    - `BPX4SA2` (`__sigactionset`) for single-syscall signal batching,
      `BPX4WTE` (`wait4`/`waitid`) for per-child `rusage`, `BPX4GRD`
      (`getrandom`) for zero-FD `$RANDOM`/tempfile entropy, and `BPX4OAT`

@@ -580,9 +580,11 @@ Full audit in [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
   `d_type` on Linux to eliminate per-entry `stat()`/`lstat()`/`opendir()`
   syscalls in globbing and tab completion while keeping plain
   `opendir()`/`readdir()` (`0.05 ms`) for name-only globs.
-- **`BPX4FCT` `F_DUPFD3` & `F_CLOSFD`**: atomic `dup2` + `FD_CLOEXEC`
-  (removing the two-`fcntl` workaround in `src/sys_zos.c`) and single-syscall
-  FD-range cleanup.
+- ~~**`BPX4FCT` `F_DUPFD3` & `F_CLOSFD`**~~ (**done**): `sys_close_range()`
+  uses `F_CLOSFD` on z/OS (`close_range()` on Linux) for single-syscall
+  FD-range cleanup in `spawn_dsn_writer()`; verified on z/OS 3.1 that
+  `F_DUPFD3` (`dup3()`) is exact-target `dup2` + `O_CLOEXEC` (not
+  `F_DUPFD_CLOEXEC`), so `sys_dupfd()` keeps `F_DUPFD` + `F_SETFD`.
 - **`BPX4SA2` (`__sigactionset`)**: collapse startup, `trap`, and subshell
   signal resets from ~30 `sigaction()` calls into one batched syscall.
 - **`BPX4WTE` (`wait4`/`waitid`) & `BPX4GRD` (`getrandom`)**: race-free
