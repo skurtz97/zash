@@ -9,6 +9,7 @@
  * harness that needs a stub to behave differently defines its own, which
  * replaces the one here.  Stubs only one harness needs stay in it.
  */
+#include <dirent.h>
 #include <errno.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -236,6 +237,32 @@ WEAK bool sys_spawn_has_chdir(void) {
 
 WEAK bool sys_spawn_has_umask(void) {
     return false;
+}
+
+WEAK bool sys_dir_open(sys_dir *d, const char *path, bool want_type) {
+    DIR *dir = opendir(path);
+    if (!dir) {
+        *d = (sys_dir){};
+        return false;
+    }
+    *d = (sys_dir){.handle = dir, .want_type = want_type};
+    return true;
+}
+
+WEAK const char *sys_dir_next(sys_dir *d, sys_dir_type *type_out) {
+    const struct dirent *de = readdir(d->handle);
+    if (!de)
+        return nullptr;
+    if (type_out)
+        *type_out = SYS_DT_UNKNOWN;
+    return de->d_name;
+}
+
+WEAK void sys_dir_close(sys_dir *d) {
+    if (d->handle) {
+        closedir(d->handle);
+        d->handle = nullptr;
+    }
 }
 
 WEAK size_t sys_stack_size(void) {
