@@ -1,0 +1,8 @@
+bg-isolation: clean
+grandchild-cpu: ok
+nested: rc=0 reports=2
+param-err: rc=2
+errexit: rc=1
+return: rc=7
+after-unwind: 1
+[status 0]
