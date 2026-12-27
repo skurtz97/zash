@@ -19,6 +19,7 @@
 #include <_Ccsid.h>
 #include <_Nascii.h>
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <iconv.h>
@@ -232,6 +233,71 @@ UNITY_STATIC bool sys_spawn_has_chdir(void) {
  */
 UNITY_STATIC bool sys_spawn_has_umask(void) {
     return true;
+}
+
+/** @brief Batch buffer for __opendir2() when reading entry attributes. */
+static constexpr size_t ZOS_DIR_BUFSIZE = 32768;
+
+/**
+ * @brief Open a directory stream, using __opendir2() when entry types are
+ *        needed and plain opendir() when only names are needed.
+ *
+ * Benchmarked on z/OS 3.1 (/bin, 318 entries): __opendir2(32K)+__readdir2()
+ * takes 0.17 ms/scan against 2.22 ms/scan for opendir()+readdir()+lstat()
+ * (13.1x faster), while plain opendir()+readdir() takes 0.05 ms/scan against
+ * 0.17 ms/scan for __readdir2(d, nullptr).
+ */
+UNITY_STATIC bool sys_dir_open(sys_dir *d, const char *path, bool want_type) {
+    DIR *dir = want_type ? __opendir2(path, ZOS_DIR_BUFSIZE) : opendir(path);
+    if (!dir) {
+        *d = (sys_dir){};
+        return false;
+    }
+    *d = (sys_dir){.handle = dir, .want_type = want_type};
+    return true;
+}
+
+/**
+ * @brief Read the next directory entry and, when opened with `want_type`,
+ *        classify its file type from __readdir2() (`BPX4RD2`) without lstat().
+ */
+UNITY_STATIC const char *sys_dir_next(sys_dir *d, sys_dir_type *type_out) {
+    DIR *dir = d->handle;
+    if (!d->want_type) {
+        const struct dirent *de = readdir(dir);
+        if (!de)
+            return nullptr;
+        if (type_out)
+            *type_out = SYS_DT_UNKNOWN;
+        return de->d_name;
+    }
+    struct stat st = {};
+    const struct dirent *de = __readdir2(dir, &st);
+    if (!de)
+        return nullptr;
+    if (type_out) {
+        if ((st.st_mode & S_IFMT) == 0)
+            *type_out = SYS_DT_UNKNOWN;
+        else if (S_ISDIR(st.st_mode))
+            *type_out = SYS_DT_DIR;
+        else if (S_ISREG(st.st_mode))
+            *type_out = SYS_DT_REG;
+        else if (S_ISLNK(st.st_mode))
+            *type_out = SYS_DT_LNK;
+        else
+            *type_out = SYS_DT_OTHER;
+    }
+    return de->d_name;
+}
+
+/**
+ * @brief Close a directory stream opened by sys_dir_open().
+ */
+UNITY_STATIC void sys_dir_close(sys_dir *d) {
+    if (d->handle) {
+        closedir(d->handle);
+        d->handle = nullptr;
+    }
 }
 
 /* ---- helpers ---------------------------------------------------------- */

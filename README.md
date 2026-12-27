@@ -574,8 +574,12 @@ Full audit in [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
   without `fork()` and setting job names without mutating child `envp`
   (`SPAWN_MUSTBELOCAL` is intentionally not forced on `set -o shareas` so
   setuid/APF/sticky/jobname commands still fall back cleanly).
-- **`BPX4RD2` (`__readdir2_64`) batched directory + `stat`**: eliminate
-  per-entry `lstat()` syscalls in globbing and tab completion.
+- ~~**`BPX4RD2` (`__readdir2_64`) batched directory + `stat`**~~ (**done**):
+  `sys_dir_open()` / `sys_dir_next()` uses `__opendir2(32K)` + `__readdir2()`
+  on z/OS (13.1x faster on `/bin` scans on `cbt`: 2.22 ms -> 0.17 ms) and
+  `d_type` on Linux to eliminate per-entry `stat()`/`lstat()`/`opendir()`
+  syscalls in globbing and tab completion while keeping plain
+  `opendir()`/`readdir()` (`0.05 ms`) for name-only globs.
 - **`BPX4FCT` `F_DUPFD3` & `F_CLOSFD`**: atomic `dup2` + `FD_CLOEXEC`
   (removing the two-`fcntl` workaround in `src/sys_zos.c`) and single-syscall
   FD-range cleanup.

@@ -5,6 +5,7 @@
  */
 #define _GNU_SOURCE /* posix_spawn_file_actions_addtcsetpgrp_np() */
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -347,4 +348,65 @@ size_t sys_stack_size(void) {
         rl.rlim_cur > 0)
         return (size_t)rl.rlim_cur;
     return 0;
+}
+
+/**
+ * @brief Open a directory stream.
+ */
+UNITY_STATIC bool sys_dir_open(sys_dir *d, const char *path, bool want_type) {
+    DIR *dir = opendir(path);
+    if (!dir) {
+        *d = (sys_dir){};
+        return false;
+    }
+    *d = (sys_dir){.handle = dir, .want_type = want_type};
+    return true;
+}
+
+/**
+ * @brief Read the next directory entry and report its type from `d_type`
+ *        when available.
+ */
+UNITY_STATIC const char *sys_dir_next(sys_dir *d, sys_dir_type *type_out) {
+    const struct dirent *de = readdir(d->handle);
+    if (!de)
+        return nullptr;
+    if (type_out) {
+#ifdef DT_DIR
+        if (!d->want_type) {
+            *type_out = SYS_DT_UNKNOWN;
+        } else {
+            switch (de->d_type) {
+            case DT_DIR:
+                *type_out = SYS_DT_DIR;
+                break;
+            case DT_REG:
+                *type_out = SYS_DT_REG;
+                break;
+            case DT_LNK:
+                *type_out = SYS_DT_LNK;
+                break;
+            case DT_UNKNOWN:
+                *type_out = SYS_DT_UNKNOWN;
+                break;
+            default:
+                *type_out = SYS_DT_OTHER;
+                break;
+            }
+        }
+#else
+        *type_out = SYS_DT_UNKNOWN;
+#endif
+    }
+    return de->d_name;
+}
+
+/**
+ * @brief Close a directory stream opened by sys_dir_open().
+ */
+UNITY_STATIC void sys_dir_close(sys_dir *d) {
+    if (d->handle) {
+        closedir(d->handle);
+        d->handle = nullptr;
+    }
 }

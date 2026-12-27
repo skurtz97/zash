@@ -231,7 +231,7 @@ omitted from this roadmap and left to IBM ZOAU (`mvscmd`).
 | Priority | Opportunity | Interface | Effort | Expected Benefit |
 | --- | --- | --- | --- | --- |
 | 1 | **Done:** Switch `sys_spawn()` from `spawn()` to `__spawn2()` (`SPAWN_SETCWD`, `SPAWN_SETUMASK`, `SPAWN_SETJOBNAME`) | LE C (`<spawn.h>`) | Low | Implemented: forkless `(cd ... && cmd)` / `(umask ... && cmd)` (1.61 ms -> 0.41 ms with `_BPX_SHAREAS=YES` on z/OS 3.1, verified as unprivileged UID 435 `ZASHTST`) and clean `SPAWN_SETJOBNAME` without `envp` mutation (`SPAWN_MUSTBELOCAL` intentionally not forced on `set -o shareas`) |
-| 2 | Use `__readdir2_64()` (`BPX4RD2`) in globbing and tab completion | LE C (`<dirent.h>`) | Medium | Eliminates 1 `lstat()` syscall per directory entry during glob/completion |
+| 2 | **Done:** Use `__opendir2(32K)` + `__readdir2()` (`BPX4RD2`) in globbing and tab completion | LE C (`<dirent.h>`) | Medium | Implemented via `sys_dir_open()`/`sys_dir_next()` (13.1x faster on `/bin` on z/OS 3.1: 2.22 ms -> 0.17 ms; name-only globs keep `opendir()`/`readdir()` at 0.05 ms) |
 | 3 | Atomic `dup2` + `FD_CLOEXEC` via `BPX4FCT` `F_DUPFD3` (`17`) + bulk close via `F_CLOSFD` | Direct `BPX4FCT` / `fcntl()` | Low | Cuts extra `fcntl(F_SETFD)` in `sys_dup_cloexec()` (`src/sys_zos.c:1909`) and speeds up FD cleanup |
 | 4 | Batch signal setup/reset via `__sigactionset()` (`BPX4SA2`) | LE C (`<signal.h>`) | Low | Collapses ~30 `sigaction()` syscalls at startup/subshell reset into 1 syscall |
 | 5 | Use `getrandom()` (`BPX4GRD`) for `$RANDOM` seeding and `wait4()` (`BPX4WTE`) for `time` | LE C (`_XPLATFORM_SOURCE`) | Low | Zero-FD entropy seeding; race-free per-child `rusage` in `time` |

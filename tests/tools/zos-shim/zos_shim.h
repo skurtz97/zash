@@ -14,6 +14,7 @@
 /* Tell the sources they are being checked, not built: this is 64-bit
  * Linux, and sys_zos.c asserts the real build is 31-bit. */
 #define ZASH_ZOS_SHIM 1
+#include <dirent.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
@@ -80,6 +81,10 @@ int zos_lstat(const char *, struct zos_stat *);
 #define stat zos_stat
 #define fstat zos_fstat
 #define lstat zos_lstat
+
+/* <dirent.h> (__OE_4): __opendir2() and __readdir2() */
+DIR *__opendir2(const char *, size_t);
+struct dirent *__readdir2(DIR *, struct stat *);
 
 /* __chattr() and attrib_t (<sys/stat.h>, _OPEN_SYS_FILE_EXT) */
 typedef struct {

@@ -62,6 +62,34 @@ UNITY_STATIC bool sys_spawn_has_umask(void);
 [[nodiscard]] UNITY_STATIC int sys_open(const char *path, int flags,
                                         mode_t mode);
 
+/**
+ * @brief File type of a directory entry returned by sys_dir_next().
+ *
+ * Matches lstat() semantics: a symbolic link is always SYS_DT_LNK, so
+ * callers that follow symlinks (e.g. directory trailing `/` or exec test)
+ * fall back to stat() only on SYS_DT_LNK and SYS_DT_UNKNOWN.
+ */
+typedef enum sys_dir_type : uint8_t {
+    SYS_DT_UNKNOWN, /**< type not provided; caller must stat()/lstat() */
+    SYS_DT_REG,     /**< regular file */
+    SYS_DT_DIR,     /**< directory */
+    SYS_DT_LNK,     /**< symbolic link (target type unknown) */
+    SYS_DT_OTHER,   /**< FIFO, socket, device, etc. */
+} sys_dir_type;
+
+/**
+ * @brief Directory stream handle for sys_dir_open()/sys_dir_next().
+ */
+typedef struct sys_dir {
+    void *handle;   /**< underlying DIR * */
+    bool want_type; /**< true to retrieve entry types (__readdir2 on z/OS) */
+} sys_dir;
+
+[[nodiscard]] UNITY_STATIC bool sys_dir_open(sys_dir *d, const char *path,
+                                             bool want_type);
+UNITY_STATIC const char *sys_dir_next(sys_dir *d, sys_dir_type *type_out);
+UNITY_STATIC void sys_dir_close(sys_dir *d);
+
 /* Returns the mask of descriptors 0..SYS_NFD-1 open at startup. */
 unsigned sys_init(void);
 /**

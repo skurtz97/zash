@@ -25,7 +25,6 @@
  * the editor adds backslashes when it inserts one.
  */
 #include <ctype.h>
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -80,32 +79,49 @@ static bool has_prefix(const char *s, const char *prefix, size_t n) {
  */
 static void add_files(candidates *c, const char *dir, const char *shown,
                       const char *prefix, bool execs) {
-    DIR *d = opendir(*dir ? dir : ".");
-    if (!d)
+    sys_dir d;
+    if (!sys_dir_open(&d, *dir ? dir : ".", true))
         return;
     size_t plen = strlen(prefix);
-    const struct dirent *e;
-    while ((e = readdir(d)) != nullptr) {
-        const char *name = e->d_name;
+    const char *name;
+    sys_dir_type dtype;
+    while ((name = sys_dir_next(&d, &dtype)) != nullptr) {
         if (!has_prefix(name, prefix, plen))
             continue;
         if (name[0] == '.' &&
             (plen == 0 || streq(name, ".") || streq(name, "..")))
             continue;
-        strbuf path;
-        arena_marker mark = arena_mark(&scratch);
-        sb_init(&path, &scratch);
-        sb_puts(&path, dir);
-        if (path.len && path.s[path.len - 1] != '/')
-            sb_putc(&path, '/');
-        sb_puts(&path, name);
         if (execs) {
-            if (is_exec_file(sb_cstr(&path)))
+            if (dtype == SYS_DT_DIR || dtype == SYS_DT_OTHER)
+                continue;
+            strbuf path;
+            arena_marker mark = arena_mark(&scratch);
+            sb_init(&path, &scratch);
+            sb_puts(&path, dir);
+            if (path.len && path.s[path.len - 1] != '/')
+                sb_putc(&path, '/');
+            sb_puts(&path, name);
+            bool ok = dtype == SYS_DT_REG ? access(sb_cstr(&path), X_OK) == 0
+                                          : is_exec_file(sb_cstr(&path));
+            if (ok)
                 add(c, "", name);
+            arena_release(&scratch, mark);
         } else {
-            struct stat st;
             add(c, shown, name);
-            if (stat(sb_cstr(&path), &st) == 0 && S_ISDIR(st.st_mode)) {
+            bool is_dir = dtype == SYS_DT_DIR;
+            if (dtype == SYS_DT_LNK || dtype == SYS_DT_UNKNOWN) {
+                strbuf path;
+                arena_marker mark = arena_mark(&scratch);
+                sb_init(&path, &scratch);
+                sb_puts(&path, dir);
+                if (path.len && path.s[path.len - 1] != '/')
+                    sb_putc(&path, '/');
+                sb_puts(&path, name);
+                struct stat st;
+                is_dir = stat(sb_cstr(&path), &st) == 0 && S_ISDIR(st.st_mode);
+                arena_release(&scratch, mark);
+            }
+            if (is_dir) {
                 /* mark a directory with a trailing slash */
                 char *s = c->list[c->count - 1];
                 size_t n = strlen(s);
@@ -113,9 +129,8 @@ static void add_files(candidates *c, const char *dir, const char *shown,
                 s[n + 1] = '\0';
             }
         }
-        arena_release(&scratch, mark);
     }
-    closedir(d);
+    sys_dir_close(&d);
 }
 
 /** @brief Context for the name-collecting callbacks below. */

@@ -8,13 +8,13 @@
  * contiguous, `[a-z]` matches more than the 26 lower-case ones.
  */
 #include <ctype.h>
-#include <dirent.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
 #include "expand.h"
+#include "sys.h"
 #include "vector.h"
 
 /** @brief Is `c` within the range `lo`-`hi` of a bracket expression? */
@@ -619,12 +619,20 @@ static void glob_from(globber *g, const char *pat) {
     }
 
     size_t dirlen = g->path.len;
-    DIR *dir = opendir(dirlen ? sb_cstr(&g->path) : ".");
-    if (dir) {
+    bool need_type = *rest != '\0' || opt.markdirs;
+    bool slash_only = *rest != '\0';
+    for (const char *s = rest; *s; s++) {
+        if (*s != '/') {
+            slash_only = false;
+            break;
+        }
+    }
+    sys_dir dir;
+    if (sys_dir_open(&dir, dirlen ? sb_cstr(&g->path) : ".", need_type)) {
         char *comp = arena_strndup(&scratch, pat, clen);
-        const struct dirent *de;
-        while ((de = readdir(dir)) != nullptr) {
-            const char *name = de->d_name;
+        const char *name;
+        sys_dir_type dtype;
+        while ((name = sys_dir_next(&dir, &dtype)) != nullptr) {
             if (name[0] == '.' && comp[0] != '.' &&
                 !(comp[0] == '\\' && comp[1] == '.'))
                 continue;
@@ -632,22 +640,30 @@ static void glob_from(globber *g, const char *pat) {
                 continue;
             g->path.len = dirlen;
             sb_puts(&g->path, name);
-            /* readdir() already named this entry: the last component needs
-             * no lstat(), only a literal tail, a trailing `/` or markdirs does.
-             */
+            /* The last component needs no lstat(); markdirs, trailing `/` and
+             * deeper components use dtype to skip stat()/opendir() on files. */
             if (!*rest) {
                 if (opt.markdirs) {
-                    struct stat st;
-                    if (stat(sb_cstr(&g->path), &st) == 0 &&
-                        S_ISDIR(st.st_mode))
+                    if (dtype == SYS_DT_DIR) {
                         sb_putc(&g->path, '/');
+                    } else if (dtype == SYS_DT_LNK || dtype == SYS_DT_UNKNOWN) {
+                        struct stat st;
+                        if (stat(sb_cstr(&g->path), &st) == 0 &&
+                            S_ISDIR(st.st_mode))
+                            sb_putc(&g->path, '/');
+                    }
                 }
+                g->add(g->ctx, sb_cstr(&g->path));
+            } else if (dtype == SYS_DT_REG || dtype == SYS_DT_OTHER) {
+                continue;
+            } else if (slash_only && dtype == SYS_DT_DIR) {
+                sb_puts(&g->path, rest);
                 g->add(g->ctx, sb_cstr(&g->path));
             } else {
                 glob_from(g, rest);
             }
         }
-        closedir(dir);
+        sys_dir_close(&dir);
     }
     g->path.len = saved;
 }
