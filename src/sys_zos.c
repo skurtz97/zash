@@ -2075,6 +2075,38 @@ UNITY_STATIC void sys_close_range(int lo, int hi) {
     (void)fcntl(lo, F_CLOSFD, hi);
 }
 
+/**
+ * @brief Install signal actions for one or more sets of signals via
+ *        `__sigactionset()` (`BPX4SA2`).
+ *
+ * Uses `__SSET_IGINVALID` so uncatchable signals (e.g. `SIGKILL`/`SIGSTOP`)
+ * in a batch are ignored without aborting the remaining signals.
+ */
+UNITY_STATIC void sys_sigaction_set(const sys_sigact *acts, size_t n) {
+    if (n == 0)
+        return;
+    __sigactionset_t sa[4];
+    size_t count = 0;
+    for (size_t i = 0; i < n; i++) {
+        sa[count] = (__sigactionset_t){
+            .__sa_signals = acts[i].signals,
+            .__sa_handler = acts[i].handler,
+        };
+        sigemptyset(&sa[count].__sa_mask);
+        count++;
+        if (count == ARRAY_LEN(sa)) {
+            size_t zero = 0;
+            (void)__sigactionset(count, sa, &zero, nullptr,
+                                 (int)__SSET_IGINVALID);
+            count = 0;
+        }
+    }
+    if (count) {
+        size_t zero = 0;
+        (void)__sigactionset(count, sa, &zero, nullptr, (int)__SSET_IGINVALID);
+    }
+}
+
 /* ---- privileges ------------------------------------------------------- */
 
 UNITY_STATIC bool sys_setid(void) {
