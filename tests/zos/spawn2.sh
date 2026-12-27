@@ -10,7 +10,8 @@ out=$(ZASH_PROCSTAT=1 "$TSH" -c '
     y=$(umask 027 && /bin/sh -c "umask")
     echo "cmdsub_umask=$y"
     (cd sub && umask 077 && /bin/sh -c "umask")
-    printf "parent_umask=%s\n" "$(umask)"
+    printf "parent_umask="
+    umask
 ' 2>&1)
 printf '%s\n' "$out" | grep -v '^parent_umask='
 # Verify parent umask was not changed to 0077.
