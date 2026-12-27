@@ -1,0 +1,11 @@
+caught:1
+caught:2
+after_catch:2
+after_ignore:ok
+after_kill_batch:ok
+reset_killed:yes
+2
+subshell_quit_ignored:ok
+subshell_usr2_dfl:yes
+bg_ok
+[status 0]

@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "exec.h"
+#include "sys.h"
 
 /**
  * @brief Highest signal number the shell handles.
@@ -149,12 +150,17 @@ UNITY_STATIC void trap_init(void) {
     sigemptyset(&shell_ignored);
     if (!opt.interactive)
         return;
-    set_handler(SIGINT, on_signal);
-    set_handler(SIGQUIT, SIG_IGN);
-    set_handler(SIGTERM, SIG_IGN);
     sigaddset(&shell_ignored, SIGQUIT);
     sigaddset(&shell_ignored, SIGTERM);
     have_shell_ignored = true;
+
+    sys_sigact acts[2] = {};
+    sigemptyset(&acts[0].signals);
+    sigaddset(&acts[0].signals, SIGINT);
+    acts[0].handler = on_signal;
+    acts[1].signals = shell_ignored;
+    acts[1].handler = SIG_IGN;
+    sys_sigaction_set(acts, 2);
 }
 
 /**
@@ -169,15 +175,21 @@ UNITY_STATIC void trap_init(void) {
 UNITY_STATIC void trap_jobctl(bool on) {
     static const int sigs[] = {SIGTSTP, SIGTTIN, SIGTTOU};
     jobctl = on;
+    sys_sigact act = {.handler = on ? SIG_IGN : SIG_DFL};
+    sigemptyset(&act.signals);
+    bool any = false;
     for (size_t i = 0; i < ARRAY_LEN(sigs); i++) {
         if (trap_action[sigs[i]])
             continue; /* the user's trap stays in charge */
-        set_handler(sigs[i], on ? SIG_IGN : SIG_DFL);
+        sigaddset(&act.signals, sigs[i]);
+        any = true;
         if (on)
             sigaddset(&shell_ignored, sigs[i]);
         else
             sigdelset(&shell_ignored, sigs[i]);
     }
+    if (any)
+        sys_sigaction_set(&act, 1);
     if (on)
         have_shell_ignored = true;
 }
@@ -232,20 +244,26 @@ static bool ignored_on_entry(int sig) {
  */
 UNITY_STATIC void trap_async_ignore(void) {
     static const int sigs[] = {SIGINT, SIGQUIT};
+    sys_sigact act = {.handler = SIG_IGN};
+    sigemptyset(&act.signals);
     for (size_t i = 0; i < ARRAY_LEN(sigs); i++) {
         (void)ignored_on_entry(sigs[i]);
-        set_handler(sigs[i], SIG_IGN);
+        sigaddset(&act.signals, sigs[i]);
     }
+    sys_sigaction_set(&act, 1);
 }
 
 /**
- * @brief Set, clear or ignore the trap for a signal (or EXIT, or ERR).
- * @param sig    Signal number, 0 for EXIT, TRAP_ERR for ERR.
- * @param action Command text. "" to ignore. nullptr for the default.
+ * @brief Record a trap action and report what handler to install, if any.
+ * @param sig         Signal number, 0 for EXIT, TRAP_ERR for ERR.
+ * @param action      Command text. "" to ignore. nullptr for the default.
+ * @param handler_out Receives the signal handler to install when true.
+ * @return true if a real signal's disposition needs updating.
  */
-static void set_trap(int sig, const char *action) {
+static bool record_trap(int sig, const char *action,
+                        void (**handler_out)(int)) {
     if (sig && sig <= MAXSIG && ignored_on_entry(sig))
-        return;
+        return false;
     free(trap_action[sig]);
     trap_action[sig] = action ? xstrdup(action) : nullptr;
     show_parent = false;
@@ -254,13 +272,25 @@ static void set_trap(int sig, const char *action) {
     if (sig == TRAP_DEBUG)
         trap_debug_set = action && *action;
     if (!sig || sig > MAXSIG)
-        return;
+        return false;
     if (!action)
-        set_handler(sig, default_handler(sig));
+        *handler_out = default_handler(sig);
     else if (!*action)
-        set_handler(sig, SIG_IGN);
+        *handler_out = SIG_IGN;
     else
-        set_handler(sig, on_signal);
+        *handler_out = on_signal;
+    return true;
+}
+
+/**
+ * @brief Set, clear or ignore the trap for a signal (or EXIT, or ERR).
+ * @param sig    Signal number, 0 for EXIT, TRAP_ERR for ERR.
+ * @param action Command text. "" to ignore. nullptr for the default.
+ */
+static void set_trap(int sig, const char *action) {
+    void (*handler)(int) = nullptr;
+    if (record_trap(sig, action, &handler))
+        set_handler(sig, handler);
 }
 
 /**
@@ -383,6 +413,9 @@ void trap_poll(void) {
  * default.
  */
 UNITY_STATIC void trap_reset_child(void) {
+    sys_sigact dfl = {.handler = SIG_DFL};
+    sigemptyset(&dfl.signals);
+    bool any = false;
     for (int sig = 0; sig <= TRAP_MAX; sig++) {
         if (!show_parent) {
             free(parent_action[sig]);
@@ -395,23 +428,31 @@ UNITY_STATIC void trap_reset_child(void) {
         else
             free(trap_action[sig]);
         trap_action[sig] = nullptr;
-        if (sig && sig <= MAXSIG)
-            set_handler(sig, SIG_DFL);
+        if (sig && sig <= MAXSIG) {
+            sigaddset(&dfl.signals, sig);
+            any = true;
+        }
     }
     show_parent = true;
     trap_err_set = false;
     trap_debug_set = false;
     if (have_shell_ignored) {
-        if (!trap_action[SIGINT])
-            set_handler(SIGINT, SIG_DFL);
+        if (!trap_action[SIGINT]) {
+            sigaddset(&dfl.signals, SIGINT);
+            any = true;
+        }
         for (int sig = 1; sig <= MAXSIG; sig++) {
-            if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig])
-                set_handler(sig, SIG_DFL);
+            if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig]) {
+                sigaddset(&dfl.signals, sig);
+                any = true;
+            }
         }
         sigemptyset(&shell_ignored);
         have_shell_ignored = false;
         jobctl = false;
     }
+    if (any)
+        sys_sigaction_set(&dfl, 1);
 }
 
 /**
@@ -426,12 +467,21 @@ UNITY_STATIC void trap_reset_child(void) {
 UNITY_STATIC void trap_reset_exec(void) {
     if (!have_shell_ignored)
         return;
-    if (!trap_action[SIGINT])
-        set_handler(SIGINT, SIG_DFL);
-    for (int sig = 1; sig <= MAXSIG; sig++) {
-        if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig])
-            set_handler(sig, SIG_DFL);
+    sys_sigact dfl = {.handler = SIG_DFL};
+    sigemptyset(&dfl.signals);
+    bool any = false;
+    if (!trap_action[SIGINT]) {
+        sigaddset(&dfl.signals, SIGINT);
+        any = true;
     }
+    for (int sig = 1; sig <= MAXSIG; sig++) {
+        if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig]) {
+            sigaddset(&dfl.signals, sig);
+            any = true;
+        }
+    }
+    if (any)
+        sys_sigaction_set(&dfl, 1);
     sigemptyset(&shell_ignored);
     have_shell_ignored = false;
 }
@@ -682,6 +732,26 @@ UNITY_STATIC int builtin_trap(int argc, char **argv) {
         action = argv[i++];
 
     int status = 0;
+    if (argc - i <= 1) {
+        for (; i < argc; i++) {
+            int sig = signal_number(argv[i]);
+            if (sig < 0) {
+                sh_warn("trap: %s: bad signal", argv[i]);
+                status = 1;
+                continue;
+            }
+            set_trap(sig, action);
+        }
+        return status;
+    }
+    sys_sigact buckets[3] = {
+        {.handler = SIG_DFL},
+        {.handler = SIG_IGN},
+        {.handler = on_signal},
+    };
+    bool used[3] = {};
+    for (int k = 0; k < 3; k++)
+        sigemptyset(&buckets[k].signals);
     for (; i < argc; i++) {
         int sig = signal_number(argv[i]);
         if (sig < 0) {
@@ -689,8 +759,21 @@ UNITY_STATIC int builtin_trap(int argc, char **argv) {
             status = 1;
             continue;
         }
-        set_trap(sig, action);
+        void (*handler)(int) = nullptr;
+        if (!record_trap(sig, action, &handler))
+            continue;
+        int b = handler == SIG_DFL ? 0 : handler == SIG_IGN ? 1 : 2;
+        sigaddset(&buckets[b].signals, sig);
+        used[b] = true;
     }
+    sys_sigact acts[3];
+    size_t nacts = 0;
+    for (int k = 0; k < 3; k++) {
+        if (used[k])
+            acts[nacts++] = buckets[k];
+    }
+    if (nacts)
+        sys_sigaction_set(acts, nacts);
     return status;
 }
 
