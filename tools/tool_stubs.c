@@ -62,10 +62,17 @@ char *path_search(const char *name, const char *path, bool executable) {
 }
 
 #ifndef __MVS__
-/* z/OS links sys_zos.c (for sys_input_cvt()); elsewhere the stack budget falls
- * back to util.c's default. */
+/* z/OS links sys_zos.c (for sys_input_cvt()); elsewhere the stack budget and
+ * entropy helper fall back to util.c's defaults. */
 size_t sys_stack_size(void);
 size_t sys_stack_size(void) {
     return 0;
+}
+
+bool sys_random_bytes(void *buf, size_t len);
+bool sys_random_bytes(void *buf, size_t len) {
+    (void)buf;
+    (void)len;
+    return false;
 }
 #endif

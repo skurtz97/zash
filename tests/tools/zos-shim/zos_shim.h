@@ -20,10 +20,12 @@
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
+#include <sys/random.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define __MVS__ 1
