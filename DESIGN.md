@@ -681,6 +681,15 @@ each case above and compares it with what zash did before.
   target descriptor (`dup2` + `O_CLOEXEC`, clobbering `newfd`), not lowest-free
   `>= min`, and z/OS 3.1 still lacks `F_DUPFD_CLOEXEC` (actions 14..16 and
   18..22 return `EINVAL`), so `sys_dupfd()` keeps `F_DUPFD` + `F_SETFD`.
+- `sys_sigaction_set()`: batched signal disposition updates via
+  `__sigactionset()` (`BPX4SA2`) with `__SSET_IGINVALID` on z/OS (looping over
+  `sigaction()` on POSIX), used by `trap_init()`, `trap_jobctl()`,
+  `trap_async_ignore()`, `trap_reset_child()`, `trap_reset_exec()`, and
+  multi-signal `builtin_trap()`. Benchmarked on z/OS 3.1 (`cbt`, 1000
+  iterations of a 6-signal reset): `1x __sigactionset()` took `1.06 us/iter`
+  against `1.80 us/iter` for `6x sigaction()` (1.70x faster). `os31_call_guarded()`
+  stays on `sigaction()` because requesting `oldct = 64` across all 64 signals
+  measured `3.06 us/iter` vs `3.02 us/iter` for `10x sigaction()` (0.99x).
 - `sys_dir_open()`, `sys_dir_next()`, `sys_dir_close()`: batched directory
   reading with entry types (`__opendir2(path, 32768)` + `__readdir2()` /
   `BPX4RD2` on z/OS; `d_type` on Linux) for globbing (`pattern.c`) and tab
@@ -1431,8 +1440,11 @@ what was turned down is under
      on z/OS 3.1 that `F_DUPFD3` (`17`, `dup3()`) is exact-target `dup2` +
      `O_CLOEXEC` (not `F_DUPFD_CLOEXEC`), so `sys_dupfd()` keeps `F_DUPFD` +
      `F_SETFD`.
-   - `BPX4SA2` (`__sigactionset`) for single-syscall signal batching,
-     `BPX4WTE` (`wait4`/`waitid`) for per-child `rusage`, `BPX4GRD`
+   - ~~`BPX4SA2` (`__sigactionset`)~~ (**done**): `sys_sigaction_set()`
+     batches startup, job-control, async-ignore, subshell/exec reset, and
+     multi-signal `trap` updates into one syscall on z/OS (`1.06 us` vs
+     `1.80 us` for 6 signals on `cbt`, 1.70x faster).
+   - `BPX4WTE` (`wait4`/`waitid`) for per-child `rusage`, `BPX4GRD`
      (`getrandom`) for zero-FD `$RANDOM`/tempfile entropy, and `BPX4OAT`
      (`openat2` `RESOLVE_*`) / `BPX4CRA` (`chattrat`) for race-free
      directory-relative opens and tag updates.
