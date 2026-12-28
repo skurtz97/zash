@@ -23,6 +23,17 @@ On Linux:
 sh ci/check-attributes.sh   # z/OS can check out every file
 ```
 
+Let Git run the quick ones for you, once for each clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+Before a commit it checks the encoding of the staged files and, if C files
+are staged, the formatting. Before a push it builds, runs `zos-lint` and the
+test suite, and for a `v*` tag checks that the version numbers agree
+(`ci/check-release.sh`). `--no-verify` skips a hook.
+
 Write text files in ASCII (`--` for a dash). Git on z/OS converts each one
 to the encoding `.gitattributes` gives it, ISO8859-1 unless the file is
 listed there, and one character that encoding lacks stops the checkout.

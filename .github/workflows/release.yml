@@ -21,6 +21,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    name: Version numbers agree
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh ci/check-release.sh HEAD ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
   proofs:
     name: ESBMC proofs
     if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') || github.workflow == 'Nightly'
