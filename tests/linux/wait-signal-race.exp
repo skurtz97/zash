@@ -1,0 +1,8 @@
+trap
+wait pid: interrupted by USR1
+wait again: 4
+trap
+wait: interrupted by USR1
+trap
+time wait: interrupted by USR1
+[status 0]

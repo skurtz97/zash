@@ -23,6 +23,7 @@
  */
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
@@ -901,35 +902,41 @@ UNITY_STATIC int job_signal(const char *spec, int sig) {
  *         trapped signal interrupted the wait.
  */
 static int job_wait(job *j) {
-    for (int i = 0; i < j->nprocs; i++) {
+    trap_wait guard;
+    bool guarded = trap_wait_begin(&guard);
+    int flags = (jc_on ? WUNTRACED : 0) | (guarded ? WNOHANG : 0);
+    int interrupted = 0;
+    for (int i = 0; i < j->nprocs && !interrupted; i++) {
         proc *p = &j->procs[i];
-        int wstatus;
-        while (!p->done && !p->stopped) {
-            /* A trapped signal that came just before the wait (while its
-             * redirection opened a FIFO, say) interrupts it as well, but
-             * only one whose trap can run now: inside a trap action the
-             * signal waits, and so does the wait. */
-            bool interrupt = trap_pending && trap_can_run();
-            if (interrupt)
-                return 128 + (int)trap_pending;
+        /* A trapped signal that came just before the wait (while its
+         * redirection opened a FIFO, say) interrupts it as well, but
+         * only one whose trap can run now: inside a trap action the
+         * signal waits, and so does the wait. */
+        if (!p->done && !p->stopped && trap_pending && trap_can_run())
+            interrupted = 128 + (int)trap_pending;
+        while (!p->done && !p->stopped && !interrupted) {
+            int wstatus;
             struct rusage ru = {};
             bool want_ru = time_top && sys_wait_rusage_exact();
-            if (sys_wait(p->pid, &wstatus, jc_on ? WUNTRACED : 0,
-                         want_ru ? &ru : nullptr) < 0) {
-                if (errno != EINTR) {
-                    p->done = true;
-                    p->status = 127;
-                } else if (trap_pending && trap_can_run()) {
-                    return 128 + (int)trap_pending;
-                }
-                continue;
+            pid_t pid =
+                sys_wait(p->pid, &wstatus, flags, want_ru ? &ru : nullptr);
+            if (pid > 0) {
+                proc_update(p, wstatus);
+                if (want_ru && p->done)
+                    time_add_ru(time_top, &ru);
+            } else if (pid < 0 && errno != EINTR) {
+                p->done = true;
+                p->status = 127;
+            } else if (trap_pending && trap_can_run()) {
+                interrupted = 128 + (int)trap_pending;
+            } else if (guarded) {
+                sigsuspend(&guard.asleep);
             }
-            proc_update(p, wstatus);
-            if (want_ru && p->done)
-                time_add_ru(time_top, &ru);
         }
     }
-    return j->procs[j->nprocs - 1].status;
+    if (guarded)
+        trap_wait_end(&guard);
+    return interrupted ? interrupted : j->procs[j->nprocs - 1].status;
 }
 
 /* ---- builtins -------------------------------------------------------- */

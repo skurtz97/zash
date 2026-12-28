@@ -370,6 +370,7 @@ variant_flags() {
     fuzztool) printf '%s' "$fuzzer" ;;
     fuzztool-check) printf '%s' "$fuzzer -DZASH_CHECK" ;;
     tool) printf '%s' "$strict -O3" ;;
+    preload) printf '%s' "$strict -O3 -fPIC" ;;
     *) die "unknown variant $1" ;;
     esac
 }
@@ -377,6 +378,7 @@ variant_flags() {
 variant_ldflags() {
     case $1 in
     release | release-check | canary) printf '%s' "$OPT_LDFLAGS" ;;
+    preload) printf '%s' '-shared' ;;
     *) ;;
     esac
 }
@@ -600,6 +602,10 @@ if [ "$zos" = 1 ]; then
     emit_prog build/helpers/csi-ascii tool 'tests/tools/csi.c src/mvsfmt.c'
     emit_prog build/helpers/sleep tool tests/tools/sleep.c
     suite_tools="$suite_tools build/helpers/sleep build/helpers/csi-ascii"
+fi
+if [ "$system" = 'Linux' ]; then
+    emit_prog build/helpers/waitrace.so preload tests/tools/waitrace.c
+    suite_tools="$suite_tools build/helpers/waitrace.so"
 fi
 
 # zos-lint edges.

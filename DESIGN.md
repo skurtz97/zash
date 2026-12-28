@@ -593,6 +593,12 @@ default dispositions for anything the shell catches (automatic on exec)
 and for anything the shell ignores for its own purposes (passed to
 `spawn()` explicitly).
 
+A trapped signal interrupts `wait`, however late it comes. With a trap
+set, `wait` blocks the trapped signals, polls the child and the flag, and
+sleeps in `sigsuspend()`, which unblocks them and sleeps in one step. A
+plain `waitpid()` misses a signal that arrives after the flag is tested
+and before the call blocks; it is still used when no trap is set.
+
 On z/OS the shell sets `_EDC_SIG_DFLT=1` in its own environment at
 start-up (unless the user set it). Language Environment otherwise prints
 `CEE5208S The signal SIGxxx was received.` on stderr whenever a process
