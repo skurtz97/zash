@@ -544,6 +544,7 @@ static int bind_keys(const char *s, size_t len, char *out, size_t *outlen) {
     return 0;
 }
 
+/** @brief Parse and apply one `bind` specification (`'keys'=action`). */
 UNITY_STATIC int edit_bind(const char *spec) {
     const char *eq = strchr(spec, '=');
     if (eq == nullptr) {
@@ -584,6 +585,7 @@ UNITY_STATIC int edit_bind(const char *spec) {
     return 0;
 }
 
+/** @brief Print all bindable line-editor action names (`bind -l`). */
 UNITY_STATIC void edit_bind_list(void) {
     for (size_t i = 0; i < ARRAY_LEN(bind_actions); i++)
         out_printf(&out1, "%s\n", bind_actions[i].name);
@@ -752,6 +754,7 @@ typedef struct comp_pager {
 
 static comp_pager pager;
 
+/** @brief Dismiss and free the active completion pager state. */
 static void pager_clear(void) {
     if (!pager.active)
         return;

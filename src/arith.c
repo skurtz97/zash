@@ -730,11 +730,13 @@ static void c_emit_name(acomp *c, aop op, const char *name, size_t nlen,
     }
 }
 
+/** @brief Skip whitespace in the arithmetic expression compiler. */
 static void c_space(acomp *c) {
     while (*c->p == ' ' || *c->p == '\t' || *c->p == '\n')
         c->p++;
 }
 
+/** @brief Consume `ch` after optional whitespace, returning true if matched. */
 static bool c_eat(acomp *c, char ch) {
     c_space(c);
     if (*c->p != ch)

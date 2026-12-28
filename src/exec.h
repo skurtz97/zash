@@ -71,7 +71,7 @@ UNITY_STATIC int eval_string_caught(const char *s, int *caught);
 bool fuzz_step_limit(void);
 #endif
 UNITY_STATIC int run_input(unsigned flags);
-UNITY_STATIC char *cmdsub_run(node *n, size_t *len);
+[[nodiscard]] UNITY_STATIC char *cmdsub_run(node *n, size_t *len);
 UNITY_STATIC void exec_init(void);
 [[noreturn]] UNITY_STATIC void shell_exec(char **argv, char **envp);
 [[nodiscard]] UNITY_STATIC int shell_exec_try(char **argv, char **envp);
@@ -187,7 +187,8 @@ UNITY_STATIC int func_print(const char *name, bool names_only);
 UNITY_STATIC void hash_clear(void);
 UNITY_STATIC void hash_print(void);
 UNITY_STATIC bool is_exec_file(const char *path);
-char *path_search(const char *name, const char *path, bool executable);
+[[nodiscard]] char *path_search(const char *name, const char *path,
+                                bool executable);
 
 /* ---- redirection (redir.c) ------------------------------------------- */
 
@@ -288,7 +289,7 @@ UNITY_STATIC bool jc_active(void);
 UNITY_STATIC void jc_sync(void);
 UNITY_STATIC void jc_exit(void);
 UNITY_STATIC int job_tty(void);
-UNITY_STATIC job *job_begin(const node *n, bool fg);
+[[nodiscard]] UNITY_STATIC job *job_begin(const node *n, bool fg);
 UNITY_STATIC pid_t job_launch_pgid(void);
 UNITY_STATIC void job_child_setup(void);
 UNITY_STATIC void job_add_proc(job *j, pid_t pid);

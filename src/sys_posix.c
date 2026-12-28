@@ -378,6 +378,7 @@ static bool caps_held(void) {
 }
 #endif
 
+/** @brief True if the shell started set-ID or with Linux file capabilities. */
 UNITY_STATIC bool sys_setid(void) {
     static int setid = -1;
     if (setid < 0) {
@@ -396,6 +397,8 @@ UNITY_STATIC bool sys_setid(void) {
     return setid == 1;
 }
 
+/** @brief Drop Linux effective/permitted/inheritable capabilities if non-root.
+ */
 UNITY_STATIC bool sys_drop_caps(void) {
 #ifdef __linux__
     if (getuid() == 0)
@@ -523,7 +526,7 @@ UNITY_STATIC void sys_sigaction_set(const sys_sigact *acts, size_t n) {
 /**
  * @brief Fill `buf` with `len` random bytes via `getrandom(2)` when available.
  */
-bool sys_random_bytes(void *buf, size_t len) {
+bool sys_random_bytes([[maybe_unused]] void *buf, [[maybe_unused]] size_t len) {
 #if HAVE_GETRANDOM
     unsigned char *p = buf;
     size_t off = 0;
@@ -540,8 +543,6 @@ bool sys_random_bytes(void *buf, size_t len) {
     }
     return true;
 #else
-    (void)buf;
-    (void)len;
     return false;
 #endif
 }

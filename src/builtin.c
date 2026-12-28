@@ -36,18 +36,14 @@
  * own. That is the shape of `while ... ; do ( : ); done`, the subshell row
  * that cost 4.7 ms a turn on z/OS against ksh88's zero.
  */
-static int b_true(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+static int b_true([[maybe_unused]] int argc, [[maybe_unused]] char **argv) {
     return 0;
 }
 
 /**
  * @brief The `false` builtin.
  */
-static int b_false(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+static int b_false([[maybe_unused]] int argc, [[maybe_unused]] char **argv) {
     return 1;
 }
 
@@ -823,8 +819,7 @@ static bool getopts_setting;
 /**
  * @brief OPTIND hook: an assignment by the script restarts the scan.
  */
-UNITY_STATIC void getopts_reset(const char *value) {
-    (void)value;
+UNITY_STATIC void getopts_reset([[maybe_unused]] const char *value) {
     if (!getopts_setting)
         getopts_off = 0;
 }
@@ -2043,9 +2038,7 @@ static int b_umask(int argc, char **argv) {
 /**
  * @brief The `times` builtin: CPU time used by the shell and by its children.
  */
-static int b_times(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+static int b_times([[maybe_unused]] int argc, [[maybe_unused]] char **argv) {
     struct tms t;
     long hz = sysconf(_SC_CLK_TCK);
     times(&t);

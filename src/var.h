@@ -95,8 +95,8 @@ UNITY_STATIC void var_clear_flags(const char *name, unsigned flags);
 UNITY_STATIC void var_print_all(unsigned flag, const char *prefix);
 UNITY_STATIC void var_each(void (*fn)(const char *name, void *arg), void *arg);
 
-UNITY_STATIC char **var_environ(void);
-UNITY_STATIC char **var_environ_with(char **extra, int nextra);
+[[nodiscard]] UNITY_STATIC char **var_environ(void);
+[[nodiscard]] UNITY_STATIC char **var_environ_with(char **extra, int nextra);
 
 extern varscope *var_scope;
 UNITY_STATIC void scope_push(varscope *s, bool capture, bool is_func);

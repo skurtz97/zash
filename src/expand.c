@@ -113,8 +113,10 @@ typedef struct mvs_glob_ctx {
 
 static constexpr size_t MVS_GLOB_MAX = 256;
 
-static void mvs_glob_cb(const char *name, char type, void *arg) {
-    (void)type;
+/** @brief Catalog callback collecting MVS dataset matches up to MVS_GLOB_MAX.
+ */
+static void mvs_glob_cb(const char *name, [[maybe_unused]] char type,
+                        void *arg) {
     mvs_glob_ctx *c = arg;
     if (c->count >= MVS_GLOB_MAX)
         return;

@@ -77,10 +77,7 @@ enum : unsigned {
                                   mode_t mode, unsigned resolve);
 [[nodiscard]] UNITY_STATIC int sys_open_nofollow(const char *path, int flags,
                                                  mode_t mode);
-/**
- * @brief Close every open descriptor in `[lo..hi]`, or `[lo..OPEN_MAX)` when
- *        `hi < 0`.  Unused descriptors in the range are ignored.
- */
+/* Close every open descriptor in [lo..hi] (or [lo..OPEN_MAX) when hi < 0). */
 UNITY_STATIC void sys_close_range(int lo, int hi);
 
 /**
@@ -147,33 +144,17 @@ typedef struct sys_sigact {
     void (*handler)(int);
 } sys_sigact;
 
-/**
- * @brief Install signal actions for one or more sets of signals.
- *
- * On z/OS uses `__sigactionset()` (`BPX4SA2`) with `__SSET_IGINVALID` in a
- * single syscall; on other POSIX systems loops over `sigaction()`.
- */
+/* Install signal actions for one or more sets of signals (batched on z/OS). */
 UNITY_STATIC void sys_sigaction_set(const sys_sigact *acts, size_t n);
 
-/**
- * @brief Fill `buf` with `len` cryptographically random bytes from the kernel.
- *
- * Uses `getrandom()` (`BPX4GRD` on z/OS, Linux `getrandom(2)`) with zero file
- * descriptors.  Returns false if kernel entropy could not be read.
- */
+/* Fill `buf` with `len` kernel random bytes via getrandom(). */
 [[nodiscard]] bool sys_random_bytes(void *buf, size_t len);
 
-/**
- * @brief Wait for a child process, optionally collecting its resource usage.
- *
- * Uses `wait4()` (`BPX4WTE` on z/OS) when `ru` is non-null, else `waitpid()`.
- */
-UNITY_STATIC pid_t sys_wait(pid_t pid, int *wstatus, int options,
-                            struct rusage *ru);
+/* Wait for a child process, optionally collecting rusage via wait4(). */
+[[nodiscard]] UNITY_STATIC pid_t sys_wait(pid_t pid, int *wstatus, int options,
+                                          struct rusage *ru);
 
-/**
- * @brief Does sys_wait() with `ru` return microsecond-accurate rusage
- *        including waited-for grandchildren?
+/* True if sys_wait() with `ru` gives microsecond accuracy incl. grandchildren.
  */
 UNITY_STATIC bool sys_wait_rusage_exact(void);
 

@@ -691,6 +691,7 @@ static void print_trap(int sig) {
     out_putc(&out1, '\n');
 }
 
+/** @brief The `trap` builtin: `trap [-p] [action] [signal ...]`. */
 UNITY_STATIC int builtin_trap(int argc, char **argv) {
     bool print = false;
     int i = 1;

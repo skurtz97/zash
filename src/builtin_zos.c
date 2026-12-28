@@ -189,8 +189,9 @@ typedef struct dd_probe {
     bool used;
 } dd_probe;
 
-static void dd_probe_cb(const char *name, char type, void *arg) {
-    (void)type;
+/** @brief TIOT callback recording whether `p->want` is already allocated. */
+static void dd_probe_cb(const char *name, [[maybe_unused]] char type,
+                        void *arg) {
     dd_probe *p = arg;
     if (streq(name, p->want))
         p->used = true;

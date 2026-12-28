@@ -163,6 +163,7 @@ static void put_parts_ex(strbuf *sb, const wpart *p, bool raw, char extra) {
     }
 }
 
+/** @brief Format a list of word parts into `sb` at nesting depth 0. */
 static void put_parts(strbuf *sb, const wpart *p, bool raw) {
     put_parts_ex(sb, p, raw, 0);
 }

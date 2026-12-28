@@ -346,6 +346,7 @@ static const unsigned char run_end16[16] = {
     '(',  ')', '\\', '\'', '"', '$', '`', '}',
 };
 
+/** @brief Fast-scan a literal word-body run using SIMD before the char loop. */
 static bool pb_run(pbuild *b, bool quoted, int stop) {
     input_src *in = input;
     const char *s = in->p;

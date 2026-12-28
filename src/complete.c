@@ -210,9 +210,8 @@ UNITY_STATIC void complete_cache_clear(void) {
 }
 
 /** @brief Callback for sys_catalog_list(): append raw names to cat_cache. */
-static void cache_add(const char *name, char type, void *arg) {
+static void cache_add(const char *name, [[maybe_unused]] char type, void *arg) {
     csi_cache *cc = arg;
-    (void)type;
     if (cc->count >= MVS_MAX_CANDIDATES)
         return;
     size_t n = strlen(name);
@@ -315,9 +314,8 @@ static bool hlq_ok(const char *p, size_t len) {
  * time): MVS catalogs are flat B-trees indexed by full data set name, so a
  * single 8 KB CSI search returns up to 162 complete names in one CAS trip.
  */
-static void mvs_add(const char *name, char type, void *arg) {
+static void mvs_add(const char *name, [[maybe_unused]] char type, void *arg) {
     mvs_ctx *x = arg;
-    (void)type;
     if (x->c->count >= MVS_MAX_CANDIDATES)
         return;
     if (!x->wildcard && !has_prefix(name, x->prefix, x->plen))
@@ -517,6 +515,7 @@ static const char *const zoau_default_cmds[] = {
     "dmv",  "drm", "dtail", "dtouch", "dunzip", "dzip",  "jsub",
 };
 
+/** @brief Install or replace a completion specification for `cmd`. */
 static void compspec_set(const char *cmd, comp_action act, const char *words) {
     for (size_t i = 0; i < ncspecs; i++) {
         if (streq(cspecs[i].cmd, cmd)) {
@@ -534,6 +533,8 @@ static void compspec_set(const char *cmd, comp_action act, const char *words) {
     };
 }
 
+/** @brief Populate default completion specs (including ZOAU commands on z/OS).
+ */
 static void compspec_init(void) {
     if (cspecs_inited)
         return;
@@ -551,6 +552,7 @@ static const compspec *compspec_find(const char *cmd) {
     return nullptr;
 }
 
+/** @brief Remove any completion specification registered for `cmd`. */
 static void compspec_remove(const char *cmd) {
     compspec_init();
     for (size_t i = 0; i < ncspecs; i++) {
@@ -591,6 +593,7 @@ static comp_action action_find(const char *name) {
     return CA_NONE;
 }
 
+/** @brief Print a single completion specification in reusable command form. */
 static void compspec_print_one(const compspec *cs) {
     if (cs->action == CA_WORDLIST)
         out_printf(&out1, "complete -W '%s' %s\n", cs->words ? cs->words : "",
