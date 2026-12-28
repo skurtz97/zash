@@ -36,6 +36,10 @@ int sys_open(const char *path, int flags, mode_t mode) {
     return open(path, flags | O_CLOEXEC, mode);
 }
 
+int sys_open_nofollow(const char *path, int flags, mode_t mode) {
+    return open(path, flags | O_CLOEXEC | O_NOFOLLOW, mode);
+}
+
 static char hist_path[] = "/tmp/zash-fuzz-history.XXXXXX";
 static const char *set_histfile;
 static const char *set_histsize;
