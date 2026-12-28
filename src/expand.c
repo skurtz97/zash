@@ -182,7 +182,7 @@ static bool mvs_glob(expansion *x, const char *s, const char *pat) {
             i++;
             continue;
         }
-        if (inner[i] == '(' && (i == 0 || !strchr("?*+@!", inner[i - 1]))) {
+        if (inner[i] == '(' && (i == 0 || !is_extglob_op(inner[i - 1]))) {
             lp = inner + i;
             lp_skip = 1;
             break;
@@ -1268,7 +1268,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
         }
         /* A pattern that starts with an ordinary character can only match
          * where that character is. */
-        bool lead = !strchr("*?[\\@!+", pat[0]);
+        bool lead = pat[0] && !strchr("*?[\\@!+", pat[0]);
         size_t done = 0;
         size_t i = 0;
         while (i < n) {

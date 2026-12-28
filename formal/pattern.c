@@ -57,10 +57,12 @@ void check_match_bracket(void) {
 }
 
 void check_find_extglob_end(void) {
-    char p[7];
-    any_string(p, sizeof p);
+    char p[6];
+    for (size_t i = 0; i < sizeof p; i++)
+        p[i] = nondet_char();
+    size_t len = nondet_size_t();
+    ASSUME(len >= 1 && len <= sizeof p);
     p[0] = '(';
-    size_t len = strlen(p);
     const char *end = find_extglob_end(p, p + len);
     if (end) {
         PROVE(SAME_OBJECT(end, p) && end > p && end < p + len,

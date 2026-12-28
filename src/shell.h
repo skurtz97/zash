@@ -493,6 +493,11 @@ static inline bool short_decimal(const char *s, intmax_t *v) {
 #endif
 }
 
+/** @brief Is `c` a ksh88 extended-glob prefix operator (`?*+@!`)? */
+static inline bool is_extglob_op(char c) {
+    return c == '?' || c == '*' || c == '+' || c == '@' || c == '!';
+}
+
 bool is_name(const char *s);
 size_t name_len(const char *s);
 [[nodiscard]] bool parse_long(const char *s, long *out);

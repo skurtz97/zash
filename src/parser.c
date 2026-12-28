@@ -517,7 +517,7 @@ static void parse_braced_param(pbuild *b, bool q, bool dq) {
          * (FreeBSD's expansion/question1.0 checks ${!?}), not an
          * indirect $? or $-. */
         int c2 = pgetc_bnl();
-        if (c2 != '}' && !strchr("?-=+", c2) &&
+        if (c2 > 0 && c2 != '}' && !strchr("?-=+", c2) &&
             (is_name_char(c2) || is_special_param(c2))) {
             indirect = true;
             c = c2;
@@ -1003,7 +1003,7 @@ static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
             } else if (mode == M_WORD &&
                        (depth > 0 ||
                         (!b->litq && b->lit.len > 0 &&
-                         strchr("?*+@!", b->lit.s[b->lit.len - 1])))) {
+                         is_extglob_op(b->lit.s[b->lit.len - 1])))) {
                 depth++;
                 pb_lit(b, c, litq);
                 continue;
