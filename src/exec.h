@@ -330,6 +330,16 @@ UNITY_STATIC void trap_pop_func(char *saved_exit, char *saved_err,
 UNITY_STATIC void trap_init(void);
 void trap_poll(void);
 UNITY_STATIC bool trap_can_run(void);
+
+/** What trap_wait_begin() changed, for trap_wait_end() to put back. */
+typedef struct trap_wait {
+    sigset_t old;    /**< the signal mask from before */
+    sigset_t asleep; /**< the mask to sleep with: SIGCHLD gets through */
+    bool chld;       /**< SIGCHLD was given a handler */
+} trap_wait;
+
+[[nodiscard]] UNITY_STATIC bool trap_wait_begin(trap_wait *w);
+UNITY_STATIC void trap_wait_end(const trap_wait *w);
 UNITY_STATIC void trap_reset_child(void);
 UNITY_STATIC void trap_reset_exec(void);
 UNITY_STATIC void trap_sig_default(int sig);

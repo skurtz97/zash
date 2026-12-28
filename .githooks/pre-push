@@ -1,0 +1,43 @@
+#!/bin/sh
+# Build and test before a push (CONTRIBUTING.md).
+#
+# Git gives one line for each ref: LOCAL-REF LOCAL-SHA REMOTE-REF REMOTE-SHA.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+
+head=$(git rev-parse HEAD)
+test=0
+while read -r _ sha ref old; do
+    case $sha in *[!0]*) ;; *) continue ;; esac # a deletion
+    case $ref in
+    refs/tags/v*)
+        sh ci/check-release.sh "$sha" "${ref#refs/tags/}"
+        continue ;;
+    refs/heads/*) ;;
+    *) continue ;;
+    esac
+    if [ "$sha" != "$head" ]; then
+        echo "pre-push: ${ref#refs/heads/} is not checked out, not tested" >&2
+        continue
+    fi
+    # A branch that is new there is compared with main.
+    case $old in *[!0]*) ;; *) old=$(git merge-base "$sha" origin/main) || old= ;; esac
+    if [ -z "$old" ] || ! git diff --quiet "$old" "$sha" -- . \
+        ':!*.md' ':!docs' ':!man' ':!.github' 2>/dev/null; then
+        test=1
+    fi
+done
+[ "$test" = 1 ] || exit 0
+
+# Git's variables would send the tests' own Git commands to this repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+for t in all zos-lint check; do
+    echo "pre-push: ./build.sh $t" >&2
+    ./build.sh "$t" >"$log" 2>&1 </dev/null || {
+        cat "$log" >&2
+        exit 1
+    }
+done

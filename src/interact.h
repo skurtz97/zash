@@ -36,9 +36,11 @@ UNITY_STATIC int hist_expand(const char *line, size_t len, strbuf *out);
 /*
  * edit_usable() says whether lines can be edited on this terminal;
  * edit_readline() reads one line and returns it without its newline, in
- * storage it owns, or nullptr at end of input.
+ * storage it owns, or nullptr at end of input.  edit_typeahead() says
+ * whether keys meant for the next line were waiting when it returned.
  */
 UNITY_STATIC bool edit_usable(void);
+UNITY_STATIC bool edit_typeahead(void);
 [[nodiscard]] UNITY_STATIC char *edit_readline(const char *prompt, size_t *len);
 
 /*

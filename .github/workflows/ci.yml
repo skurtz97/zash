@@ -1,3 +1,6 @@
+# What every pull request must pass.  The jobs run side by side, so the whole
+# takes as long as the slowest; what is too slow for that is in nightly.yml,
+# and z/OS itself is in zos.yml.
 name: CI
 
 on:
@@ -22,21 +25,58 @@ permissions:
   packages: read
 
 jobs:
-  build-and-test:
-    name: Build, z/OS lint, check
+  static:
+    name: Format and z/OS lint
     runs-on: ubuntu-24.04
-    container:
+    container: &toolchain
       image: ghcr.io/${{ github.repository_owner }}/zash-toolchain:clang21
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # Some tests hang when what they check is broken.
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
       - name: Mark workspace safe for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Check that z/OS can check out every file
+        run: sh ci/check-attributes.sh
+
+      - name: Check C formatting
+        run: ./build.sh format-check
+
+      - name: Lint z/OS code paths
+        run: ./build.sh zos-lint
+
+  tidy:
+    name: clang-tidy (${{ matrix.part }}/2)
+    runs-on: ubuntu-24.04
+    container: *toolchain
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+
+      # The files `./build.sh tidy` checks, dealt out in turn.
+      - name: Run clang-tidy static analysis
+        run: |
+          files=$(ls src/*.c tools/*.c | grep -vxE 'src/(unity|sys_zos)\.c' |
+              awk -v part=${{ matrix.part }} 'NR % 2 == part - 1 {
+                  print "build/obj/tidy/" $0 ".ok" }')
+          ./build.sh $files
+
+  test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    container: *toolchain
+    # Some tests hang when what they check is broken.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
 
       - name: Build (C23, warnings clean)
         run: ./build.sh V=1
@@ -44,22 +84,13 @@ jobs:
       - name: Verify Linux binary holds no z/OS code
         run: sh ci/check-platform.sh ./zash
 
-      - name: Check that z/OS can check out every file
-        run: sh ci/check-attributes.sh
-
-      - name: Lint z/OS code paths
-        run: ./build.sh zos-lint
-
-      - name: Check C formatting
-        run: ./build.sh format-check
-
-      - name: Run clang-tidy static analysis
-        run: ./build.sh tidy
-
       - name: Run functional and interactive test suite
         env:
           ZASH_TEST_SKIP: perf/startup
         run: ./build.sh check
+
+      - name: Run FreeBSD's sh suite
+        run: ./build.sh conform
 
       - name: Verify staged install
         run: |
@@ -67,72 +98,101 @@ jobs:
           "$RUNNER_TEMP/stage/usr/local/bin/zash" -c 'echo "install:$((16#FF))"'
 
   sanitizers:
-    name: ASan, UBSan, and LSan
+    name: Sanitizers (${{ matrix.target }})
     runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/${{ github.repository_owner }}/zash-toolchain:clang21
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-    # Some tests hang when what they check is broken.
+    container: *toolchain
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The second runs the z/OS code paths over a simulated MVS.
+        target: [asan, mvs-paths-linux-asan]
     steps:
       - uses: actions/checkout@v7
 
       - name: Run test suite under ASan + UBSan + LSan
-        run: ./build.sh asan
+        run: ./build.sh ${{ matrix.target }}
 
   fuzz:
     name: libFuzzer smoke run
     runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/${{ github.repository_owner }}/zash-toolchain:clang21
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
+    container: *toolchain
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
       - name: Smoke-fuzz every libFuzzer target (ASan + UBSan + LSan)
         env:
           ASAN_OPTIONS: detect_leaks=1
-        run: ./build.sh fuzz FUZZTIME=1 FUZZJOBS="$(nproc)"
+        run: ./build.sh fuzz FUZZTIME=3 FUZZJOBS="$(nproc)"
 
+  # The packages Copr builds, on the oldest and newest system of each family
+  # and both processors GitHub has.  Building one runs the test suite.
   rpm:
-    name: Linux RPM package
-    runs-on: ubuntu-24.04
+    name: RPM (${{ matrix.system }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     container:
-      image: registry.fedoraproject.org/fedora:latest
+      image: ${{ matrix.image }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {system: Fedora 45, arch: x86_64, image: 'registry.fedoraproject.org/fedora:45'}
+          - {system: Fedora 45, arch: aarch64, image: 'registry.fedoraproject.org/fedora:45'}
+          - {system: Fedora 43, arch: x86_64, image: 'registry.fedoraproject.org/fedora:43'}
+          - {system: EL 10, arch: aarch64, image: 'quay.io/centos/centos:stream10'}
+          - {system: EL 9, arch: x86_64, image: 'quay.io/centos/centos:stream9'}
+          - {system: EL 8, arch: x86_64, image: 'docker.io/library/almalinux:8'}
+          - {system: openSUSE Leap 16, arch: x86_64, image: 'registry.opensuse.org/opensuse/leap:16.0'}
+    env:
+      # mock, which Copr builds in, exports this, and the shell honours it.
+      PROMPT_COMMAND: printf "\033]0;<mock-chroot>\007"
     steps:
       - name: Install RPM build tools
-        run: dnf install -y rpm-build clang ninja-build git-core
+        run: |
+          case '${{ matrix.system }}' in
+          openSUSE*)
+              zypper -n install --no-recommends rpm-build clang ninja \
+                  git-core diffutils findutils gawk tar gzip
+              exit 0 ;;
+          'EL 8')
+              dnf install -y dnf-plugins-core
+              dnf config-manager --set-enabled powertools ;;
+          EL*)
+              dnf install -y dnf-plugins-core
+              dnf config-manager --set-enabled crb ;;
+          *)  # Copr's own spec file parser
+              dnf install -y --setopt=install_weak_deps=False python3-norpm ;;
+          esac
+          dnf install -y --setopt=install_weak_deps=False \
+              rpm-build clang ninja-build git-core diffutils findutils
 
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+
+      - name: Check that Copr can read the spec file
+        if: startsWith(matrix.system, 'Fedora')
+        run: python3 ci/check-spec.py packaging/rpm/zash.spec
 
       - name: Build and verify RPM
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           ./build.sh dist rpm
           rpm -ivh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
-          /usr/bin/zash -c 'echo "rpm:$((16#FF))"'
-          test -f /etc/zashrc
-          test -f /etc/skel/.zashrc
-          test -f /etc/skel/.profile
-          /usr/bin/zash -n /etc/zashrc
-          /usr/bin/zash -n /etc/skel/.zashrc
-          /usr/bin/zash -n /etc/skel/.profile
-          /usr/bin/zashcheck -t lint /etc/zashrc /etc/skel/.zashrc /etc/skel/.profile
-          grep -qxF /usr/bin/zash /etc/shells
+          sh ci/check-package.sh rpm /etc/skel/.profile
           rpm -e zash
           ! grep -qxF /usr/bin/zash /etc/shells
 
   deb:
-    name: Linux DEB package
-    runs-on: ubuntu-24.04
+    name: DEB (Debian 13, ${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     container:
       image: docker.io/library/debian:trixie
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
     steps:
       - name: Install DEB build tools
         run: |
@@ -141,8 +201,6 @@ jobs:
             build-essential debhelper dpkg-dev fakeroot lintian clang ninja-build git python3
 
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Build and verify DEB
         run: |
@@ -150,14 +208,21 @@ jobs:
           ./build.sh deb
           lintian build/deb/zash_[0-9]*.deb
           dpkg -i build/deb/zash_[0-9]*.deb
-          /usr/bin/zash -c 'echo "deb:$((16#FF))"'
-          test -f /etc/zashrc
-          test -f /etc/skel/.zashrc
-          test -f /usr/share/doc/zash/examples/dot.profile
-          /usr/bin/zash -n /etc/zashrc
-          /usr/bin/zash -n /etc/skel/.zashrc
-          /usr/bin/zash -n /usr/share/doc/zash/examples/dot.profile
-          /usr/bin/zashcheck -t lint /etc/zashrc /etc/skel/.zashrc /usr/share/doc/zash/examples/dot.profile
-          grep -qxF /usr/bin/zash /etc/shells
+          sh ci/check-package.sh deb /usr/share/doc/zash/examples/dot.profile
           dpkg -r zash
           ! grep -qxF /usr/bin/zash /etc/shells
+
+  # One result that stands for all of them, for a branch rule to require.
+  passed:
+    name: CI passed
+    if: always()
+    needs: [static, tidy, test, sanitizers, fuzz, rpm, deb]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

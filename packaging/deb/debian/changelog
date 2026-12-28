@@ -1,3 +1,12 @@
+zash (0.8.8-1) unstable; urgency=medium
+
+  * Release 0.8.8: run commands typed before the shell is ready to read
+    them, where 0.8.7 could stop at a continuation prompt.
+  * wait no longer misses a trapped signal that arrives just before it
+    blocks.
+
+ -- Sean Kurtz <seankurtz75@gmail.com>  Mon, 28 Dec 2026 16:58:18 -0600
+
 zash (0.8.7-1) unstable; urgency=medium
 
   * Release 0.8.7: replace Lua build generator with strict-POSIX build.sh

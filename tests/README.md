@@ -55,7 +55,7 @@ main behavioral subsystems are covered by:
 | Arithmetic and test expressions | `posix/arith*`, `posix/test-ops`, `zash/arith-*`, `zash/cond`, `zash/let`, `zash/deep-arith` |
 | Redirections, here-docs, and pipes | `posix/redir*`, `posix/heredoc*`, `posix/pipes`, `posix/noclobber`, `posix/fd*`, `posix/devfd-redir`, `zash/herestring`, `zash/heredoc-*`, `zash/pipefail`, `zash/lastpipe` |
 | Builtins and functions | `posix/builtins`, `posix/cd-*`, `posix/command-special`, `posix/dot-return-args`, `posix/func-*`, `posix/getopts-reset`, `posix/read*`, `posix/printf-ext`, `posix/umask-symbolic`, `zash/builtin-edges`, `zash/local*`, `zash/typeset*`, `zash/printf-v`, `zash/whence` |
-| Control flow, jobs, and traps | `posix/control`, `posix/errexit*`, `posix/eval-status`, `posix/break-continue-nested`, `posix/subshell-edge`, `posix/trap*`, `posix/sigchld-ign`, `posix/wait-reap`, `zash/jobs*`, `zash/errtrap*`, `zash/trap-*`, `zash/subshell-*` |
+| Control flow, jobs, and traps | `posix/control`, `posix/errexit*`, `posix/eval-status`, `posix/break-continue-nested`, `posix/subshell-edge`, `posix/trap*`, `posix/sigchld-ign`, `posix/wait-reap`, `linux/wait-signal-race`, `zash/jobs*`, `zash/errtrap*`, `zash/trap-*`, `zash/subshell-*` |
 | Interactive, editor, and completion | `interactive/i-*`, `zash/complete-*`, `zash/dirstack`, `zash/select` |
 | z/OS MVS, tagging, and security | `zos/datasets`, `zos/csi-parse`, `zos/tag-*`, `zos/tagging`, `zos/racf-*`, `zos/tso`, `zos/shareas`, `zos/security`, `zash/zos-*`, `zash/security` |
 | Performance, tools, and process cost | `proc/*`, `perf/*`, `zash/dasm-check`, `zash/zashcheck*`, `zash/zashfmt`, `zash/vector` |

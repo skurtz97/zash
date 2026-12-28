@@ -86,6 +86,7 @@ typedef struct editor {
 
     struct termios saved; /**< Terminal modes to restore. */
     bool raw;             /**< The terminal is in editing mode. */
+    bool typeahead;       /**< Keys were waiting when raw_off() ran. */
     int unread;           /**< A key pushed back by a sub-mode, or 0. */
 } editor;
 
@@ -133,8 +134,20 @@ static void raw_on(void) {
     }
 }
 
+/** @brief Is there a key to read? */
+static bool key_waiting(void) {
+    struct pollfd pfd = {.fd = 0, .events = POLLIN};
+    return poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN) != 0;
+}
+
 /**
  * @brief Give the terminal back the modes it had before raw_on().
+ *
+ * Keys typed ahead stay in the terminal's queue as they came in editing
+ * mode: Enter is a carriage return and ^A is a character.  Only the editor
+ * can read those, so their presence is noted for edit_typeahead().  Look
+ * after the switch too, for a key that came just before it.
+ *
  * @param nl Also emit a trailing newline after disabling bracketed paste.
  */
 static void raw_off(bool nl) {
@@ -146,9 +159,15 @@ static void raw_off(bool nl) {
         ob_putc('\n');
     ob_flush();
     if (ed.raw) {
+        ed.typeahead = key_waiting();
         tcsetattr(0, TCSADRAIN, &ed.saved);
+        ed.typeahead = ed.typeahead || key_waiting();
         ed.raw = false;
     }
+}
+
+UNITY_STATIC bool edit_typeahead(void) {
+    return ed.typeahead;
 }
 
 /* ---- buffered terminal output ---------------------------------------- */

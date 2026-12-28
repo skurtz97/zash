@@ -370,6 +370,7 @@ variant_flags() {
     fuzztool) printf '%s' "$fuzzer" ;;
     fuzztool-check) printf '%s' "$fuzzer -DZASH_CHECK" ;;
     tool) printf '%s' "$strict -O3" ;;
+    preload) printf '%s' "$strict -O3 -fPIC" ;;
     *) die "unknown variant $1" ;;
     esac
 }
@@ -377,6 +378,7 @@ variant_flags() {
 variant_ldflags() {
     case $1 in
     release | release-check | canary) printf '%s' "$OPT_LDFLAGS" ;;
+    preload) printf '%s' '-shared' ;;
     *) ;;
     esac
 }
@@ -600,6 +602,10 @@ if [ "$zos" = 1 ]; then
     emit_prog build/helpers/csi-ascii tool 'tests/tools/csi.c src/mvsfmt.c'
     emit_prog build/helpers/sleep tool tests/tools/sleep.c
     suite_tools="$suite_tools build/helpers/sleep build/helpers/csi-ascii"
+fi
+if [ "$system" = 'Linux' ]; then
+    emit_prog build/helpers/waitrace.so preload tests/tools/waitrace.c
+    suite_tools="$suite_tools build/helpers/waitrace.so"
 fi
 
 # zos-lint edges.
@@ -895,8 +901,8 @@ task_needs() {
     conform) printf '%s' 'zash' ;;
     bench) printf '%s' "zash $bench_tools" ;;
     asan) printf '%s' "zash-asan zashcheck-asan zashfmt-asan $suite_tools" ;;
-    mvs-paths-linux-asan) printf '%s' "zash-mvslint $suite_tools" ;;
-    valgrind) printf '%s' "zash $suite_tools" ;;
+    mvs-paths-linux-asan) printf '%s' "zash-mvslint zashcheck-asan zashfmt-asan $suite_tools" ;;
+    valgrind) printf '%s' "$programs $suite_tools" ;;
     zos-lint) printf '%s' "$linted" ;;
     fuzz) printf '%s' "$fuzzers" ;;
     tidy) printf '%s' "$tidy_ok" ;;
@@ -973,11 +979,16 @@ run_task() {
             "ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP=perf/startup ZASHCHECK=$_zc ZASHFMT=$_zf"
         ;;
     mvs-paths-linux-asan)
-        run_suite ./zash-mvslint "ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP=perf/startup"
+        _zc=$(q "$top/zashcheck-asan")
+        _zf=$(q "$top/zashfmt-asan")
+        run_suite ./zash-mvslint \
+            "ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP=perf/startup ZASHCHECK=$_zc ZASHFMT=$_zf"
         ;;
     valgrind)
+        # Valgrind makes posix_spawn()'s child a plain fork, so the shell never
+        # learns why an exec failed: tests that need the reason are skipped.
         run_suite ./zash \
-            "ZASH_TEST_WRAP='valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite' ZASH_TEST_SKIP='posix/execfail posix/cmdsub-stderr posix/shell-startup-input scripts/library zash/ulimit zash/diag-bound zash/subshell-script-fd proc/notfound perf/startup'"
+            "ZASH_TEST_WRAP='valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite' ZASH_TEST_SKIP='posix/execfail zash/known-records posix/cmdsub-stderr posix/shell-startup-input scripts/library zash/ulimit zash/diag-bound zash/subshell-script-fd proc/notfound perf/startup'"
         ;;
     coverage)
         run "rm -rf cov && mkdir cov"

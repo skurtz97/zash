@@ -5,10 +5,11 @@
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
 # standard prefix) and preserves USS file tags set by `./build.sh install`.
 
-%{!?zash_version:%global zash_version 0.8.7}
+%{!?zash_version:%global zash_version 0.8.8}
 %{!?zash_release:%global zash_release 1}
 
-%ifos os390
+# Not %%ifos: Copr reads specs with norpm, which does not know it.
+%if "%{_target_os}" == "os390"
 %global is_zos 1
 %global _prefix /opt/pkg
 %global _bindir %{_prefix}/bin
@@ -17,6 +18,9 @@
 %else
 %global is_zos 0
 %global toolchain clang
+# src/unity.c is the whole shell, so LTO has nothing to add, and clang's needs
+# a linker plugin that Amazon Linux does not install with it.
+%global _lto_cflags %{nil}
 %endif
 
 Name:           zash
@@ -32,7 +36,11 @@ Source0:        %{name}-%{version}.tar.gz
 Prefix:         %{_prefix}
 %else
 BuildRequires:  clang
+%if 0%{?suse_version}
+BuildRequires:  ninja
+%else
 BuildRequires:  ninja-build
+%endif
 Requires(post):   grep
 Requires(postun): sed
 %endif
@@ -52,7 +60,11 @@ zashfmt formatter, and manual pages for all tools.
 # STANDARDS.md 1.2: -O3, never -O2, and warnings are fatal.  Both follow
 # %{optflags}, the later flag winning, so its hardening flags stay on.
 # TARGET is empty: the CPU is the distribution's choice, in %{optflags}.
-./build.sh V=1 JOBS=%{_smp_build_ncpus} TARGET= CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic %{optflags} -O3 -Werror" LDFLAGS="%{?__global_ldflags}" zash zashcheck zashfmt
+# RHEL 8 has no flags for clang: its hardening is in GCC spec files, which
+# clang rejects, so ask for what they do (position-independent code) by name.
+cflags=$(echo '%{optflags}' | sed -e 's/-specs=[^ ]*hardened-cc1/-fPIE/' -e 's/-specs=[^ ]*//g')
+ldflags=$(echo '%{?__global_ldflags}' | sed -e 's/-specs=[^ ]*hardened-ld/-pie/' -e 's/-specs=[^ ]*//g')
+./build.sh V=1 JOBS=%{_smp_build_ncpus} TARGET= CFLAGS="-std=c23 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wno-sign-conversion -Wpedantic $cflags -O3 -Werror" LDFLAGS="$ldflags" zash zashcheck zashfmt
 %endif
 
 %install
@@ -79,7 +91,14 @@ done
 %if %{is_zos}
 ./build.sh check
 %else
+# mock exports PROMPT_COMMAND, which zash honours and the tests do not expect.
+unset PROMPT_COMMAND
+%if 0%{?rhel} == 8
+# It counts forks, and glibc 2.28 cannot spawn in another directory without one.
+ZASH_TEST_SKIP='perf/startup proc/spawn-subshell' ./build.sh check
+%else
 ZASH_TEST_SKIP='perf/startup' ./build.sh check
+%endif
 %endif
 
 %if !%{is_zos}
@@ -116,6 +135,23 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Mon Dec 28 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.8-1
+- Release 0.8.8: run commands typed before the shell is ready to read them,
+  where 0.8.7 could stop at a continuation prompt. Includes the wait fix of
+  0.8.7-3
+
+* Mon Dec 28 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-5
+- Build on openSUSE, RHEL 8 and Amazon Linux 2027
+
+* Mon Dec 28 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-4
+- Rebuild with the wait fix: Copr already had a 0.8.7-3 without it
+
+* Mon Dec 28 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-3
+- Fix wait missing a trapped signal that arrives just before it blocks
+- Include stdint.h in the SIMD test, which RHEL 9 needs
+- Unset PROMPT_COMMAND in the check section so the tests pass under mock and Copr
+- Test _target_os instead of using ifos, which the Copr spec parser rejects
+
 * Sun Dec 27 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-1
 - Release 0.8.7: replace Lua build generator with strict-POSIX build.sh
   (auto-detecting ninja/samu with .POSIX: Makefile fallback), complete all six

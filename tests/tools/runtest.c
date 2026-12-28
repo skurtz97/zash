@@ -667,8 +667,15 @@ int main(int argc, char **argv) {
 #ifdef __MVS__
         jobs = 4;
 #else
+        /* Tests mostly sleep: 38 s of them use 5 s of CPU.  Under a wrapper
+         * such as Valgrind they are busy, so run one for each processor. */
         long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-        jobs = ncpu > 8 ? 8 : (ncpu > 1 ? (int)ncpu : 1);
+        if (ncpu < 1)
+            ncpu = 1;
+        long most = nwrap ? 8 : 32;
+        if (!nwrap)
+            ncpu *= 4;
+        jobs = (int)(ncpu < most ? ncpu : most);
 #endif
     }
     if ((size_t)jobs > nqueue && nqueue > 0)
