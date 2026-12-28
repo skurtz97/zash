@@ -1,0 +1,10 @@
+$ echo one
+one
+$ echo two
+two
+$ echo three
+three
+$ stty raw -echo; sleep 1; stty sane
+$ [42]
+$ 
+[status 0]
