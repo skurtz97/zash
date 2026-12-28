@@ -129,7 +129,7 @@ version. That stays the reference, and it is what Linux builds use.
 
 | You want | Use |
 | --- | --- |
-| The most recent build, on Fedora or RHEL | The [Copr repository](https://copr.fedorainfracloud.org/coprs/skurtz97/zash/) |
+| The most recent build, on an RPM-based Linux | The [Copr repository](https://copr.fedorainfracloud.org/coprs/skurtz97/zash/) |
 | A verified, signed version | A [GitHub release](https://github.com/skurtz97/zash/releases) |
 | zash for z/OS | A [GitHub release](https://github.com/skurtz97/zash/releases); Copr has no z/OS builds |
 
@@ -137,9 +137,21 @@ version. That stays the reference, and it is what Linux builds use.
 page lists the releases and architectures it is built for.
 
 ```sh
-sudo dnf copr enable skurtz97/zash
+sudo dnf copr enable skurtz97/zash      # Fedora, RHEL, AlmaLinux, Rocky, CentOS
 sudo dnf install zash
 ```
+
+On openSUSE, with `opensuse-tumbleweed` in place of `opensuse-leap-16.0` if
+that is what you run:
+
+```sh
+sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/skurtz97/zash/repo/opensuse-leap-16.0/skurtz97-zash-opensuse-leap-16.0.repo
+sudo zypper install zash
+```
+
+Mageia 10 and Amazon Linux 2027 have a `.repo` file on the Copr page to put in
+`/etc/yum.repos.d`. A distribution needs Clang 19 or later to build zash, which
+leaves out Amazon Linux 2023, Azure Linux 3, Mageia 9 and openEuler.
 
 Copr signs its packages with its own key, which `dnf` asks you to accept.
 Its s390x packages are for Linux on IBM Z, not for z/OS.
