@@ -7,7 +7,8 @@ send echo one\recho two\recho tree\x02\x02\x02h\r
 expect three
 # Typed while a program has the terminal in raw mode, Enter is a carriage
 # return too, and still ends the line once the program is done.
-send stty raw -echo; sleep 1; stty sane\r
+# On z/OS the editor gets that line and draws it, hence the .zos.exp.
+send stty -icanon -echo -icrnl -echonl; sleep 1; stty icanon echo icrnl\r
 wait 0.4
 send echo [$((40 + 2))]\r
 expect [42]
