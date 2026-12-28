@@ -336,6 +336,13 @@ WEAK bool trap_can_run(void) {
     return false;
 }
 
+WEAK bool trap_wait_begin(trap_wait *) {
+    return false; /* no traps: just block in sys_wait() */
+}
+
+WEAK void trap_wait_end(const trap_wait *) {
+}
+
 WEAK void trap_poll(void) {
 }
 

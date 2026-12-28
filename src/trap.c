@@ -7,6 +7,7 @@
  */
 #include <ctype.h>
 #include <errno.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -346,6 +347,64 @@ static bool trap_running;
  */
 UNITY_STATIC bool trap_can_run(void) {
     return !trap_running && !forkless_active();
+}
+
+/**
+ * @brief SIGCHLD's handler for trap_wait_begin(): it only ends sigsuspend().
+ */
+static void on_child(int) {
+}
+
+/**
+ * @brief Hold back the trapped signals while `wait` looks for its child.
+ *
+ * A signal that arrives after trap_pending is tested and before waitpid()
+ * blocks does not interrupt it: the handler has already returned.  So the
+ * signals are blocked while the caller polls the child and trap_pending,
+ * and it then sleeps in sigsuspend() with `w->asleep`, which unblocks them
+ * and sleeps in one step.  SIGCHLD wakes it when the child changes state.
+ *
+ * @param w Receives what trap_wait_end() needs.
+ * @return true if the caller must do that and call trap_wait_end(). false,
+ *         with nothing changed, if it can just block in waitpid(): no signal
+ *         has a handler, no trap can run now, or SIGCHLD is ignored (by
+ *         `trap '' CHLD`), which a handler here would undo.
+ */
+UNITY_STATIC bool trap_wait_begin(trap_wait *w) {
+    const char *chld = trap_action[SIGCHLD];
+    if (!trap_can_run() || (chld && !*chld))
+        return false;
+    sigset_t block;
+    sigemptyset(&block);
+    bool any = false;
+    for (int sig = 1; sig <= MAXSIG; sig++) {
+        const char *action = trap_action[sig];
+        if (action ? *action != '\0' : sig == SIGINT && opt.interactive) {
+            sigaddset(&block, sig);
+            any = true;
+        }
+    }
+    if (!any)
+        return false;
+    sigaddset(&block, SIGCHLD);
+    if (sigprocmask(SIG_BLOCK, &block, &w->old) < 0)
+        return false;
+    w->asleep = w->old;
+    sigdelset(&w->asleep, SIGCHLD);
+    w->chld = !chld;
+    if (w->chld)
+        set_handler(SIGCHLD, on_child);
+    return true;
+}
+
+/**
+ * @brief Undo trap_wait_begin().
+ * @param w What it filled in.
+ */
+UNITY_STATIC void trap_wait_end(const trap_wait *w) {
+    if (w->chld)
+        set_handler(SIGCHLD, SIG_DFL);
+    sigprocmask(SIG_SETMASK, &w->old, nullptr);
 }
 
 /**
