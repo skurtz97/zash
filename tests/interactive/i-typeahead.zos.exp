@@ -1,0 +1,11 @@
+$ echo one
+one
+$ echo two
+two
+$ echo three
+three
+$ stty -icanon -echo -icrnl -echonl; sleep 1; stty icanon echo icrnl
+$ echo [$((40 + 2))]
+[42]
+$ 
+[status 0]
