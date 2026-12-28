@@ -586,14 +586,68 @@ MVS_STATIC void sys_redir_tag(int fd, const char *path, tag_stream stream,
     } else if (!data) {
         tag_first_writer(fd, S_ISREG(st.st_mode));
     } else {
-        /* `fd` may not be readable. */
+        /* `fd` may not be readable.  Confirm the reopened descriptor refers
+         * to the same inode before sniffing so a concurrent rename cannot
+         * feed us another file's bytes. */
         int rd = path ? sys_open(path, O_RDONLY, 0) : -1;
-        ccsid = rd < 0 ? CCSID_EBCDIC : sniff_ccsid(rd, false);
+        struct stat rst;
+        if (rd >= 0 && fstat(rd, &rst) == 0 && rst.st_dev == st.st_dev &&
+            rst.st_ino == st.st_ino)
+            ccsid = sniff_ccsid(rd, false);
+        else
+            ccsid = CCSID_EBCDIC;
         if (rd >= 0)
             close(rd);
         if (ccsid)
             cvt_on(fd, 0, ccsid);
     }
+}
+
+/**
+ * @brief Pin the parent directory of `path` for dirfd-relative `*at()` calls.
+ *
+ * Bare filenames (no `/`) and `"/"` itself use `AT_FDCWD` with zero extra
+ * syscalls.  Otherwise the parent directory is opened with sys_open_dir()
+ * (`O_PATH | O_DIRECTORY | O_CLOEXEC`) and `*base_out` points to the final
+ * component inside `path`.
+ */
+static int open_parent_dir(const char *path, int *dirfd_out,
+                           const char **base_out) {
+    size_t len = strlen(path);
+    while (len > 1 && path[len - 1] == '/')
+        len--;
+    const char *slash = nullptr;
+    for (size_t i = len; i > 0; i--) {
+        if (path[i - 1] == '/') {
+            slash = path + (i - 1);
+            break;
+        }
+    }
+    if (!slash || (slash == path && path[1] == '\0')) {
+        *dirfd_out = AT_FDCWD;
+        *base_out = path;
+        return 0;
+    }
+    char pbuf[PATH_MAX];
+    const char *parent;
+    if (slash == path) {
+        parent = "/";
+    } else {
+        size_t plen = (size_t)(slash - path);
+        if (plen >= sizeof pbuf) {
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        memcpy(pbuf, path, plen);
+        pbuf[plen] = '\0';
+        parent = pbuf;
+    }
+    int dfd = sys_open_dir(parent);
+    if (dfd < 0)
+        return -1;
+    *dirfd_out = dfd;
+    *base_out = slash + 1;
+    return 0;
 }
 
 /**
@@ -604,22 +658,42 @@ MVS_STATIC void sys_redir_tag(int fd, const char *path, tag_stream stream,
  * bytes unconverted (one time in 30, measured on z/OS 3.1).  One that
  * belongs to somebody else cannot be tagged, and is used as it is.
  *
- * Costs a stat() for each redirection that is not to a device.
+ * Costs a single stat()/fstatat() for each non-FIFO redirection; when an
+ * untagged FIFO is found, tags it relative to its pinned parent dirfd via
+ * `__chattrat()` (`BPX4CRA`).
  */
 MVS_STATIC void sys_fifo_tag(const char *path) {
     struct stat st;
-    if (!opt.pipetag || STR_PREFIX(path, "/dev/") || stat(path, &st) < 0 ||
-        !S_ISFIFO(st.st_mode) || st.st_tag.ft_ccsid)
+    if (!opt.pipetag || STR_PREFIX(path, "/dev/"))
         return;
+    int dirfd = AT_FDCWD;
+    const char *base = path;
+    if (!strchr(path, '/')) {
+        if (fstatat(AT_FDCWD, path, &st, 0) < 0 || !S_ISFIFO(st.st_mode) ||
+            st.st_tag.ft_ccsid)
+            return;
+    } else {
+        if (stat(path, &st) < 0 || !S_ISFIFO(st.st_mode) || st.st_tag.ft_ccsid)
+            return;
+        if (open_parent_dir(path, &dirfd, &base) < 0)
+            return;
+        if (fstatat(dirfd, base, &st, 0) < 0 || !S_ISFIFO(st.st_mode) ||
+            st.st_tag.ft_ccsid)
+            goto cleanup;
+    }
 #ifdef __MVS__
 #if (__CHARSET_LIB == 1)
     attrib_t attr = {};
     attr.att_filetagchg = 1;
     attr.att_filetag.ft_ccsid = CCSID_LATIN1;
     attr.att_filetag.ft_txtflag = 1;
-    (void)__chattr((char *)path, &attr, sizeof attr);
+    (void)__chattrat(dirfd, (char *)base, &attr, sizeof attr, 0);
 #endif
 #endif
+
+cleanup:
+    if (dirfd != AT_FDCWD)
+        close(dirfd);
 }
 
 /**
@@ -777,11 +851,16 @@ MVS_STATIC int sys_tag_get_fd(int fd, sys_tag *tag) {
  * @return 0, or -1 with errno set (EINVAL for an unknown code set).
  */
 int sys_tag_set(const char *path, const char *codeset, int text) {
+    int rc = -1;
+    int dirfd = AT_FDCWD;
+    const char *base = path;
+    if (open_parent_dir(path, &dirfd, &base) < 0)
+        return -1;
     attrib_t attr = {};
     struct stat st;
     attr.att_filetagchg = 1;
-    if (stat(path, &st) < 0)
-        return -1;
+    if (fstatat(dirfd, base, &st, 0) < 0)
+        goto cleanup;
     attr.att_filetag = st.st_tag;
     if (!codeset) {
         attr.att_filetag.ft_ccsid = 0;
@@ -798,14 +877,22 @@ int sys_tag_set(const char *path, const char *codeset, int text) {
             n = __toCcsid(name);
             if (n <= 0) {
                 errno = EINVAL;
-                return -1;
+                goto cleanup;
             }
         }
         attr.att_filetag.ft_ccsid = (unsigned short)n;
     }
     if (text >= 0 && codeset && !streq(codeset, "BINARY"))
         attr.att_filetag.ft_txtflag = text != 0;
-    return __chattr((char *)path, &attr, sizeof attr);
+    rc = __chattrat(dirfd, (char *)base, &attr, sizeof attr, 0);
+
+cleanup:
+    if (dirfd != AT_FDCWD) {
+        int saved = errno;
+        close(dirfd);
+        errno = saved;
+    }
+    return rc;
 }
 
 /* ---- system facts ------------------------------------------------------ */
@@ -2069,7 +2156,8 @@ UNITY_STATIC int sys_open(const char *path, int flags, mode_t mode) {
 }
 
 /**
- * @brief Open a directory descriptor for `*at()` calls (`O_PATH | O_DIRECTORY`).
+ * @brief Open a directory descriptor for `*at()` calls (`O_PATH |
+ * O_DIRECTORY`).
  *
  * `O_PATH` succeeds even on searchable, non-readable directories (e.g. `0311`),
  * and works with `openat2()`, `fstatat()`, and `__chattrat()` on z/OS 3.1.
