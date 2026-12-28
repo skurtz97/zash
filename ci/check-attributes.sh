@@ -40,8 +40,19 @@ git ls-files | git check-attr --cached --stdin binary zos-working-tree-encoding 
         { print path "\t" (bin[path] ? "binary" : value) }
     ' >"$tmp/files"
 
+# ASCII converts to every encoding, so convert only the files that hold
+# something else, and one line of ASCII for each encoding named.  A Git built
+# without PCRE cannot tell them apart (status 128): convert them all.
+rc=0
+LC_ALL=C git grep --cached -lP '[^\x00-\x7F]' >"$tmp/other" 2>/dev/null || rc=$?
+[ "$rc" -le 1 ] || git ls-files >"$tmp/other"
+
 tab=$(printf '\t')
 bad=0
+encs=' '
+nl='
+'
+other=$(cat "$tmp/other")
 n=0
 while IFS=$tab read -r path enc; do
     n=$((n + 1))
@@ -52,6 +63,20 @@ while IFS=$tab read -r path enc; do
         bad=$((bad + 1))
         continue
         ;;
+    esac
+    case $encs in
+    *" $enc "*) ;;
+    *)
+        encs="$encs$enc "
+        if ! echo ASCII | iconv -f UTF-8 -t "$enc" >/dev/null 2>&1; then
+            echo "$path: iconv does not know $enc" >&2
+            bad=$((bad + 1))
+        fi
+        ;;
+    esac
+    case $nl$other$nl in
+    *"$nl$path$nl"*) ;;
+    *) continue ;;
     esac
     git cat-file blob ":$path" >"$tmp/blob"
     if ! iconv -f UTF-8 -t "$enc" <"$tmp/blob" >"$tmp/out" 2>/dev/null ||
