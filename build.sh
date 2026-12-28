@@ -901,8 +901,8 @@ task_needs() {
     conform) printf '%s' 'zash' ;;
     bench) printf '%s' "zash $bench_tools" ;;
     asan) printf '%s' "zash-asan zashcheck-asan zashfmt-asan $suite_tools" ;;
-    mvs-paths-linux-asan) printf '%s' "zash-mvslint $suite_tools" ;;
-    valgrind) printf '%s' "zash $suite_tools" ;;
+    mvs-paths-linux-asan) printf '%s' "zash-mvslint zashcheck-asan zashfmt-asan $suite_tools" ;;
+    valgrind) printf '%s' "$programs $suite_tools" ;;
     zos-lint) printf '%s' "$linted" ;;
     fuzz) printf '%s' "$fuzzers" ;;
     tidy) printf '%s' "$tidy_ok" ;;
@@ -979,11 +979,16 @@ run_task() {
             "ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 ZASH_TEST_SKIP=perf/startup ZASHCHECK=$_zc ZASHFMT=$_zf"
         ;;
     mvs-paths-linux-asan)
-        run_suite ./zash-mvslint "ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP=perf/startup"
+        _zc=$(q "$top/zashcheck-asan")
+        _zf=$(q "$top/zashfmt-asan")
+        run_suite ./zash-mvslint \
+            "ASAN_OPTIONS=detect_leaks=1 ZASH_TEST_SKIP=perf/startup ZASHCHECK=$_zc ZASHFMT=$_zf"
         ;;
     valgrind)
+        # Valgrind makes posix_spawn()'s child a plain fork, so the shell never
+        # learns why an exec failed: tests that need the reason are skipped.
         run_suite ./zash \
-            "ZASH_TEST_WRAP='valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite' ZASH_TEST_SKIP='posix/execfail posix/cmdsub-stderr posix/shell-startup-input scripts/library zash/ulimit zash/diag-bound zash/subshell-script-fd proc/notfound perf/startup'"
+            "ZASH_TEST_WRAP='valgrind -q --error-exitcode=99 --trace-children=no --leak-check=full --errors-for-leak-kinds=definite' ZASH_TEST_SKIP='posix/execfail zash/known-records posix/cmdsub-stderr posix/shell-startup-input scripts/library zash/ulimit zash/diag-bound zash/subshell-script-fd proc/notfound perf/startup'"
         ;;
     coverage)
         run "rm -rf cov && mkdir cov"
