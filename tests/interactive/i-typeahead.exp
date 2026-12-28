@@ -4,7 +4,7 @@ $ echo two
 two
 $ echo three
 three
-$ stty raw -echo; sleep 1; stty sane
+$ stty -icanon -echo -icrnl -echonl; sleep 1; stty icanon echo icrnl
 $ [42]
 $ 
 [status 0]
