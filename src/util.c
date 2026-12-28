@@ -1254,7 +1254,7 @@ fail:;
  */
 int sh_tmpfile(const char *tmpdir, const char *prefix, char *path, size_t sz) {
     static const char alphabet[] =
-        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-";
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     static constexpr size_t RAND_LEN = 6;
     static constexpr int MAX_TRIES = 128;
 
@@ -1272,7 +1272,7 @@ int sh_tmpfile(const char *tmpdir, const char *prefix, char *path, size_t sz) {
             return mkstemp(path);
         }
         for (size_t i = 0; i < RAND_LEN; i++)
-            suffix[i] = alphabet[rnd[i] & 63u];
+            suffix[i] = alphabet[rnd[i] % (sizeof alphabet - 1)];
         int fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
         if (fd >= 0)
             return fd;

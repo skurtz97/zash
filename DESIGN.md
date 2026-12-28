@@ -693,7 +693,7 @@ each case above and compares it with what zash did before.
 - `sys_random_bytes()`: kernel CSPRNG entropy via `getrandom()` (`BPX4GRD` on
   z/OS under `_XPLATFORM_SOURCE`, `getrandom(2)` on Linux) with zero file
   descriptors, used for initial `$RANDOM` seeding (`var.c`) and unique
-  temporary-file names (`sh_tmpfile()` in `util.c`, 6-char base64url suffix
+  temporary-file names (`sh_tmpfile()` in `util.c`, 6-char alphanumeric suffix
   with `open(O_RDWR | O_CREAT | O_EXCL, 0600)` and `mkstemp()` fallback).
   Benchmarked on z/OS 3.1 (`cbt`, 1000 iterations of 8 bytes): `getrandom()`
   took `1.01 us/call` vs `10.65 us/call` for `open("/dev/urandom")+read+close`
