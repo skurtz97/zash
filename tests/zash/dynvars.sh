@@ -7,6 +7,9 @@ RANDOM=7; a="$RANDOM $RANDOM"; RANDOM=7; b="$RANDOM $RANDOM"
 [ "$a" = "$b" ] && echo reseeded
 [ "$SECONDS" -lt 5 ] && echo small
 SECONDS=1000; [ "$SECONDS" -ge 1000 ] && [ "$SECONDS" -lt 1005 ] && echo offset
+# As far from the clock as a number gets: nothing overflows.
+SECONDS=-9223372036854775808; [ "$SECONDS" -lt -9000000000000000000 ] && echo far
+SECONDS=0
 unset RANDOM; echo "[${RANDOM-unset}]"
 RANDOM=5; echo "$RANDOM"
 echo "$((RANDOM * 0))"
