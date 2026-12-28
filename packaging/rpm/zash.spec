@@ -5,8 +5,8 @@
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
 # standard prefix) and preserves USS file tags set by `./build.sh install`.
 
-%{!?zash_version:%global zash_version 0.8.7}
-%{!?zash_release:%global zash_release 5}
+%{!?zash_version:%global zash_version 0.8.8}
+%{!?zash_release:%global zash_release 1}
 
 # Not %%ifos: Copr reads specs with norpm, which does not know it.
 %if "%{_target_os}" == "os390"
@@ -135,6 +135,11 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Mon Dec 28 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.8-1
+- Release 0.8.8: run commands typed before the shell is ready to read them,
+  where 0.8.7 could stop at a continuation prompt. Includes the wait fix of
+  0.8.7-3
+
 * Mon Dec 28 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-5
 - Build on openSUSE, RHEL 8 and Amazon Linux 2027
 
