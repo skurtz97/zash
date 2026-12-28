@@ -1,0 +1,97 @@
+# What is too slow for every pull request: long fuzzing, Valgrind, the
+# proofs, and the systems that ci.yml leaves out.  A pull request that
+# changes this file runs it too.
+# By hand: gh workflow run nightly.yml --ref BRANCH
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  pull_request:
+    paths: ['.github/workflows/nightly.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  fuzz:
+    name: Fuzz every target for five minutes
+    runs-on: ubuntu-24.04
+    container: &toolchain
+      image: ghcr.io/${{ github.repository_owner }}/zash-toolchain:clang21
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      # Each night starts from the inputs that earlier nights found.
+      - uses: actions/cache@v4
+        with:
+          path: fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+
+      - name: Fuzz (ASan + UBSan + LSan)
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+        run: ./build.sh fuzz FUZZTIME=300 FUZZJOBS="$(nproc)"
+
+      - name: Keep the inputs that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-failures
+          path: |
+            crash-*
+            leak-*
+            timeout-*
+            oom-*
+          if-no-files-found: ignore
+
+  valgrind:
+    name: Valgrind
+    runs-on: ubuntu-24.04
+    container: *toolchain
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Valgrind
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends valgrind
+
+      - name: Run test suite under Valgrind
+        run: ./build.sh valgrind
+
+  proofs:
+    name: ESBMC proofs
+    uses: ./.github/workflows/release.yml
+
+  # Where a new compiler or C library shows up first.
+  rawhide:
+    name: RPM (Fedora Rawhide)
+    runs-on: ubuntu-24.04
+    container:
+      image: registry.fedoraproject.org/fedora:rawhide
+    timeout-minutes: 20
+    steps:
+      - name: Install RPM build tools
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+              rpm-build clang ninja-build git-core diffutils findutils
+
+      - uses: actions/checkout@v7
+
+      - name: Build and test RPM
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          ./build.sh dist rpm

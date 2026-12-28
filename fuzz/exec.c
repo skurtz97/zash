@@ -12,6 +12,7 @@
 #define ZASH_FUZZ 1
 
 #include <errno.h>
+#include <sanitizer/allocator_interface.h>
 #include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,9 +76,15 @@ const builtin builtins[] = {
 const size_t nbuiltins = ARRAY_LEN(builtins);
 
 static unsigned fuzz_steps;
+static size_t fuzz_heap; /* bytes allocated when this input began */
 
+/*
+ * A step count alone does not bound memory: `x=$x$x` doubles at each step.
+ * An input that has allocated a mebibyte has gone far enough.
+ */
 bool fuzz_step_limit(void) {
-    return ++fuzz_steps > 256u;
+    return ++fuzz_steps > 256u ||
+           __sanitizer_get_current_allocated_bytes() > fuzz_heap + (1u << 20);
 }
 
 /* ---- minimal globals and stubs --------------------------------------- */
@@ -309,7 +316,9 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
         .pipefail = (flags & 4u) != 0,
         .noglob = true, /* avoid scanning host filesystem on `*` */
     };
+    var_set("_", "", 0); /* it outlives an input, and could be large */
     fuzz_steps = 0;
+    fuzz_heap = __sanitizer_get_current_allocated_bytes();
     exitstatus = 0;
     skip_kind = SKIP_NONE;
     skip_count = 0;

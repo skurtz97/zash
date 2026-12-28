@@ -9,8 +9,11 @@
  * harness that needs a stub to behave differently defines its own, which
  * replaces the one here.  Stubs only one harness needs stay in it.
  */
+#define _GNU_SOURCE /* RTLD_NEXT */
 #include <dirent.h>
+#include <dlfcn.h>
 #include <errno.h>
+#include <regex.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +30,27 @@
 #include "../src/var.h"
 
 #define WEAK __attribute__((weak))
+
+/*
+ * glibc's regcomp() copies what a repetition applies to, so memory doubles
+ * with each `+` in `a++++`, and bounds multiply in `((a{99}){99}){99}`.  That
+ * is glibc's to fix: refuse such an expression as it does when memory runs
+ * out, and fuzz what the shell does with the rest.
+ */
+int regcomp(regex_t *restrict rx, const char *restrict re, int flags) {
+    unsigned repeats = 0;
+    unsigned bounds = 0;
+    for (const char *p = re; *p; p++) {
+        repeats += *p == '+' || *p == '*' || *p == '?';
+        bounds += *p == '{';
+    }
+    if (repeats > 8 || bounds > 1)
+        return REG_ESPACE;
+    static int (*real)(regex_t *restrict, const char *restrict, int);
+    if (!real)
+        real = (typeof(real))dlsym(RTLD_NEXT, "regcomp");
+    return real(rx, re, flags);
+}
 
 WEAK bool cmd_tested;
 WEAK bool in_subshell;

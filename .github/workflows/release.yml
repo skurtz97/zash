@@ -10,18 +10,29 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # nightly.yml runs them too.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  version:
+    name: Version numbers agree
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh ci/check-release.sh HEAD ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
   proofs:
     name: ESBMC proofs
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') || github.workflow == 'Nightly'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

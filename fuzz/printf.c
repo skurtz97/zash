@@ -62,6 +62,7 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     out1 = (output){.fd = OUT_MEM};
     out2.fd = -1;
     stack_init();
+    arena_marker smark = arena_mark(&scratch);
     jmploc jl;
     jmploc *prev = exc_handler;
     if (setjmp(jl.buf) == 0) {
@@ -71,6 +72,7 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     exc_handler = prev;
     free(out1.buf);
     out1 = (output){.fd = -1};
+    arena_release(&scratch, smark);
     free(buf);
     return 0;
 }
