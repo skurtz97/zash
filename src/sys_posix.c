@@ -16,11 +16,19 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #ifdef __linux__
 #include <linux/capability.h>
 #include <sys/auxv.h>
 #include <sys/prctl.h>
+#if __has_include(<sys/random.h>)
+#include <sys/random.h>
+#define HAVE_GETRANDOM 1
+#endif
 #include <sys/syscall.h>
+#endif
+#ifndef HAVE_GETRANDOM
+#define HAVE_GETRANDOM 0
 #endif
 #include <unistd.h>
 
@@ -449,4 +457,53 @@ UNITY_STATIC void sys_sigaction_set(const sys_sigact *acts, size_t n) {
                 sigaction(sig, &sa, nullptr);
         }
     }
+}
+
+/**
+ * @brief Fill `buf` with `len` random bytes via `getrandom(2)` when available.
+ */
+bool sys_random_bytes(void *buf, size_t len) {
+#if HAVE_GETRANDOM
+    unsigned char *p = buf;
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = getrandom(p + off, len - off, 0);
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            return false;
+        }
+        if (n == 0)
+            return false;
+        off += (size_t)n;
+    }
+    return true;
+#else
+    (void)buf;
+    (void)len;
+    return false;
+#endif
+}
+
+/**
+ * @brief Wait for a child process, using `wait4()` when `ru` is requested and
+ *        `waitpid()` otherwise.
+ */
+UNITY_STATIC pid_t sys_wait(pid_t pid, int *wstatus, int options,
+                            struct rusage *ru) {
+    if (ru)
+        return wait4(pid, wstatus, options, ru);
+    return waitpid(pid, wstatus, options);
+}
+
+/**
+ * @brief Report whether `wait4()` returns microsecond-accurate rusage
+ *        including waited-for grandchildren.
+ */
+UNITY_STATIC bool sys_wait_rusage_exact(void) {
+#ifdef __linux__
+    return true;
+#else
+    return false;
+#endif
 }

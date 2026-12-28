@@ -25,6 +25,7 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
@@ -49,7 +50,9 @@ typedef struct job {
     pid_t pgid;       /**< Its process group, or 0 if it has none of its own. */
     proc *procs;
     int nprocs;
-    char *text;    /**< Command text for listings; may be nullptr. */
+    char *text; /**< Command text for listings; may be nullptr. */
+    unsigned long
+        time_gen;  /**< Active time_scope generation at creation, or 0. */
     bool announce; /**< Changed state; tell the user before the next prompt. */
 } job;
 
@@ -97,6 +100,45 @@ static pid_t initial_pgid; /**< The group the shell started in. */
 static struct termios shell_tmodes; /**< Terminal modes to return to. */
 static bool have_tmodes;
 
+static time_scope *time_top;       /**< Active `eval_time()` stack. */
+static unsigned long time_gen_seq; /**< Monotonic `time_scope` ID (never 0). */
+
+/** @brief Convert a `struct timeval` to microseconds. */
+static long long ru_usec(struct timeval tv) {
+    return (long long)tv.tv_sec * 1000000 + (long long)tv.tv_usec;
+}
+
+/** @brief Add a child's `wait4()` CPU usage to a `time_scope`. */
+static void time_add_ru(time_scope *ts, const struct rusage *ru) {
+    ts->child_u_us += ru_usec(ru->ru_utime);
+    ts->child_s_us += ru_usec(ru->ru_stime);
+}
+
+/**
+ * @brief Push a `time_scope` for an active `eval_time()`.
+ */
+UNITY_STATIC void jobs_time_begin(time_scope *ts) {
+    if (++time_gen_seq == 0)
+        time_gen_seq = 1;
+    *ts = (time_scope){.prev = time_top, .gen = time_gen_seq};
+    time_top = ts;
+}
+
+/**
+ * @brief Pop a `time_scope` pushed by jobs_time_begin().
+ *
+ * When `wait4()` accumulates per-child CPU directly, roll the finished inner
+ * scope's totals into the enclosing `time_scope` for nested `time`.
+ */
+UNITY_STATIC void jobs_time_end(time_scope *ts) {
+    if (time_top == ts)
+        time_top = ts->prev;
+    if (sys_wait_rusage_exact() && ts->prev) {
+        ts->prev->child_u_us += ts->child_u_us;
+        ts->prev->child_s_us += ts->child_s_us;
+    }
+}
+
 /**
  * @brief Convert a `waitpid()` status to a shell exit status.
  * @param wstatus Status from `waitpid()`.
@@ -137,10 +179,14 @@ static void report_signal(int sig) {
  */
 UNITY_STATIC int wait_fg(pid_t pid) {
     int wstatus;
-    while (waitpid(pid, &wstatus, 0) < 0) {
+    struct rusage ru = {};
+    bool want_ru = time_top && sys_wait_rusage_exact();
+    while (sys_wait(pid, &wstatus, 0, want_ru ? &ru : nullptr) < 0) {
         if (errno != EINTR)
             return 127;
     }
+    if (want_ru)
+        time_add_ru(time_top, &ru);
     if (WIFSIGNALED(wstatus))
         report_signal(WTERMSIG(wstatus));
     return status_of(wstatus);
@@ -160,7 +206,12 @@ static job *job_new(char *text) {
         if (o->id > id)
             id = o->id;
     }
-    *j = (job){.next = job_list, .id = id + 1, .text = text};
+    *j = (job){
+        .next = job_list,
+        .id = id + 1,
+        .text = text,
+        .time_gen = time_top ? time_top->gen : 0,
+    };
     job_list = j;
     return j;
 }
@@ -391,11 +442,49 @@ UNITY_STATIC void jobs_reap(void) {
         if (j == job_launching)
             continue;
         job_state before = job_get_state(j);
+        bool exact_wait = sys_wait_rusage_exact();
+        time_scope *owner = nullptr;
+        if (time_top && exact_wait && j->time_gen != 0) {
+            for (time_scope *s = time_top; s; s = s->prev) {
+                if (j->time_gen >= s->gen) {
+                    owner = s;
+                    break;
+                }
+            }
+        }
+        bool excl_bg = time_top && !exact_wait &&
+                       (j->time_gen == 0 || j->time_gen < time_top->gen);
         for (int i = 0; i < j->nprocs; i++) {
             proc *p = &j->procs[i];
+            if (p->done)
+                continue;
             int wstatus;
-            if (!p->done && waitpid(p->pid, &wstatus, flags) == p->pid)
+            struct rusage ru = {};
+            struct rusage r0 = {};
+            if (excl_bg)
+                getrusage(RUSAGE_CHILDREN, &r0);
+            if (sys_wait(p->pid, &wstatus, flags, owner ? &ru : nullptr) ==
+                p->pid) {
                 proc_update(p, wstatus);
+                if (p->done) {
+                    if (owner) {
+                        time_add_ru(owner, &ru);
+                    } else if (excl_bg) {
+                        struct rusage r1 = {};
+                        getrusage(RUSAGE_CHILDREN, &r1);
+                        long long du =
+                            ru_usec(r1.ru_utime) - ru_usec(r0.ru_utime);
+                        long long ds =
+                            ru_usec(r1.ru_stime) - ru_usec(r0.ru_stime);
+                        for (time_scope *s = time_top;
+                             s && (j->time_gen == 0 || j->time_gen < s->gen);
+                             s = s->prev) {
+                            s->excl_u_us += du;
+                            s->excl_s_us += ds;
+                        }
+                    }
+                }
+            }
         }
         job_state after = job_get_state(j);
         /* The table runs newest first: past the limit, the oldest go. */
@@ -455,6 +544,7 @@ UNITY_STATIC void jobs_forget(void) {
     while (job_list)
         job_free(job_list);
     job_launching = nullptr;
+    time_top = nullptr;
     jc_on = false;
     opt.monitor = false;
 }
@@ -631,7 +721,10 @@ UNITY_STATIC int job_wait_fg(job *j) {
         if (!p)
             break;
         int wstatus;
-        if (waitpid(p->pid, &wstatus, jc_on ? WUNTRACED : 0) < 0) {
+        struct rusage ru = {};
+        bool want_ru = time_top && sys_wait_rusage_exact();
+        if (sys_wait(p->pid, &wstatus, jc_on ? WUNTRACED : 0,
+                     want_ru ? &ru : nullptr) < 0) {
             if (errno == EINTR)
                 continue;
             p->done = true;
@@ -639,6 +732,8 @@ UNITY_STATIC int job_wait_fg(job *j) {
             continue;
         }
         proc_update(p, wstatus);
+        if (want_ru && p->done)
+            time_add_ru(time_top, &ru);
     }
     if (jc_on && j->pgid)
         tcsetpgrp(tty_fd, shell_pgid);
@@ -817,7 +912,10 @@ static int job_wait(job *j) {
             bool interrupt = trap_pending && trap_can_run();
             if (interrupt)
                 return 128 + (int)trap_pending;
-            if (waitpid(p->pid, &wstatus, jc_on ? WUNTRACED : 0) < 0) {
+            struct rusage ru = {};
+            bool want_ru = time_top && sys_wait_rusage_exact();
+            if (sys_wait(p->pid, &wstatus, jc_on ? WUNTRACED : 0,
+                         want_ru ? &ru : nullptr) < 0) {
                 if (errno != EINTR) {
                     p->done = true;
                     p->status = 127;
@@ -827,6 +925,8 @@ static int job_wait(job *j) {
                 continue;
             }
             proc_update(p, wstatus);
+            if (want_ru && p->done)
+                time_add_ru(time_top, &ru);
         }
     }
     return j->procs[j->nprocs - 1].status;

@@ -690,6 +690,25 @@ each case above and compares it with what zash did before.
   against `1.80 us/iter` for `6x sigaction()` (1.70x faster). `os31_call_guarded()`
   stays on `sigaction()` because requesting `oldct = 64` across all 64 signals
   measured `3.06 us/iter` vs `3.02 us/iter` for `10x sigaction()` (0.99x).
+- `sys_random_bytes()`: kernel CSPRNG entropy via `getrandom()` (`BPX4GRD` on
+  z/OS under `_XPLATFORM_SOURCE`, `getrandom(2)` on Linux) with zero file
+  descriptors, used for initial `$RANDOM` seeding (`var.c`) and unique
+  temporary-file names (`sh_tmpfile()` in `util.c`, 6-char alphanumeric suffix
+  with `open(O_RDWR | O_CREAT | O_EXCL, 0600)` and `mkstemp()` fallback).
+  Benchmarked on z/OS 3.1 (`cbt`, 1000 iterations of 8 bytes): `getrandom()`
+  took `1.01 us/call` vs `10.65 us/call` for `open("/dev/urandom")+read+close`
+  (10.5x faster).
+- `sys_wait()` and `sys_wait_rusage_exact()`: `wait4()` (`BPX4WTE` on z/OS)
+  when `ru != nullptr` and `waitpid()` otherwise. Empirically verified on
+  z/OS 3.1 (`cbt`): `BPX4WTE` (`wait4()`) quantizes per-child `rusage` to
+  10 ms ticks (`CLK_TCK=100`; a 4 ms child reports `0 us`) and omits
+  waited-for grandchildren's CPU (`wait4` returned `0 us` vs `194578 us +
+  64859 us` from `getrusage(RUSAGE_CHILDREN)`), whereas Linux `wait4()` has
+  microsecond precision and includes grandchildren. Accordingly, `eval_time()`
+  uses `wait4()` directly on Linux (saving two `getrusage(RUSAGE_CHILDREN)`
+  syscalls) and keeps `getrusage(RUSAGE_CHILDREN)` on z/OS while subtracting
+  any unrelated pre-existing background job reaped by `jobs_reap()` during
+  `time`, making `time` race-free on both platforms.
 - `sys_dir_open()`, `sys_dir_next()`, `sys_dir_close()`: batched directory
   reading with entry types (`__opendir2(path, 32768)` + `__readdir2()` /
   `BPX4RD2` on z/OS; `d_type` on Linux) for globbing (`pattern.c`) and tab
@@ -1444,9 +1463,15 @@ what was turned down is under
      batches startup, job-control, async-ignore, subshell/exec reset, and
      multi-signal `trap` updates into one syscall on z/OS (`1.06 us` vs
      `1.80 us` for 6 signals on `cbt`, 1.70x faster).
-   - `BPX4WTE` (`wait4`/`waitid`) for per-child `rusage`, `BPX4GRD`
-     (`getrandom`) for zero-FD `$RANDOM`/tempfile entropy, and `BPX4OAT`
-     (`openat2` `RESOLVE_*`) / `BPX4CRA` (`chattrat`) for race-free
+   - ~~`BPX4WTE` (`wait4`) & `BPX4GRD` (`getrandom`)~~ (**done**):
+     `sys_random_bytes()` uses `getrandom()` (`1.01 us` vs `10.65 us` for
+     `/dev/urandom` on `cbt`, 10.5x faster, zero FDs) for `$RANDOM` seeding
+     and `sh_tmpfile()`; `sys_wait()` uses `wait4()` directly in `time` on
+     Linux, while on z/OS 3.1 (where `BPX4WTE` truncates to 10 ms ticks and
+     omits grandchildren) `time` keeps `getrusage(RUSAGE_CHILDREN)` and
+     subtracts unrelated `jobs_reap()` reaps for race-free microsecond
+     accounting.
+   - `BPX4OAT` (`openat2` `RESOLVE_*`) & `BPX4CRA` (`chattrat`) for race-free
      directory-relative opens and tag updates.
 6. **z/OS system integration & callable-service enhancements.**
    - **`ddlist` builtin (ISPF `DDLIST` / `ISRDDN`-style):** inspect active

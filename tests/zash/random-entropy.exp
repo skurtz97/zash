@@ -1,0 +1,4 @@
+entropy: distinct
+seeded: deterministic
+heredocs: ok=1 leftover=0
+[status 0]

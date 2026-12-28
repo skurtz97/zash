@@ -731,7 +731,8 @@ static bool random_seeded;
 static const char *get_random(void) {
     static char buf[INT_BUFSZ];
     if (!random_seeded) {
-        random_state = (unsigned)time(nullptr) ^ ((unsigned)getpid() << 8);
+        if (!sys_random_bytes(&random_state, sizeof random_state))
+            random_state = (unsigned)time(nullptr) ^ ((unsigned)getpid() << 8);
         random_seeded = true;
     }
     random_state = random_state * 1103515245u + 12345u;

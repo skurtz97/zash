@@ -11,6 +11,8 @@
 #include "mvsfmt.h"
 #include "shell.h"
 
+struct rusage;
+
 /**
  * @brief Descriptors 0..SYS_NFD-1 are the script's. The shell's own are above.
  */
@@ -138,6 +140,28 @@ typedef struct sys_sigact {
  * single syscall; on other POSIX systems loops over `sigaction()`.
  */
 UNITY_STATIC void sys_sigaction_set(const sys_sigact *acts, size_t n);
+
+/**
+ * @brief Fill `buf` with `len` cryptographically random bytes from the kernel.
+ *
+ * Uses `getrandom()` (`BPX4GRD` on z/OS, Linux `getrandom(2)`) with zero file
+ * descriptors.  Returns false if kernel entropy could not be read.
+ */
+[[nodiscard]] bool sys_random_bytes(void *buf, size_t len);
+
+/**
+ * @brief Wait for a child process, optionally collecting its resource usage.
+ *
+ * Uses `wait4()` (`BPX4WTE` on z/OS) when `ru` is non-null, else `waitpid()`.
+ */
+UNITY_STATIC pid_t sys_wait(pid_t pid, int *wstatus, int options,
+                            struct rusage *ru);
+
+/**
+ * @brief Does sys_wait() with `ru` return microsecond-accurate rusage
+ *        including waited-for grandchildren?
+ */
+UNITY_STATIC bool sys_wait_rusage_exact(void);
 
 /**
  * @brief 1 when built for z/OS (file tags, MVS services), else 0.

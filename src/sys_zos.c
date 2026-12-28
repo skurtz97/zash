@@ -14,7 +14,7 @@
  * and the tests under `tests/zos` exercise it on the machine.
  */
 #ifdef __MVS__
-#define _XPLATFORM_SOURCE /* pipe2(), O_CLOEXEC */
+#define _XPLATFORM_SOURCE /* pipe2(), O_CLOEXEC, getrandom(), wait4() */
 #endif
 #include <_Ccsid.h>
 #include <_Nascii.h>
@@ -32,9 +32,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ps.h>
+#include <sys/random.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <signal.h>
@@ -2105,6 +2107,53 @@ UNITY_STATIC void sys_sigaction_set(const sys_sigact *acts, size_t n) {
         size_t zero = 0;
         (void)__sigactionset(count, sa, &zero, nullptr, (int)__SSET_IGINVALID);
     }
+}
+
+/**
+ * @brief Fill `buf` with `len` random bytes via `getrandom()` (`BPX4GRD`).
+ *
+ * Zero file descriptors and non-blocking on z/OS UNIX (~1.0 us for 8 bytes vs
+ * ~10.6 us opening `/dev/urandom`).
+ */
+bool sys_random_bytes(void *buf, size_t len) {
+    unsigned char *p = buf;
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = getrandom(p + off, len - off, 0);
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            return false;
+        }
+        if (n == 0)
+            return false;
+        off += (size_t)n;
+    }
+    return true;
+}
+
+/**
+ * @brief Wait for a child process, using `wait4()` (`BPX4WTE`) when `ru` is
+ *        requested and `waitpid()` otherwise.
+ */
+UNITY_STATIC pid_t sys_wait(pid_t pid, int *wstatus, int options,
+                            struct rusage *ru) {
+    if (ru)
+        return wait4(pid, wstatus, options, ru);
+    return waitpid(pid, wstatus, options);
+}
+
+/**
+ * @brief Report whether `wait4()` returns microsecond-accurate rusage
+ *        including waited-for grandchildren.
+ *
+ * Empirically verified on z/OS 3.1 (`cbt`): `BPX4WTE` (`wait4()`) quantizes
+ * per-child CPU to 10 ms ticks and omits waited-for grandchildren's CPU,
+ * whereas `getrusage(RUSAGE_CHILDREN)` keeps microsecond precision and
+ * includes grandchildren.
+ */
+UNITY_STATIC bool sys_wait_rusage_exact(void) {
+    return false;
 }
 
 /* ---- privileges ------------------------------------------------------- */

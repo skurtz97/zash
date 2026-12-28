@@ -410,3 +410,22 @@ WEAK int parse_set_options(int, char **, bool *set_params) {
 
 WEAK void edit_bind_list(void) {
 }
+
+WEAK bool sys_random_bytes(void *, size_t) {
+    return false;
+}
+
+WEAK pid_t sys_wait(pid_t, int *, int, struct rusage *) {
+    errno = ECHILD;
+    return -1;
+}
+
+WEAK bool sys_wait_rusage_exact(void) {
+    return false;
+}
+
+WEAK void jobs_time_begin(time_scope *) {
+}
+
+WEAK void jobs_time_end(time_scope *) {
+}

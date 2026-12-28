@@ -589,9 +589,13 @@ Full audit in [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
   batches startup, job-control, async-ignore, subshell/exec reset, and
   multi-signal `trap` updates into a single syscall on z/OS (1.70x faster
   for 6-signal resets on `cbt`: 1.80 us -> 1.06 us).
-- **`BPX4WTE` (`wait4`/`waitid`) & `BPX4GRD` (`getrandom`)**: race-free
-  per-child `rusage` in `time` and zero-FD kernel CSPRNG entropy for `$RANDOM`
-  and temporary files.
+- ~~**`BPX4WTE` (`wait4`/`waitid`) & `BPX4GRD` (`getrandom`)**~~ (**done**):
+  `sys_random_bytes()` uses `getrandom()` (`BPX4GRD`, `1.01 us` vs `10.65 us`
+  for `/dev/urandom` on `cbt`, 10.5x faster, zero FDs) for `$RANDOM` seeding
+  and `sh_tmpfile()`; `time` uses `wait4()` directly on Linux and keeps
+  `getrusage(RUSAGE_CHILDREN)` minus unrelated `jobs_reap()` reaps on z/OS
+  (after verifying on `cbt` that z/OS 3.1 `BPX4WTE` truncates to 10 ms ticks
+  and omits grandchildren).
 - **`BPX4OAT` (`openat2` `RESOLVE_*`) & `BPX4CRA` (`chattrat`)**: race-free
   directory-relative opens (`RESOLVE_BENEATH`, `RESOLVE_NO_SYMLINKS`) and
   dirfd-relative file-tag and attribute updates.

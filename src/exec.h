@@ -255,6 +255,28 @@ typedef struct job job;
 extern job *job_list;
 extern job *job_launching;
 
+/**
+ * @brief Child CPU accumulator active during `eval_time()`.
+ *
+ * Linked onto a stack in jobs.c so nested `time` commands and forked
+ * subshells stay isolated.  When sys_wait_rusage_exact() is true (Linux),
+ * `wait4()` fills `child_u_us`/`child_s_us` directly per waited child;
+ * otherwise (z/OS 3.1, where `BPX4WTE` truncates to 10 ms ticks and omits
+ * grandchildren), `eval_time()` diffs `getrusage(RUSAGE_CHILDREN)` and
+ * subtracts `excl_u_us`/`excl_s_us` from unrelated `jobs_reap()` reaps.
+ */
+typedef struct time_scope {
+    struct time_scope *prev;
+    unsigned long gen;
+    long long child_u_us;
+    long long child_s_us;
+    long long excl_u_us;
+    long long excl_s_us;
+} time_scope;
+
+UNITY_STATIC void jobs_time_begin(time_scope *ts);
+UNITY_STATIC void jobs_time_end(time_scope *ts);
+
 UNITY_STATIC int wait_fg(pid_t pid);
 UNITY_STATIC void jobs_add(pid_t pid, const node *n);
 UNITY_STATIC void jobs_reap(void);
