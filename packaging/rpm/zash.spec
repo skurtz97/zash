@@ -6,7 +6,7 @@
 # standard prefix) and preserves USS file tags set by `./build.sh install`.
 
 %{!?zash_version:%global zash_version 0.8.7}
-%{!?zash_release:%global zash_release 3}
+%{!?zash_release:%global zash_release 4}
 
 # Not %%ifos: Copr reads specs with norpm, which does not know it.
 %if "%{_target_os}" == "os390"
@@ -119,6 +119,9 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Mon Dec 28 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-4
+- Rebuild with the wait fix: Copr already had a 0.8.7-3 without it
+
 * Mon Dec 28 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-3
 - Fix wait missing a trapped signal that arrives just before it blocks
 - Include stdint.h in the SIMD test, which RHEL 9 needs
