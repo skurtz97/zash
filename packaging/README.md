@@ -10,7 +10,9 @@ Files live under [packaging/rpm/](rpm/):
 
 - `zash.spec` -- single RPM spec supporting both Linux and z/OS (`%ifos os390`).
 - `build.sh` -- builds a clean source tarball from git and runs `rpmbuild`
-  into `build/rpm/` (removed by `./build.sh clean`).
+  into `build/rpm/` (removed by `./build.sh clean`). Pass `--sign` to sign
+  the built RPMs with `rpmsign`.
+- `RPM-GPG-KEY-zash` -- public OpenPGP key used to sign release RPMs.
 
 ### Install layout
 
@@ -35,9 +37,17 @@ the USS file tags applied by `./build.sh install`.
 With `rpmbuild` installed (e.g. `sudo dnf install rpm-build clang ninja-build` on Fedora):
 
 ```sh
-./build.sh rpm                    # source + binary RPM under build/rpm/
+./build.sh rpm                         # source + binary RPM under build/rpm/
+sh packaging/rpm/build.sh --sign       # build, sign with rpmsign, and verify
 sh packaging/rpm/build.sh --srpm       # source RPM only
 sh packaging/rpm/build.sh --no-check   # skip %check
+```
+
+To configure signing on Fedora / RPM 6.0+ (`sudo dnf install rpm-sign`), set
+`%_gpg_name` in `~/.config/rpm/macros`:
+
+```text
+%_gpg_name seankurtz75@gmail.com
 ```
 
 To build only the source tarball (`build/zash-<version>.tar.gz`):
@@ -55,7 +65,15 @@ podman run --rm -v "$PWD:/src:Z" -w /src registry.fedoraproject.org/fedora:lates
 
 Artifacts land in `build/rpm/RPMS/` and `build/rpm/SRPMS/`.
 
-To install a locally built (unsigned) RPM on Fedora 45+ / RPM 6.0+:
+To install a signed release RPM on Fedora (no `--nogpgcheck` needed once the
+public key is imported):
+
+```sh
+sudo rpm --import packaging/rpm/RPM-GPG-KEY-zash   # one-time
+sudo dnf install ./zash-[0-9]*.rpm
+```
+
+To install a locally built unsigned RPM:
 
 ```sh
 sudo dnf install --nogpgcheck build/rpm/RPMS/*/zash-[0-9]*.rpm
