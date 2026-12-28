@@ -348,6 +348,9 @@ static size_t plain_read(input_src *in, const char *prompt, bool one_line) {
             continue;
         }
         len += (size_t)n;
+        /* Enter, typed while a program had the terminal in raw mode. */
+        if (one_line && n > 0 && in->buf[len - 1] == '\r')
+            in->buf[len - 1] = '\n';
         if (!by_byte || n == 0 || in->buf[len - 1] == '\n')
             break;
     }
@@ -430,7 +433,7 @@ bool interact_read(input_src *in) {
     size_t len;
     /* gmacs is an editing mode too, a variant of emacs as in ksh. */
     if ((opt.emacs || opt.vi || opt.gmacs) && edit_usable()) {
-        if (tty_line_queued(in->fd)) {
+        if (!edit_typeahead() && tty_line_queued(in->fd)) {
             len = plain_read(in, prompt, true);
         } else {
             const char *line = edit_readline(prompt, &len);
