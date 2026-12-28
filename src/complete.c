@@ -66,6 +66,17 @@ static bool has_prefix(const char *s, const char *prefix, size_t n) {
     return !strncmp(s, prefix, n);
 }
 
+/** @brief Build `dir/name` in the scratch arena (avoiding a double slash). */
+static char *join_dir_name(const char *dir, const char *name) {
+    strbuf path;
+    sb_init(&path, &scratch);
+    sb_puts(&path, dir);
+    if (path.len && path.s[path.len - 1] != '/')
+        sb_putc(&path, '/');
+    sb_puts(&path, name);
+    return sb_cstr(&path);
+}
+
 /**
  * @brief Add the entries of one directory that start with a prefix.
  *
@@ -94,15 +105,10 @@ static void add_files(candidates *c, const char *dir, const char *shown,
         if (execs) {
             if (dtype == SYS_DT_DIR || dtype == SYS_DT_OTHER)
                 continue;
-            strbuf path;
             arena_marker mark = arena_mark(&scratch);
-            sb_init(&path, &scratch);
-            sb_puts(&path, dir);
-            if (path.len && path.s[path.len - 1] != '/')
-                sb_putc(&path, '/');
-            sb_puts(&path, name);
-            bool ok = dtype == SYS_DT_REG ? access(sb_cstr(&path), X_OK) == 0
-                                          : is_exec_file(sb_cstr(&path));
+            const char *path = join_dir_name(dir, name);
+            bool ok = dtype == SYS_DT_REG ? access(path, X_OK) == 0
+                                          : is_exec_file(path);
             if (ok)
                 add(c, "", name);
             arena_release(&scratch, mark);
@@ -110,15 +116,10 @@ static void add_files(candidates *c, const char *dir, const char *shown,
             add(c, shown, name);
             bool is_dir = dtype == SYS_DT_DIR;
             if (dtype == SYS_DT_LNK || dtype == SYS_DT_UNKNOWN) {
-                strbuf path;
                 arena_marker mark = arena_mark(&scratch);
-                sb_init(&path, &scratch);
-                sb_puts(&path, dir);
-                if (path.len && path.s[path.len - 1] != '/')
-                    sb_putc(&path, '/');
-                sb_puts(&path, name);
                 struct stat st;
-                is_dir = stat(sb_cstr(&path), &st) == 0 && S_ISDIR(st.st_mode);
+                is_dir = stat(join_dir_name(dir, name), &st) == 0 &&
+                         S_ISDIR(st.st_mode);
                 arena_release(&scratch, mark);
             }
             if (is_dir) {
@@ -227,8 +228,7 @@ static void cache_add(const char *name, [[maybe_unused]] char type, void *arg) {
 static bool cache_fresh(const struct timespec *now) {
     if (!cat_cache.valid)
         return false;
-    long ms = (long)(now->tv_sec - cat_cache.ts.tv_sec) * 1000L +
-              (now->tv_nsec - cat_cache.ts.tv_nsec) / 1000000L;
+    long ms = timespec_diff_ms(*now, cat_cache.ts);
     return ms >= 0 && ms < CSI_CACHE_TTL_MS;
 }
 

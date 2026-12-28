@@ -1245,8 +1245,7 @@ MVS_STATIC bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
     struct timespec now;
     if (clock_gettime(CLOCK_MONOTONIC, &now) == 0) {
         if (csi_has_called) {
-            long ms = (long)(now.tv_sec - csi_last_ts.tv_sec) * 1000L +
-                      (now.tv_nsec - csi_last_ts.tv_nsec) / 1000000L;
+            long ms = timespec_diff_ms(now, csi_last_ts);
             if (ms >= 0 && ms < CSI_COOLDOWN_MS) {
                 long wait = CSI_COOLDOWN_MS - ms;
                 struct timespec ts = {0, wait * 1000000L};

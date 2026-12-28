@@ -407,6 +407,27 @@ void trap_poll(void) {
     trap_running = false;
 }
 
+/** @brief Add untrapped shell-ignored signals to `set` and clear bookkeeping.
+ */
+static bool add_shell_ignored(sigset_t *set) {
+    if (!have_shell_ignored)
+        return false;
+    bool any = false;
+    if (!trap_action[SIGINT]) {
+        sigaddset(set, SIGINT);
+        any = true;
+    }
+    for (int sig = 1; sig <= MAXSIG; sig++) {
+        if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig]) {
+            sigaddset(set, sig);
+            any = true;
+        }
+    }
+    sigemptyset(&shell_ignored);
+    have_shell_ignored = false;
+    return any;
+}
+
 /**
  * @brief Reset signals in a new subshell: traps are forgotten, ignored signals
  * stay ignored, and signals the shell ignored for itself go back to
@@ -437,18 +458,8 @@ UNITY_STATIC void trap_reset_child(void) {
     trap_err_set = false;
     trap_debug_set = false;
     if (have_shell_ignored) {
-        if (!trap_action[SIGINT]) {
-            sigaddset(&dfl.signals, SIGINT);
+        if (add_shell_ignored(&dfl.signals))
             any = true;
-        }
-        for (int sig = 1; sig <= MAXSIG; sig++) {
-            if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig]) {
-                sigaddset(&dfl.signals, sig);
-                any = true;
-            }
-        }
-        sigemptyset(&shell_ignored);
-        have_shell_ignored = false;
         jobctl = false;
     }
     if (any)
@@ -469,21 +480,8 @@ UNITY_STATIC void trap_reset_exec(void) {
         return;
     sys_sigact dfl = {.handler = SIG_DFL};
     sigemptyset(&dfl.signals);
-    bool any = false;
-    if (!trap_action[SIGINT]) {
-        sigaddset(&dfl.signals, SIGINT);
-        any = true;
-    }
-    for (int sig = 1; sig <= MAXSIG; sig++) {
-        if (sigismember(&shell_ignored, sig) == 1 && !trap_action[sig]) {
-            sigaddset(&dfl.signals, sig);
-            any = true;
-        }
-    }
-    if (any)
+    if (add_shell_ignored(&dfl.signals))
         sys_sigaction_set(&dfl, 1);
-    sigemptyset(&shell_ignored);
-    have_shell_ignored = false;
 }
 
 /**

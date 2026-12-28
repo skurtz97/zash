@@ -67,8 +67,9 @@ UNITY_STATIC void alias_each(void (*fn)(const char *name, void *arg),
  * @brief Define or redefine an alias.
  * @param name  Alias name.
  * @param value Replacement text, copied.
+ * @return The defined alias entry.
  */
-UNITY_STATIC void alias_set(const char *name, const char *value) {
+UNITY_STATIC alias *alias_set(const char *name, const char *value) {
     alias *a = alias_find(name);
     alias_gen++;
     if (a) {
@@ -76,13 +77,14 @@ UNITY_STATIC void alias_set(const char *name, const char *value) {
          * the old one can go even while it is being read. */
         free(a->value);
         a->value = xstrdup(value);
-        return;
+        return a;
     }
     a = xmalloc(sizeof *a);
     alias **bucket = &atab[alias_hash(name)];
     *a = (alias){*bucket, xstrdup(name), xstrdup(value), false, false};
     *bucket = a;
     alias_count++;
+    return a;
 }
 
 /**
@@ -200,22 +202,19 @@ UNITY_STATIC int builtin_alias(int argc, char **argv) {
         return 0;
     }
     int status = 0;
+    const char *path = tracked ? var_get("PATH") : nullptr;
     for (; i < argc; i++) {
         if (tracked) {
-            const char *path = var_get("PATH");
             char *full = path_search(argv[i], path ? path : "", true);
             if (!full) {
                 sh_warn("alias: %s: not found", argv[i]);
                 status = 1;
                 continue;
             }
-            alias_set(argv[i], full);
-            alias *a = alias_find(argv[i]);
-            if (a) {
-                a->tracked = true;
-                if (exported)
-                    a->exported = true;
-            }
+            alias *a = alias_set(argv[i], full);
+            a->tracked = true;
+            if (exported)
+                a->exported = true;
             continue;
         }
         const char *eq = strchr(argv[i], '=');
@@ -227,12 +226,9 @@ UNITY_STATIC int builtin_alias(int argc, char **argv) {
                 continue;
             }
             const char *name = arena_strndup(&scratch, argv[i], nlen);
-            alias_set(name, eq + 1);
-            if (exported) {
-                alias *a = alias_find(name);
-                if (a)
-                    a->exported = true;
-            }
+            alias *a = alias_set(name, eq + 1);
+            if (exported)
+                a->exported = true;
         } else {
             alias *a = alias_find(argv[i]);
             if (a) {
