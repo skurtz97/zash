@@ -309,7 +309,9 @@ static bool has_extglob(const char *pat, size_t len) {
     for (size_t i = 0; i + 1 < len; i++) {
         if (pat[i] == '\\')
             i++;
-        else if (pat[i + 1] == '(' && strchr("?*+@!", pat[i]))
+        else if (pat[i + 1] == '(' &&
+                 (pat[i] == '?' || pat[i] == '*' || pat[i] == '+' ||
+                  pat[i] == '@' || pat[i] == '!'))
             return true;
     }
     return false;
