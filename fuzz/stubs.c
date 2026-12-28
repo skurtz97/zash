@@ -429,3 +429,18 @@ WEAK void jobs_time_begin(time_scope *) {
 
 WEAK void jobs_time_end(time_scope *) {
 }
+
+WEAK int sys_open_dir(const char *) {
+    errno = ENOSYS;
+    return -1;
+}
+
+WEAK int sys_openat_safe(int, const char *, int, mode_t, unsigned) {
+    errno = ENOSYS;
+    return -1;
+}
+
+WEAK int sys_open_nofollow(const char *, int, mode_t) {
+    errno = ENOSYS;
+    return -1;
+}

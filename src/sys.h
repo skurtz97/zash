@@ -63,6 +63,20 @@ UNITY_STATIC bool sys_spawn_has_umask(void);
 [[nodiscard]] UNITY_STATIC int sys_dupfd(int fd, int min);
 [[nodiscard]] UNITY_STATIC int sys_open(const char *path, int flags,
                                         mode_t mode);
+
+/**
+ * @brief Resolution constraints for sys_openat_safe() (`openat2` `RESOLVE_*`).
+ */
+enum : unsigned {
+    SYS_RESOLVE_NO_SYMLINKS = 1u << 0, /**< reject any symlink component */
+    SYS_RESOLVE_BENEATH = 1u << 1,     /**< stay strictly under dirfd */
+};
+
+[[nodiscard]] int sys_open_dir(const char *dir);
+[[nodiscard]] int sys_openat_safe(int dirfd, const char *rel, int flags,
+                                  mode_t mode, unsigned resolve);
+[[nodiscard]] UNITY_STATIC int sys_open_nofollow(const char *path, int flags,
+                                                 mode_t mode);
 /**
  * @brief Close every open descriptor in `[lo..hi]`, or `[lo..OPEN_MAX)` when
  *        `hi < 0`.  Unused descriptors in the range are ignored.

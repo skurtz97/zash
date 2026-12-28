@@ -55,6 +55,25 @@ struct f_cnvrt {
 #define SETCVTALL 4
 #define SETAUTOCVTALL 5
 
+/* <fcntl.h> with _XPLATFORM_SOURCE (BPX4OAT openat2) */
+#ifndef O_PATH
+#define O_PATH 0x00080000
+#endif
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0x00004000
+#endif
+#ifndef O_DIRECTORY
+#define O_DIRECTORY 0x00008000
+#endif
+#define RESOLVE_NO_SYMLINKS 0x04
+#define RESOLVE_BENEATH 0x08
+struct open_how {
+    uint64_t flags;
+    uint64_t mode;
+    uint64_t resolve;
+};
+long openat2(int, const char *, struct open_how *, size_t);
+
 /* <unistd.h> with _XPLATFORM_SOURCE */
 int pipe2(int[2], int);
 
@@ -81,9 +100,11 @@ struct zos_stat {
 int zos_stat(const char *, struct zos_stat *);
 int zos_fstat(int, struct zos_stat *);
 int zos_lstat(const char *, struct zos_stat *);
+int zos_fstatat(int, const char *, struct zos_stat *, int);
 #define stat zos_stat
 #define fstat zos_fstat
 #define lstat zos_lstat
+#define fstatat zos_fstatat
 
 /* <dirent.h> (__OE_4): __opendir2() and __readdir2() */
 DIR *__opendir2(const char *, size_t);
@@ -96,6 +117,7 @@ typedef struct {
 } attrib_t;
 int __chattr(char *, attrib_t *, int);
 int __fchattr(int, attrib_t *, int);
+int __chattrat(int, char *, attrib_t *, int, int);
 
 /* <_Ccsid.h> */
 #define _CSNAME_LEN_MAX 16

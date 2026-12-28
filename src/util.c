@@ -1258,29 +1258,46 @@ int sh_tmpfile(const char *tmpdir, const char *prefix, char *path, size_t sz) {
     static constexpr size_t RAND_LEN = 6;
     static constexpr int MAX_TRIES = 128;
 
-    int n = snprintf(path, sz, "%s/%sXXXXXX",
-                     tmpdir && *tmpdir ? tmpdir : "/tmp", prefix);
+    const char *dir = tmpdir && *tmpdir ? tmpdir : "/tmp";
+    int n = snprintf(path, sz, "%s/%sXXXXXX", dir, prefix);
     if (n < 0 || (size_t)n >= sz) {
         errno = ENAMETOOLONG;
         return -1;
     }
+    const char *base = path + strlen(dir) + 1;
     char *suffix = path + (size_t)n - RAND_LEN;
+    int fd = -1;
+    int dirfd = sys_open_dir(dir);
+    if (dirfd < 0 && errno != ENOSYS && errno != EACCES)
+        return -1;
+
     unsigned char rnd[RAND_LEN];
     for (int tries = 0; tries < MAX_TRIES; tries++) {
         if (!sys_random_bytes(rnd, sizeof rnd)) {
             memcpy(suffix, "XXXXXX", RAND_LEN);
-            return mkstemp(path);
+            fd = mkstemp(path);
+            goto cleanup;
         }
         for (size_t i = 0; i < RAND_LEN; i++)
             suffix[i] = alphabet[rnd[i] % (sizeof alphabet - 1)];
-        int fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
-        if (fd >= 0)
-            return fd;
-        if (errno != EEXIST)
-            return -1;
+        if (dirfd >= 0) {
+            fd = sys_openat_safe(dirfd, base, O_RDWR | O_CREAT | O_EXCL, 0600,
+                                 SYS_RESOLVE_BENEATH | SYS_RESOLVE_NO_SYMLINKS);
+        } else {
+            fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
+        }
+        if (fd >= 0 || errno != EEXIST)
+            goto cleanup;
     }
     errno = EEXIST;
-    return -1;
+
+cleanup:
+    if (dirfd >= 0) {
+        int saved = errno;
+        close(dirfd);
+        errno = saved;
+    }
+    return fd;
 }
 
 /**

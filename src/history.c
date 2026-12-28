@@ -167,17 +167,15 @@ UNITY_STATIC void hist_add(const char *line, size_t len, bool append) {
  * shell truncate whatever it points at.  A FIFO or a device would be read as
  * a bottomless file.  Both are refused, and so is a symlink.
  *
- * O_NOFOLLOW alone is not enough: z/OS's <fcntl.h> defines it only for
- * __XPLAT builds, and an fstat() of what was opened describes a link's
- * target, which may well be the user's own regular file. So the name is
- * lstat()ed first and a link is refused; a file that exists must then be
- * the one opened (same device and inode), and one that does not is
- * created with O_EXCL, which never follows a link, so a link put there
- * in between is refused as well.
+ * sys_open_nofollow() uses `openat2()` (`BPX4OAT` on z/OS, `SYS_openat2` on
+ * Linux) with `O_NOFOLLOW | O_CLOEXEC`, so a regular or dangling symlink at
+ * the final component is refused atomically by the kernel without a separate
+ * `lstat()` TOCTOU window (while still allowing legitimate symlinks in parent
+ * directories such as `/tmp`).
  *
- * The checks can only run on an open descriptor, so the open must not do
- * anything first: O_NONBLOCK keeps a FIFO from blocking until a peer opens
- * it, and O_TRUNC is held back and done with ftruncate() once the file has
+ * The remaining checks run on the open descriptor, so the open must not do
+ * anything first: `O_NONBLOCK` keeps a FIFO from blocking until a peer opens
+ * it, and `O_TRUNC` is held back and done with `ftruncate()` once the file has
  * passed, so that another user's writable file is never emptied.
  *
  * @param path  The file name.
@@ -188,30 +186,13 @@ UNITY_STATIC void hist_add(const char *line, size_t len, bool append) {
 static int hist_open(const char *path, int flags, mode_t mode) {
     bool trunc = flags & O_TRUNC;
     flags = (flags & ~O_TRUNC) | O_NONBLOCK;
-#ifdef O_NOFOLLOW
-    flags |= O_NOFOLLOW;
-#endif
-    struct stat lst;
-    bool exists = lstat(path, &lst) == 0;
-    if (exists && S_ISLNK(lst.st_mode)) {
-        errno = ELOOP;
-        return -1;
-    }
-    if (!exists) {
-        if (errno != ENOENT || !(flags & O_CREAT))
-            return -1;
-        flags |= O_EXCL;
-    } else {
-        flags &= ~O_CREAT;
-    }
-    int fd = sys_open(path, flags, mode);
+    int fd = sys_open_nofollow(path, flags, mode);
     if (fd < 0)
         return -1;
     struct stat st;
     if (fstat(fd, &st) < 0)
         goto fail;
-    if (!S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
-        (exists && (st.st_dev != lst.st_dev || st.st_ino != lst.st_ino))) {
+    if (!S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
         errno = EACCES;
         goto fail;
     }

@@ -7,6 +7,7 @@
  * `mvsfmt.c` without the evaluator.  These stubs satisfy the few symbols those
  * shared modules reference that parsing alone never reaches.
  */
+#include <errno.h>
 #include <stdlib.h>
 
 #include "exec.h"
@@ -74,5 +75,25 @@ bool sys_random_bytes(void *buf, size_t len) {
     (void)buf;
     (void)len;
     return false;
+}
+
+int sys_open_dir(const char *dir);
+int sys_open_dir(const char *dir) {
+    (void)dir;
+    errno = ENOSYS;
+    return -1;
+}
+
+int sys_openat_safe(int dirfd, const char *rel, int flags, mode_t mode,
+                    unsigned resolve);
+int sys_openat_safe(int dirfd, const char *rel, int flags, mode_t mode,
+                    unsigned resolve) {
+    (void)dirfd;
+    (void)rel;
+    (void)flags;
+    (void)mode;
+    (void)resolve;
+    errno = ENOSYS;
+    return -1;
 }
 #endif

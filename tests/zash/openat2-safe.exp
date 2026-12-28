@@ -1,0 +1,9 @@
+dangling-target: absent
+dangling-link: intact
+victim: precious
+vlink: intact
+tmp311: ok
+tmp311-leftover: 0
+linktmp: ok
+linktmp-leftover: 0
+[status 0]
