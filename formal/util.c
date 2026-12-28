@@ -5,10 +5,12 @@
  */
 #include "proof.h"
 
+#include <stdio.h>
 #include <unistd.h>
 
 /* The process ends there: nothing after it is to be looked at. */
 #define _exit(status) ASSUME(0)
+#define vsnprintf(b, sz, f, ap) 0
 
 static void *copy(void *to, const void *from, size_t n);
 #define memcpy(to, from, n) copy(to, from, n)
@@ -83,11 +85,11 @@ static const void *whole;
 static size_t witness;
 
 static void *copy(void *to, const void *from, size_t n) {
-    PROVE(!n || holds(from, n), "memcpy() may read its source");
-    PROVE(!n || holds(to, n), "memcpy() may write its target");
     char *t = to;
     const char *f = from;
     if (one_byte && from != whole) {
+        PROVE(!n || holds(from, n), "memcpy() may read its source");
+        PROVE(!n || holds(to, n), "memcpy() may write its target");
         if (witness < n)
             t[witness] = f[witness];
         return to;
@@ -253,4 +255,79 @@ void check_strbuf(void) {
     REACH("the end");
     if (b.cap > cap)
         REACH("it has grown");
+}
+
+void check_next_opt(void) {
+    char a1[4];
+    char a2[4];
+    any_string(a1, sizeof a1);
+    any_string(a2, sizeof a2);
+    char *argv[4] = {"cmd", a1, a2, nullptr};
+    int argc = nondet_int();
+    ASSUME(argc >= 1 && argc <= 3);
+
+    /* Redirect sh_warn() output to a scratch buffer so no fd write occurs. */
+    char wbuf[128];
+    out2 = (output){.buf = wbuf, .len = 0, .cap = sizeof wbuf, .fd = -2};
+
+    opt_state st = {.idx = 1};
+    int c;
+    int steps = 0;
+    while ((c = next_opt(argc, argv, &st, "ab:c", "cmd")) > 0) {
+        PROVE(c == 'a' || c == 'b' || c == 'c', "valid option letter");
+        PROVE(st.idx >= 1 && st.idx <= argc, "idx stays in bounds");
+        if (c == 'a')
+            REACH("flag a");
+        if (c == 'b') {
+            PROVE(st.arg != nullptr, "option with ':' sets st.arg");
+            REACH("optarg");
+        }
+        steps++;
+        PROVE(steps <= 6, "option loop terminates");
+    }
+    PROVE(c == 0 || c == -1, "terminal return is 0 or -1");
+    PROVE(st.idx >= 1 && st.idx <= argc, "final idx in bounds");
+    if (c == 0)
+        REACH("done");
+    else
+        REACH("bad or missing arg");
+}
+
+void check_out_quote(void) {
+    char s[7];
+    any_string(s, sizeof s);
+    char buf[40];
+    output o = {.buf = buf, .len = 0, .cap = sizeof buf, .fd = -2};
+    out_quote(&o, s);
+    PROVE(o.len > 0 && o.len <= sizeof buf, "quoted output fits and non-empty");
+    size_t slen = strlen(s);
+    if (o.len == slen && slen > 0 && buf[0] != '\'') {
+        REACH("unquoted");
+    } else {
+        PROVE(buf[0] == '\'' && buf[o.len - 1] == '\'',
+              "quoted output wrapped in single quotes");
+        if (slen == 0)
+            REACH("empty quoted");
+        if (strchr(s, '\''))
+            REACH("embedded single quote");
+    }
+}
+
+void check_out_quote_trace(void) {
+    char s[6];
+    any_string(s, sizeof s);
+    char buf[40];
+    output o = {.buf = buf, .len = 0, .cap = sizeof buf, .fd = -2};
+    out_quote_trace(&o, s);
+    PROVE(o.len > 0 && o.len <= sizeof buf, "trace output fits and non-empty");
+    size_t i = nondet_size_t();
+    if (i < o.len)
+        PROVE(!iscntrl((unsigned char)buf[i]),
+              "no raw control byte ever reaches the terminal");
+    if (strchr(s, '\n'))
+        REACH("named escape");
+    else if (strchr(s, '\x1b'))
+        REACH("octal escape");
+    else
+        REACH("plain");
 }

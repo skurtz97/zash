@@ -685,7 +685,10 @@ UNITY_STATIC void out_quote_trace(output *o, const char *s) {
             out_putc(o, '\\');
             out_putc(o, (char)c);
         } else if (iscntrl(c)) {
-            out_printf(o, "\\%03o", c);
+            out_putc(o, '\\');
+            out_putc(o, (char)('0' + ((c >> 6) & 7u)));
+            out_putc(o, (char)('0' + ((c >> 3) & 7u)));
+            out_putc(o, (char)('0' + (c & 7u)));
         } else {
             out_putc(o, (char)c);
         }

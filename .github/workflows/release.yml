@@ -42,4 +42,4 @@ jobs:
           rm esbmc.zip
 
       - name: Prove
-        run: ESBMC="$RUNNER_TEMP/esbmc/release/bin/esbmc" sh formal/run.sh -j "$(nproc)"
+        run: ESBMC="$RUNNER_TEMP/esbmc/release/bin/esbmc" python3 formal/run.py -j "$(nproc)"

@@ -1013,7 +1013,7 @@ run_task() {
         ;;
     prove)
         _eq=$(q "$OPT_ESBMC")
-        run "ESBMC=$_eq sh formal/run.sh -j $OPT_PROOFJOBS"
+        run "ESBMC=$_eq python3 formal/run.py -j $OPT_PROOFJOBS"
         ;;
     format)
         run "$OPT_CLANG_FORMAT -i $sources_ws $headers_ws $tools_ws"
