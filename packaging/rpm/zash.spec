@@ -5,7 +5,7 @@
 # On z/OS (os390), installs under /opt/pkg (the zopencommunity DNF5/RPM
 # standard prefix) and preserves USS file tags set by `./build.sh install`.
 
-%{!?zash_version:%global zash_version 0.8.6}
+%{!?zash_version:%global zash_version 0.8.7}
 %{!?zash_release:%global zash_release 1}
 
 %ifos os390
@@ -116,6 +116,15 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Sun Dec 27 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-1
+- Release 0.8.7: replace Lua build generator with strict-POSIX build.sh
+  (auto-detecting ninja/samu with .POSIX: Makefile fallback), complete all six
+  z/OS BPX4* callable-service upgrades (__spawn2 forkless cd/umask subshells,
+  __opendir2/__readdir2 fast globs, F_CLOSFD/close_range, __sigactionset batching,
+  getrandom + race-free wait4 time, openat2 RESOLVE_BENEATH/O_NOFOLLOW + dirfd-pinned
+  __chattrat), expand ESBMC formal verification to 73 proofs across 16 modules with
+  pure-Python formal/run.py (fixing a real has_extglob NUL match bug), and enhance
+  z/OS MVS examples and zopen buildenv
 * Wed Dec 23 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.6-1
 - Release 0.8.6: IBM z15 minimum/ceiling SIMD with cold-path outlining
   (-16.5% C_CODE64), 59 ESBMC proofs across 12 modules, empty-arena UB fix and

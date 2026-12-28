@@ -1,3 +1,17 @@
+zash (0.8.7-1) unstable; urgency=medium
+
+  * Release 0.8.7: replace Lua build generator with strict-POSIX build.sh
+    (auto-detecting ninja/samu with .POSIX: Makefile fallback), complete all
+    six z/OS BPX4* callable-service performance and security upgrades
+    (__spawn2, __opendir2/__readdir2, F_CLOSFD/close_range, __sigactionset,
+    getrandom + race-free wait4 time, openat2 RESOLVE_BENEATH/O_NOFOLLOW +
+    dirfd-pinned __chattrat), expand ESBMC formal verification to 73 proofs
+    across 16 modules with pure-Python formal/run.py (fixing a real
+    has_extglob NUL match bug), and enhance z/OS MVS examples and zopen
+    buildenv.
+
+ -- Sean Kurtz <seankurtz75@gmail.com>  Sun, 27 Dec 2026 20:20:00 -0600
+
 zash (0.8.6-1) unstable; urgency=medium
 
   * Release 0.8.6: IBM z15 minimum/ceiling SIMD with cold-path outlining
