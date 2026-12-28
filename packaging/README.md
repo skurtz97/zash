@@ -88,8 +88,17 @@ sudo rpm -Uvh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
 ### Building in Copr
 
 [skurtz97/zash](https://copr.fedorainfracloud.org/coprs/skurtz97/zash/) builds
-from a source RPM. With an API token from <https://copr.fedorainfracloud.org/api/>
-in `~/.config/copr`:
+every tag pushed to GitHub. A webhook tells Copr of the tag, and Copr clones it
+and runs `.copr/Makefile` to make the source RPM. Before tagging, check that
+the version in `src/shell.h` and the `%changelog` are right, and that
+`zash_release` in the spec is back to 1 for a new version: `dnf` offers an
+upgrade only if version and release together are higher than before.
+
+Copr does not wait for the proofs that `release.yml` runs on the tag, so let
+them pass on the `release/X` pull request first.
+
+To build by hand, with an API token from
+<https://copr.fedorainfracloud.org/api/> in `~/.config/copr`:
 
 ```sh
 sh packaging/rpm/build.sh --srpm
@@ -97,6 +106,12 @@ copr-cli build skurtz97/zash build/rpm/SRPMS/zash-<version>-<release>.src.rpm
 ```
 
 Copr signs what it builds with the project's own key, not `RPM-GPG-KEY-zash`.
+
+The webhook is in the GitHub repository's Settings > Webhooks: content type
+`application/json`, only the "Branch or tag creation" event (Copr ignores new
+branches). Its URL is on the Copr project's Settings > Integrations page, with
+`zash/` added at the end, because the tags are `vX.Y.Z` and do not name the
+package. The URL holds a secret: do not commit it.
 
 ## Debian / Ubuntu (`.deb`)
 
