@@ -5,7 +5,7 @@
  *
  * A harness includes this file first and then the source file it is about, so
  * that static functions can be proved too.  Each proof is a function
- * `check_NAME(void)`, which formal/run.sh runs by name with ESBMC.
+ * `check_NAME(void)`, which formal/run.py runs by name with ESBMC.
  */
 #ifndef ZASH_PROOF_H
 #define ZASH_PROOF_H
