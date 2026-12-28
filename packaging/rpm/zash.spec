@@ -6,9 +6,10 @@
 # standard prefix) and preserves USS file tags set by `./build.sh install`.
 
 %{!?zash_version:%global zash_version 0.8.7}
-%{!?zash_release:%global zash_release 1}
+%{!?zash_release:%global zash_release 3}
 
-%ifos os390
+# Not %%ifos: Copr reads specs with norpm, which does not know it.
+%if "%{_target_os}" == "os390"
 %global is_zos 1
 %global _prefix /opt/pkg
 %global _bindir %{_prefix}/bin
@@ -79,6 +80,8 @@ done
 %if %{is_zos}
 ./build.sh check
 %else
+# mock exports PROMPT_COMMAND, which zash honours and the tests do not expect.
+unset PROMPT_COMMAND
 ZASH_TEST_SKIP='perf/startup' ./build.sh check
 %endif
 
@@ -116,6 +119,12 @@ fi
 %{_bindir}/zashfmt
 
 %changelog
+* Mon Dec 28 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-3
+- Fix wait missing a trapped signal that arrives just before it blocks
+- Include stdint.h in the SIMD test, which RHEL 9 needs
+- Unset PROMPT_COMMAND in the check section so the tests pass under mock and Copr
+- Test _target_os instead of using ifos, which the Copr spec parser rejects
+
 * Sun Dec 27 2026 Sean Kurtz <seankurtz75@gmail.com> - 0.8.7-1
 - Release 0.8.7: replace Lua build generator with strict-POSIX build.sh
   (auto-detecting ninja/samu with .POSIX: Makefile fallback), complete all six
