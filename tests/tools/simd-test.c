@@ -5,6 +5,7 @@
  *        4 KB page boundaries).
  */
 #include <assert.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
