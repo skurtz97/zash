@@ -596,9 +596,12 @@ Full audit in [docs/bpx4-callable-services.md](docs/bpx4-callable-services.md):
   `getrusage(RUSAGE_CHILDREN)` minus unrelated `jobs_reap()` reaps on z/OS
   (after verifying on `cbt` that z/OS 3.1 `BPX4WTE` truncates to 10 ms ticks
   and omits grandchildren).
-- **`BPX4OAT` (`openat2` `RESOLVE_*`) & `BPX4CRA` (`chattrat`)**: race-free
-  directory-relative opens (`RESOLVE_BENEATH`, `RESOLVE_NO_SYMLINKS`) and
-  dirfd-relative file-tag and attribute updates.
+- ~~**`BPX4OAT` (`openat2` `RESOLVE_*`) & `BPX4CRA` (`chattrat`)**~~ (**done**):
+  `sh_tmpfile()` pins `TMPDIR` with `O_PATH | O_DIRECTORY` and creates files
+  via `openat2()` (`RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`), `hist_open()`
+  refuses symlinks atomically via `openat2()` (`O_NOFOLLOW`), and
+  `sys_tag_set()`/`sys_fifo_tag()` use dirfd-pinned `fstatat()` +
+  `__chattrat()` (`BPX4CRA`).
 
 ### z/OS System Integration & Shell Features
 - **`ddlist` builtin (ISPF `DDLIST` / `ISRDDN`-style)**: inspect active

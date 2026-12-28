@@ -56,11 +56,12 @@ zash does not yet use or that LE's C headers omit completely:
     resolving the two-syscall workaround noted in `src/sys_zos.c:1909`).
   - `BPX4SPN` `BPXYINHE` 32-bit `INHEFLAGS` + `INHESETDEBUGENV` (`0x08`)
     omitted from `<spawn.h>`'s 16-bit `short flags`.
-  - `BPX4CRA` (`chattrat`), `BPX4RDX` (`read_extlink`), `BPX4GTH`
+  - `BPX4RDX` (`read_extlink`), `BPX4GTH`
     (`__getthent`, 64-bit native process/thread/FD inspection), `BPX4RMG`
     (`resource`, kernel-wide OMVS metrics), `BPX4PIO` (`w_pioctl`), `BPX4PCT`
     (`pfsctl`), `BPX4SEL` (`selectex` with MVS ECB wait), and `BPX4DEL`
-    (`deletehfs`).
+    (`deletehfs`). (`BPX4CRA` `__chattrat()` is exposed directly in z/OS 3.1
+    `<sys/stat.h>` under `_OPEN_SYS_FILE_EXT=1`.)
   - *Note on `BPX4EXM` (`execmvs`) / `BPX4ATM` (`attach_execmvs`):* Although
     callable in problem state, direct MVS load-module execution is
     intentionally left to IBM ZOAU (`mvscmd`) so `zash` remains complementary
@@ -197,7 +198,7 @@ capabilities that LE's C library omits or that `zash` does not yet leverage**.
 
 | Service (`BPX4*`) | LE C Status | What It Adds & Potential zash Use |
 | --- | --- | --- |
-| `chattrat` (`BPX4CRA`) | **No LE C wrapper** (`<sys/stat.h>` only has `__chattr`/`__fchattr`/`__lchattr`) | Directory-FD-relative attribute and file-tag (`AttFileTag`, `AttGenValue`, 64-bit timestamps) modification without TOCTOU path races. |
+| `chattrat` (`BPX4CRA`) | `__chattrat()` / `__chattrat64()` in `<sys/stat.h>` under `_OPEN_SYS_FILE_EXT=1` (ASCII bimodal) | Directory-FD-relative attribute and file-tag (`AttFileTag`, `AttGenValue`, 64-bit timestamps) modification without TOCTOU path races; works with `O_PATH | O_DIRECTORY` `dirfd` and `AT_SYMLINK_NOFOLLOW`. |
 | `read_extlink` (`BPX4RDX`) & `extlink_np` (`BPX4EXT`) | **`BPX4RDX` has no LE C wrapper** (`extlink_np` is in `<unistd.h>`) | Read/create z/OS external symbolic links pointing to MVS data sets or PDS members; useful for `test -L`, `readlink`, and completion awareness. |
 | `__getthent` (`BPX4GTH`) | **No LE C wrapper** (`w_getpsent` / `BPX1GPS` is 31-bit only) | Native 64-bit process, thread, open-FD, wait-reason, and active-syscall inspection (by PID, ASID, or UID, subject to SAF). Far richer than `w_getpsent()` and avoids 31-bit thunks. |
 | `resource` (`BPX4RMG`) | **No LE C wrapper** | Kernel-wide OMVS resource measurement (active processes, UIDs, files, IPC, sockets, mmap). Useful for a `sysinfo` / prompt metric or companion tools like `ztop`. |
@@ -235,7 +236,7 @@ omitted from this roadmap and left to IBM ZOAU (`mvscmd`).
 | 3 | **Done:** Bulk FD-range close via `BPX4FCT` `F_CLOSFD` (`sys_close_range()`) + `F_DUPFD3` audit | LE C (`<fcntl.h>`) | Low | Implemented `F_CLOSFD` (and Linux `close_range()`) in `spawn_dsn_writer()` (246 syscalls -> 1-2 syscalls, no 256 cap); verified on z/OS 3.1 that `F_DUPFD3` (`17`, `dup3()`) is exact-target `dup2+O_CLOEXEC` (not `F_DUPFD_CLOEXEC`), so `sys_dupfd()` keeps `F_DUPFD` + `F_SETFD` |
 | 4 | **Done:** Batch signal setup/reset via `__sigactionset()` (`BPX4SA2`) | LE C (`<signal.h>`) | Low | Implemented via `sys_sigaction_set()` with `__SSET_IGINVALID` in `trap.c` (`1.06 us` vs `1.80 us` for 6-signal reset on z/OS 3.1, 1.70x faster; `os31_call_guarded` kept on `sigaction` since `oldct=64` query measured 0.99x) |
 | 5 | **Done:** Use `getrandom()` (`BPX4GRD`) for `$RANDOM`/tempfiles and `wait4()` (`BPX4WTE`) / race-free `time` | LE C (`_XPLATFORM_SOURCE`) | Low | Implemented `sys_random_bytes()` (`1.01 us` vs `10.65 us` for `/dev/urandom` on z/OS 3.1, 10.5x faster, zero FDs) in `$RANDOM` and `sh_tmpfile()`; `time` uses `wait4()` on Linux and keeps `getrusage(RUSAGE_CHILDREN)` minus unrelated `jobs_reap()` reaps on z/OS after `cbt` proved z/OS 3.1 `BPX4WTE` truncates to 10 ms ticks and omits grandchildren |
-| 6 | Race-free directory-relative opens (`openat2` `RESOLVE_*`) and dirfd-relative tags (`BPX4CRA` `chattrat`) | LE C + direct `BPX4CRA` | Medium | Eliminates TOCTOU path races in file operations and tagging |
+| 6 | **Done:** Race-free directory-relative opens (`openat2` `RESOLVE_*`) and dirfd-relative tags (`BPX4CRA` `__chattrat`) | LE C (`<fcntl.h>`, `<sys/stat.h>`) | Low | Implemented `sys_open_dir()` (`O_PATH \| O_DIRECTORY`), `sys_openat_safe()` (`openat2` `RESOLVE_BENEATH \| RESOLVE_NO_SYMLINKS` in `sh_tmpfile()`), `sys_open_nofollow()` (`openat2` `O_NOFOLLOW` in `hist_open()`), and dirfd-pinned `fstatat()` + `__chattrat()` in `sys_tag_set()`/`sys_fifo_tag()` (verified on z/OS 3.1 `cbt` including mode `0311` dirs and mode `0000` files) |
 | 7 | MVS system symbol substitution (`ASASYMBM`/`ASASYMBF`) and CPC/LPAR info (`CSRSI`) | Problem-state MVS services | Medium | Exposes site-defined MVS symbols and machine identity lazily with zero forks |
 | 8 | `prctl` (`PR_SET_NAME`/`PDEATHSIG`/`SUBREAPER`), `prlimit` (`RLIMIT_MEMLIMIT`), and `BPX4RDX` (`read_extlink`) | LE C + direct `BPX4RDX` | Low | Better SDSF/`ps` visibility, `ulimit` control, and external-symlink awareness |
 | 9 | 64-bit diagnostics (`BPX4GTH` `__getthent`, `BPX4RMG` `resource`, `BPX4PIO` `w_pioctl`, `BPX4PCT` `pfsctl`) & `inotify` (`BPX4INI`) | Direct `BPX4*` + LE `_XPLATFORM_SOURCE` | Medium | Native 64-bit process/FD/OMVS/zFS queries without 31-bit thunks; event-driven `MAILCHECK` |

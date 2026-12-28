@@ -709,6 +709,20 @@ each case above and compares it with what zash did before.
   syscalls) and keeps `getrusage(RUSAGE_CHILDREN)` on z/OS while subtracting
   any unrelated pre-existing background job reaped by `jobs_reap()` during
   `time`, making `time` race-free on both platforms.
+- `sys_open_dir()`, `sys_openat_safe()`, `sys_open_nofollow()`: directory-relative
+  opens via `openat2()` (`BPX4OAT` on z/OS under `_XPLATFORM_SOURCE`;
+  `SYS_openat2` on Linux with `openat()` fallback). `sys_open_dir()` pins
+  directories with `O_PATH | O_DIRECTORY | O_CLOEXEC` (succeeding even on mode
+  `0311` non-readable directories on both platforms); `sh_tmpfile()` opens
+  relative to the pinned `dirfd` with `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`;
+  `hist_open()` uses atomic `sys_open_nofollow()` (`O_NOFOLLOW | O_CLOEXEC`),
+  eliminating its prior `lstat()` TOCTOU window.
+- Dirfd-relative file tagging (`BPX4CRA`): `sys_tag_set()` and `sys_fifo_tag()`
+  in `sys_zos.c` pin the parent directory via `sys_open_dir()` (using
+  `AT_FDCWD` for bare filenames with zero extra opens) and call `fstatat()` +
+  `__chattrat()` (exposed directly in z/OS 3.1 `<sys/stat.h>` under
+  `_OPEN_SYS_FILE_EXT=1`, ASCII bimodal). `sys_redir_tag()` also verifies
+  `st_dev`/`st_ino` match before sniffing a reopened write-only target.
 - `sys_dir_open()`, `sys_dir_next()`, `sys_dir_close()`: batched directory
   reading with entry types (`__opendir2(path, 32768)` + `__readdir2()` /
   `BPX4RD2` on z/OS; `d_type` on Linux) for globbing (`pattern.c`) and tab
@@ -1471,8 +1485,12 @@ what was turned down is under
      omits grandchildren) `time` keeps `getrusage(RUSAGE_CHILDREN)` and
      subtracts unrelated `jobs_reap()` reaps for race-free microsecond
      accounting.
-   - `BPX4OAT` (`openat2` `RESOLVE_*`) & `BPX4CRA` (`chattrat`) for race-free
-     directory-relative opens and tag updates.
+   - ~~`BPX4OAT` (`openat2` `RESOLVE_*`) & `BPX4CRA` (`chattrat`)~~ (**done**):
+     `sys_open_dir()` (`O_PATH | O_DIRECTORY`), `sys_openat_safe()` (`openat2`
+     `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS` in `sh_tmpfile()`), and
+     `sys_open_nofollow()` (`openat2` `O_NOFOLLOW` in `hist_open()`);
+     `sys_tag_set()` and `sys_fifo_tag()` use dirfd-pinned `fstatat()` +
+     `__chattrat()` (`BPX4CRA`, exposed in z/OS 3.1 `<sys/stat.h>`).
 6. **z/OS system integration & callable-service enhancements.**
    - **`ddlist` builtin (ISPF `DDLIST` / `ISRDDN`-style):** inspect active
      TIOT/XTIOT DD allocations and concatenations in-process (DD name,
