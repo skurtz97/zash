@@ -24,6 +24,7 @@ It is written from scratch in C23. No code is taken from another shell.
 - [Goals](#goals)
 - [Non-goals](#non-goals)
 - [Toolchain](#toolchain)
+- [Installing](#installing)
 - [Building](#building)
 - [Checking a script's portability](#checking-a-scripts-portability)
 - [Testing](#testing)
@@ -123,6 +124,46 @@ change on a z/OS system.
 Where the z/OS code generator leaves measurable performance on the table,
 a hot routine may be rewritten in HLASM. Any such routine keeps its C
 version. That stays the reference, and it is what Linux builds use.
+
+## Installing
+
+| You want | Use |
+| --- | --- |
+| The most recent build, on Fedora or RHEL | The [Copr repository](https://copr.fedorainfracloud.org/coprs/skurtz97/zash/) |
+| A verified, signed version | A [GitHub release](https://github.com/skurtz97/zash/releases) |
+| zash for z/OS | A [GitHub release](https://github.com/skurtz97/zash/releases); Copr has no z/OS builds |
+
+**Most recent builds (Copr).** `dnf` then keeps zash up to date. The Copr
+page lists the releases and architectures it is built for.
+
+```sh
+sudo dnf copr enable skurtz97/zash
+sudo dnf install zash
+```
+
+Copr signs its packages with its own key, which `dnf` asks you to accept.
+Its s390x packages are for Linux on IBM Z, not for z/OS.
+
+**Verified versions (GitHub releases).** A release has been through the full
+[test suite](#testing) and the formal proofs. It has an RPM for Fedora, a
+`.deb` for Debian, the source, and `SHA256SUMS`. From the directory you
+downloaded the files to:
+
+```sh
+sha256sum -c --ignore-missing SHA256SUMS
+
+sudo rpm --import RPM-GPG-KEY-zash      # Fedora: once, for the release key
+sudo dnf install ./zash-[0-9]*.x86_64.rpm
+
+sudo apt install ./zash_[0-9]*_amd64.deb      # Debian
+```
+
+**z/OS.** Download the release's `zash-<version>.zos.pax.Z` and unpack it on
+z/OS, where `-p p` keeps the file tags:
+
+```sh
+pax -r -z -p p -f zash-<version>.zos.pax.Z
+```
 
 ## Building
 

@@ -4,11 +4,15 @@
 and their four manual pages (`zash(1)`, `zashbuiltins(1)`, `zashcheck(1)`,
 `zashfmt(1)`).
 
+To install zash rather than package it, see
+[Installing](../README.md#installing): Copr for the most recent builds, GitHub
+releases for verified versions and for z/OS.
+
 ## RPM (Linux and z/OS)
 
 Files live under [packaging/rpm/](rpm/):
 
-- `zash.spec` -- single RPM spec supporting both Linux and z/OS (`%ifos os390`).
+- `zash.spec` -- single RPM spec supporting both Linux and z/OS (`%{_target_os}` is `os390`).
 - `build.sh` -- builds a clean source tarball from git and runs `rpmbuild`
   into `build/rpm/` (removed by `./build.sh clean`). Pass `--sign` to sign
   the built RPMs with `rpmsign`.
@@ -80,6 +84,19 @@ sudo dnf install --nogpgcheck build/rpm/RPMS/*/zash-[0-9]*.rpm
 # or:
 sudo rpm -Uvh --nosignature build/rpm/RPMS/*/zash-[0-9]*.rpm
 ```
+
+### Building in Copr
+
+[skurtz97/zash](https://copr.fedorainfracloud.org/coprs/skurtz97/zash/) builds
+from a source RPM. With an API token from <https://copr.fedorainfracloud.org/api/>
+in `~/.config/copr`:
+
+```sh
+sh packaging/rpm/build.sh --srpm
+copr-cli build skurtz97/zash build/rpm/SRPMS/zash-<version>-<release>.src.rpm
+```
+
+Copr signs what it builds with the project's own key, not `RPM-GPG-KEY-zash`.
 
 ## Debian / Ubuntu (`.deb`)
 
