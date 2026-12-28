@@ -14,7 +14,8 @@
  * and the tests under `tests/zos` exercise it on the machine.
  */
 #ifdef __MVS__
-#define _XPLATFORM_SOURCE /* pipe2(), O_CLOEXEC, getrandom(), wait4() */
+#define _XPLATFORM_SOURCE /* pipe2(), O_CLOEXEC, O_NOFOLLOW, O_PATH,           \
+                           * O_DIRECTORY, openat2(), getrandom(), wait4() */
 #endif
 #include <_Ccsid.h>
 #include <_Nascii.h>
@@ -2065,6 +2066,48 @@ UNITY_STATIC int sys_dupfd(int fd, int min) {
  */
 UNITY_STATIC int sys_open(const char *path, int flags, mode_t mode) {
     return open(path, flags | O_CLOEXEC, mode);
+}
+
+/**
+ * @brief Open a directory descriptor for `*at()` calls (`O_PATH | O_DIRECTORY`).
+ *
+ * `O_PATH` succeeds even on searchable, non-readable directories (e.g. `0311`),
+ * and works with `openat2()`, `fstatat()`, and `__chattrat()` on z/OS 3.1.
+ */
+int sys_open_dir(const char *dir) {
+    return open(dir, O_PATH | O_DIRECTORY | O_CLOEXEC);
+}
+
+/**
+ * @brief Open `rel` relative to `dirfd` with `openat2()` (`BPX4OAT`) and
+ *        `RESOLVE_*` constraints plus `O_CLOEXEC`.
+ */
+int sys_openat_safe(int dirfd, const char *rel, int flags, mode_t mode,
+                    unsigned resolve) {
+    uint64_t r = 0;
+    if (resolve & SYS_RESOLVE_NO_SYMLINKS)
+        r |= RESOLVE_NO_SYMLINKS;
+    if (resolve & SYS_RESOLVE_BENEATH)
+        r |= RESOLVE_BENEATH;
+    struct open_how how = {
+        .flags = (uint64_t)(unsigned)(flags | O_CLOEXEC),
+        .mode = (flags & O_CREAT) ? (uint64_t)(mode & 07777) : 0,
+        .resolve = r,
+    };
+    return (int)openat2(dirfd, rel, &how, sizeof how);
+}
+
+/**
+ * @brief Open `path` atomically refusing a symlink at the final component via
+ *        `openat2()` (`BPX4OAT`) with `O_NOFOLLOW | O_CLOEXEC`.
+ */
+UNITY_STATIC int sys_open_nofollow(const char *path, int flags, mode_t mode) {
+    struct open_how how = {
+        .flags = (uint64_t)(unsigned)(flags | O_CLOEXEC | O_NOFOLLOW),
+        .mode = (flags & O_CREAT) ? (uint64_t)(mode & 07777) : 0,
+        .resolve = 0,
+    };
+    return (int)openat2(AT_FDCWD, path, &how, sizeof how);
 }
 
 /**

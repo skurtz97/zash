@@ -19,6 +19,10 @@
 #include <sys/wait.h>
 #ifdef __linux__
 #include <linux/capability.h>
+#if __has_include(<linux/openat2.h>)
+#include <linux/openat2.h>
+#define HAVE_OPENAT2 1
+#endif
 #include <sys/auxv.h>
 #include <sys/prctl.h>
 #if __has_include(<sys/random.h>)
@@ -26,6 +30,9 @@
 #define HAVE_GETRANDOM 1
 #endif
 #include <sys/syscall.h>
+#endif
+#ifndef HAVE_OPENAT2
+#define HAVE_OPENAT2 0
 #endif
 #ifndef HAVE_GETRANDOM
 #define HAVE_GETRANDOM 0
@@ -282,6 +289,60 @@ UNITY_STATIC int sys_dupfd(int fd, int min) {
  */
 UNITY_STATIC int sys_open(const char *path, int flags, mode_t mode) {
     return open(path, flags | O_CLOEXEC, mode);
+}
+
+/**
+ * @brief Open a directory descriptor for `*at()` calls.
+ *
+ * Uses `O_PATH` when available so searchable, non-readable directories (`0311`)
+ * can still be pinned as a `dirfd`.
+ */
+int sys_open_dir(const char *dir) {
+#ifdef O_PATH
+    return open(dir, O_PATH | O_DIRECTORY | O_CLOEXEC);
+#else
+    return open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+#endif
+}
+
+/**
+ * @brief Open `rel` relative to `dirfd` with `openat2(2)` (`RESOLVE_*`) when
+ *        available, falling back to `openat()` with `O_NOFOLLOW`.
+ */
+int sys_openat_safe(int dirfd, const char *rel, int flags, mode_t mode,
+                    unsigned resolve) {
+#if HAVE_OPENAT2 && defined(SYS_openat2)
+    uint64_t r = 0;
+    if (resolve & SYS_RESOLVE_NO_SYMLINKS)
+        r |= RESOLVE_NO_SYMLINKS;
+    if (resolve & SYS_RESOLVE_BENEATH)
+        r |= RESOLVE_BENEATH;
+    struct open_how how = {
+        .flags = (uint64_t)(unsigned)(flags | O_CLOEXEC),
+        .mode = (flags & O_CREAT) ? (uint64_t)(mode & 07777) : 0,
+        .resolve = r,
+    };
+    long fd = syscall(SYS_openat2, dirfd, rel, &how, sizeof how);
+    if (fd >= 0 || (errno != ENOSYS && errno != EPERM))
+        return (int)fd;
+#endif
+    int f = flags | O_CLOEXEC;
+#ifdef O_NOFOLLOW
+    if (resolve & SYS_RESOLVE_NO_SYMLINKS)
+        f |= O_NOFOLLOW;
+#endif
+    return openat(dirfd, rel, f, mode);
+}
+
+/**
+ * @brief Open `path` atomically refusing a symlink at the final component.
+ */
+UNITY_STATIC int sys_open_nofollow(const char *path, int flags, mode_t mode) {
+#ifdef O_NOFOLLOW
+    return sys_openat_safe(AT_FDCWD, path, flags | O_NOFOLLOW, mode, 0);
+#else
+    return open(path, flags | O_CLOEXEC, mode);
+#endif
 }
 
 /**
