@@ -66,6 +66,17 @@ static bool has_prefix(const char *s, const char *prefix, size_t n) {
     return !strncmp(s, prefix, n);
 }
 
+/** @brief Build `dir/name` in the scratch arena (avoiding a double slash). */
+static char *join_dir_name(const char *dir, const char *name) {
+    strbuf path;
+    sb_init(&path, &scratch);
+    sb_puts(&path, dir);
+    if (path.len && path.s[path.len - 1] != '/')
+        sb_putc(&path, '/');
+    sb_puts(&path, name);
+    return sb_cstr(&path);
+}
+
 /**
  * @brief Add the entries of one directory that start with a prefix.
  *
@@ -94,15 +105,10 @@ static void add_files(candidates *c, const char *dir, const char *shown,
         if (execs) {
             if (dtype == SYS_DT_DIR || dtype == SYS_DT_OTHER)
                 continue;
-            strbuf path;
             arena_marker mark = arena_mark(&scratch);
-            sb_init(&path, &scratch);
-            sb_puts(&path, dir);
-            if (path.len && path.s[path.len - 1] != '/')
-                sb_putc(&path, '/');
-            sb_puts(&path, name);
-            bool ok = dtype == SYS_DT_REG ? access(sb_cstr(&path), X_OK) == 0
-                                          : is_exec_file(sb_cstr(&path));
+            const char *path = join_dir_name(dir, name);
+            bool ok = dtype == SYS_DT_REG ? access(path, X_OK) == 0
+                                          : is_exec_file(path);
             if (ok)
                 add(c, "", name);
             arena_release(&scratch, mark);
@@ -110,15 +116,10 @@ static void add_files(candidates *c, const char *dir, const char *shown,
             add(c, shown, name);
             bool is_dir = dtype == SYS_DT_DIR;
             if (dtype == SYS_DT_LNK || dtype == SYS_DT_UNKNOWN) {
-                strbuf path;
                 arena_marker mark = arena_mark(&scratch);
-                sb_init(&path, &scratch);
-                sb_puts(&path, dir);
-                if (path.len && path.s[path.len - 1] != '/')
-                    sb_putc(&path, '/');
-                sb_puts(&path, name);
                 struct stat st;
-                is_dir = stat(sb_cstr(&path), &st) == 0 && S_ISDIR(st.st_mode);
+                is_dir = stat(join_dir_name(dir, name), &st) == 0 &&
+                         S_ISDIR(st.st_mode);
                 arena_release(&scratch, mark);
             }
             if (is_dir) {
@@ -210,9 +211,8 @@ UNITY_STATIC void complete_cache_clear(void) {
 }
 
 /** @brief Callback for sys_catalog_list(): append raw names to cat_cache. */
-static void cache_add(const char *name, char type, void *arg) {
+static void cache_add(const char *name, [[maybe_unused]] char type, void *arg) {
     csi_cache *cc = arg;
-    (void)type;
     if (cc->count >= MVS_MAX_CANDIDATES)
         return;
     size_t n = strlen(name);
@@ -228,8 +228,7 @@ static void cache_add(const char *name, char type, void *arg) {
 static bool cache_fresh(const struct timespec *now) {
     if (!cat_cache.valid)
         return false;
-    long ms = (long)(now->tv_sec - cat_cache.ts.tv_sec) * 1000L +
-              (now->tv_nsec - cat_cache.ts.tv_nsec) / 1000000L;
+    long ms = timespec_diff_ms(*now, cat_cache.ts);
     return ms >= 0 && ms < CSI_CACHE_TTL_MS;
 }
 
@@ -315,9 +314,8 @@ static bool hlq_ok(const char *p, size_t len) {
  * time): MVS catalogs are flat B-trees indexed by full data set name, so a
  * single 8 KB CSI search returns up to 162 complete names in one CAS trip.
  */
-static void mvs_add(const char *name, char type, void *arg) {
+static void mvs_add(const char *name, [[maybe_unused]] char type, void *arg) {
     mvs_ctx *x = arg;
-    (void)type;
     if (x->c->count >= MVS_MAX_CANDIDATES)
         return;
     if (!x->wildcard && !has_prefix(name, x->prefix, x->plen))
@@ -517,6 +515,7 @@ static const char *const zoau_default_cmds[] = {
     "dmv",  "drm", "dtail", "dtouch", "dunzip", "dzip",  "jsub",
 };
 
+/** @brief Install or replace a completion specification for `cmd`. */
 static void compspec_set(const char *cmd, comp_action act, const char *words) {
     for (size_t i = 0; i < ncspecs; i++) {
         if (streq(cspecs[i].cmd, cmd)) {
@@ -534,6 +533,8 @@ static void compspec_set(const char *cmd, comp_action act, const char *words) {
     };
 }
 
+/** @brief Populate default completion specs (including ZOAU commands on z/OS).
+ */
 static void compspec_init(void) {
     if (cspecs_inited)
         return;
@@ -551,6 +552,7 @@ static const compspec *compspec_find(const char *cmd) {
     return nullptr;
 }
 
+/** @brief Remove any completion specification registered for `cmd`. */
 static void compspec_remove(const char *cmd) {
     compspec_init();
     for (size_t i = 0; i < ncspecs; i++) {
@@ -591,6 +593,7 @@ static comp_action action_find(const char *name) {
     return CA_NONE;
 }
 
+/** @brief Print a single completion specification in reusable command form. */
 static void compspec_print_one(const compspec *cs) {
     if (cs->action == CA_WORDLIST)
         out_printf(&out1, "complete -W '%s' %s\n", cs->words ? cs->words : "",

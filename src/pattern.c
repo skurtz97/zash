@@ -135,9 +135,9 @@ static const char *find_extglob_end(const char *p, const char *pend) {
                     (p[1] == ':' || p[1] == '.' || p[1] == '=')) {
                     char kind = p[1];
                     const char *q = p + 2;
-                    while (q + 1 < pend && !(q[0] == kind && q[1] == ']'))
+                    while (pend - q > 1 && !(q[0] == kind && q[1] == ']'))
                         q++;
-                    if (q + 1 < pend) {
+                    if (pend - q > 1) {
                         p = q + 1;
                         continue;
                     }
@@ -309,9 +309,7 @@ static bool has_extglob(const char *pat, size_t len) {
     for (size_t i = 0; i + 1 < len; i++) {
         if (pat[i] == '\\')
             i++;
-        else if (pat[i + 1] == '(' &&
-                 (pat[i] == '?' || pat[i] == '*' || pat[i] == '+' ||
-                  pat[i] == '@' || pat[i] == '!'))
+        else if (pat[i + 1] == '(' && is_extglob_op(pat[i]))
             return true;
     }
     return false;
@@ -453,8 +451,7 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
     const char *star_s = nullptr;
     for (;;) {
         char c = pat < pend ? *pat : '\0';
-        if ((c == '?' || c == '*' || c == '+' || c == '@' || c == '!') &&
-            pat + 1 < pend && pat[1] == '(') {
+        if (is_extglob_op(c) && pat + 1 < pend && pat[1] == '(') {
             const char *close = find_extglob_end(pat + 1, pend);
             if (close) {
                 if (ext_group(pat, close, pend, s, send))

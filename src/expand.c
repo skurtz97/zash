@@ -113,8 +113,10 @@ typedef struct mvs_glob_ctx {
 
 static constexpr size_t MVS_GLOB_MAX = 256;
 
-static void mvs_glob_cb(const char *name, char type, void *arg) {
-    (void)type;
+/** @brief Catalog callback collecting MVS dataset matches up to MVS_GLOB_MAX.
+ */
+static void mvs_glob_cb(const char *name, [[maybe_unused]] char type,
+                        void *arg) {
     mvs_glob_ctx *c = arg;
     if (c->count >= MVS_GLOB_MAX)
         return;
@@ -182,7 +184,7 @@ static bool mvs_glob(expansion *x, const char *s, const char *pat) {
             i++;
             continue;
         }
-        if (inner[i] == '(' && (i == 0 || !strchr("?*+@!", inner[i - 1]))) {
+        if (inner[i] == '(' && (i == 0 || !is_extglob_op(inner[i - 1]))) {
             lp = inner + i;
             lp_skip = 1;
             break;
@@ -1268,7 +1270,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
         }
         /* A pattern that starts with an ordinary character can only match
          * where that character is. */
-        bool lead = !strchr("*?[\\@!+", pat[0]);
+        bool lead = pat[0] && !strchr("*?[\\@!+", pat[0]);
         size_t done = 0;
         size_t i = 0;
         while (i < n) {

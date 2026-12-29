@@ -722,7 +722,7 @@ static const char *hx_event(const char *s, const char **end) {
  */
 static bool hx_word_range(strbuf *out, const char *entry, const char *s,
                           const char **end) {
-    enum { MAXW = 256 };
+    static constexpr int MAXW = 256;
     const char *w[MAXW];
     size_t wl[MAXW];
     int n = hx_words(entry, w, wl, MAXW);
@@ -871,8 +871,8 @@ UNITY_STATIC int hist_expand(const char *line, size_t len, strbuf *out) {
             dq = !dq;
         char nx = i + 1 < len ? line[i + 1] : '\0';
         char pv = i ? line[i - 1] : '\0';
-        if (c != '!' || sq || strchr(" \t\n\r=(", nx) || (dq && nx == '"') ||
-            pv == '$' || pv == '[' ||
+        if (c != '!' || sq || !nx || strchr(" \t\n\r=(", nx) ||
+            (dq && nx == '"') || pv == '$' || pv == '[' ||
             (pv == '{' && i > 1 && line[i - 2] == '$')) {
             sb_putc(out, c);
             i++;
@@ -882,7 +882,7 @@ UNITY_STATIC int hist_expand(const char *line, size_t len, strbuf *out) {
         const char *entry = hx_event(line + i + 1, &end);
         if (!entry)
             return -1;
-        bool implicit = strchr("$^*:", line[i + 1]) != nullptr;
+        bool implicit = nx && strchr("$^*:", nx) != nullptr;
         const char *p = end;
         if (implicit || (*p == ':' && p[1] && strchr("0123456789^$*-", p[1]))) {
             if (*p == ':')

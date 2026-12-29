@@ -53,7 +53,7 @@ extern int alias_count;         /**< number of aliases defined */
 extern unsigned long alias_gen; /**< changes whenever an alias does */
 extern bool alias_ended_blank;  /**< see next_token() in parser.c */
 alias *alias_find(const char *name);
-UNITY_STATIC void alias_set(const char *name, const char *value);
+UNITY_STATIC alias *alias_set(const char *name, const char *value);
 UNITY_STATIC void alias_each(void (*fn)(const char *name, void *arg),
                              void *arg);
 void input_push_alias(alias *a);

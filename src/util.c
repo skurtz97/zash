@@ -938,6 +938,7 @@ static size_t shown_tail(const char *s, size_t n, size_t budget) {
     return k;
 }
 
+/** @brief Format and write a shell diagnostic with optional ZSH message ID. */
 static void vwarn(const char *fmt, va_list ap, char severity) {
     out_flush(&out1);
     if (opt.msgid)

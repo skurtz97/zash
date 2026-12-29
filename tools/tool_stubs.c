@@ -26,12 +26,10 @@ varscope *var_scope;
 void arith_unwind(void) {
 }
 
-void redir_unwind(redirsave *to) {
-    (void)to;
+void redir_unwind([[maybe_unused]] redirsave *to) {
 }
 
-void scope_unwind(varscope *to) {
-    (void)to;
+void scope_unwind([[maybe_unused]] varscope *to) {
 }
 
 void trap_poll(void) {
@@ -40,20 +38,17 @@ void trap_poll(void) {
 void read_sync(void) {
 }
 
-bool interact_read(input_src *in) {
-    (void)in;
+bool interact_read([[maybe_unused]] input_src *in) {
     return false;
 }
 
-const char *var_get(const char *name) {
-    (void)name;
+const char *var_get([[maybe_unused]] const char *name) {
     return nullptr;
 }
 
-char *path_search(const char *name, const char *path, bool executable) {
-    (void)name;
-    (void)path;
-    (void)executable;
+char *path_search([[maybe_unused]] const char *name,
+                  [[maybe_unused]] const char *path,
+                  [[maybe_unused]] bool executable) {
     return nullptr;
 }
 
@@ -71,28 +66,22 @@ size_t sys_stack_size(void) {
 }
 
 bool sys_random_bytes(void *buf, size_t len);
-bool sys_random_bytes(void *buf, size_t len) {
-    (void)buf;
-    (void)len;
+bool sys_random_bytes([[maybe_unused]] void *buf, [[maybe_unused]] size_t len) {
     return false;
 }
 
 int sys_open_dir(const char *dir);
-int sys_open_dir(const char *dir) {
-    (void)dir;
+int sys_open_dir([[maybe_unused]] const char *dir) {
     errno = ENOSYS;
     return -1;
 }
 
 int sys_openat_safe(int dirfd, const char *rel, int flags, mode_t mode,
                     unsigned resolve);
-int sys_openat_safe(int dirfd, const char *rel, int flags, mode_t mode,
-                    unsigned resolve) {
-    (void)dirfd;
-    (void)rel;
-    (void)flags;
-    (void)mode;
-    (void)resolve;
+int sys_openat_safe([[maybe_unused]] int dirfd,
+                    [[maybe_unused]] const char *rel,
+                    [[maybe_unused]] int flags, [[maybe_unused]] mode_t mode,
+                    [[maybe_unused]] unsigned resolve) {
     errno = ENOSYS;
     return -1;
 }

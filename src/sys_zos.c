@@ -452,7 +452,7 @@ static void input_tag(int fd, tag_mode mode) {
 }
 
 /** @brief Tag an open file ISO8859-1 text, at once. */
-static void tag_latin1(int fd, bool pending) {
+static void tag_latin1([[maybe_unused]] int fd, [[maybe_unused]] bool pending) {
 #ifdef __MVS__
 #if (__CHARSET_LIB == 1)
     attrib_t attr = {};
@@ -461,10 +461,6 @@ static void tag_latin1(int fd, bool pending) {
     attr.att_filetag.ft_txtflag = 1;
     attr.att_filetag.ft_deferred = pending;
     (void)__fchattr(fd, &attr, sizeof attr);
-#else
-    /* An EBCDIC build writes 1047, not ISO8859-1: no tag to set. */
-    (void)fd;
-    (void)pending;
 #endif
 #endif
 }
@@ -1150,8 +1146,8 @@ static constexpr int CSI_ABENDED = 20;
 
 static sigjmp_buf os31_jb;
 
-static void os31_trap(int sig) {
-    (void)sig;
+/** @brief Signal handler recovering from an ABEND during an AMODE 31 call. */
+static void os31_trap([[maybe_unused]] int sig) {
     siglongjmp(os31_jb, 1);
 }
 
@@ -1249,8 +1245,7 @@ MVS_STATIC bool sys_catalog_list(const char *filter, mvs_name_fn *fn, void *arg,
     struct timespec now;
     if (clock_gettime(CLOCK_MONOTONIC, &now) == 0) {
         if (csi_has_called) {
-            long ms = (long)(now.tv_sec - csi_last_ts.tv_sec) * 1000L +
-                      (now.tv_nsec - csi_last_ts.tv_nsec) / 1000000L;
+            long ms = timespec_diff_ms(now, csi_last_ts);
             if (ms >= 0 && ms < CSI_COOLDOWN_MS) {
                 long wait = CSI_COOLDOWN_MS - ms;
                 struct timespec ts = {0, wait * 1000000L};
@@ -1564,6 +1559,7 @@ static bool mvs_path_plausible(const char *path) {
     return dlen >= 1 && dlen <= 8;
 }
 
+/** @brief True if `path` uses MVS dataset (`//'`) or DD (`//DD:`) syntax. */
 MVS_STATIC bool sys_is_mvs_path(const char *path) {
     return mvs_is_path(path);
 }
@@ -2299,6 +2295,7 @@ UNITY_STATIC bool sys_setid(void) {
     return setid == 1;
 }
 
+/** @brief No-op on z/OS (Linux file capabilities do not exist). */
 UNITY_STATIC bool sys_drop_caps(void) {
     return true;
 }

@@ -747,15 +747,21 @@ static void set_random(const char *value) {
 
 static time_t seconds_base;
 
+/** @brief `a - b`, wrapping: a script can set `SECONDS` to any number. */
+static time_t seconds_sub(time_t a, time_t b) {
+    return (time_t)((uintmax_t)a - (uintmax_t)b);
+}
+
 /** @brief Value of `$SECONDS`. */
 static const char *get_seconds(void) {
     static char buf[INT_BUFSZ];
-    return fmt_int((intmax_t)(time(nullptr) - seconds_base), buf);
+    return fmt_int((intmax_t)seconds_sub(time(nullptr), seconds_base), buf);
 }
 
 /** @brief Assignment to `SECONDS` restarts the count from that value. */
 static void set_seconds(const char *value) {
-    seconds_base = time(nullptr) - (time_t)strtol(value, nullptr, 10);
+    seconds_base =
+        seconds_sub(time(nullptr), (time_t)strtol(value, nullptr, 10));
 }
 
 /** @brief Value of `$ERRNO`: the current C library errno. */

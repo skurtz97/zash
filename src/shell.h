@@ -18,6 +18,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/types.h>
+#include <time.h>
 
 #include "linkage.h"
 #include "vector.h"
@@ -491,6 +492,21 @@ static inline bool short_decimal(const char *s, intmax_t *v) {
     *v = n;
     return i && !s[i];
 #endif
+}
+
+/** @brief Is `c` a ksh88 extended-glob prefix operator (`?*+@!`)? */
+static inline bool is_extglob_op(char c) {
+    return c == '?' || c == '*' || c == '+' || c == '@' || c == '!';
+}
+
+/** @brief Signed millisecond difference `later - earlier`, safe even if
+ * `time_t` is unsigned. */
+static inline long timespec_diff_ms(struct timespec later,
+                                    struct timespec earlier) {
+    long sec = later.tv_sec >= earlier.tv_sec
+                   ? (long)(later.tv_sec - earlier.tv_sec)
+                   : -(long)(earlier.tv_sec - later.tv_sec);
+    return sec * 1000L + (later.tv_nsec - earlier.tv_nsec) / 1000000L;
 }
 
 bool is_name(const char *s);

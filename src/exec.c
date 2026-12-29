@@ -362,8 +362,7 @@ static char **zos_environ(char **envp) {
 /**
  * @brief PATH hook: remembered paths are no longer valid.
  */
-static void path_changed(const char *value) {
-    (void)value;
+static void path_changed([[maybe_unused]] const char *value) {
     hash_clear();
 }
 
@@ -857,11 +856,10 @@ static char **env_put(char **envp, const char *text) {
 /**
  * @brief Replace the shell with a program.  Does not return.
  */
-[[noreturn]] static void exec_path(const char *path, char **argv, char **envp) {
+[[noreturn]] static void exec_path([[maybe_unused]] const char *path,
+                                   [[maybe_unused]] char **argv,
+                                   [[maybe_unused]] char **envp) {
 #ifdef ZASH_FUZZ
-    (void)path;
-    (void)argv;
-    (void)envp;
     exit_shell(127);
 #else
     flush_all();
@@ -922,10 +920,9 @@ UNITY_STATIC void shell_exec(char **argv, char **envp) {
  *
  * @return The status to report if the exec did not happen.
  */
-UNITY_STATIC int shell_exec_try(char **argv, char **envp) {
+UNITY_STATIC int shell_exec_try([[maybe_unused]] char **argv,
+                                [[maybe_unused]] char **envp) {
 #ifdef ZASH_FUZZ
-    (void)argv;
-    (void)envp;
     return 127;
 #else
     const char *path = exec_lookup(argv);

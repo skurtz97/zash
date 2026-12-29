@@ -27,7 +27,7 @@ This document defines the engineering standards, language dialect, type conventi
     * `_BitInt(N)` (`wb`/`uwb`): Permitted only for internal exact-width arithmetic (for example, 128-bit intermediate math without GNU `__int128`). **Forbidden in MVS control-block or ABI structs.**
     * Struct tag compatibility (`N3037`): Keep symmetrical `typedef struct name { ... } name;` (2.1) for normal types; redeclaring compatible struct tags across scopes is permitted only inside zero-overhead generic container macros.
   * Source character set and trigraphs: `@`, `$`, and `` ` `` are standard C23 basic source characters (safe in Doxygen/Markdown comments and MVS national-character docs under `-Wpedantic`), and trigraphs are removed.
-  * Attributes (use lightly, only where load-bearing): `[[noreturn]]` on non-returning error/exit functions, `[[nodiscard]]` on fallible public APIs and allocators whose return value must not be ignored, `[[fallthrough]]` on intentional switch fallthroughs, and `[[maybe_unused]]` only for conditional-compilation parameters. Do not clutter trivial helpers with unnecessary attributes.
+  * Attributes (use lightly, only where load-bearing): `[[noreturn]]` on non-returning error/exit functions, `[[nodiscard]]` on fallible public APIs and allocators whose return value must not be ignored, `[[fallthrough]]` on intentional switch fallthroughs, and `[[maybe_unused]]` on unused callback, stub, or conditional-compilation parameters (in preference to `(void)param;` casts). Do not clutter trivial helpers with unnecessary attributes.
   * Macro-wrapped attributes: Compiler-specific attributes without standardized C23 syntax must be wrapped in macros (for example, `PRINTFLIKE(fmt, args)` and `UNREACHABLE()`).
   * C23 features unsupported on z/OS Open XL C/C++ 2.2 + z/OS LE (do not use directly):
     * `<stdbit.h>` and `__builtin_stdc_*` (wrap `__builtin_clz`/`__builtin_ctz`/`__builtin_popcount` in `static inline` helpers; check endianness with `__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__`).
@@ -57,9 +57,9 @@ Required platform and feature macros on z/OS:
 ```
 Note: z/OS exposes SUSv4 and POSIX 2008 symbols through `-D_POSIX_C_SOURCE=200809L`; setting `_XOPEN_SOURCE=700` is rejected by z/OS system headers.
 
-Required target flags on z/OS, for z/OS 3.1 or later on a z16 or later:
+Required target flags on z/OS, for z/OS 3.1 or later on a z15 or later:
 ```text
--m64 -march=z16 -mtune=z16 -mzos-target=zosv3r1 -fzos-extensions -fzos-le-char-mode=ascii
+-m64 -march=z15 -mtune=z15 -mzos-target=zosv3r1 -fzos-extensions -fzos-le-char-mode=ascii
 -mvx -mzvector -fzvector -fvectorize -fslp-vectorize
 ```
 Compiling, but not linking, also takes `-mzos-asmlib="//'SYS1.MACLIB'"` and `-mzos-asm-implicit-clobber-reg=r0,r1,r14,r15`: macros of that library change those registers, and the compiler warns unless the list is given.
