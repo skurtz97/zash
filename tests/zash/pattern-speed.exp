@@ -1,0 +1,19 @@
+not-not 1000
+plus 1000
+plus-plus 1000
+star-one 1000
+star-not 1000
+not-star 1000
+not-tail 1000
+<><>
+1001
+[]
+--
+^ba
+1001
+other
+bcabcab cabcab abcabca abcabc
+abcabcab ab abcabcab a ...
+.c.c. abcabcab a..a..a. a.b a.abcab
+bcabcab  abcabca abcab ab abcab
+[status 0]

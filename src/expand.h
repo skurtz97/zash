@@ -24,6 +24,12 @@ UNITY_STATIC char *expand_assign_value(const word *w);
 
 /* pattern.c */
 UNITY_STATIC bool pat_match(const char *pat, const char *s, const char *send);
+UNITY_STATIC size_t pat_cut(const char *pat, const char *s, size_t n, bool back,
+                            bool longest);
+typedef struct pat_search pat_search;
+[[nodiscard]] UNITY_STATIC pat_search *pat_search_new(const char *pat,
+                                                      const char *s, size_t n);
+UNITY_STATIC size_t pat_search_next(pat_search *f, size_t from, size_t *at);
 UNITY_STATIC void glob_expand(const char *pat,
                               void (*add)(void *ctx, const char *path),
                               void *ctx);

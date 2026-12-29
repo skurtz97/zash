@@ -159,146 +159,6 @@ static const char *find_extglob_end(const char *p, const char *pend) {
     return nullptr;
 }
 
-static bool pat_match_range(const char *pat, const char *pend, const char *s,
-                            const char *send);
-
-/* ---- memo for extended patterns -------------------------------------- */
-
-/*
- * An extended pattern is matched by trying every way to split the string,
- * so nested `+(...)` or `*(...)` re-asks the same question many times:
- * `+(+(a))b` against 28 a's took 33 s.  While one pat_match() of a pattern
- * with an extended group runs, the answer for each group (and each `+`
- * repetition) is kept in a hash table keyed by where it was asked: the
- * group's place in the pattern and the stretch of the string.  That makes
- * the work polynomial.  The table is made only once a match has done
- * MEMO_AFTER group steps, so the everyday match (and the many short ones
- * `${x##+(a)}` makes) never pays for it, and a pattern without an extended
- * group pays one test per call.
- */
-
-/** @brief Which function an answer belongs to. */
-enum : uint8_t { MEMO_GROUP = 1, MEMO_PLUS = 2 };
-
-/** @brief One answer. `kind` 0 marks an empty slot. */
-typedef struct memo_slot {
-    uint32_t pat, pend, s, send;
-    uint8_t kind;
-    bool result;
-} memo_slot;
-
-/** @brief Group steps one match may take before it gets a table. */
-static constexpr unsigned MEMO_AFTER = 4096;
-/** @brief Slots in a new table; it doubles when half full. */
-static constexpr size_t MEMO_INITIAL = 1024;
-/** @brief The table stops growing here (about 20 MB, and only for a match
- *         that needs it: `+(+(a))b` against 1000 a's). */
-static constexpr size_t MEMO_MOST = (size_t)1 << 20;
-
-/** @brief The table of the pat_match() in progress, if it has one. */
-static struct {
-    bool armed;     /**< A match of an extended pattern is in progress. */
-    unsigned steps; /**< Group steps it has taken without a table. */
-    memo_slot *slot;
-    size_t cap;
-    size_t used;
-    const char *pbase; /**< The pattern's start. */
-    const char *sbase; /**< The string's start. */
-} memo;
-
-/** @brief The slot for a key: its own, or the empty one where it would go. */
-static memo_slot *memo_find(uint8_t kind, const char *pat, const char *pend,
-                            const char *s, const char *send) {
-    uint32_t k[4] = {
-        (uint32_t)(pat - memo.pbase),
-        (uint32_t)(pend - memo.pbase),
-        (uint32_t)(s - memo.sbase),
-        (uint32_t)(send - memo.sbase),
-    };
-    uint64_t h = kind;
-    for (int i = 0; i < 4; i++)
-        h = (h ^ k[i]) * UINT64_C(0x9e3779b97f4a7c15);
-    size_t mask = memo.cap - 1;
-    for (size_t i = (size_t)(h >> 32) & mask;; i = (i + 1) & mask) {
-        memo_slot *e = &memo.slot[i];
-        if (!e->kind || (e->kind == kind && e->pat == k[0] && e->pend == k[1] &&
-                         e->s == k[2] && e->send == k[3]))
-            return e;
-    }
-}
-
-/**
- * @brief Is there a table to use?  Makes one once the match in progress
- *        has taken MEMO_AFTER steps without.
- */
-static bool memo_on(void) {
-    if (memo.slot)
-        return true;
-    if (!memo.armed || ++memo.steps < MEMO_AFTER)
-        return false;
-    memo.cap = MEMO_INITIAL;
-    memo.used = 0;
-    memo.slot = xmalloc(memo.cap * sizeof *memo.slot);
-    memset(memo.slot, 0, memo.cap * sizeof *memo.slot);
-    return true;
-}
-
-/**
- * @brief Look up an answer.
- * @return 1 or 0 for a stored answer, -1 if there is none.
- */
-static int memo_get(uint8_t kind, const char *pat, const char *pend,
-                    const char *s, const char *send) {
-    const memo_slot *e = memo_find(kind, pat, pend, s, send);
-    return e->kind ? e->result : -1;
-}
-
-/** @brief Double the table, moving the answers into the new one. */
-static void memo_grow(void) {
-    memo_slot *old = memo.slot;
-    size_t oldcap = memo.cap;
-    memo.cap *= 2;
-    memo.slot = xmalloc(memo.cap * sizeof *memo.slot);
-    memset(memo.slot, 0, memo.cap * sizeof *memo.slot);
-    for (size_t i = 0; i < oldcap; i++) {
-        if (old[i].kind)
-            *memo_find(old[i].kind, memo.pbase + old[i].pat,
-                       memo.pbase + old[i].pend, memo.sbase + old[i].s,
-                       memo.sbase + old[i].send) = old[i];
-    }
-    free(old);
-}
-
-/**
- * @brief Store an answer.
- *
- * A half-full table doubles until MEMO_MOST; past that it is emptied and
- * filled again, because a table that stopped storing would let the search
- * go exponential again.
- */
-static void memo_put(uint8_t kind, const char *pat, const char *pend,
-                     const char *s, const char *send, bool result) {
-    if (memo.used * 2 >= memo.cap) {
-        if (memo.cap < MEMO_MOST) {
-            memo_grow();
-        } else {
-            memset(memo.slot, 0, memo.cap * sizeof *memo.slot);
-            memo.used = 0;
-        }
-    }
-    memo_slot *e = memo_find(kind, pat, pend, s, send);
-    if (!e->kind)
-        memo.used++;
-    *e = (memo_slot){
-        (uint32_t)(pat - memo.pbase),
-        (uint32_t)(pend - memo.pbase),
-        (uint32_t)(s - memo.sbase),
-        (uint32_t)(send - memo.sbase),
-        kind,
-        result,
-    };
-}
-
 /**
  * @brief Does a pattern contain an extended group (`?(`, `*(`, `+(`, `@(`,
  *        `!(`)?  A backslash-quoted character does not count.
@@ -315,163 +175,522 @@ static bool has_extglob(const char *pat, size_t len) {
     return false;
 }
 
-/**
- * @brief Does `[s, send)` match any `|`-separated branch in `[body, bend)`?
+/* ---- matching by sets of positions ------------------------------------ */
+
+/*
+ * A pattern with an extended group, and every trim and replacement, is
+ * matched without backtracking.  The pattern is compiled to a list of
+ * nodes, and each node turns a set of positions in the string into another
+ * set: from the places a match of the pattern so far can end to the places
+ * it can end once this node has matched too.  `a` moves each position that
+ * is before an `a` one on; `*` gives every position from the lowest up;
+ * `+(p)` runs p on the positions it has not started from yet until there
+ * are no new ones.
+ *
+ * So one run from one start finds every end, which is what `${x#p}` and
+ * `${x/p}` need: asking "does p match up to here?" for each end in turn
+ * costs a factor of the length more.  A run can also go backwards, from
+ * ends to starts, which finds every place `${x//p}` can match at once.
+ *
+ * A set is a bitmap, and only the words from `lo` to `hi` of it are in use,
+ * so a set of a few neighbouring positions costs the same in any string.
  */
-static bool match_ext_branches(const char *body, const char *bend,
-                               const char *s, const char *send) {
-    const char *b = body;
+
+/** @brief No position. */
+static constexpr size_t NOWHERE = SIZE_MAX;
+
+/** @brief A set of positions in a string. */
+typedef struct posset {
+    struct posset *next; /**< In the list of idle sets. */
+    size_t lo, hi;       /**< The words in use, `[lo, hi)`. */
+    uint64_t w[];
+} posset;
+
+/** @brief Take words `[lo, hi)`, not empty, into use, as zeros if new. */
+static void set_cover(posset *t, size_t lo, size_t hi) {
+    if (t->lo == t->hi)
+        t->lo = t->hi = lo;
+    while (t->lo > lo)
+        t->w[--t->lo] = 0;
+    while (t->hi < hi)
+        t->w[t->hi++] = 0;
+}
+
+static void set_add(posset *t, size_t p) {
+    set_cover(t, p / 64, p / 64 + 1);
+    t->w[p / 64] |= UINT64_C(1) << (p % 64);
+}
+
+/** @brief Add every position from `from` to `to`, both included. */
+static void set_fill(posset *t, size_t from, size_t to) {
+    size_t a = from / 64;
+    size_t b = to / 64;
+    uint64_t first = UINT64_MAX << (from % 64);
+    uint64_t last = UINT64_MAX >> (63 - to % 64);
+    set_cover(t, a, b + 1);
+    if (a == b) {
+        t->w[a] |= first & last;
+        return;
+    }
+    t->w[a] |= first;
+    for (size_t i = a + 1; i < b; i++)
+        t->w[i] = UINT64_MAX;
+    t->w[b] |= last;
+}
+
+/** @brief Add the members of `o`. */
+static void set_or(posset *t, const posset *o) {
+    if (o->lo == o->hi)
+        return;
+    set_cover(t, o->lo, o->hi);
+    for (size_t i = o->lo; i < o->hi; i++)
+        t->w[i] |= o->w[i];
+}
+
+/** @brief Remove the members of `o`. */
+static void set_sub(posset *t, const posset *o) {
+    size_t lo = t->lo > o->lo ? t->lo : o->lo;
+    size_t hi = t->hi < o->hi ? t->hi : o->hi;
+    for (size_t i = lo; i < hi; i++)
+        t->w[i] &= ~o->w[i];
+}
+
+/**
+ * @brief Remove what `o` lacks from the members that are `p` or above, or
+ *        `p` or below if `back`.
+ */
+static void set_keep(posset *t, const posset *o, size_t p, bool back) {
+    size_t at = p / 64;
+    size_t lo = !back && at > t->lo ? at : t->lo;
+    size_t hi = back && at + 1 < t->hi ? at + 1 : t->hi;
+    for (size_t i = lo; i < hi; i++) {
+        uint64_t side = UINT64_MAX;
+        if (i == at)
+            side = back ? side >> (63 - p % 64) : side << (p % 64);
+        uint64_t w = i >= o->lo && i < o->hi ? o->w[i] : 0;
+        t->w[i] &= w | ~side;
+    }
+}
+
+/** @brief The lowest member that is `p` or above, or NOWHERE. */
+static size_t set_next(const posset *t, size_t p) {
+    size_t i = p / 64;
+    uint64_t mask = UINT64_MAX << (p % 64);
+    if (i < t->lo) {
+        i = t->lo;
+        mask = UINT64_MAX;
+    }
+    for (; i < t->hi; i++) {
+        uint64_t w = t->w[i] & mask;
+        if (w)
+            return i * 64 + (size_t)__builtin_ctzll(w);
+        mask = UINT64_MAX;
+    }
+    return NOWHERE;
+}
+
+/** @brief The highest member that is `p` or below, or NOWHERE. */
+static size_t set_prev(const posset *t, size_t p) {
+    size_t i = p / 64 + 1;
+    uint64_t mask = UINT64_MAX >> (63 - p % 64);
+    if (i > t->hi) {
+        i = t->hi;
+        mask = UINT64_MAX;
+    }
+    while (i-- > t->lo) {
+        uint64_t w = t->w[i] & mask;
+        if (w)
+            return i * 64 + 63 - (size_t)__builtin_clzll(w);
+        mask = UINT64_MAX;
+    }
+    return NOWHERE;
+}
+
+/** @brief What a node of a compiled pattern matches. */
+typedef enum pnode_kind : uint8_t {
+    PN_CHAR,    /**< the character `ch` */
+    PN_ANY,     /**< `?` */
+    PN_BRACKET, /**< the bracket expression at `text` */
+    PN_NEVER,   /**< nothing */
+    PN_STAR,    /**< `*` */
+    PN_OPT,     /**< `?(...)` */
+    PN_REP0,    /**< `*(...)` */
+    PN_REP1,    /**< `+(...)` */
+    PN_ONE,     /**< `@(...)` */
+    PN_NOT,     /**< `!(...)` */
+} pnode_kind;
+
+/** @brief One node; nodes in sequence are linked both ways. */
+typedef struct pnode {
+    struct pnode *prev, *next;
+    const char *text;
+    struct pbranch *alts; /**< The `|`-separated branches of a group. */
+    posset **kept[2];     /**< PN_NOT: see not_ends(). */
+    unsigned runs[2];
+    pnode_kind kind;
+    char ch;
+} pnode;
+
+/** @brief A sequence of nodes: a pattern, or a branch of a group. */
+typedef struct pbranch {
+    struct pbranch *next;
+    pnode *first, *last;
+} pbranch;
+
+/** @brief A pattern being matched against a string. */
+typedef struct matcher {
+    const char *s;
+    size_t n; /**< The string's length; positions are 0 to `n`. */
+    pbranch *pat;
+    posset *idle; /**< Sets to use again. */
+    size_t room;  /**< Bytes not_ends() may still keep. */
+} matcher;
+
+/** @brief What not_ends() may keep in one match. */
+static constexpr size_t KEEP_MOST = (size_t)16 << 20;
+/** @brief Runs of one `!(...)` before not_ends() keeps the results. */
+static constexpr unsigned KEEP_AFTER = 16;
+
+/** @brief An empty set. */
+static posset *set_get(matcher *m) {
+    posset *t = m->idle;
+    if (t)
+        m->idle = t->next;
+    else
+        t = arena_alloc(&scratch, sizeof *t + (m->n / 64 + 1) * sizeof *t->w);
+    t->lo = t->hi = 0;
+    return t;
+}
+
+/** @brief Give back a set from set_get(). */
+static void set_put(matcher *m, posset *t) {
+    t->next = m->idle;
+    m->idle = t;
+}
+
+static pbranch *compile_pattern(const char *pat, const char *pend);
+
+/** @brief Compile the `|`-separated branches in `[body, bend)`. */
+static pbranch *compile_branches(const char *body, const char *bend) {
+    pbranch *head = nullptr;
+    pbranch **tail = &head;
     int depth = 0;
-    for (const char *p = body; p <= bend; p++) {
+    for (const char *p = body;; p++) {
         if (p < bend) {
-            if (*p == '\\' && p + 1 < bend) {
+            char c = *p;
+            if (c == '\\' && p + 1 < bend)
                 p++;
-                continue;
-            }
-            if (*p == '(') {
+            else if (c == '(')
                 depth++;
-                continue;
-            }
-            if (*p == ')' && depth > 0) {
+            else if (c == ')' && depth > 0)
                 depth--;
-                continue;
-            }
-            if (*p != '|' || depth > 0)
+            if (c != '|' || depth > 0)
                 continue;
         }
-        if (pat_match_range(b, p, s, send))
-            return true;
-        b = p + 1;
+        *tail = compile_pattern(body, p);
+        tail = &(*tail)->next;
+        if (p >= bend)
+            return head;
+        body = p + 1;
     }
-    return false;
+}
+
+/** @brief The kind of the group that starts with the operator `op`. */
+static pnode_kind group_kind(char op) {
+    switch (op) {
+    case '?':
+        return PN_OPT;
+    case '*':
+        return PN_REP0;
+    case '+':
+        return PN_REP1;
+    case '@':
+        return PN_ONE;
+    default:
+        return PN_NOT;
+    }
 }
 
 /**
- * @brief Match 1 or more occurrences of `[body, bend)` followed by `[rest,
- * pend)`.
+ * @brief Compile the element at `p` into `e`.
+ * @return The position after it.
  */
-static bool match_ext_plus(const char *body, const char *bend, const char *rest,
-                           const char *pend, const char *s, const char *send);
+static const char *compile_node(pnode *e, const char *p, const char *pend) {
+    char c = *p;
+    const char *end;
+    *e = (pnode){.kind = PN_CHAR, .ch = c, .text = p};
+    if (is_extglob_op(c) && p + 1 < pend && p[1] == '(' &&
+        (end = find_extglob_end(p + 1, pend)) != nullptr) {
+        if (stack_low()) {
+            e->kind = PN_NEVER;
+        } else {
+            e->kind = group_kind(c);
+            e->alts = compile_branches(p + 2, end);
+        }
+        return end + 1;
+    }
+    if (c == '*') {
+        /* An unbalanced `*(` is a `*` and a literal `(`, as in sh. */
+        e->kind = PN_STAR;
+    } else if (c == '?') {
+        e->kind = PN_ANY;
+    } else if (c == '\\' && p + 1 < pend) {
+        e->ch = p[1];
+        return p + 2;
+    } else if (c == '[' && match_bracket(p, &end, '\0') >= 0) {
+        /* The `]` may be past the end of a branch, as in `@([|a])`. */
+        if (end <= pend) {
+            e->kind = PN_BRACKET;
+            return end;
+        }
+        e->kind = PN_NEVER;
+    }
+    return p + 1;
+}
 
-/** @brief match_ext_plus() without the memo. */
-static bool ext_plus_scan(const char *body, const char *bend, const char *rest,
-                          const char *pend, const char *s, const char *send) {
-    for (const char *mid = send; mid >= s; mid--) {
-        if (!match_ext_branches(body, bend, s, mid))
+/** @brief Compile `[pat, pend)`, into scratch memory. */
+static pbranch *compile_pattern(const char *pat, const char *pend) {
+    pbranch *b = arena_alloc(&scratch, sizeof *b);
+    *b = (pbranch){};
+    while (pat < pend) {
+        pnode *e = arena_alloc(&scratch, sizeof *e);
+        pat = compile_node(e, pat, pend);
+        if (e->kind == PN_STAR && b->last && b->last->kind == PN_STAR)
             continue;
-        if (pat_match_range(rest, pend, mid, send))
-            return true;
-        if (mid > s && match_ext_plus(body, bend, rest, pend, mid, send))
-            return true;
+        e->prev = b->last;
+        if (b->last)
+            b->last->next = e;
+        else
+            b->first = e;
+        b->last = e;
     }
-    return false;
+    return b;
 }
 
-static bool match_ext_plus(const char *body, const char *bend, const char *rest,
-                           const char *pend, const char *s, const char *send) {
-    if (stack_low())
+/** @brief Prepare to match `pat` against the `n` bytes at `s`. */
+static matcher matcher_new(const char *pat, const char *s, size_t n) {
+    return (matcher){
+        .s = s,
+        .n = n,
+        .pat = compile_pattern(pat, pat + strlen(pat)),
+        .room = KEEP_MOST,
+    };
+}
+
+/** @brief Does a node for one character match `c`? */
+static bool node_takes(const pnode *e, char c) {
+    const char *end;
+    switch (e->kind) {
+    case PN_CHAR:
+        return e->ch == c;
+    case PN_ANY:
+        return true;
+    case PN_BRACKET:
+        return match_bracket(e->text, &end, (unsigned char)c) > 0;
+    default:
         return false;
-    if (!memo_on())
-        return ext_plus_scan(body, bend, rest, pend, s, send);
-    /* The group's closing `)` identifies the group, so it stands for body
-     * and rest in the key. */
-    int known = memo_get(MEMO_PLUS, bend, pend, s, send);
-    if (known >= 0)
-        return known;
-    bool ok = ext_plus_scan(body, bend, rest, pend, s, send);
-    memo_put(MEMO_PLUS, bend, pend, s, send, ok);
-    return ok;
+    }
+}
+
+static void run_seq(matcher *m, const pbranch *b, const posset *from,
+                    posset *to, bool back);
+
+/** @brief Add to `to` where any branch of group `e` can end. */
+static void run_alts(matcher *m, const pnode *e, const posset *from, posset *to,
+                     bool back) {
+    for (const pbranch *b = e->alts; b; b = b->next)
+        run_seq(m, b, from, to, back);
 }
 
 /**
- * @brief Match an extended group and the rest of the pattern after it.
- * @param pat   The group's operator character (`?*+@!`), before its `(`.
- * @param close The group's `)`.
- * @param pend  End of the pattern.
- * @param s     Start of the string.
- * @param send  End of the string.
- * @return true if `[pat, pend)` matches all of `[s, send)`.
+ * @brief run_node() for `*(...)` and `+(...)`.
+ *
+ * Each round starts only from positions no earlier round reached, so a
+ * position is started from once however many ways lead to it.
  */
-static bool ext_group_scan(const char *pat, const char *close, const char *pend,
-                           const char *s, const char *send) {
-    char c = *pat;
-    const char *body = pat + 2;
-    const char *rest = close + 1;
-    bool ok = false;
-    if (c == '?') {
-        ok = pat_match_range(rest, pend, s, send);
-        for (const char *mid = s; !ok && mid <= send; mid++) {
-            if (match_ext_branches(body, close, s, mid) &&
-                pat_match_range(rest, pend, mid, send))
-                ok = true;
-        }
-    } else if (c == '@') {
-        for (const char *mid = s; !ok && mid <= send; mid++) {
-            if (match_ext_branches(body, close, s, mid) &&
-                pat_match_range(rest, pend, mid, send))
-                ok = true;
-        }
-    } else if (c == '+') {
-        ok = match_ext_plus(body, close, rest, pend, s, send);
-    } else if (c == '*') {
-        ok = pat_match_range(rest, pend, s, send) ||
-             match_ext_plus(body, close, rest, pend, s, send);
-    } else { /* '!' */
-        for (const char *mid = s; !ok && mid <= send; mid++) {
-            if (!match_ext_branches(body, close, s, mid) &&
-                pat_match_range(rest, pend, mid, send))
-                ok = true;
-        }
+static void run_repeat(matcher *m, const pnode *e, const posset *from,
+                       posset *to, bool back) {
+    if (e->kind == PN_REP0)
+        set_or(to, from);
+    posset *front = set_get(m);
+    posset *got = set_get(m);
+    set_or(front, from);
+    for (;;) {
+        run_alts(m, e, front, got, back);
+        set_sub(got, to);
+        if (set_next(got, 0) == NOWHERE)
+            break;
+        set_or(to, got);
+        posset *t = front;
+        front = got;
+        got = t;
+        got->lo = got->hi = 0;
     }
-    return ok;
-}
-
-/** @brief ext_group_scan(), answered from the memo when it can be. */
-static bool ext_group(const char *pat, const char *close, const char *pend,
-                      const char *s, const char *send) {
-    if (!memo_on())
-        return ext_group_scan(pat, close, pend, s, send);
-    int known = memo_get(MEMO_GROUP, pat, pend, s, send);
-    if (known >= 0)
-        return known;
-    bool ok = ext_group_scan(pat, close, pend, s, send);
-    memo_put(MEMO_GROUP, pat, pend, s, send, ok);
-    return ok;
+    set_put(m, got);
+    set_put(m, front);
 }
 
 /**
- * @brief Match pattern `[pat, pend)` against `[s, send)`, including ksh88
- *        extended globs `?(...)`, `*(...)`, `+(...)`, `@(...)`, `!(...)`.
+ * @brief Where the branches of the `!(...)` group `e` can end, from `p`.
+ *
+ * Unlike the other groups, `!(...)` has to look at each start by itself.
+ * One inside another would so be run for the same start again and again,
+ * more often by a factor of the length for each level.  Once a group has
+ * proved busy its results are kept, as far as KEEP_MOST allows.
  */
-static bool pat_match_range(const char *pat, const char *pend, const char *s,
-                            const char *send) {
+static void not_ends(matcher *m, pnode *e, size_t p, posset *to, bool back) {
+    posset **kept = e->kept[back];
+    if (kept && kept[p]) {
+        const posset *k = kept[p];
+        if (k->lo < k->hi) {
+            set_cover(to, k->lo, k->hi);
+            memcpy(to->w + k->lo, k->w, (k->hi - k->lo) * sizeof *k->w);
+        }
+        return;
+    }
+    posset *one = set_get(m);
+    set_add(one, p);
+    run_alts(m, e, one, to, back);
+    set_put(m, one);
+
+    if (!kept && ++e->runs[back] == KEEP_AFTER &&
+        m->n < m->room / sizeof(posset *)) {
+        size_t size = (m->n + 1) * sizeof(posset *);
+        m->room -= size;
+        kept = e->kept[back] = arena_alloc(&scratch, size);
+        memset(kept, 0, size);
+    }
+    size_t used = (to->hi - to->lo) * sizeof *to->w;
+    size_t size = sizeof(posset) + used;
+    if (kept && size <= m->room) {
+        m->room -= size;
+        /* Only the words in use, from w[0]. */
+        posset *k = kept[p] = arena_alloc(&scratch, size);
+        k->lo = to->lo;
+        k->hi = to->hi;
+        if (used)
+            memcpy(k->w, to->w + to->lo, used);
+    }
+}
+
+/**
+ * @brief run_node() for `!(...)`.
+ *
+ * From one start it can end anywhere its branches cannot.  So the ends to
+ * leave out are those the branches reach from every start on their near
+ * side, and the search is over when no start is left that could reach one
+ * of them another way: after the first or second, for most patterns.
+ */
+static void run_not(matcher *m, pnode *e, const posset *from, posset *to,
+                    bool back) {
+    size_t p = back ? set_prev(from, m->n) : set_next(from, 0);
+    if (p == NOWHERE)
+        return;
+    if (back)
+        set_fill(to, 0, p);
+    else
+        set_fill(to, p, m->n);
+    posset *miss = set_get(m);
+    not_ends(m, e, p, miss, back);
+    for (;;) {
+        if (back)
+            p = p ? set_prev(from, p - 1) : NOWHERE;
+        else
+            p = p < m->n ? set_next(from, p + 1) : NOWHERE;
+        if (p == NOWHERE ||
+            (back ? set_prev(miss, p) : set_next(miss, p)) == NOWHERE)
+            break;
+        posset *got = set_get(m);
+        not_ends(m, e, p, got, back);
+        set_keep(miss, got, p, back);
+        set_put(m, got);
+    }
+    set_sub(to, miss);
+    set_put(m, miss);
+}
+
+/**
+ * @brief Add to `to` where node `e` can end, from the positions in `from`;
+ *        or, if `back`, where it can start to end at one of them.
+ */
+static void run_node(matcher *m, pnode *e, const posset *from, posset *to,
+                     bool back) {
+    switch (e->kind) {
+    case PN_CHAR:
+    case PN_ANY:
+    case PN_BRACKET:
+        for (size_t p = set_next(from, 0); p != NOWHERE;
+             p = set_next(from, p + 1)) {
+            if (back) {
+                if (p > 0 && node_takes(e, m->s[p - 1]))
+                    set_add(to, p - 1);
+            } else if (p < m->n && node_takes(e, m->s[p])) {
+                set_add(to, p + 1);
+            }
+        }
+        break;
+    case PN_NEVER:
+        break;
+    case PN_STAR:
+        if (back)
+            set_fill(to, 0, set_prev(from, m->n));
+        else
+            set_fill(to, set_next(from, 0), m->n);
+        break;
+    case PN_OPT:
+        set_or(to, from);
+        run_alts(m, e, from, to, back);
+        break;
+    case PN_ONE:
+        run_alts(m, e, from, to, back);
+        break;
+    case PN_REP0:
+    case PN_REP1:
+        run_repeat(m, e, from, to, back);
+        break;
+    case PN_NOT:
+        run_not(m, e, from, to, back);
+        break;
+    }
+}
+
+/**
+ * @brief Add to `to` where the sequence `b` can end, from the positions in
+ *        `from`; or, if `back`, where it can start to end at one of them.
+ */
+static void run_seq(matcher *m, const pbranch *b, const posset *from,
+                    posset *to, bool back) {
     if (stack_low())
-        return false;
+        return;
+    const posset *cur = from;
+    posset *own = nullptr;
+    for (pnode *e = back ? b->last : b->first; e && set_next(cur, 0) != NOWHERE;
+         e = back ? e->prev : e->next) {
+        posset *got = set_get(m);
+        run_node(m, e, cur, got, back);
+        if (own)
+            set_put(m, own);
+        cur = own = got;
+    }
+    set_or(to, cur);
+    if (own)
+        set_put(m, own);
+}
+
+/**
+ * @brief pat_match() for a pattern without extended groups: the only choice
+ *        to go back to is how much the last `*` takes, so it needs no
+ *        memory.
+ */
+static bool match_plain(const char *pat, const char *s, const char *send) {
     const char *star_pat = nullptr;
     const char *star_s = nullptr;
     for (;;) {
-        char c = pat < pend ? *pat : '\0';
-        if (is_extglob_op(c) && pat + 1 < pend && pat[1] == '(') {
-            const char *close = find_extglob_end(pat + 1, pend);
-            if (close) {
-                if (ext_group(pat, close, pend, s, send))
-                    return true;
-                if (!star_pat || star_s == send)
-                    return false;
-                pat = star_pat;
-                s = ++star_s;
-                continue;
-            }
-        }
+        char c = *pat;
         if (c == '*') {
-            /* Stop at a `*(` group only if it closes: an unbalanced `*(`
-             * is a `*` and a literal `(`, as in sh, and stopping on it
-             * would leave `pat` where it is and loop forever. */
-            while (pat < pend && *pat == '*' &&
-                   !(pat + 1 < pend && pat[1] == '(' &&
-                     find_extglob_end(pat + 1, pend)))
+            while (*pat == '*')
                 pat++;
-            if (pat == pend)
+            if (!*pat)
                 return true;
             star_pat = pat;
             star_s = s;
@@ -487,7 +706,7 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
         } else if (c == '[') {
             const char *end;
             int r = match_bracket(pat, &end, (unsigned char)*s);
-            if (r > 0 && end <= pend) {
+            if (r > 0) {
                 pat = end;
                 s++;
                 continue;
@@ -497,7 +716,7 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
                 s++;
                 continue;
             }
-        } else if (c == '\\' && pat + 1 < pend) {
+        } else if (c == '\\' && pat[1]) {
             if (pat[1] == *s) {
                 pat += 2;
                 s++;
@@ -517,6 +736,144 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
 }
 
 /**
+ * @brief How much of a string a simple pattern takes, up to its `*`.
+ *
+ * Simple is a pattern without extended groups whose only `*`, if it has
+ * one, is at its end: `?`, `.[a-z]*`, a quoted word.
+ * @param star Set to whether there is a `*`.
+ * @return The number of characters, or SIZE_MAX if `pat` is not simple.
+ */
+static size_t simple_len(const char *pat, bool *star) {
+    size_t plen = strlen(pat);
+    *star = false;
+    if (has_extglob(pat, plen))
+        return SIZE_MAX;
+    size_t len = 0;
+    for (const char *p = pat; *p; len++) {
+        const char *end;
+        if (*p == '*') {
+            *star = true;
+            return p[strspn(p, "*")] ? SIZE_MAX : len;
+        }
+        if (*p == '[' && match_bracket(p, &end, '\0') >= 0)
+            p = end;
+        else
+            p += *p == '\\' && p[1] ? 2 : 1;
+    }
+    return len;
+}
+
+/**
+ * @brief pat_cut() for a pattern with simple_len() `len`: where it can match
+ *        is known, or found by looking at `len` characters in each place.
+ */
+static size_t cut_simple(const char *pat, size_t len, bool star, const char *s,
+                         size_t n, bool back, bool longest) {
+    if (len > n)
+        return SIZE_MAX;
+    if (!star) {
+        size_t at = back ? n - len : len;
+        bool ok = back ? match_plain(pat, s + at, s + n)
+                       : match_plain(pat, s, s + at);
+        return ok ? at : SIZE_MAX;
+    }
+    if (!back) {
+        if (!match_plain(pat, s, s + n))
+            return SIZE_MAX;
+        return longest ? n : len;
+    }
+    size_t last = n - len;
+    for (size_t i = 0; i <= last; i++) {
+        size_t at = longest ? i : last - i;
+        if (match_plain(pat, s + at, s + n))
+            return at;
+    }
+    return SIZE_MAX;
+}
+
+/** @brief The set of one position, or of all of them for NOWHERE. */
+static posset *set_of(matcher *m, size_t p) {
+    posset *t = set_get(m);
+    if (p == NOWHERE)
+        set_fill(t, 0, m->n);
+    else
+        set_add(t, p);
+    return t;
+}
+
+/**
+ * @brief The place to cut a string where a pattern matches one end of it.
+ * @param pat     The pattern, NUL-terminated.
+ * @param s       The string.
+ * @param n       Its length.
+ * @param back    Match the end of the string rather than its start.
+ * @param longest The longest match rather than the shortest.
+ * @return The offset of the match's inner end, or SIZE_MAX if none.
+ */
+UNITY_STATIC size_t pat_cut(const char *pat, const char *s, size_t n, bool back,
+                            bool longest) {
+    bool star;
+    size_t len = simple_len(pat, &star);
+    if (len != SIZE_MAX)
+        return cut_simple(pat, len, star, s, n, back, longest);
+    arena_marker mark = arena_mark(&scratch);
+    matcher m = matcher_new(pat, s, n);
+    posset *from = set_of(&m, back ? n : 0);
+    posset *to = set_get(&m);
+    run_seq(&m, m.pat, from, to, back);
+    size_t at = back == longest ? set_next(to, 0) : set_prev(to, n);
+    arena_release(&scratch, mark);
+    return at;
+}
+
+/** @brief A search for each match of a pattern in a string. */
+struct pat_search {
+    matcher m;
+    posset *starts; /**< Where a match, perhaps an empty one, can start. */
+};
+
+/**
+ * @brief Start a search for `pat` in the `n` bytes at `s`.
+ *
+ * Both must stay as they are while it lasts.  It is in scratch memory.
+ */
+UNITY_STATIC pat_search *pat_search_new(const char *pat, const char *s,
+                                        size_t n) {
+    pat_search *f = arena_alloc(&scratch, sizeof *f);
+    f->m = matcher_new(pat, s, n);
+    posset *all = set_of(&f->m, NOWHERE);
+    f->starts = set_get(&f->m);
+    run_seq(&f->m, f->m.pat, all, f->starts, true);
+    set_put(&f->m, all);
+    return f;
+}
+
+/**
+ * @brief Find the first match that is not empty, and the longest there.
+ * @param f    The search.
+ * @param from Where to look from.
+ * @param at   Receives where it starts.
+ * @return Its length, or 0 if there is none.
+ */
+UNITY_STATIC size_t pat_search_next(pat_search *f, size_t from, size_t *at) {
+    matcher *m = &f->m;
+    for (size_t p = set_next(f->starts, from); p < m->n;
+         p = set_next(f->starts, p + 1)) {
+        posset *one = set_of(m, p);
+        posset *to = set_get(m);
+        run_seq(m, m->pat, one, to, false);
+        size_t end = set_prev(to, m->n);
+        set_put(m, to);
+        set_put(m, one);
+        if (end != NOWHERE && end > p) {
+            *at = p;
+            return end - p;
+        }
+    }
+    return 0;
+}
+
+/**
  * @brief Does a pattern match a whole string?
  *
  * Supports `*`, `?`, bracket expressions, backslash quoting, and ksh88
@@ -528,18 +885,15 @@ static bool pat_match_range(const char *pat, const char *pend, const char *s,
  * @return true if all of [s, send) matches.
  */
 UNITY_STATIC bool pat_match(const char *pat, const char *s, const char *send) {
-    size_t plen = strlen(pat);
-    if (memo.armed || !has_extglob(pat, plen) || (uintmax_t)plen > UINT32_MAX ||
-        (uintmax_t)(send - s) > UINT32_MAX)
-        return pat_match_range(pat, pat + plen, s, send);
-    memo.armed = true;
-    memo.steps = 0;
-    memo.pbase = pat;
-    memo.sbase = s;
-    bool ok = pat_match_range(pat, pat + plen, s, send);
-    free(memo.slot);
-    memo.slot = nullptr;
-    memo.armed = false;
+    if (!has_extglob(pat, strlen(pat)))
+        return match_plain(pat, s, send);
+    arena_marker mark = arena_mark(&scratch);
+    size_t n = (size_t)(send - s);
+    matcher m = matcher_new(pat, s, n);
+    posset *to = set_get(&m);
+    run_seq(&m, m.pat, set_of(&m, 0), to, false);
+    bool ok = set_prev(to, n) == n;
+    arena_release(&scratch, mark);
     return ok;
 }
 

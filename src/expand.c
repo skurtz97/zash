@@ -754,49 +754,17 @@ static const char *trim_literal(const char *val, size_t n, const char *pat,
 static const char *trim(const char *val, const char *pat, param_op op,
                         size_t *lenp) {
     size_t n = strlen(val);
-    const char *end = val + n;
     bool done;
     const char *fast = trim_literal(val, n, pat, op, lenp, &done);
     if (done)
         return fast;
+    bool back = op == PS_TRIMR || op == PS_TRIMRR;
+    size_t at = pat_cut(pat, val, n, back, op == PS_TRIMLL || op == PS_TRIMRR);
     *lenp = n;
-    switch (op) {
-    case PS_TRIML:
-        for (size_t i = 0; i <= n; i++) {
-            if (pat_match(pat, val, val + i)) {
-                *lenp = n - i;
-                return val + i;
-            }
-        }
-        break;
-    case PS_TRIMLL:
-        for (size_t i = n + 1; i-- > 0;) {
-            if (pat_match(pat, val, val + i)) {
-                *lenp = n - i;
-                return val + i;
-            }
-        }
-        break;
-    case PS_TRIMR:
-        for (size_t i = n + 1; i-- > 0;) {
-            if (pat_match(pat, val + i, end)) {
-                *lenp = i;
-                return val;
-            }
-        }
-        break;
-    case PS_TRIMRR:
-        for (size_t i = 0; i <= n; i++) {
-            if (pat_match(pat, val + i, end)) {
-                *lenp = i;
-                return val;
-            }
-        }
-        break;
-    default:
-        break;
-    }
-    return val;
+    if (at == SIZE_MAX)
+        return val;
+    *lenp = back ? at : n - at;
+    return back ? val : val + at;
 }
 
 static void expand_word(expansion *x, wpart *p);
@@ -1203,21 +1171,6 @@ typedef struct xform {
 } xform;
 
 /**
- * @brief Length of the longest match of a pattern that starts at `val + i`.
- * @param empty_ok Whether an empty match counts.
- * @return The length, or SIZE_MAX if nothing there matches.
- */
-static size_t longest_at(const char *pat, const char *val, size_t i, size_t n,
-                         bool empty_ok) {
-    size_t lo = i + (empty_ok ? 0 : 1);
-    for (size_t j = n + 1; j-- > lo;) {
-        if (pat_match(pat, val + i, val + j))
-            return j - i;
-    }
-    return SIZE_MAX;
-}
-
-/**
  * @brief `${x/p/r}`, `${x//p/r}`, `${x/#p/r}` and `${x/%p/r}`.
  *
  * As in bash and ksh93 the longest match is replaced, leftmost first, and
@@ -1240,7 +1193,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
     sb_init(&sb, &scratch);
     if (t->op == PS_REPLL) {
         size_t m = lit ? (pl <= n && simd_memeq(val, pat, pl) ? pl : SIZE_MAX)
-                       : longest_at(pat, val, 0, n, true);
+                       : pat_cut(pat, val, n, false, true);
         if (m == SIZE_MAX)
             return val;
         sb_puts(&sb, t->rep);
@@ -1251,10 +1204,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
             if (pl <= n && simd_memeq(val + n - pl, pat, pl))
                 at = n - pl;
         } else {
-            for (size_t i = 0; i <= n && at == SIZE_MAX; i++) {
-                if (pat_match(pat, val + i, val + n))
-                    at = i;
-            }
+            at = pat_cut(pat, val, n, true, true);
         }
         if (at == SIZE_MAX)
             return val;
@@ -1268,9 +1218,7 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
             }
             return val;
         }
-        /* A pattern that starts with an ordinary character can only match
-         * where that character is. */
-        bool lead = pat[0] && !strchr("*?[\\@!+", pat[0]);
+        pat_search *find = lit ? nullptr : pat_search_new(pat, val, n);
         size_t done = 0;
         size_t i = 0;
         while (i < n) {
@@ -1282,17 +1230,9 @@ static const char *replace(const char *val, const xform *t, size_t *lenp) {
                 i += at;
                 m = pl;
             } else {
-                if (lead) {
-                    const char *q = simd_memchr(val + i, pat[0], n - i);
-                    if (!q)
-                        break;
-                    i = (size_t)(q - val);
-                }
-                m = longest_at(pat, val, i, n, false);
-                if (m == SIZE_MAX) {
-                    i++;
-                    continue;
-                }
+                m = pat_search_next(find, i, &i);
+                if (!m)
+                    break;
             }
             sb_put(&sb, val + done, i - done);
             sb_puts(&sb, t->rep);

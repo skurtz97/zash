@@ -538,6 +538,17 @@ Globbing and pattern matching are zash's own (`pattern.c`), not the C
 library's, so behaviour is identical on every platform and in both
 character sets.
 
+A pattern without extended groups is matched against a whole string by one
+loop that goes back only to the last `*`. Everything else -- `?(p)` and the
+other groups, and trims and replacements whose pattern has a `*` before its
+end -- is matched without backtracking: each part of the pattern turns the
+set of positions reached so far into the next set, a bitmap. One run gives
+every place a match can end, so `${x##p}` does not try each end in turn, and
+one run backwards gives every place `${x//p}` can match. Asking about each
+start and end separately, as zash did before, made `${x//+(a)b}` take 4 s on
+400 characters and more than 20 s on 800; it now takes under a millisecond.
+Only `!(p)` still looks at each start by itself.
+
 ## Redirection
 
 Redirections are resolved (files opened, here-documents materialised) by

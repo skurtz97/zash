@@ -86,73 +86,96 @@ void check_has_meta(void) {
         REACH("literal");
 }
 
-void check_memo(void) {
-    char pbuf[2];
-    char sbuf[2];
-    memo.armed = true;
-    memo.steps = MEMO_AFTER;
-    memo.cap = 2;
-    memo.used = 0;
-    memo.pbase = pbuf;
-    memo.sbase = sbuf;
-    memo.slot = xmalloc(memo.cap * sizeof *memo.slot);
-    memset(memo.slot, 0, memo.cap * sizeof *memo.slot);
+/** @brief A set of the positions 0 to 127, with storage for its words. */
+typedef union small_set {
+    posset t;
+    unsigned char room[sizeof(posset) + 2 * sizeof(uint64_t)];
+} small_set;
 
-    uint8_t k1 = nondet_bool() ? MEMO_GROUP : MEMO_PLUS;
-    uint8_t k2 = nondet_bool() ? MEMO_GROUP : MEMO_PLUS;
-    uint8_t k3 = MEMO_PLUS;
-    size_t p1 = nondet_size_t();
-    size_t pe1 = nondet_size_t();
-    size_t s1 = nondet_size_t();
-    size_t se1 = nondet_size_t();
-    size_t p2 = nondet_size_t();
-    size_t pe2 = nondet_size_t();
-    size_t s2 = nondet_size_t();
-    size_t se2 = nondet_size_t();
-    size_t p3 = 0;
-    size_t pe3 = 1;
-    size_t s3 = 0;
-    size_t se3 = 1;
-    ASSUME(p1 <= pe1 && pe1 < sizeof pbuf);
-    ASSUME(s1 <= se1 && se1 < sizeof sbuf);
-    ASSUME(p2 <= pe2 && pe2 < sizeof pbuf);
-    ASSUME(s2 <= se2 && se2 < sizeof sbuf);
-    bool r1 = nondet_bool();
-    bool r2 = nondet_bool();
+/** @brief Is `p` a member? */
+static bool has(const posset *t, size_t p) {
+    return p / 64 >= t->lo && p / 64 < t->hi && (t->w[p / 64] >> p % 64 & 1);
+}
 
-    memo_put(k1, pbuf + p1, pbuf + pe1, sbuf + s1, sbuf + se1, r1);
-    PROVE(memo_get(k1, pbuf + p1, pbuf + pe1, sbuf + s1, sbuf + se1) == (int)r1,
-          "first entry found");
+/** @brief Make `t` any set, with any words of it in use. */
+static void any_set(posset *t) {
+    t->lo = nondet_size_t();
+    t->hi = nondet_size_t();
+    ASSUME(t->lo <= t->hi && t->hi <= 2);
+}
 
-    memo_put(k2, pbuf + p2, pbuf + pe2, sbuf + s2, sbuf + se2, r2);
-    PROVE(memo_get(k2, pbuf + p2, pbuf + pe2, sbuf + s2, sbuf + se2) == (int)r2,
-          "second entry found");
-
-    bool same12 =
-        (k1 == k2 && p1 == p2 && pe1 == pe2 && s1 == s2 && se1 == se2);
-    if (!same12) {
-        PROVE(memo.cap == 4 && memo.used == 2, "memo_grow doubled capacity");
-        PROVE(memo_get(k1, pbuf + p1, pbuf + pe1, sbuf + s1, sbuf + se1) ==
-                  (int)r1,
-              "first entry survives memo_grow");
-        REACH("grown");
+void check_posset_add(void) {
+    small_set a;
+    small_set b;
+    any_set(&a.t);
+    any_set(&b.t);
+    size_t from = nondet_size_t();
+    size_t to = nondet_size_t();
+    size_t q = nondet_size_t(); /* any position, to look at */
+    ASSUME(from <= to && to < 128 && q < 128);
+    bool in_a = has(&a.t, q);
+    bool in_b = has(&b.t, q);
+    if (nondet_bool()) {
+        set_fill(&a.t, from, to);
+        PROVE(has(&a.t, q) == (in_a || (q >= from && q <= to)),
+              "fill adds the range and nothing else");
+        REACH("fill");
+    } else if (nondet_bool()) {
+        set_add(&a.t, from);
+        PROVE(has(&a.t, q) == (in_a || q == from), "add adds one");
+        REACH("add");
     } else {
-        PROVE(memo.used == 1, "overwrite keeps used count");
-        REACH("overwrite");
+        set_or(&a.t, &b.t);
+        PROVE(has(&a.t, q) == (in_a || in_b), "or is the union");
+        REACH("or");
     }
+    PROVE(a.t.lo <= a.t.hi && a.t.hi <= 2, "words in use stay in the set");
+}
 
-    bool same13 =
-        (k1 == k3 && p1 == p3 && pe1 == pe3 && s1 == s3 && se1 == se3);
-    bool same23 =
-        (k2 == k3 && p2 == p3 && pe2 == pe3 && s2 == s3 && se2 == se3);
-    if (!same13 && !same23) {
-        PROVE(memo_get(k3, pbuf + p3, pbuf + pe3, sbuf + s3, sbuf + se3) == -1,
-              "absent key misses");
-        REACH("miss");
+void check_posset_remove(void) {
+    small_set a;
+    small_set b;
+    any_set(&a.t);
+    any_set(&b.t);
+    size_t p = nondet_size_t();
+    size_t q = nondet_size_t();
+    ASSUME(p < 128 && q < 128);
+    bool in_a = has(&a.t, q);
+    bool in_b = has(&b.t, q);
+    if (nondet_bool()) {
+        set_sub(&a.t, &b.t);
+        PROVE(has(&a.t, q) == (in_a && !in_b), "sub is the difference");
+        REACH("sub");
+    } else {
+        bool back = nondet_bool();
+        set_keep(&a.t, &b.t, p, back);
+        bool side = back ? q <= p : q >= p;
+        PROVE(has(&a.t, q) == (in_a && (in_b || !side)),
+              "keep looks at one side of p only");
+        REACH("keep");
     }
+}
 
-    free(memo.slot);
-    memo.slot = nullptr;
+void check_posset_scan(void) {
+    small_set a;
+    any_set(&a.t);
+    size_t p = nondet_size_t();
+    size_t q = nondet_size_t();
+    ASSUME(p <= 128 && q < 128); /* p may be one past the last position */
+    size_t up = set_next(&a.t, p);
+    PROVE(up == NOWHERE || (up >= p && has(&a.t, up)), "next is a member");
+    PROVE(!(has(&a.t, q) && q >= p) || up <= q, "next is the lowest");
+    size_t down = set_prev(&a.t, p);
+    PROVE(down == NOWHERE || (down <= p && has(&a.t, down)),
+          "prev is a member");
+    PROVE(!(has(&a.t, q) && q <= p) || (down != NOWHERE && down >= q),
+          "prev is the highest");
+    if (up == NOWHERE)
+        REACH("no next");
+    else if (down == NOWHERE)
+        REACH("no prev");
+    else
+        REACH("both");
 }
 
 void check_has_extglob(void) {
