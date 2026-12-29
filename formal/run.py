@@ -77,7 +77,7 @@ def group(
 
 # The slow ones come first, so that none is left to run alone at the end.
 PROOFS: list[Proof] = [
-    *group("pattern", 5, "memo", loops="__memset_impl:0:100"),
+    *group("pattern", 5, "posset_add", "posset_remove", "posset_scan"),
     *group("history", 12, "hx_words"),
     *group("printf", 12, "out_escaped"),
     *group(
