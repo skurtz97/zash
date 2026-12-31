@@ -15,6 +15,19 @@ esac
 mkdir -p "fuzz/corpus/$n" || exit 1
 log=fuzz/corpus/$n.log
 status=0
+# Committed seeds are deterministic regression tests: run each enough times
+# to catch state that leaks from one input to the next.
+if [ -d "fuzz/seeds/$n" ]; then
+    for seed in "fuzz/seeds/$n"/*; do
+        [ -f "$seed" ] || continue
+        if ! "./$1" -runs=12 "$seed" >"$log" 2>&1; then
+            echo "=== $1: regression seed $seed failed"
+            cat "$log"
+            rm -f "$log"
+            exit 1
+        fi
+    done
+fi
 "./$1" -max_total_time="$2" -max_len="$len" "fuzz/corpus/$n" >"$log" 2>&1 ||
     status=1
 echo "=== $1: exit $status"

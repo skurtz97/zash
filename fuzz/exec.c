@@ -316,9 +316,13 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
         .pipefail = (flags & 4u) != 0,
         .noglob = true, /* avoid scanning host filesystem on `*` */
     };
-    var_set("_", "", 0); /* it outlives an input, and could be large */
+    /* $_ outlives an input; release a large buffer from the previous one
+     * before sampling the heap baseline. */
+    var_fuzz_reset_last_arg();
+    var_set("_", "", 0);
     fuzz_steps = 0;
     fuzz_heap = __sanitizer_get_current_allocated_bytes();
+    cur_lineno = 0;
     exitstatus = 0;
     skip_kind = SKIP_NONE;
     skip_count = 0;
