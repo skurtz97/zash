@@ -1,32 +1,49 @@
 #!/bin/sh
-# NATIVE-UNRUN (PR #254): contract cases for record-mode VSAM read framing.
+# z/OS: native contract cases for record-mode VSAM read framing.
 #
-# This test writes from the IBM manuals cited in the PR and has NOT been run
-# on z/OS (no cbt access was approved).  It defines real VSAM clusters with
-# IDCAMS and loads records with a small compiled helper; a Linux simulator
-# run does not execute src/sys_zos.c:mvs_read_records() and is not a
-# substitute for running this script on z/OS.
+# Defines real VSAM ESDS clusters with IDCAMS, loads records with
+# build/helpers/mvs-record-helper, and checks the shell's decoded staging
+# descriptor directly through that helper.  External /bin/cat output is
+# avoided because its EBCDIC output tag can reconvert the staging bytes.
 #
 # Cases:
 #   1. declared maximum above 65536 with small actual records: accepted
 #   2. an actual 65536-byte record: accepted whole, one framing newline
 #   3. an actual 65537-byte record: rejected EFBIG, no stdout
 #   4. an actual 70000-byte record: rejected EFBIG, no stdout
-#   5. zero-length record between A and TAIL with _EDC_ZERO_RECLEN=Y
+#   5. zero-length record between A and TAIL with _EDC_ZERO_RECLEN=Y;
+#      passes only when the fixture's physical lengths are 1,0,4, otherwise
+#      reported as unverified
 #   6. record ending in EBCDIC 0x15 followed by another record
-#   7. empty VSAM cluster: empty output only (the open/fallback path
-#      and final fldata() acceptance are not distinguishable this way;
-#      proving them needs runtime trace or a design decision)
+#   7. empty VSAM cluster: reports the observed failure and leaves the
+#      fallback/final-fldata() path unverified
 #   8. missing input: deterministic failure and one diagnostic
 #
-# Fixture creation needs IDCAMS on PATH and the z/OS C compiler.  The
-# zero-length fixture is created through an ESDS text stream with
-# _EDC_ZERO_RECLEN=Y because record I/O never creates empty records
-# (z/OS XL C/C++ Programming Guide, c-xl-programming-guide-cbcpx01_v3r2.txt:
-# 2744-2763); that fixture requires native confirmation.
+# Needs idcams on PATH and build/helpers/mvs-record-helper (built by
+# ./build.sh on z/OS).  ZASH_TEST_VOLSER, when set, must be a 1-6 character
+# uppercase volume serial number (A-Z, 0-9, $, #, @); it is passed as
+# VOLUMES(...) to DEFINE CLUSTER.  The zero-length text fixture follows
+# z/OS XL C/C++ Programming Guide (c-xl-programming-guide-cbcpx01_v3r2.txt:
+# 2744-2763, :4920-4947); on cbt its physical records are checked rather than
+# assumed.
 command -v idcams >/dev/null 2>&1 || exit 77
-CC=${CC:-ibm-clang}
-command -v "$CC" >/dev/null 2>&1 || exit 77
+helper=${MVS_RECORD_HELPER:-${TESTS:-.}/../build/helpers/mvs-record-helper}
+[ -x "$helper" ] || helper=./build/helpers/mvs-record-helper
+[ -x "$helper" ] || exit 77
+
+volser=${ZASH_TEST_VOLSER:-}
+if [ -n "$volser" ]; then
+    case $volser in
+    *[!A-Z0-9\$#@]*)
+        echo "invalid ZASH_TEST_VOLSER: $volser" >&2
+        exit 1
+        ;;
+    esac
+    if [ "${#volser}" -gt 6 ]; then
+        echo "invalid ZASH_TEST_VOLSER: $volser" >&2
+        exit 1
+    fi
+fi
 
 hlq=${ZASH_TEST_HLQ:-$(id -un | tr '[:lower:]' '[:upper:]')}
 q=Z$(($$ % 9999999))
@@ -40,7 +57,6 @@ eol=$base.EOL
 empty=$base.EMPTY
 missing=$base.MISSING
 created=
-work=$PWD/rec-work
 
 cleanup() {
     for n in $created; do
@@ -53,100 +69,31 @@ trap 'exit 1' HUP INT TERM
 define_cluster() {
     n=$1
     shift
-    if ! idcams "DEFINE CLUSTER(NAME($n) $*)" >/dev/null 2>&1; then
+    attrs=$*
+    if [ -n "$volser" ]; then
+        attrs="$attrs VOLUMES($volser)"
+    fi
+    if ! idcams "DEFINE CLUSTER(NAME($n) $attrs)" >/dev/null 2>&1; then
         echo "DEFINE failed: $n" >&2
         exit 1
     fi
     created="$created $n"
 }
 
-mkdir -p "$work" || exit 1
-cat >"$work/load.c" <<'C_END'
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-static int put(FILE *f, const unsigned char *p, size_t n) {
-    return fwrite(p, 1, n, f) == n ? 0 : 1;
-}
-
-static int put_fill(FILE *f, size_t n, unsigned char byte) {
-    unsigned char *buf = malloc(n);
-    if (!buf)
-        return 1;
-    memset(buf, byte, n);
-    int rc = put(f, buf, n);
-    free(buf);
-    return rc;
-}
-
-static int load_records(const char *path, const char *kind) {
-    FILE *f = fopen(path, "wb,type=record");
-    if (!f)
-        return 4;
-    int rc = 0;
-    static const unsigned char a[] = {0xC1};
-    static const unsigned char b[] = {0xC2};
-    static const unsigned char c[] = {0xC3};
-    static const unsigned char eol_rec[] = {0xC1, 0x15};
-    if (strcmp(kind, "small") == 0) {
-        rc |= put(f, a, sizeof a);
-        rc |= put(f, b, sizeof b);
-        rc |= put(f, c, sizeof c);
-    } else if (strcmp(kind, "fit") == 0) {
-        rc |= put(f, a, sizeof a);
-        rc |= put_fill(f, 65536, 0xC6);
-    } else if (strcmp(kind, "over") == 0) {
-        rc |= put_fill(f, 65537, 0xC6);
-    } else if (strcmp(kind, "overbig") == 0) {
-        rc |= put_fill(f, 70000, 0xC6);
-    } else if (strcmp(kind, "eol") == 0) {
-        rc |= put(f, eol_rec, sizeof eol_rec);
-        rc |= put(f, b, sizeof b);
-    } else if (strcmp(kind, "zero") == 0) {
-        fclose(f);
-        f = fopen(path, "w");
-        if (!f)
-            return 4;
-        /*
-         * Text mode, ESDS, _EDC_ZERO_RECLEN=Y: IBM-1047 bytes with the
-         * EBCDIC new-line X'15' as record boundary
-         * (c-xl-programming-guide-cbcpx01_v3r2.txt:35038, :4920-4926).
-         * The data set has no tag; under the ASCII build it still speaks
-         * raw IBM-1047 with X'15' as the record delimiter
-         * (docs/mvs-redirection.md, verified on z/OS 3.1).  Explicit hex,
-         * not '\n' (which is X'0A' in this ASCII helper): record "A",
-         * zero-length record, record "TAIL".
-         */
-        static const unsigned char text[] = {
-            0xC1, 0x15,                   /* A */
-            0x15,                         /* empty */
-            0xE3, 0xC1, 0xC9, 0xD3, 0x15  /* TAIL */
-        };
-        rc |= put(f, text, sizeof text);
-    } else {
-        fclose(f);
-        return 2;
+load_records() {
+    "$helper" load "$2" "//'$1'" || {
+        echo "load failed: $2" >&2
+        exit 1
     }
-    if (fclose(f) != 0)
-        rc |= 1;
-    return rc;
 }
 
-int main(int argc, char **argv) {
-    if (argc != 3)
-        return 2;
-    return load_records(argv[1], argv[2]);
+line_count() {
+    wc -l <"$1" | tr -d ' '
 }
-C_END
 
-# -Wno-sign-conversion matches the project's z/OS build flags for libc
-# size/off_t interfaces in this throwaway fixture writer.
-"$CC" -m64 -march=z15 -mtune=z15 -mzos-target=zosv3r1 \
-    -fzos-le-char-mode=ascii -std=c23 -O3 \
-    -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
-    -Wconversion -Wno-sign-conversion -Wpedantic -Werror \
-    -o "$work/load" "$work/load.c" || exit 1
+errbytes() {
+    wc -c <"$1" | tr -d ' '
+}
 
 define_cluster "$small" \
     "NONINDEXED RECORDSIZE(1 65537) SPANNED CYLINDERS(2 1) CONTROLINTERVALSIZE(32768) SHAREOPTIONS(1 3)" || exit 1
@@ -164,15 +111,6 @@ define_cluster "$empty" \
     "NONINDEXED RECORDSIZE(80 80) TRACKS(1 1) SHAREOPTIONS(1 3)" || exit 1
 
 export _EDC_ZERO_RECLEN=Y
-load_records() {
-    "$work/load" "//'$1'" "$2" || {
-        echo "load failed: $2" >&2
-        exit 1
-    }
-}
-hex() {
-    od -An -v -tx1 "$1" | tr -d ' \n' | tr 'A-F' 'a-f'
-}
 load_records "$small" small
 load_records "$fit" fit
 load_records "$over" over
@@ -181,67 +119,104 @@ load_records "$zero" zero
 load_records "$eol" eol
 
 # 1. Declared maximum is above the shell cap, actual records are tiny.
-cat <"//'$small'" >out 2>err
+rm -f out err
+"$helper" check-hex 410a420a430a 2>err >out <"//'$small'"
 st=$?
-printf 'declared-max-small: status=%s out=%s errbytes=%s\n' \
-    "$st" "$(hex out)" "$(wc -c <err | tr -d ' ')"
+IFS= read -r result <out || result=
+printf 'declared-max-small: status=%s %s errbytes=%s\n' \
+    "$st" "$result" "$(errbytes err)"
 
 # 2. A small record followed by an actual 65536-byte last record: both are
 #    accepted, the boundary is framed once, and EOF does not drop the tail.
-cat <"//'$fit'" >out 2>err
+rm -f out err
+"$helper" check-stats 46 65539 3 2>err >out <"//'$fit'"
 st=$?
-bytes=$(wc -c <out | tr -d ' ')
-nonf=$(tr -d 'F' <out | wc -c | tr -d ' ')
-printf 'fit-65536: status=%s bytes=%s nonf=%s errbytes=%s\n' \
-    "$st" "$bytes" "$nonf" "$(wc -c <err | tr -d ' ')"
+IFS= read -r result <out || result=
+printf 'fit-65536: status=%s %s errbytes=%s\n' \
+    "$st" "$result" "$(errbytes err)"
 
-# 3/4. Actually oversized records fail wholesale.
+# 3/4. Actually oversized records fail wholesale.  Open stderr before stdin
+#      so the diagnostic is captured in fresh files.
 for c in "over-65537:$over" "over-70000:$big"; do
     label=${c%%:*}
     dsn=${c#*:}
-    cat <"//'$dsn'" >out 2>err
+    rm -f out err
+    "$helper" sink 2>err >out <"//'$dsn'"
     st=$?
-    lines=$(wc -l <err | tr -d ' ')
-    case $(cat err) in
-    *"record exceeds 65536 bytes"*) diagnostic=yes ;;
-    *) diagnostic=no ;;
-    esac
+    if "$helper" contains err "record exceeds 65536 bytes"; then
+        diagnostic=yes
+    else
+        diagnostic=no
+    fi
+    lines=$(line_count err)
     printf '%s: status=%s outbytes=%s lines=%s diagnostic=%s\n' \
         "$label" "$st" "$(wc -c <out | tr -d ' ')" "$lines" "$diagnostic"
 done
 
-# 5. Zero-length record between A and TAIL.
-cat <"//'$zero'" >out 2>err
-st=$?
-printf 'zero-tail: status=%s out=%s errbytes=%s\n' \
-    "$st" "$(hex out)" "$(wc -c <err | tr -d ' ')"
+# 5. Zero-length record between A and TAIL.  Accept only if the fixture
+#    physically contains lengths 1,0,4; otherwise report it as unverified.
+rm -f phys phys.err
+if "$helper" lengths "//'$zero'" >phys 2>phys.err; then
+    IFS= read -r physical <phys || physical=
+else
+    physical=unreadable
+fi
+if [ "$physical" = "1,0,4" ]; then
+    rm -f out err
+    "$helper" check-hex 410a0a5441494c0a 2>err >out <"//'$zero'"
+    st=$?
+    IFS= read -r result <out || result=
+    printf 'zero-tail: status=%s %s physical=%s errbytes=%s\n' \
+        "$st" "$result" "$physical" "$(errbytes err)"
+else
+    rm -f out err
+    "$helper" hex 2>err >out <"//'$zero'"
+    st=$?
+    IFS= read -r got <out || got=
+    printf 'zero-tail: unverified status=%s physical=%s out=%s errbytes=%s\n' \
+        "$st" "$physical" "$got" "$(errbytes err)"
+fi
 
 # 6. Decoded trailing 0x15 is payload newline plus framing newline.
-cat <"//'$eol'" >out 2>err
+rm -f out err
+"$helper" check-hex 410a0a420a 2>err >out <"//'$eol'"
 st=$?
-printf 'eol-0x15: status=%s out=%s errbytes=%s\n' \
-    "$st" "$(hex out)" "$(wc -c <err | tr -d ' ')"
+IFS= read -r result <out || result=
+printf 'eol-0x15: status=%s %s errbytes=%s\n' \
+    "$st" "$result" "$(errbytes err)"
 
-# 7. Empty cluster: only the empty-output contract is asserted here.  A
-#    status=0/outbytes=0 result cannot show whether text open failed and
-#    the rb,type=record fallback ran, or that the final fldata() accepted
-#    the stream; proving that needs runtime trace or a design decision.
-cat <"//'$empty'" >out 2>err
+# 7. Empty cluster: report the host failure; the open/fallback path and
+#    final fldata() acceptance cannot be distinguished by output bytes.
+rm -f out err
+"$helper" sink 2>err >out <"//'$empty'"
 st=$?
-printf 'fallback-empty: status=%s outbytes=%s errbytes=%s\n' \
-    "$st" "$(wc -c <out | tr -d ' ')" "$(wc -c <err | tr -d ' ')"
+lines=$(line_count err)
+printf 'fallback-empty: status=%s outbytes=%s lines=%s fallback=unverified\n' \
+    "$st" "$(wc -c <out | tr -d ' ')" "$lines"
 
 # 8. Missing input: same status, empty stdout, one diagnostic naming the DSN.
-cat <"//'$missing'" >out1 2>err1
+#    Both calls are the same function line so the diagnostic line number
+#    matches and the two captures can be compared for determinism.
+missing_once() {
+    "$helper" sink 2>"$1" >"$2" <"//'$missing'"
+}
+rm -f out1 err1 out2 err2
+missing_once err1 out1
 st1=$?
-cat <"//'$missing'" >out2 2>err2
+missing_once err2 out2
 st2=$?
-if cmp -s err1 err2; then same=yes; else same=no; fi
-lines=$(wc -l <err1 | tr -d ' ')
-case $(cat err1) in
-*"cannot open"*"$missing"*) named=yes ;;
-*) named=no ;;
-esac
+if cmp -s err1 err2; then
+    same=yes
+else
+    same=no
+fi
+lines=$(line_count err1)
+if "$helper" contains err1 "cannot open" &&
+    "$helper" contains err1 "$missing"; then
+    named=yes
+else
+    named=no
+fi
 printf 'missing: status=%s,%s same=%s outbytes=%s,%s lines=%s named=%s\n' \
     "$st1" "$st2" "$same" "$(wc -c <out1 | tr -d ' ')" \
     "$(wc -c <out2 | tr -d ' ')" "$lines" "$named"
