@@ -1,0 +1,26 @@
+one: home=X
+two: home=X
+three: home=X
+four: home=X
+five: home=X
+marker: not created
+six: home=X
+seven: home=X
+eight: home=X
+nine: home=X
+ten: home=X
+eleven: home=$HOME
+twelve: home=$HOME
+thirteen: home=$HOME
+fourteen: home=$HOME
+fifteen: home=$HOME
+sixteen: `echo backquote`
+seventeen: $HOME
+eighteen: $HOME
+nineteen: home=X
+cont: ran
+twenty: home=X
+twentyone: home=X
+twentytwo: home=X
+done
+[status 0]
