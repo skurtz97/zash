@@ -490,7 +490,10 @@ static int posix_mvs_tmp(const char *tmpdir) {
     return copy;
 }
 
-int sys_mvs_open_in(const char *path, const char *tmpdir) {
+int sys_mvs_open_in(const char *path, const char *tmpdir, char *err,
+                    size_t errsz) {
+    if (err && errsz)
+        err[0] = '\0';
     char real[PATH_MAX];
     if (!posix_mvs_map(path, real, sizeof real)) {
         errno = EINVAL;

@@ -225,9 +225,10 @@ static void redir_warn(const fdplan *p, const char *fmt, ...) {
  */
 static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
                             void **mvs_out, const fdplan *p) {
+    char err[128] = {};
     switch (r->op) {
     case R_IN:
-        *fdp = sys_mvs_open_in(target, var_get("TMPDIR"));
+        *fdp = sys_mvs_open_in(target, var_get("TMPDIR"), err, sizeof err);
         break;
     case R_OUT:
     case R_CLOBBER:
@@ -242,8 +243,13 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
         break;
     }
     if (*fdp < 0) {
-        redir_warn(p, "cannot %s %s: %s", r->op == R_IN ? "open" : "create",
-                   target, strerror(errno));
+        if (err[0])
+            redir_warn(p, "cannot %s %s: %s: %s",
+                       r->op == R_IN ? "open" : "create", target,
+                       strerror(errno), err);
+        else
+            redir_warn(p, "cannot %s %s: %s", r->op == R_IN ? "open" : "create",
+                       target, strerror(errno));
         return RK_ERROR;
     }
     return RK_FD;

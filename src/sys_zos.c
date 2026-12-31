@@ -1699,18 +1699,59 @@ MVS_STATIC bool sys_mvs_access(const char *path, char op) {
     return ok;
 }
 
-/** @brief Maximum record buffer for VSAM record-mode I/O (64 KB). */
+/** @brief Largest record the shell reads from a record-mode VSAM file. */
 static constexpr size_t VSAM_REC_MAX = 65536;
 
 /**
  * @brief Stream a record-mode VSAM file into a seekable staging descriptor,
  *        translating each record from IBM-1047 and appending '\n'.
+ *
+ * fread() on a file opened type=record copies what fits and moves on to the
+ * next record: "If you call fread() with a request for less than a complete
+ * record, the requested bytes are copied to your buffer, and the file
+ * position is set to the start of the next record" and it "returns your
+ * request", with no error and no way to tell a short record from a short
+ * read.  The buffer is therefore fldata()'s `__maxreclen` and nothing else,
+ * and a record the shell cannot hold, or one whose length it could not
+ * learn, is refused.
+ *
+ * @param f      The file, opened `rb,type=record`.
+ * @param maxrec fldata()'s `__maxreclen` for `f`, or 0 if fldata() failed.
+ * @param tmpdir Where the staging file goes.
+ * @param err    Receives the reason a record could not be read, for the
+ *               caller's one diagnostic, or stays empty.  Nothing is
+ *               printed here: the caller knows where its message goes, and
+ *               `2>/dev/null` has to silence it.
+ * @param errsz  Capacity of `err`.
+ * @return A readable descriptor, or -1 with errno set: EFBIG for a record
+ *         longer than #VSAM_REC_MAX, ENOTSUP for one of unknown length.
  */
-static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir) {
+static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir,
+                            char *err, size_t errsz) {
     int fd = -1;
     int errnum = 0;
-    size_t cap = maxrec && maxrec <= VSAM_REC_MAX ? maxrec : VSAM_REC_MAX;
-    char *rec = malloc(cap + 1);
+    char *rec = nullptr;
+    if (maxrec == 0) {
+        if (err && errsz)
+            snprintf(err, errsz, "cannot read records of an unknown length");
+        errnum = ENOTSUP;
+        goto quit;
+    }
+    if (maxrec > VSAM_REC_MAX) {
+        if (err && errsz)
+            snprintf(err, errsz, "record length %zu exceeds %zu bytes", maxrec,
+                     VSAM_REC_MAX);
+        errnum = EFBIG;
+        goto quit;
+    }
+    size_t cap = maxrec;
+    size_t need = 0;
+    /* One byte more, for the '\n' a record without one has to end with. */
+    if (ckd_add(&need, cap, (size_t)1)) {
+        errnum = ENOMEM;
+        goto quit;
+    }
+    rec = malloc(need);
     if (!rec) {
         errnum = ENOMEM;
         goto quit;
@@ -1791,7 +1832,10 @@ static bool mvs_stream_info(FILE *f, bool *is_vsam, size_t *maxrec) {
  * newline-terminated line.  The data set is closed before returning so its
  * SHR ENQ is never held across a command.
  */
-MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
+MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir, char *err,
+                               size_t errsz) {
+    if (err && errsz)
+        err[0] = '\0';
     if (sys_dsn_ccsid() < 0) {
         errno = EINVAL;
         return -1;
@@ -1804,7 +1848,7 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
             return -1;
         size_t maxrec = 0;
         (void)mvs_stream_info(f, nullptr, &maxrec);
-        return mvs_read_records(f, maxrec, tmpdir);
+        return mvs_read_records(f, maxrec, tmpdir, err, errsz);
     }
     bool is_vsam = false;
     size_t maxrec = 0;
@@ -1814,7 +1858,10 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
         f = fopen(path, "rb,type=record");
         if (!f)
             return -1;
-        return mvs_read_records(f, maxrec, tmpdir);
+        /* Asked again of the record-mode stream: fldata()'s values "correspond
+         * to the attributes of the open stream", not of the data set. */
+        (void)mvs_stream_info(f, nullptr, &maxrec);
+        return mvs_read_records(f, maxrec, tmpdir, err, errsz);
     }
     bool ok = false;
     int fd = -1;  /* what the command reads */
