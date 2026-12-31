@@ -17,6 +17,9 @@
  *                        non-sticky mode lets calls through, 1 by default
  *   UNLINKFAIL_STICKY    non-empty: fail every matching failure call
  *   UNLINKFAIL_MUTATE    drop or blank, deliberate test verdict corruptions
+ *   UNLINKFAIL_DUP_EAGAIN non-empty: fail fcntl(F_DUPFD*) with EAGAIN on an
+ *                        unlinked regular staging descriptor, covering a
+ *                        failure after creation with no created pathname left
  *
  * The rename, hardlink and enoent-linked scenarios leave the original inode
  * linked under a `.moved` name while returning success or ENOENT, proving that
@@ -31,11 +34,13 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -228,4 +233,67 @@ int unlinkat(int dirfd, const char *path, int flags) {
     }
     errno = wanted_errno();
     return -1;
+}
+
+/** @brief Whether UNLINKFAIL_DUP_EAGAIN asks to fail a staging fd duplicate. */
+static bool wanted_dup_eagain(void) {
+    const char *s = getenv("UNLINKFAIL_DUP_EAGAIN");
+    return s && *s;
+}
+
+/**
+ * @brief Interpose fcntl() to fail sys_dupfd() after an already-unlinked
+ *        staging file has been created.
+ *
+ * Only F_DUPFD and F_DUPFD_CLOEXEC on an unlinked regular file are failed,
+ * and only when UNLINKFAIL_DUP_EAGAIN is set.  That is the post-creation
+ * EAGAIN path where sh_tmpfile_unlinked() succeeded and left `left` empty;
+ * the diagnostic must use strerror(EAGAIN), not the link-count wording.
+ */
+int fcntl(int fd, int cmd, ...) {
+    va_list ap;
+    long arg = 0;
+    bool dup = false;
+    switch (cmd) {
+    case F_DUPFD:
+    case F_DUPFD_CLOEXEC:
+        va_start(ap, cmd);
+        arg = va_arg(ap, int);
+        va_end(ap);
+        dup = true;
+        break;
+    case F_GETFD:
+    case F_GETFL:
+    case F_GETOWN:
+    case F_GETSIG:
+    case F_GETLEASE:
+    case F_GETPIPE_SZ:
+    case F_GET_SEALS:
+        break;
+    case F_SETFD:
+    case F_SETFL:
+    case F_SETOWN:
+    case F_SETSIG:
+    case F_SETLEASE:
+    case F_NOTIFY:
+    case F_SETPIPE_SZ:
+    case F_ADD_SEALS:
+        va_start(ap, cmd);
+        arg = va_arg(ap, int);
+        va_end(ap);
+        break;
+    default:
+        va_start(ap, cmd);
+        arg = (long)(intptr_t)va_arg(ap, void *);
+        va_end(ap);
+        break;
+    }
+    if (dup && wanted_dup_eagain()) {
+        struct stat st;
+        if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 0) {
+            errno = EAGAIN;
+            return -1;
+        }
+    }
+    return (int)syscall(SYS_fcntl, fd, cmd, arg);
 }

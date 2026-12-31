@@ -3089,7 +3089,7 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         int fd = open_input(r, path, left, sizeof left);
         if (fd < 0) {
             int errnum = errno;
-            const char *why = sh_tmpfile_error(errnum);
+            const char *why = sh_tmpfile_error(errnum, left);
             if (*left)
                 sh_warn("cannot open %s: %s (temporary file created as %s may "
                         "remain linked)",

@@ -42,6 +42,14 @@ mvs enoent-after cmdsub err: 0
 mvs enoent-after cmdsub out: after removal
 mvs enoent-after fds: 0
 mvs enoent-after leftovers: 0
+mvs dup out diag: cannot create //'SKURTZ.TEST.DUP': Resource temporarily unavailable
+mvs dup out status: 2
+mvs dup in diag: cannot open //'SKURTZ.TEST.SEQ': Resource temporarily unavailable
+mvs dup in status: 2
+mvs dup cmdsub diag: cannot open //'SKURTZ.TEST.SEQ': Resource temporarily unavailable
+mvs dup cmdsub status: 1
+mvs dup fds: 0
+mvs dup leftovers: 0
 overwritten
 control out
 cmdsub control: control out

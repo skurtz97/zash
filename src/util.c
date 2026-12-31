@@ -1442,13 +1442,18 @@ cleanup:
  * @brief User-facing reason for a staging-file failure.
  *
  * `EAGAIN` keeps its programmatic meaning in sh_tmpfile_unlinked(); callers
- * only replace its terse strerror() text with the staging invariant it means.
+ * only replace its terse strerror() text with the staging invariant it means
+ * when a created pathname was left behind.  A failure before creation, or
+ * after the staging file was already unlinked (such as sys_dupfd() failing
+ * with EAGAIN), has no link-count meaning and keeps strerror().
  *
  * @param errnum Failure errno from sh_tmpfile_unlinked() or a caller's open.
+ * @param left   Created pathname buffer, or nullptr; nonempty only when a
+ *               pathname may remain linked.
  * @return A static description, or strerror(errnum).
  */
-UNITY_STATIC const char *sh_tmpfile_error(int errnum) {
-    if (errnum == EAGAIN)
+UNITY_STATIC const char *sh_tmpfile_error(int errnum, const char *left) {
+    if (errnum == EAGAIN && left && *left)
         return "staging file still has a link";
     return strerror(errnum);
 }

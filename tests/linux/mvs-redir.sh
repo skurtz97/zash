@@ -165,6 +165,41 @@ files=$(ls -A "$TMPDIR" | wc -l | tr -d ' ')
 echo "mvs enoent-after leftovers: $files"
 END
 
+# 13. Staging succeeds and is unlinked, then sys_dupfd() fails with EAGAIN:
+#     no created pathname remains, so output, input and $(<MVS) report
+#     strerror(EAGAIN), not the still-linked staging message.
+ZASH_TEST_MVSDIR="$PWD/mvs" TMPDIR="$PWD/failtmp" \
+LD_PRELOAD="$lib" UNLINKFAIL_STICKY='' UNLINKFAIL_SCENARIO=enoent-after \
+UNLINKFAIL_DUP_EAGAIN=1 UNLINKFAIL_PREFIX=zashmvs \
+"$TSH" <<'END'
+count_fds() {
+    set -- /proc/$$/fd/*
+    fd_count=$#
+}
+show_fail() { # $1 label, $2 status, $3 stderr file
+    sed -e "s|$TMPDIR/zashmvs[A-Za-z0-9]*|<tmp>|g" \
+        -e 's|^.*: line [0-9]*: ||' "$3" >diag
+    echo "mvs dup $1 diag: $(cat diag)"
+    echo "mvs dup $1 status: $2"
+}
+count_fds
+before=$fd_count
+(echo "should-not-commit" > "//'SKURTZ.TEST.DUP'") 2>out.err
+out_st=$?
+show_fail out "$out_st" out.err
+(cat < "//'SKURTZ.TEST.SEQ'") 2>in.err
+in_st=$?
+show_fail in "$in_st" in.err
+{ x=$(<"//'SKURTZ.TEST.SEQ'"); } 2>sub.err
+sub_st=$?
+show_fail cmdsub "$sub_st" sub.err
+count_fds
+after=$fd_count
+echo "mvs dup fds: $((after - before))"
+files=$(ls -A "$TMPDIR" | wc -l | tr -d ' ')
+echo "mvs dup leftovers: $files"
+END
+
 ZASH_TEST_MVSDIR="$PWD/mvs" TMPDIR="$PWD/failtmp" "$TSH" <<'END'
 cat < "//'SKURTZ.TEST.SEQ'"
 echo "control out" > "//'SKURTZ.TEST.CONTROL'"

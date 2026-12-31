@@ -520,7 +520,7 @@ int close_err(int fd);
 sh_tmpfile(const char *tmpdir, const char *prefix, char *path, size_t sz);
 [[nodiscard]] int sh_tmpfile_unlinked(const char *tmpdir, const char *prefix,
                                       char *left, size_t leftsz);
-UNITY_STATIC const char *sh_tmpfile_error(int errnum);
+UNITY_STATIC const char *sh_tmpfile_error(int errnum, const char *left);
 UNITY_STATIC int sh_cmp_str(const void *a, const void *b);
 
 /**
