@@ -72,10 +72,13 @@ static void note_fd(int fd, bool open) {
  * A short document is written into a pipe, which costs no file.  A long
  * one, which could block the pipe, goes to an unlinked temporary file.
  *
- * @param r The here-document redirection.
+ * @param r      The here-document redirection.
+ * @param left   Receives the name of the staging file when it was created and
+ *               could not be unlinked, or stays empty.
+ * @param leftsz Capacity of `left`.
  * @return A readable descriptor, or -1.
  */
-static int heredoc_open(const redir *r) {
+static int heredoc_open(const redir *r, char *left, size_t leftsz) {
     int in = -1;  /* what the command reads */
     int out = -1; /* what the text is written to */
     const char *text;
@@ -109,7 +112,16 @@ static int heredoc_open(const redir *r) {
     out = sh_tmpfile(var_get("TMPDIR"), "zash", path, sizeof path);
     if (out < 0)
         return -1;
-    unlink(path);
+    if (sh_tmpfile_unlink(path, left, leftsz) != 0) {
+        /* The file keeps its name, and the command must not run with a
+         * document anyone can open: fail, with close() not disturbing
+         * errno.  The name is in `left` for the diagnostic: nothing the shell
+         * can do removes it once the file system refuses. */
+        int saved = errno;
+        close(out);
+        errno = saved;
+        return -1;
+    }
     if (SYS_MVS)
         sys_tmp_tag(out);
     if (write_all(out, text, len) && lseek(out, 0, SEEK_SET) == 0)
@@ -302,9 +314,15 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
                         const fdplan *p) {
     *mvs_out = nullptr;
     if (r->op == R_HERE || r->op == R_HERESTR) {
-        *fdp = heredoc_open(r);
+        char left[PATH_MAX] = {};
+        *fdp = heredoc_open(r, left, sizeof left);
         if (*fdp < 0) {
-            redir_warn(p, "cannot create here-document: %s", strerror(errno));
+            if (*left)
+                redir_warn(p, "cannot create here-document: %s (%s is left)",
+                           strerror(errno), left);
+            else
+                redir_warn(p, "cannot create here-document: %s",
+                           strerror(errno));
             return RK_ERROR;
         }
         return RK_FD;

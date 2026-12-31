@@ -605,7 +605,8 @@ if [ "$zos" = 1 ]; then
 fi
 if [ "$system" = 'Linux' ]; then
     emit_prog build/helpers/waitrace.so preload tests/tools/waitrace.c
-    suite_tools="$suite_tools build/helpers/waitrace.so"
+    emit_prog build/helpers/unlinkfail.so preload tests/tools/unlinkfail.c
+    suite_tools="$suite_tools build/helpers/waitrace.so build/helpers/unlinkfail.so"
 fi
 
 # zos-lint edges.

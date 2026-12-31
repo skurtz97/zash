@@ -1305,6 +1305,48 @@ cleanup:
 }
 
 /**
+ * @brief Remove the name of a temporary file sh_tmpfile() has just created.
+ *
+ * A temporary file is used with no name, so that nothing else can open it
+ * and nothing is left behind when the shell is killed.  unlink() can fail, and
+ * the callers used to go on to use the file with its name still in the
+ * directory, which hands the document to whoever looks next.
+ *
+ * EINTR is the one failure worth another try: the call was interrupted before
+ * it did anything.  EPERM, EIO and the rest are the file system refusing, so a
+ * second unlink() would only hide the reason, and a persistent refusal leaves
+ * the name there however many times it is asked.  ENOENT is success: what the
+ * caller needs is that there is no name, and there is none.
+ *
+ * When this returns -1 the name is still in the directory and nothing the
+ * shell can do will remove it.  It is copied to `left` so that the caller can
+ * name it, and the caller must not use the file.
+ *
+ * @param path   The name sh_tmpfile() created.
+ * @param left   Receives `path` when the name may remain, or nullptr.
+ * @param leftsz Capacity of `left`.
+ * @return 0 when there is no name, or -1 with errno set to what unlink()
+ *         reported.
+ */
+int sh_tmpfile_unlink(const char *path, char *left, size_t leftsz) {
+    static constexpr int UNLINK_TRIES = 8;
+    if (left && leftsz)
+        left[0] = '\0';
+    for (int attempt = 0;; attempt++) {
+        if (unlink(path) == 0)
+            return 0;
+        int e = errno;
+        if (e == ENOENT)
+            return 0; /* no name is what was asked for */
+        if (e != EINTR || attempt == UNLINK_TRIES - 1) {
+            if (left && leftsz)
+                snprintf(left, leftsz, "%s", path);
+            errno = e;
+            return -1;
+        }
+    }
+}
+/**
  * @brief qsort() comparator for arrays of `char *` strings.
  */
 UNITY_STATIC int sh_cmp_str(const void *a, const void *b) {

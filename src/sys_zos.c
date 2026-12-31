@@ -1539,7 +1539,16 @@ static int mvs_tmp_fd(const char *tmpdir) {
     int fd = sh_tmpfile(tmpdir, "zashmvs", tmpl, sizeof tmpl);
     if (fd < 0)
         return -1;
-    unlink(tmpl);
+    if (sh_tmpfile_unlink(tmpl, nullptr, 0) != 0) {
+        /* A staging file that keeps its name is data anyone can read before
+         * it is committed to the data set: fail, with close() not disturbing
+         * errno.  There is no diagnostic path here that would take the name;
+         * errno says what the file system refused. */
+        int saved = errno;
+        close(fd);
+        errno = saved;
+        return -1;
+    }
     sys_tmp_tag(fd);
     int copy = sys_dupfd(fd, SYS_NFD);
     int saved = errno;

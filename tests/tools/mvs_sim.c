@@ -482,7 +482,14 @@ static int posix_mvs_tmp(const char *tmpdir) {
     int fd = sh_tmpfile(tmpdir, "zashmvs", tmpl, sizeof tmpl);
     if (fd < 0)
         return -1;
-    unlink(tmpl);
+    if (sh_tmpfile_unlink(tmpl, nullptr, 0) != 0) {
+        /* The name stays in the directory; fail, with close() not
+         * disturbing errno, as src/sys_zos.c's mvs_tmp_fd() does. */
+        int saved = errno;
+        close(fd);
+        errno = saved;
+        return -1;
+    }
     int copy = sys_dupfd(fd, SYS_NFD);
     int errnum = errno;
     close(fd);

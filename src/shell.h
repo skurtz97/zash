@@ -518,6 +518,8 @@ int close_err(int fd);
                                 size_t *out_len);
 [[nodiscard]] int sh_tmpfile(const char *tmpdir, const char *prefix, char *path,
                              size_t sz);
+[[nodiscard]] int sh_tmpfile_unlink(const char *path, char *left,
+                                    size_t leftsz);
 UNITY_STATIC int sh_cmp_str(const void *a, const void *b);
 
 /**
