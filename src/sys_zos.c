@@ -1704,19 +1704,22 @@ static constexpr size_t VSAM_REC_MAX = 65536;
 
 /**
  * @brief Stream a record-mode VSAM file into a seekable staging descriptor,
- *        translating each record from IBM-1047 and appending '\n'.
+ *        translating each record from IBM-1047 and appending one '\n'.
  *
- * fread() on a file opened type=record copies what fits and moves on to the
- * next record: "If you call fread() with a request for less than a complete
- * record, the requested bytes are copied to your buffer, and the file
- * position is set to the start of the next record" and it "returns your
- * request", with no error and no way to tell a short record from a short
- * read.  The buffer is therefore fldata()'s `__maxreclen` and nothing else,
- * and a record the shell cannot hold, or one whose length it could not
- * learn, is refused.
+ * fread() on a record stream returns one record's length when size is 1 and
+ * count is the maximum expected length, and advances to the next record.  It
+ * returns the full count when the record is at least that long, so a buffer
+ * of #VSAM_REC_MAX + 1 bytes distinguishes a record the shell can hold from
+ * one that is actually oversized; the declared `__maxreclen` is not used to
+ * reject a cluster whose records fit.
+ *
+ * A zero-length record read with _EDC_ZERO_RECLEN=Y returns zero with neither
+ * ferror() nor feof() set; without that variable LE ignores empty records.
+ * EOF is reached only by reading past the last data.  The framing newline is
+ * always appended, so a record whose decoded payload ends in '\n' gets the
+ * payload newline plus the record separator.
  *
  * @param f      The file, opened `rb,type=record`.
- * @param maxrec fldata()'s `__maxreclen` for `f`, or 0 if fldata() failed.
  * @param tmpdir Where the staging file goes.
  * @param err    Receives the reason a record could not be read, for the
  *               caller's one diagnostic, or stays empty.  Nothing is
@@ -1724,34 +1727,28 @@ static constexpr size_t VSAM_REC_MAX = 65536;
  *               `2>/dev/null` has to silence it.
  * @param errsz  Capacity of `err`.
  * @return A readable descriptor, or -1 with errno set: EFBIG for a record
- *         longer than #VSAM_REC_MAX, ENOTSUP for one of unknown length.
+ *         longer than #VSAM_REC_MAX, ENOTSUP when the final stream is not a
+ *         record-mode VSAM data set.
  */
-static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir,
-                            char *err, size_t errsz) {
+static int mvs_read_records(FILE *f, const char *tmpdir, char *err,
+                            size_t errsz) {
     int fd = -1;
     int errnum = 0;
     char *rec = nullptr;
-    if (maxrec == 0) {
+    fldata_t fi;
+    char fn[FILENAME_MAX];
+    if (fldata(f, fn, &fi) != 0 || fi.__dsorgVSAM == 0 || fi.__dsorgHFS != 0) {
         if (err && errsz)
-            snprintf(err, errsz, "cannot read records of an unknown length");
+            snprintf(err, errsz, "stream is not a record-mode VSAM data set");
         errnum = ENOTSUP;
         goto quit;
     }
-    if (maxrec > VSAM_REC_MAX) {
-        if (err && errsz)
-            snprintf(err, errsz, "record length %zu exceeds %zu bytes", maxrec,
-                     VSAM_REC_MAX);
-        errnum = EFBIG;
-        goto quit;
-    }
-    size_t cap = maxrec;
-    size_t need = 0;
-    /* One byte more, for the '\n' a record without one has to end with. */
-    if (ckd_add(&need, cap, (size_t)1)) {
+    size_t read_cap = 0;
+    if (ckd_add(&read_cap, VSAM_REC_MAX, (size_t)1)) {
         errnum = ENOMEM;
         goto quit;
     }
-    rec = malloc(need);
+    rec = malloc(read_cap);
     if (!rec) {
         errnum = ENOMEM;
         goto quit;
@@ -1762,23 +1759,29 @@ static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir,
         goto quit;
     }
     for (;;) {
-        size_t n = fread(rec, 1, cap, f);
-        if (n > 0) {
-            dsn_decode(rec, n);
-            if (rec[n - 1] != '\n')
-                rec[n++] = '\n';
-            if (!write_all(fd, rec, n)) {
-                errnum = errno;
-                goto fail_fd;
-            }
-        }
-        if (ferror(f)) {
-            int e = errno;
-            errnum = e ? e : EIO;
+        errno = 0;
+        size_t n = fread(rec, 1, read_cap, f);
+        int read_errno = errno;
+        bool read_error = ferror(f) != 0;
+        bool read_eof = feof(f) != 0;
+        if (read_error) {
+            errnum = read_errno ? read_errno : EIO;
             goto fail_fd;
         }
-        if (feof(f) || n == 0)
+        if (n == read_cap) {
+            if (err && errsz)
+                snprintf(err, errsz, "record exceeds %zu bytes", VSAM_REC_MAX);
+            errnum = EFBIG;
+            goto fail_fd;
+        }
+        if (read_eof)
             break;
+        dsn_decode(rec, n);
+        rec[n] = '\n';
+        if (!write_all(fd, rec, n + 1)) {
+            errnum = errno;
+            goto fail_fd;
+        }
     }
     if (lseek(fd, 0, SEEK_SET) < 0) {
         errnum = errno;
@@ -1803,20 +1806,16 @@ quit:
  *        and false for a //DD:NAME allocated to a z/OS UNIX PATH(...) where
  *        LE already performs ASCII conversion.
  */
-static bool mvs_stream_info(FILE *f, bool *is_vsam, size_t *maxrec) {
+static bool mvs_stream_info(FILE *f, bool *is_vsam) {
     fldata_t fd;
     char fn[FILENAME_MAX];
     if (fldata(f, fn, &fd) == 0) {
         if (is_vsam)
             *is_vsam = fd.__dsorgVSAM != 0;
-        if (maxrec)
-            *maxrec = (size_t)fd.__maxreclen;
         return !fd.__dsorgHFS;
     }
     if (is_vsam)
         *is_vsam = false;
-    if (maxrec)
-        *maxrec = 0;
     bool raw = fileno(f) < 0;
     if (raw)
         errno = 0;
@@ -1842,26 +1841,29 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir, char *err,
     }
     FILE *f = fopen(path, "r");
     if (!f) {
+        int text_errno = errno;
         /* Fallback for VSAM clusters that only open in record mode. */
+        errno = 0;
         f = fopen(path, "rb,type=record");
-        if (!f)
+        if (!f) {
+            int rec_errno = errno;
+            errno = rec_errno ? rec_errno : (text_errno ? text_errno : EIO);
             return -1;
-        size_t maxrec = 0;
-        (void)mvs_stream_info(f, nullptr, &maxrec);
-        return mvs_read_records(f, maxrec, tmpdir, err, errsz);
+        }
+        return mvs_read_records(f, tmpdir, err, errsz);
     }
     bool is_vsam = false;
-    size_t maxrec = 0;
-    bool raw_ebcdic = mvs_stream_info(f, &is_vsam, &maxrec);
+    bool raw_ebcdic = mvs_stream_info(f, &is_vsam);
     if (raw_ebcdic && is_vsam) {
         fclose(f);
+        errno = 0;
         f = fopen(path, "rb,type=record");
-        if (!f)
+        if (!f) {
+            int rec_errno = errno;
+            errno = rec_errno ? rec_errno : EIO;
             return -1;
-        /* Asked again of the record-mode stream: fldata()'s values "correspond
-         * to the attributes of the open stream", not of the data set. */
-        (void)mvs_stream_info(f, nullptr, &maxrec);
-        return mvs_read_records(f, maxrec, tmpdir, err, errsz);
+        }
+        return mvs_read_records(f, tmpdir, err, errsz);
     }
     bool ok = false;
     int fd = -1;  /* what the command reads */
@@ -2112,7 +2114,7 @@ MVS_STATIC bool sys_mvs_close_out(void *out, bool commit) {
     if (record_mode) {
         ok = mvs_write_records(h->fd, f, h->path);
     } else {
-        bool raw_ebcdic = mvs_stream_info(f, nullptr, nullptr);
+        bool raw_ebcdic = mvs_stream_info(f, nullptr);
         char buf[8192];
         for (;;) {
             ssize_t r = read(h->fd, buf, sizeof buf);
