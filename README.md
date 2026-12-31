@@ -187,7 +187,7 @@ is for tests and development:
 ./build.sh zash                  # Linux: the same build, named exactly
 ./build.sh check                 # run the test suite
 ./build.sh fuzz                  # 21 libFuzzer targets, 60 seconds each by default
-./build.sh prove                 # 73 ESBMC proofs
+./build.sh prove                 # 75 ESBMC proofs
 ./build.sh conform               # the whole FreeBSD sh test suite
 ./build.sh asan                  # build zash-asan (ASan + UBSan) and run the tests
 ./build.sh valgrind              # run the tests under Valgrind
@@ -282,7 +282,7 @@ The project is tested at several levels:
 - Valgrind runs the whole suite on Linux, including leak checking.
 - Selected tests from FreeBSD and NetBSD (`tests/conformance/{freebsd,netbsd}`)
   run in every `./build.sh check`, alongside native edge-case tests. The
-  whole FreeBSD suite is run by hand (`./build.sh conform`). The 73 ESBMC
+  whole FreeBSD suite is run by hand (`./build.sh conform`). The 75 ESBMC
   proofs run on a release's pull request and tag, not on every push.
 - The 21 libFuzzer targets run under ASan/UBSan. CI smoke-fuzzes each one;
   a parser changed for a release also gets a longer run.

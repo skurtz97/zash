@@ -7,7 +7,8 @@ printf '%*s' 999999999 x >/dev/null 2>&1; echo "printf-star-w=$?"
 printf '%*s' -999999999 x >/dev/null 2>&1; echo "printf-star-neg=$?"
 printf '%10s\n' ok
 
-# 2. Extglob backtracking DoS must finish quickly (memoization guard).
+# 2. Extglob backtracking DoS guard: the extended-glob position-set matcher
+#    must finish quickly.
 s="aaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 case "$s" in +(+(a))b) echo "extglob=match" ;; *) echo "extglob=nomatch" ;; esac
 
