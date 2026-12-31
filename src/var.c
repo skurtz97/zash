@@ -787,6 +787,12 @@ UNITY_STATIC void var_set_last_arg(const char *s) {
     if (len <= sizeof last_arg_small) {
         memcpy(last_arg_small, s, len);
         last_arg_ptr = last_arg_small;
+        /* Do not keep a big buffer once `$_` is short again. */
+        if (last_arg_heap) {
+            free(last_arg_heap);
+            last_arg_heap = nullptr;
+            last_arg_cap = 0;
+        }
         return;
     }
     if (len > last_arg_cap) {
