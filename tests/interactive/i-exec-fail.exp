@@ -2,11 +2,23 @@ $ exec /nonexistent/cmd
 SHELL: /nonexistent/cmd: not found
 $ echo "rc=$?"
 rc=127
-$ exec /nonexistent/cmd > out.txt
-SHELL: /nonexistent/cmd: not found
+$ mkdir b
+$ echo x > b/nox
+$ chmod 644 b/nox
+$ PATH=$PWD/b:$PATH
+$ exec nox
+SHELL: nox: Permission denied
+$ echo "rc=$?"
+rc=126
+$ exec nothere
+SHELL: nothere: not found
+$ echo "rc=$?"
+rc=127
+$ exec nox > out2.txt
+SHELL: nox: Permission denied
 $ echo after
 after
-$ wc -c < out.txt
+$ wc -c < out2.txt
 0
 $ exit
 [status 0]
