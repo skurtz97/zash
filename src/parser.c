@@ -127,6 +127,14 @@ static heredoc *here_head;
     } while (0)
 
 static heredoc **here_tail = &here_head;
+/**
+ * @brief The token lex_token() reads next is a here-document delimiter.
+ *
+ * Set by read_redir_op() for `<<` and consumed by read_word(): the
+ * delimiter is the one word of the shell grammar that is not expanded at
+ * all (POSIX 2.7.4), so it is lexed with its own rules.
+ */
+static bool delim_next;
 
 /**
  * @brief The lexer is inside `[[ ]]`, where `<` and `>` are comparison
@@ -151,6 +159,7 @@ static node *parse_substring(const char *s, size_t len);
 void parser_reset(void) {
     in_cond = false;
     tok_pushed = false;
+    delim_next = false;
     here_head = nullptr;
     here_tail = &here_head;
 }
@@ -248,6 +257,8 @@ typedef enum lex_mode : uint8_t {
     M_BRACE_DQ, /**< the same, inside double quotes */
     M_ARITH,    /**< $(( ... )): ends at )) */
     M_HERE,     /**< here-document body: ends at end of input */
+    M_DELIM,    /**< here-document delimiter: a word, nothing expanded */
+    M_DELIM_DQ, /**< the same, inside "..." */
 } lex_mode;
 
 static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop);
@@ -910,12 +921,165 @@ static void read_single_quoted(pbuild *b) {
 }
 
 /**
- * @brief Read a double-quoted string up to the closing quote.
+ * @brief Copy an old-style backquote substitution a delimiter contains.
+ *
+ * The boundary is `parse_backquote()`'s: the substitution ends at the first
+ * backquote that a backslash does not escape, and nothing in it shields that
+ * backquote -- not a single quote, not a `$(`.  Quotes are the inner shell's
+ * business there, not this reader's.  The text, though, is kept as written:
+ * only a `\<newline>` goes, because POSIX removes those before it splits the
+ * input into tokens, and the delimiter would otherwise hold a newline and
+ * could never match a line.
+ *
+ * @param b Word being built.
+ * @param q Whether the text counts as quoted, as in the word around it.
  */
-static void read_double_quoted(pbuild *b) {
+static void read_delim_backquote(pbuild *b, bool q) {
+    if (stack_low())
+        syntax_error("expansions nested too deeply");
+    for (;;) {
+        int c = pgetc();
+        if (c == PEOF)
+            syntax_error("unterminated backquote");
+        if (c == '`') {
+            pb_lit(b, c, q);
+            return;
+        }
+        if (c == '\n')
+            input->lineno++;
+        if (c == '\\') {
+            int c2 = pgetc();
+            if (c2 == PEOF)
+                syntax_error("unterminated backquote");
+            if (c2 == '\n') { /* a line continuation, even inside '...' */
+                input->lineno++;
+                continue;
+            }
+            /* Kept as written, so `\$` and `` \` `` stay in the delimiter. */
+            pb_lit(b, '\\', q);
+            pb_lit(b, c2, q);
+            continue;
+        }
+        pb_lit(b, c, q);
+    }
+}
+
+/**
+ * @brief Copy a `$(...)` or `${...}` substitution a delimiter contains.
+ *
+ * A delimiter is not expanded (POSIX 2.7.4), so the text is part of the
+ * delimiter word itself: nothing in it is run and the characters are kept as
+ * written, with two exceptions the shell's own tokenization makes.  A
+ * `\<newline>` is removed, except inside single quotes where the backslash is
+ * quoted, and quotes shield a closer, so `$(echo ")")` is one substitution.
+ *
+ * The scan does not parse the substitution, so a `)` that only a command
+ * grammar would know about (the pattern of a `case` inside `$(...)`) ends it
+ * early.  No reference shell agrees on that one: bash builds such a delimiter
+ * from the parsed command, which reprints it across several lines and can
+ * never match one, and dash and ksh reject the construct altogether.
+ *
+ * @param b    Word being built.
+ * @param open The character that opened it: `(` or `{`.  It is already read,
+ *             and the one that closes it ends the scan; both belong to the
+ *             delimiter.
+ * @param q    Whether the text counts as quoted, as in the word around it.
+ */
+static void read_delim_subst(pbuild *b, int open, bool q) {
+    if (stack_low())
+        syntax_error("expansions nested too deeply");
+    pb_lit(b, open, q);
+    const int close = open == '(' ? ')' : '}';
+    const char *what = "unterminated substitution";
+    int depth = 1;
+    for (;;) {
+        int c = pgetc();
+        if (c == PEOF)
+            syntax_error(what);
+        if (c == '\n')
+            input->lineno++;
+        switch (c) {
+        case '\\': {
+            int c2 = pgetc();
+            if (c2 == PEOF)
+                syntax_error(what);
+            if (c2 == '\n') { /* a line continuation: both characters go */
+                input->lineno++;
+                continue;
+            }
+            pb_lit(b, '\\', q);
+            pb_lit(b, c2, q);
+            continue;
+        }
+        case '\'':
+        case '"': {
+            /* Copied as written, so a closer inside quotes is not one. */
+            pb_lit(b, c, q);
+            for (;;) {
+                int c2 = pgetc();
+                if (c2 == PEOF)
+                    syntax_error("unterminated quoted string");
+                if (c2 == '\n')
+                    input->lineno++;
+                if (c2 == '\\' && c == '"') {
+                    /* Double quotes: `\<newline>` is a continuation there
+                     * too, and `\"` does not end the string. */
+                    int c3 = pgetc();
+                    if (c3 == PEOF)
+                        syntax_error("unterminated quoted string");
+                    if (c3 == '\n') {
+                        input->lineno++;
+                        continue;
+                    }
+                    pb_lit(b, '\\', q);
+                    pb_lit(b, c3, q);
+                    continue;
+                }
+                /* Single quotes: the backslash is an ordinary character, so
+                 * the quote that follows it is read as itself and does end
+                 * the string. */
+                pb_lit(b, c2, q);
+                if (c2 == c)
+                    break;
+            }
+            continue;
+        }
+        case '$': {
+            int c2 = pgetc_bnl();
+            if (c2 == '(' || c2 == '{') {
+                pb_lit(b, '$', q);
+                read_delim_subst(b, c2, q);
+                continue;
+            }
+            unget(c2);
+            break;
+        }
+        case '`':
+            pb_lit(b, c, q);
+            read_delim_backquote(b, q);
+            continue;
+        default:
+            break;
+        }
+        if (c == close && --depth == 0) {
+            pb_lit(b, c, q);
+            return;
+        }
+        if (c == open)
+            depth++;
+        pb_lit(b, c, q);
+    }
+}
+
+/**
+ * @brief Read a double-quoted string up to the closing quote.
+ * @param b    Word being built.
+ * @param mode M_DQ, or M_DELIM_DQ for a here-document delimiter.
+ */
+static void read_double_quoted(pbuild *b, lex_mode mode) {
     size_t len0 = b->lit.len;
     wpart **tail0 = b->tail;
-    read_parts(b, M_DQ, true);
+    read_parts(b, mode, true);
     if (b->lit.len == len0 && b->tail == tail0)
         pb_empty_quoted(b);
 }
@@ -937,7 +1101,12 @@ static void read_double_quoted(pbuild *b) {
  */
 static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
     /* Contexts that follow double-quote rules for backslash and quotes. */
-    bool dq = mode != M_WORD && mode != M_BRACE;
+    bool dq = mode != M_WORD && mode != M_DELIM && mode != M_BRACE;
+    /* A here-document delimiter is a word with every expansion turned off
+     * (POSIX 2.7.4), so `$` and a backquote are ordinary characters. */
+    bool delim = mode == M_DELIM || mode == M_DELIM_DQ;
+    /* A word that ends at a metacharacter: a command word or a delimiter. */
+    bool word = mode == M_WORD || mode == M_DELIM;
     /* A trim pattern inside double quotes: quotes still quote. */
     bool pattern = mode == M_BRACE_DQ && !litq;
     int depth = 0;
@@ -953,10 +1122,11 @@ static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
             return c;
         switch (c) {
         case PEOF:
-            if (mode == M_WORD || mode == M_HERE)
+            if (mode == M_WORD || mode == M_HERE || mode == M_DELIM)
                 return PEOF;
-            syntax_error(mode == M_DQ ? "unterminated quoted string"
-                                      : "unterminated substitution");
+            syntax_error(mode == M_DQ || mode == M_DELIM_DQ
+                             ? "unterminated quoted string"
+                             : "unterminated substitution");
         case '\\': {
             int c2 = pgetc();
             if (c2 == '\n') {
@@ -981,16 +1151,40 @@ static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
             read_single_quoted(b);
             continue;
         case '"':
-            if (mode == M_DQ)
+            if (mode == M_DQ || mode == M_DELIM_DQ)
                 return c;
             if (mode == M_HERE || mode == M_ARITH)
                 break;
-            read_double_quoted(b);
+            read_double_quoted(b, mode == M_DELIM ? M_DELIM_DQ : M_DQ);
             continue;
         case '$':
+            if (delim) {
+                /* Nothing after a `$` is expanded, but the word still has
+                 * the syntax of a word: `$'...'` quotes, and `$(`, `${` and
+                 * a backquote open a substitution whose text is kept. */
+                int c2 = pgetc_bnl();
+                if (c2 == '\'' && mode == M_DELIM) {
+                    PARSER_NOTE(NOTE_ANSI_QUOTE);
+                    read_ansi_quoted(b);
+                } else if (c2 == '(' || c2 == '{') {
+                    pb_lit(b, '$', litq);
+                    read_delim_subst(b, c2, litq);
+                } else {
+                    unget(c2);
+                    pb_lit(b, '$', litq);
+                }
+                continue;
+            }
             parse_dollar(b, litq, dq);
             continue;
         case '`':
+            if (delim) {
+                /* The backquote is `c`, already read: it belongs to the
+                 * delimiter before the reader looks for its other one. */
+                pb_lit(b, c, litq);
+                read_delim_backquote(b, litq);
+                continue;
+            }
             pb_flush(b);
             parse_backquote(b, litq, dq);
             continue;
@@ -1001,10 +1195,9 @@ static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
         case '(':
             if (mode == M_ARITH || stop == ':') {
                 depth++;
-            } else if (mode == M_WORD &&
-                       (depth > 0 ||
-                        (!b->litq && b->lit.len > 0 &&
-                         is_extglob_op(b->lit.s[b->lit.len - 1])))) {
+            } else if (word && (depth > 0 ||
+                                (!b->litq && b->lit.len > 0 &&
+                                 is_extglob_op(b->lit.s[b->lit.len - 1])))) {
                 depth++;
                 pb_lit(b, c, litq);
                 continue;
@@ -1020,26 +1213,26 @@ static int read_parts_to(pbuild *b, lex_mode mode, bool litq, int stop) {
                 depth--;
             } else if (stop == ':' && depth > 0) {
                 depth--;
-            } else if (mode == M_WORD && depth > 0) {
+            } else if (word && depth > 0) {
                 depth--;
                 pb_lit(b, c, litq);
                 continue;
             }
             break;
         case '|':
-            if (mode == M_WORD && depth > 0) {
+            if (word && depth > 0) {
                 pb_lit(b, c, litq);
                 continue;
             }
             break;
         case '\n':
-            if (mode != M_WORD)
+            if (!word)
                 input->lineno++;
             break;
         default:
             break;
         }
-        if (mode == M_WORD && is_meta(c)) {
+        if (word && is_meta(c)) {
             unget(c);
             return c;
         }
@@ -1093,6 +1286,7 @@ static void read_redir_op(int c, int fd) {
                 tok.op = R_HERESTR;
             else
                 unget(c3);
+            delim_next = tok.op == R_HERE;
         } else if (c2 == '&') {
             tok.op = R_DUPIN;
         } else if (c2 == '>') {
@@ -1122,20 +1316,25 @@ static void read_redir_op(int c, int fd) {
  * Works out the facts the evaluator's fast paths rely on: whether the
  * word is a single literal (`plain`), whether it looks like an
  * assignment, and whether it is a reserved word.
+ *
+ * @param escaped The first character of the word, already unescaped, or
+ *                PEOF when the word starts at the read position.
+ * @param delim   The word is a here-document delimiter, which is never
+ *                expanded and is never anything but a word.
  */
-static void read_word(int escaped) {
+static void read_word(int escaped, bool delim) {
     pbuild b;
     pb_init(&b);
     if (escaped != PEOF)
         pb_lit(&b, escaped, true);
-    read_parts(&b, M_WORD, false);
+    read_parts(&b, delim ? M_DELIM : M_WORD, false);
     pb_flush(&b);
 
     wpart *p = b.head;
     bool single_lit = p && !p->next && p->kind == P_LIT;
 
     /* A lone digit directly before < or > is a file descriptor number. */
-    if (!in_cond && single_lit && !p->quoted && p->u.lit.len == 1 &&
+    if (!in_cond && !delim && single_lit && !p->quoted && p->u.lit.len == 1 &&
         isdigit((unsigned char)p->u.lit.s[0])) {
         int c = pgetc_bnl();
         if (c == '<' || c == '>') {
@@ -1178,6 +1377,10 @@ static void read_heredocs(void);
  */
 static void lex_token(void) {
     int c;
+    /* A `<<` read by the previous lex_token() makes this token a
+     * here-document delimiter; read_redir_op() sets it for the next one. */
+    bool delim = delim_next;
+    delim_next = false;
     tok.bare = false;
     for (;;) {
         input_src *in = input;
@@ -1196,7 +1399,7 @@ static void lex_token(void) {
                 unget(c2);
                 c2 = '\\';
             }
-            read_word(c2);
+            read_word(c2, delim);
             return;
         }
         break;
@@ -1281,7 +1484,7 @@ static void lex_token(void) {
         return;
     default:
         unget(c);
-        read_word(PEOF);
+        read_word(PEOF, delim);
         return;
     }
 }
@@ -2457,6 +2660,7 @@ typedef struct parser_state {
     heredoc **here_tail;
     bool in_cond;
     bool alias_ended_blank;
+    bool delim_next;
 } parser_state;
 
 static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
@@ -2469,7 +2673,8 @@ static_assert(sizeof(parser_state) <= PARSER_STATE_SIZE,
 UNITY_STATIC void parser_save(void *state) {
     parser_state *ps = state;
     *ps = (parser_state){
-        pa, tok, tok_pushed, here_head, here_tail, in_cond, alias_ended_blank,
+        pa,        tok,     tok_pushed,        here_head,
+        here_tail, in_cond, alias_ended_blank, delim_next,
     };
     if (here_tail == &here_head)
         ps->here_tail = nullptr;
@@ -2488,4 +2693,5 @@ UNITY_STATIC void parser_restore(const void *state) {
     here_tail = ps->here_tail ? ps->here_tail : &here_head;
     in_cond = ps->in_cond;
     alias_ended_blank = ps->alias_ended_blank;
+    delim_next = ps->delim_next;
 }
