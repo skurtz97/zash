@@ -926,8 +926,13 @@ UNITY_STATIC int shell_exec_try([[maybe_unused]] char **argv,
     return 127;
 #else
     const char *path = exec_lookup(argv);
-    if (!path)
-        return exec_error(argv[0], ENOENT);
+    if (!path) {
+        /* exec_lookup() clears errno and path_search() leaves EACCES there
+         * when it found a file it may not run: that is 126, and everything
+         * else, including a name that was never found, is 127. */
+        int errnum = errno ? errno : ENOENT;
+        return exec_error(argv[0], errnum);
+    }
     flush_all();
     read_sync();
     COVERAGE_FLUSH();
