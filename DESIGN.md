@@ -959,6 +959,24 @@ implemented by staging through an ISO8859-1-tagged temp file in
 TIOT DD completion, `alloc`/`free`, and MVS/DD redirection are all
 verified on z/OS 3.1.
 
+The VSAM record reader's native contract test is
+`tests/zos/mvs-records.sh`, using `tests/tools/mvs-record-helper.c` (built on
+z/OS as `build/helpers/mvs-record-helper`) for fixtures, physical record
+lengths, and direct descriptor byte checks. On z/OS 3.1 (`cbt`, 2026-12-31),
+direct `sys_mvs_open_in()` on A/B/C returned `410a420a430a`; the focused test
+passed 1/0/0, full `./build.sh check` passed 320/2/0, `zos-heapcheck` passed
+318/2/0 (HEAPCHK skip list) and 320/2/0 (HEAPZONES), and `zos-leakcheck`
+passed 319/2/0. The host differs from the manual
+(`z/OS XL C/C++ Programming Guide`,
+`c-xl-programming-guide-cbcpx01_v3r2.txt:2744-2763`, `:4920-4947`): the ZERO
+fixture written through a text stream with `_EDC_ZERO_RECLEN=Y` physically
+holds lengths `1,1,4`, the middle record being a single `X'40'` blank decoded
+to `0x20`, rather than `1,0,4`. The test therefore passes zero-tail only when
+the measured lengths are `1,0,4` and otherwise marks it unverified. An empty
+VSAM cluster fails to open with EDC5041I and status 2, so the test reports that
+failure with `fallback=unverified` and does not claim to prove the
+fallback/final-`fldata()` path.
+
 #### File tests
 
 `test` and `[[ ]]` give `//'DSN'`, `//'DSN(MEM)'` and `//DD:NAME` their
