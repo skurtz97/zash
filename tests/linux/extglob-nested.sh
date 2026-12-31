@@ -1,7 +1,7 @@
-# Nested extended patterns are matched in polynomial time.  Without the memo
-# in pattern.c, +(+(a))b against 28 a's took 33 s and 40 would take hours;
-# with it, 300 take a fraction of a second.  The KILL turns a regression
-# into status 137 instead of a hung run.
+# Nested extended patterns are matched by the set-based matcher in pattern.c:
+# it maps sets of positions in the subject with no memo table and no
+# backtracking.  The KILL turns a regression into status 137 instead of a
+# hung run.
 command -v timeout >/dev/null 2>&1 || exit 77
 a40=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 a=$a40$a40$a40$a40$a40$a40$a40$a40 # 320
