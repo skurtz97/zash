@@ -234,7 +234,10 @@ WEAK bool sys_mvs_close_out(void *, bool) {
     return true;
 }
 
-WEAK int sys_mvs_open_in(const char *, const char *) {
+WEAK int sys_mvs_open_in(const char *, const char *, char *left,
+                         size_t leftsz) {
+    if (left && leftsz)
+        left[0] = '\0';
     errno = ENOENT;
     return -1;
 }

@@ -1,8 +1,8 @@
-# The verdict in tests/linux/unlink-fail.sh has to reject a missing
-# diagnostic, an extra line, and a status that differs between runs even when
-# no diagnostic was printed.  Each mutation has to make that test fail AND
-# show the mutation's own verdict, so a harness error or a broken baseline
-# cannot count as a rejection.
+# The verdict in tests/linux/unlink-fail.sh has to reject a missing diagnostic,
+# an extra line, and a status that differs between runs even when no diagnostic
+# was printed.  Each mutation has to make that test fail AND show the
+# mutation's own verdict, so a harness error or a broken baseline cannot count
+# as a rejection.
 d=$(command -v fdstat) || exit 77
 d=${d%/*}
 [ -f "$d/unlinkfail.so" ] || { echo "no $d/unlinkfail.so"; exit 1; }
@@ -33,8 +33,8 @@ check drop missing-diagnostic
 check blank line-count
 
 # 3. A status-only mutation: no diagnostic at all, but one of the four runs
-#    returns 7 while the others return 0.  Driven through the extracted
-#    inner script with a stub cat.
+#    returns 7 while the others return 0.  Driven through the extracted inner
+#    script with a stub cat.
 mkdir -p muts/bin muts/tmp
 awk '/^cat > inner.sh <<.INNER.$/{f=1;next} /^INNER$/{f=0;next} f' \
     "$TESTS/linux/unlink-fail.sh" > muts/inner.sh
@@ -56,7 +56,7 @@ chmod +x muts/bin/cat
     cd muts || exit 1
     rm -f count
     PATH=$PWD/bin:$PATH TMPDIR=$PWD/tmp MUT_COUNT=$PWD/count \
-        "$TSH" inner.sh EIO once "Input/output error" empty >inner.out 2>&1
+        "$TSH" inner.sh EIO/fail "Input/output error" empty none >inner.out 2>&1
 )
 if grep -q 'diag status-mismatch' muts/inner.out; then
     echo "status: rejected status-mismatch"

@@ -1533,27 +1533,28 @@ typedef struct mvs_out_handle {
     char path[]; /**< MVS path ("//'DSN'" or "//DD:NAME") */
 } mvs_out_handle;
 
-/** @brief Create an unlinked, tagged staging file above descriptor 9. */
-static int mvs_tmp_fd(const char *tmpdir) {
-    char tmpl[1024];
-    int fd = sh_tmpfile(tmpdir, "zashmvs", tmpl, sizeof tmpl);
+/**
+ * @brief Create an unlinked, tagged staging file above descriptor 9.
+ *
+ * On failure, `left` receives the created pathname when it may remain linked.
+ * Mode 0600 restricts ordinary pathname opens by other users; it does not
+ * protect against an attacker that already opened the created name.
+ */
+static int mvs_tmp_fd(const char *tmpdir, char *left, size_t leftsz) {
+    int fd = sh_tmpfile_unlinked(tmpdir, "zashmvs", left, leftsz);
+    int copy = -1;
     if (fd < 0)
-        return -1;
-    if (sh_tmpfile_unlink(tmpl, nullptr, 0) != 0) {
-        /* A staging file that keeps its name is data anyone can read before
-         * it is committed to the data set: fail, with close() not disturbing
-         * errno.  There is no diagnostic path here that would take the name;
-         * errno says what the file system refused. */
-        int saved = errno;
-        close(fd);
-        errno = saved;
-        return -1;
-    }
+        goto cleanup;
     sys_tmp_tag(fd);
-    int copy = sys_dupfd(fd, SYS_NFD);
-    int saved = errno;
-    close(fd);
-    errno = saved;
+    copy = sys_dupfd(fd, SYS_NFD);
+
+cleanup:
+    if (fd >= 0) {
+        if (copy < 0)
+            (void)close_err(fd);
+        else
+            close(fd);
+    }
     return copy;
 }
 
@@ -1715,7 +1716,8 @@ static constexpr size_t VSAM_REC_MAX = 65536;
  * @brief Stream a record-mode VSAM file into a seekable staging descriptor,
  *        translating each record from IBM-1047 and appending '\n'.
  */
-static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir) {
+static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir,
+                            char *left, size_t leftsz) {
     int fd = -1;
     int errnum = 0;
     size_t cap = maxrec && maxrec <= VSAM_REC_MAX ? maxrec : VSAM_REC_MAX;
@@ -1724,7 +1726,7 @@ static int mvs_read_records(FILE *f, size_t maxrec, const char *tmpdir) {
         errnum = ENOMEM;
         goto quit;
     }
-    fd = mvs_tmp_fd(tmpdir);
+    fd = mvs_tmp_fd(tmpdir, left, leftsz);
     if (fd < 0) {
         errnum = errno;
         goto quit;
@@ -1800,7 +1802,10 @@ static bool mvs_stream_info(FILE *f, bool *is_vsam, size_t *maxrec) {
  * newline-terminated line.  The data set is closed before returning so its
  * SHR ENQ is never held across a command.
  */
-MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
+MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir, char *left,
+                               size_t leftsz) {
+    if (left && leftsz)
+        left[0] = '\0';
     if (sys_dsn_ccsid() < 0) {
         errno = EINVAL;
         return -1;
@@ -1813,7 +1818,7 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
             return -1;
         size_t maxrec = 0;
         (void)mvs_stream_info(f, nullptr, &maxrec);
-        return mvs_read_records(f, maxrec, tmpdir);
+        return mvs_read_records(f, maxrec, tmpdir, left, leftsz);
     }
     bool is_vsam = false;
     size_t maxrec = 0;
@@ -1823,11 +1828,12 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
         f = fopen(path, "rb,type=record");
         if (!f)
             return -1;
-        return mvs_read_records(f, maxrec, tmpdir);
+        return mvs_read_records(f, maxrec, tmpdir, left, leftsz);
     }
     bool ok = false;
     int fd = -1;  /* what the command reads */
     int out = -1; /* the pipe's other end */
+    int ret = -1;
     char buf[8192];
     size_t n = fread(buf, 1, sizeof buf, f);
     if (ferror(f))
@@ -1843,7 +1849,7 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
         ok = write_all(out, buf, n);
         goto cleanup;
     }
-    fd = mvs_tmp_fd(tmpdir);
+    fd = mvs_tmp_fd(tmpdir, left, leftsz);
     if (fd < 0)
         goto cleanup;
     ok = write_all(fd, buf, n);
@@ -1865,15 +1871,23 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir) {
 
 cleanup:;
     int errnum = errno;
+    ret = ok ? fd : -1;
     fclose(f);
-    if (out >= 0)
-        close(out);
-    if (ok)
-        return fd;
-    if (fd >= 0)
-        close(fd);
-    errno = errnum ? errnum : EIO;
-    return -1;
+    if (ret >= 0) {
+        if (out >= 0)
+            close(out);
+    } else {
+        if (out >= 0) {
+            errno = errnum;
+            (void)close_err(out);
+        }
+        if (fd >= 0) {
+            errno = errnum;
+            (void)close_err(fd);
+        }
+        errno = errnum ? errnum : EIO;
+    }
+    return ret;
 }
 
 /**
@@ -1883,8 +1897,11 @@ cleanup:;
  * streams the staged bytes to `fopen(path, ...)` once the command finishes.
  */
 MVS_STATIC int sys_mvs_open_out(const char *path, bool append, bool noclobber,
-                                const char *tmpdir, void **out) {
+                                const char *tmpdir, void **out, char *left,
+                                size_t leftsz) {
     *out = nullptr;
+    if (left && leftsz)
+        left[0] = '\0';
     if (sys_dsn_ccsid() < 0 || !mvs_path_plausible(path)) {
         errno = EINVAL;
         return -1;
@@ -1898,7 +1915,7 @@ MVS_STATIC int sys_mvs_open_out(const char *path, bool append, bool noclobber,
         }
     }
     int wfd = -1;
-    int tfd = mvs_tmp_fd(tmpdir);
+    int tfd = mvs_tmp_fd(tmpdir, left, leftsz);
     if (tfd < 0)
         return -1;
     wfd = sys_dupfd(tfd, SYS_NFD);

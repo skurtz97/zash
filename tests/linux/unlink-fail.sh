@@ -1,16 +1,19 @@
 # A temporary file zash stages a here-document in has no name while it is used,
-# so nothing else can open it and nothing is left behind.  unlink() can fail,
-# and zash must not go on to use a file that still has a name.
+# so nothing else can open it and nothing is left behind.  The shell creates it
+# relative to a pinned directory and verifies that the open descriptor reports
+# st_nlink == 0 after unlinkat(); it must not go on to use a file that still has
+# a link.
 #
-# tests/tools/unlinkfail.c fails unlink() for the shell's temporary files.
-# One-shot mode fails one call per name and lets the retry through; sticky
-# mode never lets go, as a file system that refuses the name outright does.
+# tests/tools/unlinkfail.c interposes unlinkat() for the shell's staging files.
+# Deterministic scenarios fail with EACCES/EIO/EPERM, rename or hard-link the
+# original before unlinking, report ENOENT while still linked, or unlink and
+# then report ENOENT.  Only the final descriptor link count is authoritative.
 #
-# What is promised: the redirection fails with the errno unlink() gave, no
-# descriptor stays open, and a name is left behind only when the file system
-# persistently refuses to remove it.  Nothing can remove a name the file
-# system will not let go, so those leftovers are counted, reported here, and
-# deleted by the test.
+# What is promised: the redirection fails with the errno the operation gave
+# (EAGAIN when the open file remains linked), no descriptor stays open, and a
+# created name is reported and left behind only when it may still be linked.
+# Nothing can remove a name the file system will not let go, so those leftovers
+# are counted, reported here, and deleted by the test.
 lib=$(command -v fdstat) || exit 77
 lib=${lib%/*}/unlinkfail.so
 [ -f "$lib" ] || { echo "no $lib"; exit 1; }
@@ -40,12 +43,16 @@ EOF
 done
 count_fds
 after=$fd_count
-# Each of the four runs is checked on its own, against the count expected for
-# this kind of run: none when the redirection is meant to succeed, and
-# exactly one line in every one of the four when it is meant to fail.  A
-# missing diagnostic, an extra or blank line, a wrong path, or a status that
-# differs between runs is a failure.
-expect=$4
+# Arguments: label, expected error text, expect (empty|one), file check
+# (present|moved|none).  Each of the four runs is checked on its own, against
+# the count expected for this kind of run: none when the redirection is meant
+# to succeed, and exactly one line in every one of the four when it is meant to
+# fail.  A missing diagnostic, an extra or blank line, a wrong path, a missing
+# leftover, or a status that differs between runs is a failure.
+label=$1
+want_err=$2
+expect=$3
+filecheck=${4:-none}
 diag=ok
 lines=0
 nonempty=0
@@ -60,12 +67,20 @@ while [ "$i" -lt 4 ]; do
         fi
         err=$(cat err.$i)
         case $err in
-        *"cannot create here-document"*"$3"*" is left)"*)
+        *"cannot create here-document: $want_err (temporary file created as "*" may remain linked)"*)
             reported=$(printf '%s\n' "$err" |
-                sed -n 's/.*(\(.*\) is left).*/\1/p')
-            if [ -z "$reported" ] || [ ! -f "$reported" ] ||
-                [ "${reported%/*}" != "$TMPDIR" ]; then
-                [ "$diag" = ok ] && diag=path-mismatch
+                sed -n 's/.*temporary file created as \(.*\) may remain linked).*/\1/p')
+            case $reported in
+            "$TMPDIR"/zash*) ;;
+            *) [ "$diag" = ok ] && diag=path-mismatch ;;
+            esac
+            if [ "$diag" = ok ]; then
+                if [ "$filecheck" = present ] && [ ! -f "$reported" ]; then
+                    diag=missing-leftover
+                elif [ "$filecheck" = moved ] &&
+                    { [ -e "$reported" ] || [ ! -f "$reported.moved" ]; }; then
+                    diag=moved-mismatch
+                fi
             fi
             ;;
         *)
@@ -96,20 +111,22 @@ done
 if [ "$expect" = empty ] && [ "$diag" = ok ]; then
     diag=none
 fi
-echo "$1/$2: status $st diag $diag lines $lines files $(ls -A "$TMPDIR" | wc -l | tr -d ' ') fds $((after - before))"
+echo "$label: status $st diag $diag lines $lines files $(ls -A "$TMPDIR" | wc -l | tr -d ' ') fds $((after - before))"
 INNER
 
-run() { # $1 errno, $2 mode, $3 strerror text, $4 expect (empty|one)
+run() { # $1 id, $2 mode, $3 scenario, $4 errno, $5 strerror, $6 expect, $7 check
     rm -rf tmp
     mkdir tmp
     TMPDIR=$PWD/tmp
     export TMPDIR
     if [ "$2" = sticky ]; then
-        UNLINKFAIL_STICKY=1 UNLINKFAIL_ERRNO=$1 UNLINKFAIL_COUNT=4 \
-            LD_PRELOAD=$lib "$TSH" inner.sh "$1" "$2" "$3" "$4"
+        LD_PRELOAD=$lib UNLINKFAIL_STICKY=1 UNLINKFAIL_SCENARIO=$3 \
+            UNLINKFAIL_ERRNO=$4 UNLINKFAIL_COUNT=4 UNLINKFAIL_PREFIX=zash \
+            "$TSH" inner.sh "$1/$2" "$5" "$6" "$7"
     else
-        UNLINKFAIL_STICKY= UNLINKFAIL_ERRNO=$1 UNLINKFAIL_COUNT=4 \
-            LD_PRELOAD=$lib "$TSH" inner.sh "$1" "$2" "$3" "$4"
+        LD_PRELOAD=$lib UNLINKFAIL_STICKY='' UNLINKFAIL_SCENARIO=$3 \
+            UNLINKFAIL_ERRNO=$4 UNLINKFAIL_COUNT=4 UNLINKFAIL_PREFIX=zash \
+            "$TSH" inner.sh "$1/$2" "$5" "$6" "$7"
     fi
     left=$(ls -A tmp | wc -l | tr -d ' ')
     if [ "$left" -gt 0 ]; then
@@ -118,13 +135,20 @@ run() { # $1 errno, $2 mode, $3 strerror text, $4 expect (empty|one)
     fi
 }
 
-# EINTR is the one failure worth trying again: one-shot EINTR recovers, so the
-# redirection succeeds and nothing is left; sticky EINTR exhausts the retries.
-run EINTR once "Interrupted system call" empty
-run EINTR sticky "Interrupted system call" one
-# EIO and EPERM are the file system refusing: no retry, so the redirection
-# fails and the name stays until the test removes it.
-run EIO once "Input/output error" one
-run EIO sticky "Input/output error" one
-run EPERM once "Operation not permitted" one
-run EPERM sticky "Operation not permitted" one
+# unlinkat() refuses without removing: the redirection fails, reports the
+# created path, leaves the name for the test to remove, and leaks no fd.
+run EACCES fail fail EACCES "Permission denied" one present
+run EACCES sticky fail EACCES "Permission denied" one present
+run EIO fail fail EIO "Input/output error" one present
+run EIO sticky fail EIO "Input/output error" one present
+run EPERM fail fail EPERM "Operation not permitted" one present
+run EPERM sticky fail EPERM "Operation not permitted" one present
+# unlinkat() succeeds or returns ENOENT but the open inode still has a link:
+# only the final st_nlink == 0 check may permit success, so all three fail
+# closed with EAGAIN and leave the .moved link for the test to remove.
+run RENAME fail rename "" "Resource temporarily unavailable" one moved
+run HARDLINK fail hardlink "" "Resource temporarily unavailable" one moved
+run ENOENT-LINKED fail enoent-linked "" "Resource temporarily unavailable" one moved
+# The real link was removed even though the call reported ENOENT: the final
+# descriptor check proves anonymity, so the redirection succeeds with no name.
+run ENOENT-AFTER fail enoent-after "" "" empty none

@@ -89,6 +89,7 @@ struct file_tag {
 struct zos_stat {
     dev_t st_dev;
     ino_t st_ino;
+    nlink_t st_nlink;
     mode_t st_mode;
     uid_t st_uid;
     gid_t st_gid;

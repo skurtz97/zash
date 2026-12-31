@@ -1,47 +1,59 @@
 /**
  * @file unlinkfail.c
- * @brief Make unlink() fail for the temporary files zash creates.
+ * @brief Deterministically fail or race unlinkat() for zash staging files.
  *
- * A temporary file zash stages text in has no name while it is used, so that
- * nothing else can open it and nothing is left behind.  unlink() can fail, and
- * zash used to go on to use the file with its name still in the directory.
- * With this library in `LD_PRELOAD` it stands in for unlink():
+ * A temporary staging file has no name while it is used, so nothing else can
+ * open it and nothing is left behind.  The shell creates it relative to a
+ * pinned directory descriptor and calls unlinkat(), then verifies that the
+ * open descriptor reports st_nlink == 0.  With this library in LD_PRELOAD it
+ * stands in for unlinkat() for relative basenames with the configured prefix:
  *
- *   UNLINKFAIL_ERRNO    EINTR, EIO, EPERM or a number; EIO by default
- *   UNLINKFAIL_PREFIX   the first characters of the name to fail (zash)
- *   UNLINKFAIL_COUNT    how many matching calls to fail in the one-shot mode,
- *                       1 by default
- *   UNLINKFAIL_STICKY   non-empty: fail every matching call, as a file
- *                       system that refuses the name outright does
+ *   UNLINKFAIL_SCENARIO  fail (default), rename, hardlink, enoent-linked,
+ *                        or enoent-after
+ *   UNLINKFAIL_ERRNO     EACCES, EIO, EPERM, ENOENT or a number; EIO default
+ *   UNLINKFAIL_PREFIX    the first characters of the basename to intercept
+ *                        (zash)
+ *   UNLINKFAIL_COUNT     how many matching failure calls happen before
+ *                        non-sticky mode lets calls through, 1 by default
+ *   UNLINKFAIL_STICKY    non-empty: fail every matching failure call
+ *   UNLINKFAIL_MUTATE    drop or blank, deliberate test verdict corruptions
  *
- * One-shot mode fails a call and then lets the next call for the same name
- * through, which is what a shell that retries EINTR sees.  Sticky mode never
- * lets go.  The difference is the point of the test: a transient failure is
- * recoverable, a persistent one leaves the name there.
+ * The rename, hardlink and enoent-linked scenarios leave the original inode
+ * linked under a `.moved` name while returning success or ENOENT, proving that
+ * unlinkat()'s return value alone is not accepted.  The enoent-after scenario
+ * removes the link and then reports ENOENT, proving that the final descriptor
+ * link count, not errno, is authoritative.
  *
- * Linux only: it makes the system call itself, through unlinkat(), which
+ * Linux only: it makes the system call itself through SYS_unlinkat, which
  * every architecture Linux supports has.
  */
-#define _DEFAULT_SOURCE /* syscall() */
+#define _GNU_SOURCE /* syscall(), openat(), renameat(), linkat() */
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
-/** @brief The name whose unlink() was failed last, if its retry is due. */
-static char armed_path[4096];
-/** @brief The next unlink() of #armed_path goes through. */
-static bool armed;
-/** @brief How many matching unlink() calls have been failed so far. */
+/** @brief How a matching unlinkat() call is made to fail or race. */
+typedef enum unlink_scenario : uint8_t {
+    SCENARIO_FAIL,
+    SCENARIO_RENAME,
+    SCENARIO_HARDLINK,
+    SCENARIO_ENOENT_LINKED,
+    SCENARIO_ENOENT_AFTER,
+} unlink_scenario;
+
+/** @brief How many matching failure calls have been failed so far. */
 static int failed_count;
 
-/** @brief unlink(), through unlinkat() so that every architecture has it. */
-static int real_unlink(const char *path) {
-    return (int)syscall(SYS_unlinkat, AT_FDCWD, path, 0);
+/** @brief unlinkat() at the syscall boundary, bypassing this interposer. */
+static int real_unlinkat(int dirfd, const char *path, int flags) {
+    return (int)syscall(SYS_unlinkat, dirfd, path, flags);
 }
 
 /** @brief The errno UNLINKFAIL_ERRNO names. */
@@ -49,17 +61,19 @@ static int wanted_errno(void) {
     const char *s = getenv("UNLINKFAIL_ERRNO");
     if (!s || !*s)
         return EIO;
+    if (strcmp(s, "EACCES") == 0)
+        return EACCES;
     if (strcmp(s, "EPERM") == 0)
         return EPERM;
     if (strcmp(s, "EIO") == 0)
         return EIO;
-    if (strcmp(s, "EINTR") == 0)
-        return EINTR;
+    if (strcmp(s, "ENOENT") == 0)
+        return ENOENT;
     long v = strtol(s, nullptr, 10);
     return v > 0 && v < 1000 ? (int)v : EIO;
 }
 
-/** @brief How many calls UNLINKFAIL_COUNT asks to fail in the one-shot mode. */
+/** @brief How many calls UNLINKFAIL_COUNT asks to fail in non-sticky mode. */
 static int wanted_count(void) {
     const char *s = getenv("UNLINKFAIL_COUNT");
     if (!s || !*s)
@@ -74,14 +88,32 @@ static bool wanted_sticky(void) {
     return s && *s;
 }
 
+/** @brief The scenario UNLINKFAIL_SCENARIO names. */
+static unlink_scenario wanted_scenario(void) {
+    const char *s = getenv("UNLINKFAIL_SCENARIO");
+    if (!s || !*s || strcmp(s, "fail") == 0)
+        return SCENARIO_FAIL;
+    if (strcmp(s, "rename") == 0)
+        return SCENARIO_RENAME;
+    if (strcmp(s, "hardlink") == 0)
+        return SCENARIO_HARDLINK;
+    if (strcmp(s, "enoent-linked") == 0)
+        return SCENARIO_ENOENT_LINKED;
+    if (strcmp(s, "enoent-after") == 0)
+        return SCENARIO_ENOENT_AFTER;
+    return SCENARIO_FAIL;
+}
+
 /**
  * @brief A deliberate corruption of the failure pattern, for the negative
  *        test that proves the verdict rejects it.
  *
- * UNLINKFAIL_MUTATE=drop lets the last failure through, so one of the four
- * runs has no diagnostic; UNLINKFAIL_MUTATE=blank writes a stray newline to
- * stderr with each failure, so one diagnostic is two lines.  Both must make
+ * UNLINKFAIL_MUTATE=drop lets the last planned failure through, so one of the
+ * four runs has no diagnostic; UNLINKFAIL_MUTATE=blank writes a stray newline
+ * to stderr with each failure, so one diagnostic is two lines.  Both must make
  * tests/linux/unlink-fail.sh fail.
+ *
+ * @return 0 for none, 1 for drop, or 2 for blank.
  */
 static int wanted_mutate(void) {
     const char *s = getenv("UNLINKFAIL_MUTATE");
@@ -94,37 +126,106 @@ static int wanted_mutate(void) {
     return 0;
 }
 
-/** @brief Is `path` one of the shell's own temporary files? */
+/**
+ * @brief Is `path` a relative basename of one of the shell's staging files?
+ */
 static bool is_shell_tmpfile(const char *path) {
     const char *prefix = getenv("UNLINKFAIL_PREFIX");
     if (!prefix || !*prefix)
         prefix = "zash";
-    const char *base = strrchr(path, '/');
-    base = base ? base + 1 : path;
-    return strncmp(base, prefix, strlen(prefix)) == 0;
+    if (!path || !*path || path[0] == '/' || strchr(path, '/'))
+        return false;
+    return strncmp(path, prefix, strlen(prefix)) == 0;
 }
 
-/** @brief unlink(), failing the shell's temporary files as configured. */
-int unlink(const char *path) {
-    if (armed && strcmp(path, armed_path) == 0) {
-        armed = false;
-        return real_unlink(path);
+/** @brief Build the deterministic moved name for `path`. */
+static bool moved_name(const char *path, char moved[PATH_MAX], size_t sz) {
+    int n = snprintf(moved, sz, "%s.moved", path);
+    if (n < 0 || (size_t)n >= sz) {
+        errno = ENAMETOOLONG;
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Rename the original aside and unlink a replacement at its name.
+ *
+ * The open original stays linked, so the shell must detect st_nlink != 0 and
+ * fail closed even though unlinkat() succeeded on the replacement.
+ */
+static int scenario_rename(int dirfd, const char *path, int flags) {
+    char moved[PATH_MAX];
+    if (!moved_name(path, moved, sizeof moved))
+        return -1;
+    if (renameat(dirfd, path, dirfd, moved) != 0)
+        return -1;
+    int fd = openat(dirfd, path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd < 0)
+        return -1;
+    close(fd);
+    return real_unlinkat(dirfd, path, flags);
+}
+
+/**
+ * @brief Add a hard link before the real unlink, leaving the inode linked.
+ */
+static int scenario_hardlink(int dirfd, const char *path, int flags) {
+    char moved[PATH_MAX];
+    if (!moved_name(path, moved, sizeof moved))
+        return -1;
+    if (linkat(dirfd, path, dirfd, moved, 0) != 0)
+        return -1;
+    return real_unlinkat(dirfd, path, flags);
+}
+
+/** @brief Rename the original aside and report ENOENT while it is linked. */
+static int scenario_enoent_linked(int dirfd, const char *path) {
+    char moved[PATH_MAX];
+    if (!moved_name(path, moved, sizeof moved))
+        return -1;
+    if (renameat(dirfd, path, dirfd, moved) != 0)
+        return -1;
+    errno = ENOENT;
+    return -1;
+}
+
+/** @brief Remove the real link, then report ENOENT. */
+static int scenario_enoent_after(int dirfd, const char *path, int flags) {
+    int rc = real_unlinkat(dirfd, path, flags);
+    if (rc != 0)
+        return rc;
+    errno = ENOENT;
+    return -1;
+}
+
+/** @brief unlinkat(), racing or failing the shell's staging files. */
+int unlinkat(int dirfd, const char *path, int flags) {
+    if (!is_shell_tmpfile(path))
+        return real_unlinkat(dirfd, path, flags);
+    switch (wanted_scenario()) {
+    case SCENARIO_RENAME:
+        return scenario_rename(dirfd, path, flags);
+    case SCENARIO_HARDLINK:
+        return scenario_hardlink(dirfd, path, flags);
+    case SCENARIO_ENOENT_LINKED:
+        return scenario_enoent_linked(dirfd, path);
+    case SCENARIO_ENOENT_AFTER:
+        return scenario_enoent_after(dirfd, path, flags);
+    case SCENARIO_FAIL:
+        break;
     }
     bool sticky = wanted_sticky();
-    if ((sticky || failed_count < wanted_count()) && is_shell_tmpfile(path)) {
-        int mutate = wanted_mutate();
-        if (mutate == 1 && failed_count == wanted_count() - 1)
-            return real_unlink(path); /* the dropped diagnostic */
-        if (!sticky) {
-            failed_count++;
-            snprintf(armed_path, sizeof armed_path, "%s", path);
-            armed = true;
-        }
-        if (mutate == 2 && write(2, "\n", 1) < 0) {
-            /* the extra blank line: nothing else to do */
-        }
-        errno = wanted_errno();
-        return -1;
+    if (!sticky && failed_count >= wanted_count())
+        return real_unlinkat(dirfd, path, flags);
+    int mutate = wanted_mutate();
+    if (mutate == 1 && failed_count == wanted_count() - 1)
+        return real_unlinkat(dirfd, path, flags);
+    if (!sticky)
+        failed_count++;
+    if (mutate == 2 && write(2, "\n", 1) < 0) {
+        /* the extra blank line: nothing else to do */
     }
-    return real_unlink(path);
+    errno = wanted_errno();
+    return -1;
 }

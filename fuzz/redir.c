@@ -46,13 +46,16 @@ bool sys_is_mvs_path(const char *path) {
     return path && path[0] == '/' && path[1] == '/';
 }
 int sys_mvs_open_out(const char *path, bool append, bool noclobber,
-                     const char *tmpdir, void **out) {
+                     const char *tmpdir, void **out, char *left,
+                     size_t leftsz) {
     (void)path;
     (void)append;
     (void)noclobber;
     (void)tmpdir;
     if (out)
         *out = nullptr;
+    if (left && leftsz)
+        left[0] = '\0';
     errno = EACCES;
     return -1;
 }

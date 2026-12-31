@@ -21,4 +21,19 @@ bg_out
 bg_err
 cmdsub_done
 bg cmdsub
+mvs out diag: cannot create //'SKURTZ.TEST.SEQ': Permission denied (temporary file created as <tmp> may remain linked)
+mvs out path: ok/present
+mvs in diag: cannot open //'SKURTZ.TEST.SEQ': Permission denied (temporary file created as <tmp> may remain linked)
+mvs in path: ok/present
+mvs cmdsub diag: cannot open //'SKURTZ.TEST.SEQ': Permission denied (temporary file created as <tmp> may remain linked)
+mvs cmdsub path: ok/present
+mvs out fail status: 2
+mvs in fail status: 2
+mvs cmdsub fail status: 1
+mvs fail fds: 0
+mvs fail leftovers: 3
+overwritten
+control out
+cmdsub control: control out
+mvs control files: 0
 [status 0]

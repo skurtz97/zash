@@ -77,3 +77,64 @@ x=$(/bin/echo "bg cmdsub" > "//'SKURTZ.TEST.BG4'" & wait; echo cmdsub_done)
 echo "$x"
 cat < "//'SKURTZ.TEST.BG4'"
 END
+
+# 11. Staging temp-file unlinkat failures report the created pathname and fail
+#     closed for output, input, and $(<MVS) without leaking fds or committing
+#     staged output.  Successful controls leave no zashmvs temporary names.
+lib=$(command -v fdstat) || exit 77
+lib=${lib%/*}/unlinkfail.so
+[ -f "$lib" ] || { echo "no $lib"; exit 1; }
+mkdir -p failtmp
+ZASH_TEST_MVSDIR="$PWD/mvs" TMPDIR="$PWD/failtmp" \
+LD_PRELOAD="$lib" UNLINKFAIL_STICKY=1 UNLINKFAIL_SCENARIO=fail \
+UNLINKFAIL_ERRNO=EACCES UNLINKFAIL_PREFIX=zashmvs \
+"$TSH" <<'END'
+count_fds() {
+    set -- /proc/$$/fd/*
+    fd_count=$#
+}
+report_fail() { # $1 label, $2 stderr file
+    sed -e "s|$TMPDIR/zashmvs[A-Za-z0-9]*|<tmp>|g" \
+        -e 's|^.*: line [0-9]*: ||' "$2" >diag
+    echo "mvs $1 diag: $(cat diag)"
+    p=$(sed -n 's/.*temporary file created as \(.*\) may remain linked).*/\1/p' "$2")
+    case $p in
+    "$TMPDIR"/zashmvs*) where=ok ;;
+    *) where=bad ;;
+    esac
+    if [ -n "$p" ] && [ -f "$p" ]; then
+        present=present
+    else
+        present=missing
+    fi
+    echo "mvs $1 path: $where/$present"
+}
+count_fds
+before=$fd_count
+(echo "should-not-commit" > "//'SKURTZ.TEST.SEQ'") 2>out.err
+out_st=$?
+report_fail out out.err
+(cat < "//'SKURTZ.TEST.SEQ'") 2>in.err
+in_st=$?
+report_fail in in.err
+{ x=$(<"//'SKURTZ.TEST.SEQ'"); } 2>sub.err
+sub_st=$?
+report_fail cmdsub sub.err
+count_fds
+after=$fd_count
+echo "mvs out fail status: $out_st"
+echo "mvs in fail status: $in_st"
+echo "mvs cmdsub fail status: $sub_st"
+echo "mvs fail fds: $((after - before))"
+set -- "$TMPDIR"/zashmvs*
+echo "mvs fail leftovers: $#"
+END
+rm -f failtmp/zashmvs* diag
+ZASH_TEST_MVSDIR="$PWD/mvs" TMPDIR="$PWD/failtmp" "$TSH" <<'END'
+cat < "//'SKURTZ.TEST.SEQ'"
+echo "control out" > "//'SKURTZ.TEST.CONTROL'"
+cat < "//'SKURTZ.TEST.CONTROL'"
+echo "cmdsub control: $(<"//'SKURTZ.TEST.CONTROL'")"
+files=$(ls -A "$TMPDIR" | wc -l | tr -d ' ')
+echo "mvs control files: $files"
+END

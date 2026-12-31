@@ -516,10 +516,10 @@ size_t name_len(const char *s);
 int close_err(int fd);
 [[nodiscard]] char *read_fd_all(int fd, size_t max, bool reject_over,
                                 size_t *out_len);
-[[nodiscard]] int sh_tmpfile(const char *tmpdir, const char *prefix, char *path,
-                             size_t sz);
-[[nodiscard]] int sh_tmpfile_unlink(const char *path, char *left,
-                                    size_t leftsz);
+[[nodiscard]] UNITY_STATIC int
+sh_tmpfile(const char *tmpdir, const char *prefix, char *path, size_t sz);
+[[nodiscard]] int sh_tmpfile_unlinked(const char *tmpdir, const char *prefix,
+                                      char *left, size_t leftsz);
 UNITY_STATIC int sh_cmp_str(const void *a, const void *b);
 
 /**

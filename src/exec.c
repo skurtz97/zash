@@ -2762,9 +2762,10 @@ static int cmdsub_forkless(simple_cmd *sc, strbuf *sb) {
 /**
  * @brief Open the file of `$(<file)`: text is converted as `<` converts it.
  */
-static int open_input(const redir *r, const char *path) {
+static int open_input(const redir *r, const char *path, char *left,
+                      size_t leftsz) {
     if (MVS_PATH(path))
-        return sys_mvs_open_in(path, var_get("TMPDIR"));
+        return sys_mvs_open_in(path, var_get("TMPDIR"), left, leftsz);
     if (!SYS_MVS)
         return sys_open(path, O_RDONLY, 0);
     tag_mode mode = r->fd == 0 ? tag_redir[TAG_IN] : TAG_UNSET;
@@ -3084,9 +3085,15 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         r->op == R_IN) {
         /* $(<file): read the file ourselves (including MVS data sets/DDs). */
         const char *path = expand_string(r->target->parts, XS_TILDE);
-        int fd = open_input(r, path);
+        char left[PATH_MAX] = {};
+        int fd = open_input(r, path, left, sizeof left);
         if (fd < 0) {
-            sh_warn("cannot open %s: %s", path, strerror(errno));
+            if (*left)
+                sh_warn("cannot open %s: %s (temporary file created as %s may "
+                        "remain linked)",
+                        path, strerror(errno), left);
+            else
+                sh_warn("cannot open %s: %s", path, strerror(errno));
             return 1;
         }
         read_all(fd, sb);

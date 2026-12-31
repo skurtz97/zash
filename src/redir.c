@@ -108,20 +108,12 @@ static int heredoc_open(const redir *r, char *left, size_t leftsz) {
         }
         goto cleanup;
     }
-    char path[PATH_MAX];
-    out = sh_tmpfile(var_get("TMPDIR"), "zash", path, sizeof path);
+    /* The helper closes its staging descriptor on failure and places the
+     * created pathname in `left` when it may remain linked.  The command must
+     * not run with a document still reachable by name. */
+    out = sh_tmpfile_unlinked(var_get("TMPDIR"), "zash", left, leftsz);
     if (out < 0)
         return -1;
-    if (sh_tmpfile_unlink(path, left, leftsz) != 0) {
-        /* The file keeps its name, and the command must not run with a
-         * document anyone can open: fail, with close() not disturbing
-         * errno.  The name is in `left` for the diagnostic: nothing the shell
-         * can do removes it once the file system refuses. */
-        int saved = errno;
-        close(out);
-        errno = saved;
-        return -1;
-    }
     if (SYS_MVS)
         sys_tmp_tag(out);
     if (write_all(out, text, len) && lseek(out, 0, SEEK_SET) == 0)
@@ -236,17 +228,18 @@ static void redir_warn(const fdplan *p, const char *fmt, ...) {
  * Kept out of the UNIX hot path: only reached for an MVS_PATH().
  */
 static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
-                            void **mvs_out, const fdplan *p) {
+                            void **mvs_out, const fdplan *p, char *left,
+                            size_t leftsz) {
     switch (r->op) {
     case R_IN:
-        *fdp = sys_mvs_open_in(target, var_get("TMPDIR"));
+        *fdp = sys_mvs_open_in(target, var_get("TMPDIR"), left, leftsz);
         break;
     case R_OUT:
     case R_CLOBBER:
     case R_APPEND:
         *fdp = sys_mvs_open_out(target, r->op == R_APPEND,
                                 r->op == R_OUT && opt.noclobber,
-                                var_get("TMPDIR"), mvs_out);
+                                var_get("TMPDIR"), mvs_out, left, leftsz);
         break;
     default:
         errno = ENOTSUP;
@@ -254,8 +247,14 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
         break;
     }
     if (*fdp < 0) {
-        redir_warn(p, "cannot %s %s: %s", r->op == R_IN ? "open" : "create",
-                   target, strerror(errno));
+        const char *verb = r->op == R_IN ? "open" : "create";
+        if (*left)
+            redir_warn(p,
+                       "cannot %s %s: %s (temporary file created as %s may "
+                       "remain linked)",
+                       verb, target, strerror(errno), left);
+        else
+            redir_warn(p, "cannot %s %s: %s", verb, target, strerror(errno));
         return RK_ERROR;
     }
     return RK_FD;
@@ -313,12 +312,14 @@ UNITY_STATIC int redir_fail_status(void) {
 static resolved resolve(const redir *r, int *fdp, void **mvs_out,
                         const fdplan *p) {
     *mvs_out = nullptr;
+    char left[PATH_MAX] = {};
     if (r->op == R_HERE || r->op == R_HERESTR) {
-        char left[PATH_MAX] = {};
         *fdp = heredoc_open(r, left, sizeof left);
         if (*fdp < 0) {
             if (*left)
-                redir_warn(p, "cannot create here-document: %s (%s is left)",
+                redir_warn(p,
+                           "cannot create here-document: %s (temporary file "
+                           "created as %s may remain linked)",
                            strerror(errno), left);
             else
                 redir_warn(p, "cannot create here-document: %s",
@@ -340,7 +341,7 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
         return RK_DUP;
     }
     if (MVS_PATH(target))
-        return resolve_mvs(r, target, fdp, mvs_out, p);
+        return resolve_mvs(r, target, fdp, mvs_out, p, left, sizeof left);
     /*
      * In a plan nothing has moved yet: in `cat 9<&0 </dev/fd/9` the
      * child's 9 is still the shell's 0.  Open what N will be, as the

@@ -1,12 +1,20 @@
-EINTR/once: status 0 diag none lines 0 files 0 fds 0
-EINTR/sticky: status 2 diag ok lines 4 files 4 fds 0
-EINTR/sticky: removed 4 leftover file(s)
-EIO/once: status 2 diag ok lines 4 files 4 fds 0
-EIO/once: removed 4 leftover file(s)
+EACCES/fail: status 2 diag ok lines 4 files 4 fds 0
+EACCES/fail: removed 4 leftover file(s)
+EACCES/sticky: status 2 diag ok lines 4 files 4 fds 0
+EACCES/sticky: removed 4 leftover file(s)
+EIO/fail: status 2 diag ok lines 4 files 4 fds 0
+EIO/fail: removed 4 leftover file(s)
 EIO/sticky: status 2 diag ok lines 4 files 4 fds 0
 EIO/sticky: removed 4 leftover file(s)
-EPERM/once: status 2 diag ok lines 4 files 4 fds 0
-EPERM/once: removed 4 leftover file(s)
+EPERM/fail: status 2 diag ok lines 4 files 4 fds 0
+EPERM/fail: removed 4 leftover file(s)
 EPERM/sticky: status 2 diag ok lines 4 files 4 fds 0
 EPERM/sticky: removed 4 leftover file(s)
+RENAME/fail: status 2 diag ok lines 4 files 4 fds 0
+RENAME/fail: removed 4 leftover file(s)
+HARDLINK/fail: status 2 diag ok lines 4 files 4 fds 0
+HARDLINK/fail: removed 4 leftover file(s)
+ENOENT-LINKED/fail: status 2 diag ok lines 4 files 4 fds 0
+ENOENT-LINKED/fail: removed 4 leftover file(s)
+ENOENT-AFTER/fail: status 0 diag none lines 0 files 0 fds 0
 [status 0]
