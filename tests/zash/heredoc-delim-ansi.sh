@@ -7,4 +7,4 @@
 cat <<$(echo $'a\x62')
 ansi: body
 $(echo $'a\x62')
-echo done
+echo after-terminator

@@ -921,22 +921,6 @@ static void read_single_quoted(pbuild *b) {
 }
 
 /**
- * @brief Copy a substitution a here-document delimiter contains.
- *
- * A delimiter is not expanded (POSIX 2.7.4), so the text of `$(...)`,
- * `${...}` and `...` is part of the delimiter word itself: quote removal
- * does not reach inside it and nothing in it is run.  The scan finds where
- * the construct ends the way the constructs nest; it does not parse them, so
- * a `)` that only a command grammar would know about (the pattern of a
- * `case` inside `$(...)`) ends it early, as it does in sh.
- *
- * @param b    Word being built.
- * @param open The character that opened it: `(`, `{` or a backquote.  It is
- *             already read; the one that closes it ends the scan, and both
- *             belong to the delimiter.
- * @param q    Whether the text counts as quoted, as in the word around it.
- */
-/**
  * @brief Copy an old-style backquote substitution a delimiter contains.
  *
  * The boundary is `parse_backquote()`'s: the substitution ends at the first
