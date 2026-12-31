@@ -58,9 +58,12 @@ defenses are implemented and verified in the codebase:
   Function calls, `.` / `eval` nesting, and arithmetic variable expansion
   enforce explicit depth limits (`nest_max`, `var_expr_max`) and stack
   headroom checks (`stack_low()`).
-- **Extglob backtracking protection (`src/pattern.c`):** Extended pattern
-  matching switches to a bounded memo table (`memo_after = 4096`,
-  `memo_most = 1 << 20`) to prevent exponential backtracking DoS.
+- **Extglob matching without backtracking (`src/pattern.c`):** Extended
+  patterns run over sets of string positions, so nested repeats such as
+  `+(+(a))b` cannot make the time grow exponentially with the length of the
+  value. Results kept to speed up `!(...)` are limited to 16 MB for a match
+  (`KEEP_MOST`), and nesting is limited by `stack_low()`. Nested `!(...)` is
+  still the slowest: three deep takes seconds on a 16,000-character value.
 - **Forkless command substitution cleanup (`src/exec.c`):**
   `forkless_need_fork()` closes both pipe descriptors if `fork()` fails
   before raising an error.
@@ -113,6 +116,6 @@ defenses are implemented and verified in the codebase:
   input, history, jobs and the MVS name decoders (`fuzz/`, `./build.sh fuzz`),
   smoke-run in CI. Before a release, every parser of untrusted input that
   changed has been fuzzed or reviewed ([STANDARDS.md](STANDARDS.md) 4.3).
-- **Proofs:** `./build.sh prove` runs 73 proofs with ESBMC and Bitwuzla
+- **Proofs:** `./build.sh prove` runs 75 proofs with ESBMC and Bitwuzla
   (`formal/run.py`), proving small functions free of undefined behaviour
   for every input up to a size, before every release (4.4).

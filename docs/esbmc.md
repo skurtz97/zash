@@ -12,7 +12,7 @@ Per `STANDARDS.md` Section 4.4, passing `./build.sh prove` is required for every
 - **Local run:** `./build.sh prove` (runs `python3 formal/run.py -j 4` by default; override parallelism with `PROOFJOBS=N` or prover path with `ESBMC=/path/to/esbmc`).
 - **Solver:** `Bitwuzla` (`--bitwuzla`) is required by default in `formal/run.py`. With Z3 alone, five proofs time out at 300 s that Bitwuzla solves in 25 s or less.
 
-### Current Proof Inventory (73 Proofs Across 16 Modules)
+### Current Proof Inventory (75 Proofs Across 16 Modules)
 
 | Harness | Target source | Proofs | What is proved |
 |---|---|---|---|
@@ -33,7 +33,7 @@ Per `STANDARDS.md` Section 4.4, passing `./build.sh prove` is required for every
 | `formal/history.c` | `src/history.c` | 1 (`hx_words`) | Word splitting stays within the entry string, never exceeds table capacity, and produces non-empty ordered slices. |
 | `formal/interact.c` | `src/interact.c` | 1 (`esc_seq`) | ANSI/OSC escape sequence length scanner (`esc_seq_len`) always returns `1 <= n <= strlen(s)` so `prompt_width()` never steps past NUL. |
 
-*(Total: 73 proof functions across 16 files; all 73 hold under Bitwuzla.)*
+*(Total: 75 proof functions across 16 files; all 75 hold under Bitwuzla.)*
 
 ---
 
@@ -154,7 +154,11 @@ Suppose you want to prove a parser helper `foo_parse(const char *s, size_t len)`
    - `formal/util.c`: added `next_opt`, `out_quote`, and `out_quote_trace` (after replacing `out_printf` octal formatting with direct `out_putc` calls).
 3. **Pure-Python proof runner (`formal/run.py`):** Replaced `formal/run.sh` with a self-contained Python 3 runner (`ThreadPoolExecutor`, direct `esbmc` invocation with zero shell overhead, and `--no-unwinding-assertions` on Pass 2 reachability checks).
 
+### Completed Since v0.8.8 (73 -> 75 Proofs)
+
+1. **Position sets of the pattern matcher (`formal/pattern.c`):** The matcher no longer has a memo table, so the `memo` proof is gone. `posset_add`, `posset_remove` and `posset_scan` prove the set operations that replaced it.
+
 ### Next Frontiers
 
-1. **Non-recursive glob matching (`pat_match_range`):** Split or prove the iterative plain-glob path separately from mutually recursive extended-glob dispatch.
-2. **Tighter CI feedback:** Keep the full 73-proof suite on `release/*` PRs and tags, and consider running proofs touched by changed `src/` files on regular PRs.
+1. **Plain glob matching (`match_plain`):** Prove the iterative loop for patterns without an extended group.
+2. **Tighter CI feedback:** Keep the full 75-proof suite on `release/*` PRs and tags, and consider running proofs touched by changed `src/` files on regular PRs.
