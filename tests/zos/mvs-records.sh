@@ -19,6 +19,9 @@
 #      fallback/final-fldata() path unverified
 #   8. missing input: deterministic failure and one diagnostic
 #
+# The .exp transcript records cbt's current ZERO fixture as unverified
+# (physical lengths 1,1,4); a host yielding 1,0,4 prints the passing form.
+#
 # Needs idcams on PATH and build/helpers/mvs-record-helper (built by
 # ./build.sh on z/OS).  ZASH_TEST_VOLSER, when set, must be a 1-6 character
 # uppercase volume serial number (A-Z, 0-9, $, #, @); it is passed as
