@@ -366,7 +366,7 @@ variant_flags() {
     asan) printf '%s' "$asan" ;;
     asan-check) printf '%s' "$asan -DZASH_CHECK" ;;
     mvslint) printf '%s' "$asan -DZASH_LINT_MVS" ;;
-    fuzz) printf '%s' "$fuzzer -DZASH_LINT_MVS" ;;
+    fuzz) printf '%s' "$fuzzer -DZASH_LINT_MVS -DZASH_FUZZ_LAST_ARG" ;;
     fuzztool) printf '%s' "$fuzzer" ;;
     fuzztool-check) printf '%s' "$fuzzer -DZASH_CHECK" ;;
     tool) printf '%s' "$strict -O3" ;;

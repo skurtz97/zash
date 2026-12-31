@@ -38,4 +38,6 @@ post]
 22 [sent]
 trapped
 23 hash=1
+24 underscore short/long/short kept: inside:inner
+25 hidden rand=kept sec=kept us=outer [inside:inner]
 [status 0]

@@ -91,6 +91,9 @@ UNITY_STATIC void var_set_flags(const char *name, unsigned flags);
 UNITY_STATIC void var_set_width(const char *name, int width);
 UNITY_STATIC void var_set_base(const char *name, int base);
 UNITY_STATIC void var_set_last_arg(const char *s);
+#ifdef ZASH_FUZZ_LAST_ARG
+UNITY_STATIC void var_fuzz_reset_last_arg(void);
+#endif
 UNITY_STATIC void var_clear_flags(const char *name, unsigned flags);
 UNITY_STATIC void var_print_all(unsigned flag, const char *prefix);
 UNITY_STATIC void var_each(void (*fn)(const char *name, void *arg), void *arg);
