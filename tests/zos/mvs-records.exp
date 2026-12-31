@@ -1,0 +1,9 @@
+declared-max-small: status=0 out=410a420a430a errbytes=0
+fit-65536: status=0 bytes=65539 nonf=3 errbytes=0
+over-65537: status=2 outbytes=0 lines=1 diagnostic=yes
+over-70000: status=2 outbytes=0 lines=1 diagnostic=yes
+zero-tail: status=0 out=410a0a5441494c0a errbytes=0
+eol-0x15: status=0 out=410a0a420a errbytes=0
+fallback-empty: status=0 outbytes=0 errbytes=0
+missing: status=2,2 same=yes outbytes=0,0 lines=1 named=yes
+[status 0]

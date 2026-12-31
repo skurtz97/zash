@@ -224,4 +224,7 @@ design:
   process lifetime; supporting it would require an `atexit` / `shell_exit`
   commit hook.
 - Relative GDG names (`//'HLQ.GDG(+1)'`) and tape data sets are not yet
-  tested. VSAM record mode is tested only against the Linux simulator.
+  tested. VSAM record-mode reads are not emulated by the Linux simulator;
+  `tests/zos/mvs-records.sh` is the native contract test for record framing,
+  oversize rejection, zero-length records, fallback identity, and open errno,
+  and remains unrun until executed on z/OS.
