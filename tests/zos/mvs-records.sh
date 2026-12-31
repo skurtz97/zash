@@ -14,7 +14,9 @@
 #   4. an actual 70000-byte record: rejected EFBIG, no stdout
 #   5. zero-length record between A and TAIL with _EDC_ZERO_RECLEN=Y
 #   6. record ending in EBCDIC 0x15 followed by another record
-#   7. empty VSAM cluster: fallback rb,type=record reaches final fldata()
+#   7. empty VSAM cluster: empty output only (the open/fallback path
+#      and final fldata() acceptance are not distinguishable this way;
+#      proving them needs runtime trace or a design decision)
 #   8. missing input: deterministic failure and one diagnostic
 #
 # Fixture creation needs IDCAMS on PATH and the z/OS C compiler.  The
@@ -106,8 +108,21 @@ static int load_records(const char *path, const char *kind) {
         f = fopen(path, "w");
         if (!f)
             return 4;
+        /*
+         * Text mode, ESDS, _EDC_ZERO_RECLEN=Y: IBM-1047 bytes with the
+         * EBCDIC new-line X'15' as record boundary
+         * (c-xl-programming-guide-cbcpx01_v3r2.txt:35038, :4920-4926).
+         * The data set has no tag; under the ASCII build it still speaks
+         * raw IBM-1047 with X'15' as the record delimiter
+         * (docs/mvs-redirection.md, verified on z/OS 3.1).  Explicit hex,
+         * not '\n' (which is X'0A' in this ASCII helper): record "A",
+         * zero-length record, record "TAIL".
+         */
         static const unsigned char text[] = {
-            0xC1, '\n', '\n', 0xE3, 0xC1, 0xC9, 0xD3, '\n'};
+            0xC1, 0x15,                   /* A */
+            0x15,                         /* empty */
+            0xE3, 0xC1, 0xC9, 0xD3, 0x15  /* TAIL */
+        };
         rc |= put(f, text, sizeof text);
     } else {
         fclose(f);
@@ -207,8 +222,10 @@ st=$?
 printf 'eol-0x15: status=%s out=%s errbytes=%s\n' \
     "$st" "$(hex out)" "$(wc -c <err | tr -d ' ')"
 
-# 7. Empty cluster: text open fails, rb,type=record fallback succeeds and
-#    the final stream's fldata() identifies VSAM.
+# 7. Empty cluster: only the empty-output contract is asserted here.  A
+#    status=0/outbytes=0 result cannot show whether text open failed and
+#    the rb,type=record fallback ran, or that the final fldata() accepted
+#    the stream; proving that needs runtime trace or a design decision.
 cat <"//'$empty'" >out 2>err
 st=$?
 printf 'fallback-empty: status=%s outbytes=%s errbytes=%s\n' \

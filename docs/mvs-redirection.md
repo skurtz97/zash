@@ -226,5 +226,8 @@ design:
 - Relative GDG names (`//'HLQ.GDG(+1)'`) and tape data sets are not yet
   tested. VSAM record-mode reads are not emulated by the Linux simulator;
   `tests/zos/mvs-records.sh` is the native contract test for record framing,
-  oversize rejection, zero-length records, fallback identity, and open errno,
-  and remains unrun until executed on z/OS.
+  oversize rejection, zero-length records, and open errno, and remains unrun
+  until executed on z/OS.  Its zero-length fixture writes explicit IBM-1047
+  payload bytes and `X'15'` record delimiters; the empty-cluster case checks
+  only the empty-output contract, because proving the fallback/final-`fldata()`
+  path black-box would need runtime trace or a design decision.

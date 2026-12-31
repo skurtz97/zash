@@ -1842,6 +1842,10 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir, char *err,
     FILE *f = fopen(path, "r");
     if (!f) {
         int text_errno = errno;
+        /* strerror() may return storage another call overwrites. */
+        char text_msg[128] = {};
+        if (text_errno)
+            snprintf(text_msg, sizeof text_msg, "%s", strerror(text_errno));
         /* Fallback for VSAM clusters that only open in record mode. */
         errno = 0;
         f = fopen(path, "rb,type=record");
@@ -1850,7 +1854,18 @@ MVS_STATIC int sys_mvs_open_in(const char *path, const char *tmpdir, char *err,
             errno = rec_errno ? rec_errno : (text_errno ? text_errno : EIO);
             return -1;
         }
-        return mvs_read_records(f, tmpdir, err, errsz);
+        int fd = mvs_read_records(f, tmpdir, err, errsz);
+        if (fd < 0) {
+            int rec_errno = errno;
+            if (rec_errno == ENOTSUP && text_msg[0] && err && errsz) {
+                char detail[128] = {};
+                snprintf(detail, sizeof detail, "%s", err);
+                snprintf(err, errsz, "text open failed: %s; %s", text_msg,
+                         detail);
+            }
+            errno = rec_errno;
+        }
+        return fd;
     }
     bool is_vsam = false;
     bool raw_ebcdic = mvs_stream_info(f, &is_vsam);
