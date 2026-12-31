@@ -1,5 +1,7 @@
 EACCES/fail: status 2 diag ok lines 4 files 4 fds 0
 EACCES/fail: removed 4 leftover file(s)
+COUNT1/fail: status 2 diag ok lines 1 files 1 fds 0
+COUNT1/fail: removed 1 leftover file(s)
 EACCES/sticky: status 2 diag ok lines 4 files 4 fds 0
 EACCES/sticky: removed 4 leftover file(s)
 EIO/fail: status 2 diag ok lines 4 files 4 fds 0

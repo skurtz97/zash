@@ -3088,12 +3088,15 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         char left[PATH_MAX] = {};
         int fd = open_input(r, path, left, sizeof left);
         if (fd < 0) {
+            int errnum = errno;
+            const char *why = sh_tmpfile_error(errnum);
             if (*left)
                 sh_warn("cannot open %s: %s (temporary file created as %s may "
                         "remain linked)",
-                        path, strerror(errno), left);
+                        path, why, left);
             else
-                sh_warn("cannot open %s: %s", path, strerror(errno));
+                sh_warn("cannot open %s: %s", path, why);
+            errno = errnum;
             return 1;
         }
         read_all(fd, sb);

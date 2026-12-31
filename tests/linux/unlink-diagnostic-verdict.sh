@@ -36,8 +36,18 @@ check blank line-count
 #    returns 7 while the others return 0.  Driven through the extracted inner
 #    script with a stub cat.
 mkdir -p muts/bin muts/tmp
-awk '/^cat > inner.sh <<.INNER.$/{f=1;next} /^INNER$/{f=0;next} f' \
-    "$TESTS/linux/unlink-fail.sh" > muts/inner.sh
+in_inner=0
+while IFS= read -r line; do
+    case $line in
+    "cat > inner.sh <<'INNER'") in_inner=1 ;;
+    INNER) in_inner=0 ;;
+    *)
+        if [ "$in_inner" = 1 ]; then
+            printf '%s\n' "$line"
+        fi
+        ;;
+    esac
+done < "$TESTS/linux/unlink-fail.sh" > muts/inner.sh
 cat > muts/bin/cat <<'STUB'
 #!/bin/sh
 n=0

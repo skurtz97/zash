@@ -20,7 +20,11 @@ lib=${lib%/*}/unlinkfail.so
 
 # The document is longer than a pipe holds, so it goes to a file under TMPDIR.
 cat > inner.sh <<'INNER'
-big=$(awk 'BEGIN { for (i = 0; i < 2000; i++) printf "%030d\n", i }')
+big=$(i=0
+while [ "$i" -lt 2000 ]; do
+    printf '%030d\n' "$i"
+    i=$((i + 1))
+done)
 # Count the shell's own descriptors without a pipeline: a pipeline's
 # transient fds can be observed through /proc/$$/fd while it is torn down.
 count_fds() {
@@ -31,6 +35,7 @@ count_fds
 before=$fd_count
 st=0
 st_all=""
+st_first=0
 i=0
 while [ "$i" -lt 4 ]; do
     { cat <<EOF
@@ -38,17 +43,20 @@ $big
 EOF
     } >/dev/null 2>err.$i
     st=$?
+    if [ "$i" -eq 0 ]; then
+        st_first=$st
+    fi
     st_all="$st_all $st"
     i=$((i + 1))
 done
 count_fds
 after=$fd_count
-# Arguments: label, expected error text, expect (empty|one), file check
-# (present|moved|none).  Each of the four runs is checked on its own, against
-# the count expected for this kind of run: none when the redirection is meant
-# to succeed, and exactly one line in every one of the four when it is meant to
-# fail.  A missing diagnostic, an extra or blank line, a wrong path, a missing
-# leftover, or a status that differs between runs is a failure.
+# Arguments: label, expected error text, expect (empty|one|first), file check
+# (present|moved|none).  Each of the four runs is checked on its own: empty
+# means all four succeed, one means all four fail, and first means only the
+# first fails and the next three recover.  A missing diagnostic, an extra or
+# blank line, a wrong path, a missing leftover, or an unexpected status is a
+# failure.
 label=$1
 want_err=$2
 expect=$3
@@ -98,37 +106,81 @@ if [ "$expect" = empty ]; then
     if [ "$nonempty" -ne 0 ] && [ "$diag" = ok ]; then
         diag=unexpected-diagnostic
     fi
+    if [ "$diag" = ok ]; then
+        for s in $st_all; do
+            if [ "$s" -ne 0 ]; then
+                diag=status-mismatch
+            fi
+        done
+    fi
+elif [ "$expect" = first ]; then
+    if [ "$diag" = ok ]; then
+        if [ "$nonempty" -ne 1 ] || [ "$lines" -ne 1 ]; then
+            diag=missing-diagnostic
+        fi
+    fi
+    if [ "$diag" = ok ]; then
+        if [ ! -s err.0 ] || [ -s err.1 ] || [ -s err.2 ] || [ -s err.3 ]; then
+            diag=diagnostic-order
+        fi
+    fi
+    if [ "$diag" = ok ]; then
+        j=0
+        for s in $st_all; do
+            if [ "$j" -eq 0 ]; then
+                if [ "$s" -eq 0 ]; then
+                    diag=status-mismatch
+                fi
+            elif [ "$s" -ne 0 ]; then
+                diag=status-mismatch
+            fi
+            j=$((j + 1))
+        done
+    fi
 else
-    if { [ "$nonempty" -ne 4 ] || [ "$lines" -ne 4 ]; } && [ "$diag" = ok ]; then
-        diag=missing-diagnostic
+    if [ "$diag" = ok ]; then
+        if [ "$nonempty" -ne 4 ] || [ "$lines" -ne 4 ]; then
+            diag=missing-diagnostic
+        fi
+    fi
+    if [ "$diag" = ok ]; then
+        for s in $st_all; do
+            if [ "$s" != "$st" ]; then
+                diag=status-mismatch
+            fi
+        done
     fi
 fi
-for s in $st_all; do
-    if [ "$s" != "$st" ] && [ "$diag" = ok ]; then
-        diag=status-mismatch
-    fi
-done
 if [ "$expect" = empty ] && [ "$diag" = ok ]; then
     diag=none
+fi
+if [ "$expect" = first ]; then
+    st=$st_first
 fi
 echo "$label: status $st diag $diag lines $lines files $(ls -A "$TMPDIR" | wc -l | tr -d ' ') fds $((after - before))"
 INNER
 
-run() { # $1 id, $2 mode, $3 scenario, $4 errno, $5 strerror, $6 expect, $7 check
+run() { # $1 id, $2 mode, $3 scenario, $4 errno, $5 strerror, $6 expect, $7 check, $8 count
     rm -rf tmp
     mkdir tmp
     TMPDIR=$PWD/tmp
     export TMPDIR
+    count=${8:-4}
     if [ "$2" = sticky ]; then
         LD_PRELOAD=$lib UNLINKFAIL_STICKY=1 UNLINKFAIL_SCENARIO=$3 \
-            UNLINKFAIL_ERRNO=$4 UNLINKFAIL_COUNT=4 UNLINKFAIL_PREFIX=zash \
+            UNLINKFAIL_ERRNO=$4 UNLINKFAIL_COUNT=$count UNLINKFAIL_PREFIX=zash \
             "$TSH" inner.sh "$1/$2" "$5" "$6" "$7"
     else
         LD_PRELOAD=$lib UNLINKFAIL_STICKY='' UNLINKFAIL_SCENARIO=$3 \
-            UNLINKFAIL_ERRNO=$4 UNLINKFAIL_COUNT=4 UNLINKFAIL_PREFIX=zash \
+            UNLINKFAIL_ERRNO=$4 UNLINKFAIL_COUNT=$count UNLINKFAIL_PREFIX=zash \
             "$TSH" inner.sh "$1/$2" "$5" "$6" "$7"
     fi
-    left=$(ls -A tmp | wc -l | tr -d ' ')
+    left=0
+    for f in tmp/*; do
+        if [ -e "$f" ]; then
+            left=$((left + 1))
+        fi
+    done
     if [ "$left" -gt 0 ]; then
         rm -f tmp/zash*
         echo "$1/$2: removed $left leftover file(s)"
@@ -138,6 +190,9 @@ run() { # $1 id, $2 mode, $3 scenario, $4 errno, $5 strerror, $6 expect, $7 chec
 # unlinkat() refuses without removing: the redirection fails, reports the
 # created path, leaves the name for the test to remove, and leaks no fd.
 run EACCES fail fail EACCES "Permission denied" one present
+# Non-sticky COUNT=1 fails only the first redirection; the next three recover
+# and succeed, so non-sticky and sticky exercise different paths.
+run COUNT1 fail fail EACCES "Permission denied" first present 1
 run EACCES sticky fail EACCES "Permission denied" one present
 run EIO fail fail EIO "Input/output error" one present
 run EIO sticky fail EIO "Input/output error" one present
@@ -146,9 +201,9 @@ run EPERM sticky fail EPERM "Operation not permitted" one present
 # unlinkat() succeeds or returns ENOENT but the open inode still has a link:
 # only the final st_nlink == 0 check may permit success, so all three fail
 # closed with EAGAIN and leave the .moved link for the test to remove.
-run RENAME fail rename "" "Resource temporarily unavailable" one moved
-run HARDLINK fail hardlink "" "Resource temporarily unavailable" one moved
-run ENOENT-LINKED fail enoent-linked "" "Resource temporarily unavailable" one moved
+run RENAME fail rename "" "staging file still has a link" one moved
+run HARDLINK fail hardlink "" "staging file still has a link" one moved
+run ENOENT-LINKED fail enoent-linked "" "staging file still has a link" one moved
 # The real link was removed even though the call reported ENOENT: the final
 # descriptor check proves anonymity, so the redirection succeeds with no name.
 run ENOENT-AFTER fail enoent-after "" "" empty none

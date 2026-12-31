@@ -570,6 +570,19 @@ directory descriptor open through creation, inode identity checks,
 file still linked fails closed and reports its created pathname. The named
 `sh_tmpfile()` remains for the history editor, which needs a pathname.
 
+Two native z/OS questions remain unverified rather than fixed. The z/OS XL
+C/C++ Runtime Library Reference defines `unlinkat()` relative to `dirfd`,
+`st_nlink` as the link count, and `O_PATH` for descriptor-level operations,
+but does not establish the combination used here: an `O_PATH` directory
+descriptor passed to `unlinkat()` or `fstatat()`, and observing `st_nlink ==
+0` on an open descriptor after its last link is removed. The Linux tests model
+the calls through the platform layer; they do not confirm the native C runtime
+or BPX path. Nor is NFS silly-rename behaviour measured: if an NFS client or
+server keeps an open file linked under a hidden name, the `st_nlink` check is
+expected to fail closed and report the created pathname, but the z/OS manuals
+retrieved describe only NFS share-reservation conflicts for `unlinkat()`, not
+silly-rename semantics, so that case is an open native risk.
+
 User-visible descriptors are 0..9. The shell's own descriptors live at 10
 and above and are close-on-exec.
 
@@ -1059,7 +1072,13 @@ possible is therefore made to run, or at least compile, on Linux:
   decodes them with the z/OS build's decoders.
   `tests/linux/i-dscomplete.sh` drives it through a pseudo-terminal.
 - `./build.sh fuzz`: libFuzzer with ASan/UBSan. Twenty-one targets, the three
-  decoders and the filter-key checks among them.
+  decoders and the filter-key checks among them. `fuzz/redir` stubs
+  `sys_open_dir()` and `sys_openat_safe()` with `ENOSYS`, so it reaches
+  `sh_tmpfile_unlinked()`'s fail-closed return but not the pinned-directory
+  create, `fstatat()`, `unlinkat()` and final `st_nlink` checks. A faithful
+  in-memory directory stub would have to reproduce `openat2()` constraints,
+  directory entries and `unlinkat()` semantics, so that path is left to the
+  Linux failure tests and native z/OS confirmation rather than faked here.
 
 What none of this covers: the real control blocks, the real IGGCSI00,
 the glue, the tagging system calls. Those are tested only on z/OS, by

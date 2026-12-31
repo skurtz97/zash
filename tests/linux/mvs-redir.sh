@@ -130,6 +130,41 @@ set -- "$TMPDIR"/zashmvs*
 echo "mvs fail leftovers: $#"
 END
 rm -f failtmp/zashmvs* diag
+
+# 12. unlinkat() reports ENOENT after removing the real link: the final open
+#     descriptor check proves anonymity, so output, input and $(<MVS) all
+#     succeed and leave no temporary names behind.
+ZASH_TEST_MVSDIR="$PWD/mvs" TMPDIR="$PWD/failtmp" \
+LD_PRELOAD="$lib" UNLINKFAIL_STICKY='' UNLINKFAIL_SCENARIO=enoent-after \
+UNLINKFAIL_PREFIX=zashmvs \
+"$TSH" <<'END'
+count_fds() {
+    set -- /proc/$$/fd/*
+    fd_count=$#
+}
+count_fds
+before=$fd_count
+(echo "after removal" > "//'SKURTZ.TEST.ENOENT'") 2>out.err
+out_st=$?
+echo "mvs enoent-after out status: $out_st"
+echo "mvs enoent-after out err: $(wc -l <out.err | tr -d ' ')"
+{ in_out=$(cat < "//'SKURTZ.TEST.ENOENT'"); } 2>in.err
+in_st=$?
+echo "mvs enoent-after in status: $in_st"
+echo "mvs enoent-after in err: $(wc -l <in.err | tr -d ' ')"
+echo "mvs enoent-after in out: $in_out"
+{ x=$(<"//'SKURTZ.TEST.ENOENT'"); } 2>sub.err
+sub_st=$?
+echo "mvs enoent-after cmdsub status: $sub_st"
+echo "mvs enoent-after cmdsub err: $(wc -l <sub.err | tr -d ' ')"
+echo "mvs enoent-after cmdsub out: $x"
+count_fds
+after=$fd_count
+echo "mvs enoent-after fds: $((after - before))"
+files=$(ls -A "$TMPDIR" | wc -l | tr -d ' ')
+echo "mvs enoent-after leftovers: $files"
+END
+
 ZASH_TEST_MVSDIR="$PWD/mvs" TMPDIR="$PWD/failtmp" "$TSH" <<'END'
 cat < "//'SKURTZ.TEST.SEQ'"
 echo "control out" > "//'SKURTZ.TEST.CONTROL'"

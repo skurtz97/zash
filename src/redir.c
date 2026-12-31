@@ -247,14 +247,17 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
         break;
     }
     if (*fdp < 0) {
+        int errnum = errno;
         const char *verb = r->op == R_IN ? "open" : "create";
+        const char *why = sh_tmpfile_error(errnum);
         if (*left)
             redir_warn(p,
                        "cannot %s %s: %s (temporary file created as %s may "
                        "remain linked)",
-                       verb, target, strerror(errno), left);
+                       verb, target, why, left);
         else
-            redir_warn(p, "cannot %s %s: %s", verb, target, strerror(errno));
+            redir_warn(p, "cannot %s %s: %s", verb, target, why);
+        errno = errnum;
         return RK_ERROR;
     }
     return RK_FD;
@@ -316,14 +319,16 @@ static resolved resolve(const redir *r, int *fdp, void **mvs_out,
     if (r->op == R_HERE || r->op == R_HERESTR) {
         *fdp = heredoc_open(r, left, sizeof left);
         if (*fdp < 0) {
+            int errnum = errno;
+            const char *why = sh_tmpfile_error(errnum);
             if (*left)
                 redir_warn(p,
                            "cannot create here-document: %s (temporary file "
                            "created as %s may remain linked)",
-                           strerror(errno), left);
+                           why, left);
             else
-                redir_warn(p, "cannot create here-document: %s",
-                           strerror(errno));
+                redir_warn(p, "cannot create here-document: %s", why);
+            errno = errnum;
             return RK_ERROR;
         }
         return RK_FD;

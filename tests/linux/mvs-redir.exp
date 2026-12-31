@@ -32,6 +32,16 @@ mvs in fail status: 2
 mvs cmdsub fail status: 1
 mvs fail fds: 0
 mvs fail leftovers: 3
+mvs enoent-after out status: 0
+mvs enoent-after out err: 0
+mvs enoent-after in status: 0
+mvs enoent-after in err: 0
+mvs enoent-after in out: after removal
+mvs enoent-after cmdsub status: 0
+mvs enoent-after cmdsub err: 0
+mvs enoent-after cmdsub out: after removal
+mvs enoent-after fds: 0
+mvs enoent-after leftovers: 0
 overwritten
 control out
 cmdsub control: control out

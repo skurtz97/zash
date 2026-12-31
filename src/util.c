@@ -1437,6 +1437,22 @@ cleanup:
         (void)close_err(dirfd);
     return ret;
 }
+
+/**
+ * @brief User-facing reason for a staging-file failure.
+ *
+ * `EAGAIN` keeps its programmatic meaning in sh_tmpfile_unlinked(); callers
+ * only replace its terse strerror() text with the staging invariant it means.
+ *
+ * @param errnum Failure errno from sh_tmpfile_unlinked() or a caller's open.
+ * @return A static description, or strerror(errnum).
+ */
+UNITY_STATIC const char *sh_tmpfile_error(int errnum) {
+    if (errnum == EAGAIN)
+        return "staging file still has a link";
+    return strerror(errnum);
+}
+
 /**
  * @brief qsort() comparator for arrays of `char *` strings.
  */
