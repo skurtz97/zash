@@ -162,6 +162,7 @@ static void add_commands(candidates *c, const char *prefix) {
     name_ctx x = {c, prefix, strlen(prefix), ""};
     for (size_t i = 0; i < nbuiltins; i++)
         add_name(builtins[i].name, &x);
+    dynbuiltin_each(add_name, &x);
     func_each(add_name, &x);
     alias_each(add_name, &x);
     const char *path = var_get("PATH");

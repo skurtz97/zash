@@ -518,3 +518,29 @@ WEAK bool sys_csrsi(mvs_csrsi *) {
     errno = ENOSYS;
     return false;
 }
+
+WEAK int builtin_invoke(const builtin *bi, int argc, char **argv) {
+    return bi && bi->fn ? bi->fn(argc, argv) : 1;
+}
+
+WEAK const builtin *cmd_builtin_get(const char *) {
+    return nullptr;
+}
+
+WEAK const builtin *cmd_builtin_set(const char *, const builtin *) {
+    return nullptr;
+}
+
+WEAK int dynbuiltin_load(const char *, int, char **) {
+    return 1;
+}
+
+WEAK int dynbuiltin_unload(int, char **) {
+    return 1;
+}
+
+WEAK void dynbuiltin_list(void) {
+}
+
+WEAK void dynbuiltin_each(void (*)(const char *, void *), void *) {
+}

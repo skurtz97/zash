@@ -72,7 +72,7 @@ is not supported.
 Leave
 .Ar n
 (default 1) enclosing loops.
-.It Ic builtin Ar name Op Ar arg ...
+.It Ic builtin Oo Fl l | Fl f Ar module Op Ar name ... | Fl d Ar name ... | Ar name Op Ar arg ... Oc
 Run the builtin
 .Ar name
 with the
@@ -83,6 +83,29 @@ A
 that is not a builtin is an error; the
 .Ev PATH
 is not searched.
+With
+.Fl f Ar module Op Ar name ... ,
+dynamically load a shared-object builtin plugin
+.Pq Pa .so
+and register all exported builtins
+.Pq or only the listed Ar name Ns s ;
+if
+.Ar module
+contains no slash,
+.Ev ZASH_BUILTIN_PATH
+and the installed plugin directory are searched.
+With
+.Fl d Ar name ... ,
+unload previously loaded dynamic builtins.
+With
+.Fl l ,
+list active builtins.
+The optional
+.Pa prctl.so
+plugin provides
+.Ic prctl Oo Fl p Oc Oo Fl n Ar name Oc Oo Fl P Ar sig Oc Oo Fl s Ar 0|1 Oc Oo Fl N Oc Oo Fl D Ar 0|1 Oc
+to query or set process attributes
+.Pq thread name, parent-death signal, child subreaper, no-new-privs, and dumpable .
 .It Ic cd Oo Fl L | Fl P | Fl e Oc Op Ar dir | Fl | Ar old new
 Change the working directory.
 .Fl L

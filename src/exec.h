@@ -11,6 +11,7 @@
 
 #include "ast.h"
 #include "sys.h"
+#include "../include/zash_builtin.h"
 
 /* ---- evaluation (exec.c) --------------------------------------------- */
 
@@ -92,7 +93,8 @@ enum : unsigned {
     /** Changes what a command substitution run without a fork cannot put
      *  back (cmdsub_forkless()): job, trap, alias or limit state. */
     BI_FORK = 1u << 4,
-    BI_UMASK = 1u << 5, /**< `umask`: can be passed via SPAWN_SETUMASK */
+    BI_UMASK = 1u << 5,   /**< `umask`: can be passed via SPAWN_SETUMASK */
+    BI_DYNAMIC = 1u << 6, /**< dynamically loaded `.so` plugin builtin */
 };
 
 /**
@@ -106,6 +108,15 @@ typedef struct builtin {
 
 extern const builtin builtins[];
 extern const size_t nbuiltins;
+
+UNITY_STATIC int builtin_invoke(const builtin *bi, int argc, char **argv);
+UNITY_STATIC const builtin *cmd_builtin_get(const char *name);
+UNITY_STATIC const builtin *cmd_builtin_set(const char *name,
+                                            const builtin *bi);
+UNITY_STATIC int dynbuiltin_load(const char *path, int nnames, char **names);
+UNITY_STATIC int dynbuiltin_unload(int nnames, char **names);
+UNITY_STATIC void dynbuiltin_list(void);
+UNITY_STATIC void dynbuiltin_each(void (*fn)(const char *, void *), void *arg);
 
 /**
  * @brief A shell function.
