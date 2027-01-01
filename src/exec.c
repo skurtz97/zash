@@ -367,12 +367,14 @@ static void path_changed([[maybe_unused]] const char *value) {
 }
 
 /**
- * @brief Is `path` a regular file the shell may execute?
+ * @brief Is `path` a regular file (or z/OS external link) the shell may
+ * execute?
  */
 UNITY_STATIC bool is_exec_file(const char *path) {
     struct stat st;
-    return stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
-           access(path, X_OK) == 0;
+    if (stat(path, &st) == 0)
+        return S_ISREG(st.st_mode) && access(path, X_OK) == 0;
+    return SYS_MVS && sys_is_extlink(path);
 }
 
 /**
@@ -399,7 +401,23 @@ char *path_search(const char *name, const char *path, bool executable) {
             memcpy(full, name, nlen + 1);
         }
         struct stat st;
-        if (stat(full, &st) == 0) {
+        if (SYS_MVS && executable) {
+            if (lstat(full, &st) == 0) {
+                if (S_ISREG(st.st_mode) && access(full, X_OK) == 0)
+                    return full;
+                if (S_ISLNK(st.st_mode)) {
+                    if (sys_is_extlink(full))
+                        return full;
+                    if (stat(full, &st) == 0) {
+                        if (S_ISREG(st.st_mode) && access(full, X_OK) == 0)
+                            return full;
+                        denied = true;
+                    }
+                } else {
+                    denied = true;
+                }
+            }
+        } else if (stat(full, &st) == 0) {
             if (S_ISREG(st.st_mode) && (!executable || access(full, X_OK) == 0))
                 return full;
             denied = true;
@@ -2762,9 +2780,10 @@ static int cmdsub_forkless(simple_cmd *sc, strbuf *sb) {
 /**
  * @brief Open the file of `$(<file)`: text is converted as `<` converts it.
  */
-static int open_input(const redir *r, const char *path) {
+static int open_input(const redir *r, const char *path, char *left,
+                      size_t leftsz) {
     if (MVS_PATH(path))
-        return sys_mvs_open_in(path, var_get("TMPDIR"));
+        return sys_mvs_open_in(path, var_get("TMPDIR"), left, leftsz);
     if (!SYS_MVS)
         return sys_open(path, O_RDONLY, 0);
     tag_mode mode = r->fd == 0 ? tag_redir[TAG_IN] : TAG_UNSET;
@@ -3084,9 +3103,18 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         r->op == R_IN) {
         /* $(<file): read the file ourselves (including MVS data sets/DDs). */
         const char *path = expand_string(r->target->parts, XS_TILDE);
-        int fd = open_input(r, path);
+        char left[PATH_MAX] = {};
+        int fd = open_input(r, path, left, sizeof left);
         if (fd < 0) {
-            sh_warn("cannot open %s: %s", path, strerror(errno));
+            int errnum = errno;
+            const char *why = sh_tmpfile_error(errnum, left);
+            if (*left)
+                sh_warn("cannot open %s: %s (temporary file created as %s may "
+                        "remain linked)",
+                        path, why, left);
+            else
+                sh_warn("cannot open %s: %s", path, why);
+            errno = errnum;
             return 1;
         }
         read_all(fd, sb);

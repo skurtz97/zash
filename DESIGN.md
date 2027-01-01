@@ -564,6 +564,24 @@ one routine and then applied in one of two ways:
 
 Here-documents up to `PIPE_BUF` are written into a pipe by the shell;
 larger ones go to an unlinked temporary file. Neither needs a process.
+Anonymous staging uses `sh_tmpfile_unlinked()`: it keeps the pinned `TMPDIR`
+directory descriptor open through creation, inode identity checks,
+`unlinkat()`, and a final `fstat()` that must report `st_nlink == 0`; a staging
+file still linked fails closed and reports its created pathname. The named
+`sh_tmpfile()` remains for the history editor, which needs a pathname.
+
+Two native z/OS questions remain unverified rather than fixed. The z/OS XL
+C/C++ Runtime Library Reference defines `unlinkat()` relative to `dirfd`,
+`st_nlink` as the link count, and `O_PATH` for descriptor-level operations,
+but does not establish the combination used here: an `O_PATH` directory
+descriptor passed to `unlinkat()` or `fstatat()`, and observing `st_nlink ==
+0` on an open descriptor after its last link is removed. The Linux tests model
+the calls through the platform layer; they do not confirm the native C runtime
+or BPX path. Nor is NFS silly-rename behaviour measured: if an NFS client or
+server keeps an open file linked under a hidden name, the `st_nlink` check is
+expected to fail closed and report the created pathname, but the z/OS manuals
+retrieved describe only NFS share-reservation conflicts for `unlinkat()`, not
+silly-rename semantics, so that case is an open native risk.
 
 User-visible descriptors are 0..9. The shell's own descriptors live at 10
 and above and are close-on-exec.
@@ -710,8 +728,11 @@ each case above and compares it with what zash did before.
 - `sys_random_bytes()`: kernel CSPRNG entropy via `getrandom()` (`BPX4GRD` on
   z/OS under `_XPLATFORM_SOURCE`, `getrandom(2)` on Linux) with zero file
   descriptors, used for initial `$RANDOM` seeding (`var.c`) and unique
-  temporary-file names (`sh_tmpfile()` in `util.c`, 6-char alphanumeric suffix
-  with `open(O_RDWR | O_CREAT | O_EXCL, 0600)` and `mkstemp()` fallback).
+  temporary-file names (`sh_tmpfile_unlinked()` for anonymous staging and the
+  named `sh_tmpfile()` in `util.c`, 6-char alphanumeric suffix with
+  `open(O_RDWR | O_CREAT | O_EXCL, 0600)`; the named helper keeps its
+  full-path/`mkstemp()` fallback, while anonymous staging requires the pinned
+  directory descriptor and verifies `st_nlink == 0`).
   Benchmarked on z/OS 3.1 (`cbt`, 1000 iterations of 8 bytes): `getrandom()`
   took `1.01 us/call` vs `10.65 us/call` for `open("/dev/urandom")+read+close`
   (10.5x faster).
@@ -730,8 +751,9 @@ each case above and compares it with what zash did before.
   opens via `openat2()` (`BPX4OAT` on z/OS under `_XPLATFORM_SOURCE`;
   `SYS_openat2` on Linux with `openat()` fallback). `sys_open_dir()` pins
   directories with `O_PATH | O_DIRECTORY | O_CLOEXEC` (succeeding even on mode
-  `0311` non-readable directories on both platforms); `sh_tmpfile()` opens
-  relative to the pinned `dirfd` with `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`;
+  `0311` non-readable directories on both platforms); `sh_tmpfile()` and
+  `sh_tmpfile_unlinked()` open relative to the pinned `dirfd` with
+  `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`;
   `hist_open()` uses atomic `sys_open_nofollow()` (`O_NOFOLLOW | O_CLOEXEC`),
   eliminating its prior `lstat()` TOCTOU window.
 - Dirfd-relative file tagging (`BPX4CRA`): `sys_tag_set()` and `sys_fifo_tag()`
@@ -1050,7 +1072,13 @@ possible is therefore made to run, or at least compile, on Linux:
   decodes them with the z/OS build's decoders.
   `tests/linux/i-dscomplete.sh` drives it through a pseudo-terminal.
 - `./build.sh fuzz`: libFuzzer with ASan/UBSan. Twenty-one targets, the three
-  decoders and the filter-key checks among them.
+  decoders and the filter-key checks among them. `fuzz/redir` stubs
+  `sys_open_dir()` and `sys_openat_safe()` with `ENOSYS`, so it reaches
+  `sh_tmpfile_unlinked()`'s fail-closed return but not the pinned-directory
+  create, `fstatat()`, `unlinkat()` and final `st_nlink` checks. A faithful
+  in-memory directory stub would have to reproduce `openat2()` constraints,
+  directory entries and `unlinkat()` semantics, so that path is left to the
+  Linux failure tests and native z/OS confirmation rather than faked here.
 
 What none of this covers: the real control blocks, the real IGGCSI00,
 the glue, the tagging system calls. Those are tested only on z/OS, by
@@ -1504,7 +1532,8 @@ what was turned down is under
      accounting.
    - ~~`BPX4OAT` (`openat2` `RESOLVE_*`) & `BPX4CRA` (`chattrat`)~~ (**done**):
      `sys_open_dir()` (`O_PATH | O_DIRECTORY`), `sys_openat_safe()` (`openat2`
-     `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS` in `sh_tmpfile()`), and
+     `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS` in `sh_tmpfile()` and
+     `sh_tmpfile_unlinked()`), and
      `sys_open_nofollow()` (`openat2` `O_NOFOLLOW` in `hist_open()`);
      `sys_tag_set()` and `sys_fifo_tag()` use dirfd-pinned `fstatat()` +
      `__chattrat()` (`BPX4CRA`, exposed in z/OS 3.1 `<sys/stat.h>`).

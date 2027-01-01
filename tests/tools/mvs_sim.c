@@ -245,6 +245,41 @@ bool sys_proc_info(pid_t pid, mvs_proc_info *out) {
     return mvs_pgth_decode(buf, sizeof buf, out);
 }
 
+/**
+ * @brief Look up `path` in `ZASH_TEST_EXTLINK` (`path=TARGET`).
+ * @return Pointer to TARGET inside the environment value, or nullptr.
+ */
+static const char *sim_extlink_target(const char *path) {
+    const char *spec = getenv("ZASH_TEST_EXTLINK");
+    if (!spec || !path)
+        return nullptr;
+    const char *eq = strchr(spec, '=');
+    if (!eq || eq == spec || !eq[1])
+        return nullptr;
+    size_t plen = (size_t)(eq - spec);
+    if (strlen(path) != plen || memcmp(path, spec, plen) != 0)
+        return nullptr;
+    return eq + 1;
+}
+
+bool sys_is_extlink(const char *path) {
+    return sim_extlink_target(path) != nullptr;
+}
+
+ssize_t sys_read_extlink(const char *path, char *buf, size_t bufsz) {
+    const char *target = sim_extlink_target(path);
+    if (!target || !buf || bufsz < 2) {
+        errno = EINVAL;
+        return -1;
+    }
+    size_t len = strlen(target);
+    if (len >= bufsz)
+        len = bufsz - 1;
+    memcpy(buf, target, len);
+    buf[len] = '\0';
+    return (ssize_t)len;
+}
+
 int sys_dd_info(const char *, char *, size_t) {
     return -1;
 }
@@ -650,20 +685,27 @@ bool sys_mvs_access(const char *path, char op) {
     return false;
 }
 
-static int posix_mvs_tmp(const char *tmpdir) {
-    char tmpl[PATH_MAX];
-    int fd = sh_tmpfile(tmpdir, "zashmvs", tmpl, sizeof tmpl);
+static int posix_mvs_tmp(const char *tmpdir, char *left, size_t leftsz) {
+    int fd = sh_tmpfile_unlinked(tmpdir, "zashmvs", left, leftsz);
+    int copy = -1;
     if (fd < 0)
-        return -1;
-    unlink(tmpl);
-    int copy = sys_dupfd(fd, SYS_NFD);
-    int errnum = errno;
-    close(fd);
-    errno = errnum;
+        goto cleanup;
+    copy = sys_dupfd(fd, SYS_NFD);
+
+cleanup:
+    if (fd >= 0) {
+        if (copy < 0)
+            (void)close_err(fd);
+        else
+            close(fd);
+    }
     return copy;
 }
 
-int sys_mvs_open_in(const char *path, const char *tmpdir) {
+int sys_mvs_open_in(const char *path, const char *tmpdir, char *left,
+                    size_t leftsz) {
+    if (left && leftsz)
+        left[0] = '\0';
     char real[PATH_MAX];
     if (!posix_mvs_map(path, real, sizeof real)) {
         errno = EINVAL;
@@ -673,8 +715,9 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
     if (!f)
         return -1;
     bool ok = false;
+    int ret = -1;
     char buf[4096];
-    int fd = posix_mvs_tmp(tmpdir);
+    int fd = posix_mvs_tmp(tmpdir, left, leftsz);
     if (fd < 0)
         goto cleanup;
     ok = true;
@@ -695,18 +738,24 @@ int sys_mvs_open_in(const char *path, const char *tmpdir) {
 
 cleanup:;
     int errnum = errno;
+    ret = ok ? fd : -1;
     fclose(f);
-    if (ok)
-        return fd;
-    if (fd >= 0)
-        close(fd);
-    errno = errnum ? errnum : EIO;
-    return -1;
+    if (ret < 0) {
+        if (fd >= 0) {
+            errno = errnum;
+            (void)close_err(fd);
+        }
+        errno = errnum ? errnum : EIO;
+    }
+    return ret;
 }
 
 int sys_mvs_open_out(const char *path, bool append, bool noclobber,
-                     const char *tmpdir, void **out) {
+                     const char *tmpdir, void **out, char *left,
+                     size_t leftsz) {
     *out = nullptr;
+    if (left && leftsz)
+        left[0] = '\0';
     char real[PATH_MAX];
     if (!posix_mvs_map(path, real, sizeof real)) {
         errno = EINVAL;
@@ -720,7 +769,7 @@ int sys_mvs_open_out(const char *path, bool append, bool noclobber,
             return -1;
         }
     }
-    int tfd = posix_mvs_tmp(tmpdir);
+    int tfd = posix_mvs_tmp(tmpdir, left, leftsz);
     if (tfd < 0)
         return -1;
     int wfd = sys_dupfd(tfd, SYS_NFD);

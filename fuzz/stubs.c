@@ -239,7 +239,10 @@ WEAK bool sys_mvs_close_out(void *, bool) {
     return true;
 }
 
-WEAK int sys_mvs_open_in(const char *, const char *) {
+WEAK int sys_mvs_open_in(const char *, const char *, char *left,
+                         size_t leftsz) {
+    if (left && leftsz)
+        left[0] = '\0';
     errno = ENOENT;
     return -1;
 }
@@ -486,6 +489,15 @@ WEAK int sys_openat_safe(int, const char *, int, mode_t, unsigned) {
 }
 
 WEAK int sys_open_nofollow(const char *, int, mode_t) {
+    errno = ENOSYS;
+    return -1;
+}
+
+WEAK bool sys_is_extlink(const char *) {
+    return false;
+}
+
+WEAK ssize_t sys_read_extlink(const char *, char *, size_t) {
     errno = ENOSYS;
     return -1;
 }

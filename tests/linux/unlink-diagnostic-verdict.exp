@@ -1,0 +1,5 @@
+control: ok
+drop: rejected missing-diagnostic
+blank: rejected line-count
+status: rejected status-mismatch
+[status 0]

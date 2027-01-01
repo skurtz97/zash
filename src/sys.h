@@ -93,6 +93,7 @@ typedef enum sys_dir_type : uint8_t {
     SYS_DT_REG,     /**< regular file */
     SYS_DT_DIR,     /**< directory */
     SYS_DT_LNK,     /**< symbolic link (target type unknown) */
+    SYS_DT_EXTL,    /**< z/OS external symbolic link (MVS load module, etc.) */
     SYS_DT_OTHER,   /**< FIFO, socket, device, etc. */
 } sys_dir_type;
 
@@ -279,6 +280,9 @@ typedef enum sys_info_kind : uint8_t {
 
 MVS_STATIC const char *sys_info(sys_info_kind kind);
 [[nodiscard]] MVS_STATIC bool sys_rmon(mvs_rmon *out);
+MVS_STATIC bool sys_is_extlink(const char *path);
+[[nodiscard]] MVS_STATIC ssize_t sys_read_extlink(const char *path, char *buf,
+                                                  size_t bufsz);
 [[nodiscard]] MVS_STATIC bool sys_proc_info(pid_t pid, mvs_proc_info *out);
 
 MVS_STATIC bool sys_has_catalog(void);
@@ -297,10 +301,12 @@ MVS_STATIC bool sys_is_mvs_path(const char *path);
 MVS_STATIC mvs_kind sys_mvs_stat(const char *path, bool want_kind);
 MVS_STATIC bool sys_mvs_access(const char *path, char op);
 [[nodiscard]] MVS_STATIC int sys_mvs_open_in(const char *path,
-                                             const char *tmpdir);
+                                             const char *tmpdir, char *left,
+                                             size_t leftsz);
 [[nodiscard]] MVS_STATIC int sys_mvs_open_out(const char *path, bool append,
                                               bool noclobber,
-                                              const char *tmpdir, void **out);
+                                              const char *tmpdir, void **out,
+                                              char *left, size_t leftsz);
 MVS_STATIC int sys_mvs_out_fd(const void *out);
 [[nodiscard]] MVS_STATIC bool sys_mvs_close_out(void *out, bool commit);
 

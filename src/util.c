@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "exec.h"
@@ -1248,60 +1249,213 @@ fail:;
     return nullptr;
 }
 
+/** @brief Length of the random suffix in temporary file names. */
+static constexpr size_t SH_TMP_RAND_LEN = 6;
+
 /**
- * @brief Create a unique temporary file under `tmpdir` (default `/tmp`).
+ * @brief Build a temporary pathname and locate its basename and suffix.
+ * @param dir    Directory for the file.
+ * @param prefix Basename prefix before `XXXXXX`.
+ * @param path   Receives the full pathname.
+ * @param sz     Capacity of `path`.
+ * @param base   Receives the basename inside `path`.
+ * @param suffix Receives the start of the six-character suffix in `path`.
+ * @return 0 on success, or -1 with errno set to ENAMETOOLONG.
+ */
+static int tmp_pathname(const char *dir, const char *prefix, char *path,
+                        size_t sz, const char **base, char **suffix) {
+    int n = snprintf(path, sz, "%s/%sXXXXXX", dir, prefix);
+    if (n < 0 || (size_t)n >= sz) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    *base = path + strlen(dir) + 1;
+    *suffix = path + (size_t)n - SH_TMP_RAND_LEN;
+    return 0;
+}
+
+/**
+ * @brief Create a unique file with a random suffix.
+ *
+ * Relative creation uses the pinned `dirfd` when present.  The named fallback
+ * may open the full pathname or use mkstemp() when randomness or a directory
+ * descriptor is unavailable; the anonymous variant never does.
+ *
+ * @param path           Full pathname from tmp_pathname(); suffix updated.
+ * @param base           Basename inside the pinned directory.
+ * @param suffix         Start of the random suffix in `path`.
+ * @param dirfd          Pinned directory descriptor, or -1 for named fallback.
+ * @param named_fallback True for the historical named sh_tmpfile() behavior.
+ * @return Open descriptor, or -1 with errno set.
+ */
+static int tmp_try_open(char *path, const char *base, char *suffix, int dirfd,
+                        bool named_fallback) {
+    static const char alphabet[] =
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    static constexpr int MAX_TRIES = 128;
+    unsigned char rnd[SH_TMP_RAND_LEN];
+    for (int tries = 0; tries < MAX_TRIES; tries++) {
+        errno = 0;
+        if (!sys_random_bytes(rnd, sizeof rnd)) {
+            if (!named_fallback) {
+                if (!errno)
+                    errno = EIO;
+                return -1;
+            }
+            memcpy(suffix, "XXXXXX", SH_TMP_RAND_LEN);
+            return mkstemp(path);
+        }
+        for (size_t i = 0; i < SH_TMP_RAND_LEN; i++)
+            suffix[i] = alphabet[rnd[i] % (sizeof alphabet - 1)];
+        int fd;
+        if (dirfd >= 0) {
+            fd = sys_openat_safe(dirfd, base, O_RDWR | O_CREAT | O_EXCL, 0600,
+                                 SYS_RESOLVE_BENEATH | SYS_RESOLVE_NO_SYMLINKS);
+        } else if (named_fallback) {
+            fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
+        } else {
+            errno = EBADF;
+            return -1;
+        }
+        if (fd >= 0 || errno != EEXIST)
+            return fd;
+    }
+    errno = EEXIST;
+    return -1;
+}
+
+/**
+ * @brief Create a unique named temporary file under `tmpdir` (default `/tmp`).
+ *
+ * Kept for callers that need a pathname, such as the history editor.  Anonymous
+ * staging uses sh_tmpfile_unlinked() instead.
+ *
  * @param tmpdir Directory override, or nullptr/empty for `/tmp`.
  * @param prefix Filename prefix before `XXXXXX`.
  * @param path   Receives the created path.
  * @param sz     Capacity of `path`.
  * @return Open descriptor, or -1 with errno set (ENAMETOOLONG on truncation).
  */
-int sh_tmpfile(const char *tmpdir, const char *prefix, char *path, size_t sz) {
-    static const char alphabet[] =
-        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-    static constexpr size_t RAND_LEN = 6;
-    static constexpr int MAX_TRIES = 128;
-
+UNITY_STATIC int sh_tmpfile(const char *tmpdir, const char *prefix, char *path,
+                            size_t sz) {
     const char *dir = tmpdir && *tmpdir ? tmpdir : "/tmp";
-    int n = snprintf(path, sz, "%s/%sXXXXXX", dir, prefix);
-    if (n < 0 || (size_t)n >= sz) {
-        errno = ENAMETOOLONG;
-        return -1;
-    }
-    const char *base = path + strlen(dir) + 1;
-    char *suffix = path + (size_t)n - RAND_LEN;
+    int dirfd = -1;
     int fd = -1;
-    int dirfd = sys_open_dir(dir);
+    const char *base;
+    char *suffix;
+    if (tmp_pathname(dir, prefix, path, sz, &base, &suffix) < 0)
+        goto cleanup;
+    dirfd = sys_open_dir(dir);
     if (dirfd < 0 && errno != ENOSYS && errno != EACCES)
-        return -1;
-
-    unsigned char rnd[RAND_LEN];
-    for (int tries = 0; tries < MAX_TRIES; tries++) {
-        if (!sys_random_bytes(rnd, sizeof rnd)) {
-            memcpy(suffix, "XXXXXX", RAND_LEN);
-            fd = mkstemp(path);
-            goto cleanup;
-        }
-        for (size_t i = 0; i < RAND_LEN; i++)
-            suffix[i] = alphabet[rnd[i] % (sizeof alphabet - 1)];
-        if (dirfd >= 0) {
-            fd = sys_openat_safe(dirfd, base, O_RDWR | O_CREAT | O_EXCL, 0600,
-                                 SYS_RESOLVE_BENEATH | SYS_RESOLVE_NO_SYMLINKS);
-        } else {
-            fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
-        }
-        if (fd >= 0 || errno != EEXIST)
-            goto cleanup;
-    }
-    errno = EEXIST;
+        goto cleanup;
+    fd = tmp_try_open(path, base, suffix, dirfd, true);
 
 cleanup:
-    if (dirfd >= 0) {
-        int saved = errno;
-        close(dirfd);
-        errno = saved;
-    }
+    if (dirfd >= 0)
+        (void)close_err(dirfd);
     return fd;
+}
+
+/**
+ * @brief Create an anonymous (unlinked) temporary file under `tmpdir`.
+ *
+ * The directory descriptor is pinned from creation through identity checks,
+ * unlinkat() and final verification.  The staging file is returned only after
+ * its open descriptor reports `st_nlink == 0`; a failed or ENOENT unlinkat()
+ * is not proof by itself.
+ *
+ * Mode 0600 restricts ordinary pathname opens by other users.  It does not
+ * protect against an attacker who already opened the created name; removing
+ * the directory entry is still required for cleanup and fail-closed behavior.
+ *
+ * On failure after creation, `left` receives the pathname that was created.
+ * It may still identify the linked staging inode or may have been replaced;
+ * it is not proof that the current pathname names that inode.  The staging and
+ * directory descriptors are closed without changing the primary errno.
+ *
+ * @param tmpdir Directory override, or nullptr/empty for `/tmp`.
+ * @param prefix Filename prefix before the random suffix.
+ * @param left   Receives the created pathname on failure, or empty.
+ * @param leftsz Capacity of `left`.
+ * @return Open descriptor with no remaining link, or -1 with errno set.
+ */
+int sh_tmpfile_unlinked(const char *tmpdir, const char *prefix, char *left,
+                        size_t leftsz) {
+    char path[PATH_MAX];
+    const char *dir = tmpdir && *tmpdir ? tmpdir : "/tmp";
+    const char *base = nullptr;
+    char *suffix = nullptr;
+    int dirfd = -1;
+    int fd = -1;
+    int ret = -1;
+    if (left && leftsz)
+        left[0] = '\0';
+    if (tmp_pathname(dir, prefix, path, sizeof path, &base, &suffix) < 0)
+        goto cleanup;
+    dirfd = sys_open_dir(dir);
+    if (dirfd < 0)
+        goto cleanup;
+    fd = tmp_try_open(path, base, suffix, dirfd, false);
+    if (fd < 0)
+        goto cleanup;
+
+    struct stat open_st = {};
+    struct stat link_st = {};
+    if (fstat(fd, &open_st) != 0)
+        goto fail_left;
+    if (!S_ISREG(open_st.st_mode) || open_st.st_nlink != 1) {
+        errno = EAGAIN;
+        goto fail_left;
+    }
+    if (fstatat(dirfd, base, &link_st, AT_SYMLINK_NOFOLLOW) != 0)
+        goto fail_left;
+    if (!S_ISREG(link_st.st_mode) || link_st.st_nlink != 1 ||
+        link_st.st_dev != open_st.st_dev || link_st.st_ino != open_st.st_ino) {
+        errno = EAGAIN;
+        goto fail_left;
+    }
+    if (unlinkat(dirfd, base, 0) != 0 && errno != ENOENT)
+        goto fail_left;
+    if (fstat(fd, &open_st) != 0)
+        goto fail_left;
+    if (open_st.st_nlink != 0) {
+        errno = EAGAIN;
+        goto fail_left;
+    }
+    ret = fd;
+    fd = -1;
+    goto cleanup;
+
+fail_left:
+    if (left && leftsz)
+        snprintf(left, leftsz, "%s", path);
+
+cleanup:
+    if (fd >= 0)
+        (void)close_err(fd);
+    if (dirfd >= 0)
+        (void)close_err(dirfd);
+    return ret;
+}
+
+/**
+ * @brief User-facing reason for a staging-file failure.
+ *
+ * `EAGAIN` keeps its programmatic meaning in sh_tmpfile_unlinked(); callers
+ * only replace its terse strerror() text with the staging invariant it means
+ * when a created pathname was left behind.  A failure before creation, or
+ * after the staging file was already unlinked (such as sys_dupfd() failing
+ * with EAGAIN), has no link-count meaning and keeps strerror().
+ *
+ * @param errnum Failure errno from sh_tmpfile_unlinked() or a caller's open.
+ * @param left   Created pathname buffer, or nullptr; nonempty only when a
+ *               pathname may remain linked.
+ * @return A static description, or strerror(errnum).
+ */
+UNITY_STATIC const char *sh_tmpfile_error(int errnum, const char *left) {
+    if (errnum == EAGAIN && left && *left)
+        return "staging file still has a link";
+    return strerror(errnum);
 }
 
 /**
