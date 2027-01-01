@@ -3,21 +3,22 @@
 *
 * int ZASHOS31(os31_blk *blk);
 *
-* Used by sys_zos.c to call IGGCSI00 (Catalog Search Interface) and
-* BPXWDY2 (BPXWDYN dynamic allocation).  Both are AMODE 31 OS-linkage
-* routines; fetch() in AMODE 64 cannot load AMODE 31 MVS modules, so
-* this routine switches to AMODE 31, LOADs the module once (caching its
-* entry point in EP), invokes it with R0=0, R1->PARM, R13->SAVE,
-* R15=EP, and switches back to AMODE 64.
+* Used by sys_zos.c to call AMODE 31 OS-linkage MVS services such as
+* IGGCSI00 (Catalog Search Interface), BPXWDY2 (BPXWDYN), ASASYMBF
+* (system symbol substitution), and CSRSI.  fetch() in AMODE 64 cannot
+* load AMODE 31 MVS modules, so this routine switches to AMODE 31,
+* LOADs the module once (caching its entry point in EP), invokes it
+* with R0=0, R1->PARM, R13->SAVE, R15=EP, and switches back to
+* AMODE 64.
 *
 * All fields live in one caller-supplied block below 2 GB (__malloc31):
 *
-*   +0    3 fullwords: OS parameter list (VL bit on the last word)
-*   +12   72-byte standard OS save area
-*   +84   4-byte CSI reason area (unused by BPXWDY2)
-*   +88   4-byte EPA from LOAD (0 until loaded)
-*   +92   4-byte return code (R15 from callee, or NOLOAD)
-*   +96   8-byte module name in IBM-1047, blank-padded (for LOAD)
+*   +0    8 fullwords: OS parameter list (VL bit on last word if used)
+*   +32   72-byte standard OS save area
+*   +104  4-byte CSI reason area (unused by other services)
+*   +108  4-byte EPA from LOAD (0 until loaded)
+*   +112  4-byte return code (R15 from callee, or NOLOAD)
+*   +116  8-byte module name in IBM-1047, blank-padded (for LOAD)
 *
 * This is an ordinary XPLINK function to LE, with an entry marker, a
 * PPA1 and a stack frame from CELQPRLG and CELQEPLG, so tracebacks and
@@ -44,11 +45,11 @@
 *
 * Assemble:  as -mgoff -I CEE.SCEEMAC -o src/zos_os31.o src/zos_os31.s
 ***********************************************************************
-PARM     EQU   0                   3-word OS parameter list
-SAVE     EQU   12                  72-byte save area for callee
-EP       EQU   88                  EPA from LOAD, 0 until loaded
-RC       EQU   92                  return code from callee
-NAME     EQU   96                  CL8 module name in IBM-1047
+PARM     EQU   0                   8-word OS parameter list
+SAVE     EQU   32                  72-byte save area for callee
+EP       EQU   108                 EPA from LOAD, 0 until loaded
+RC       EQU   112                 return code from callee
+NAME     EQU   116                 CL8 module name in IBM-1047
 NOLOAD   EQU   16                  failure code when LOAD fails
 PSALAA   EQU   1208                PSA: address of the LAA
 LAALCA   EQU   88                  LAA: CEELAA_LCA64

@@ -1083,21 +1083,21 @@ MVS_STATIC const char *sys_info(sys_info_kind kind) {
  * between C and HLASM fails to compile rather than abending on z/OS.
  */
 typedef struct os31_blk {
-    uint32_t parm[3];                  /**< +0   3-word OS parameter list */
-    alignas(4) unsigned char save[72]; /**< +12  72-byte OS save area */
-    unsigned char reason[4];           /**< +84  4-byte CSI reason area */
-    uint32_t ep;                       /**< +88  cached EPA from LOAD */
-    int32_t rc;                        /**< +92  return code or NOLOAD (16) */
-    char name[8];                      /**< +96  module name in IBM-1047 */
+    uint32_t parm[8];                  /**< +0   8-word OS parameter list */
+    alignas(4) unsigned char save[72]; /**< +32  72-byte OS save area */
+    unsigned char reason[4];           /**< +104 4-byte CSI reason area */
+    uint32_t ep;                       /**< +108 cached EPA from LOAD */
+    int32_t rc;                        /**< +112 return code or NOLOAD (16) */
+    char name[8];                      /**< +116 module name in IBM-1047 */
 } os31_blk;
 
 static_assert(alignof(os31_blk) == 4, "os31_blk: fullwords");
-static_assert(offsetof(os31_blk, save) == 12, "os31_blk save offset");
-static_assert(offsetof(os31_blk, reason) == 84, "os31_blk reason offset");
-static_assert(offsetof(os31_blk, ep) == 88, "os31_blk ep offset");
-static_assert(offsetof(os31_blk, rc) == 92, "os31_blk rc offset");
-static_assert(offsetof(os31_blk, name) == 96, "os31_blk name offset");
-static_assert(sizeof(os31_blk) == 104, "os31_blk size");
+static_assert(offsetof(os31_blk, save) == 32, "os31_blk save offset");
+static_assert(offsetof(os31_blk, reason) == 104, "os31_blk reason offset");
+static_assert(offsetof(os31_blk, ep) == 108, "os31_blk ep offset");
+static_assert(offsetof(os31_blk, rc) == 112, "os31_blk rc offset");
+static_assert(offsetof(os31_blk, name) == 116, "os31_blk name offset");
+static_assert(sizeof(os31_blk) == 124, "os31_blk size");
 
 /* An XPLINK function like any other: no `#pragma linkage(..., OS)`. */
 extern int ZASHOS31(os31_blk *blk);
@@ -1602,6 +1602,135 @@ MVS_STATIC int sys_dynalloc(const char *request, char *msg, size_t msglen) {
                  (unsigned)rc);
 
 quit:
+    free(buf);
+    return rc;
+}
+
+/* ---- MVS system symbol substitution (ASASYMBF) ------------------------ */
+
+static uint32_t sym_ep; /**< cached ASASYMBF entry point */
+static bool sym_dead;   /**< LOAD failed */
+
+/**
+ * @brief Below-the-bar control block and work area for ASASYMBF.
+ *
+ * ASASYMBF expects a 32-byte SYMBFP parameter area (which fits directly in
+ * `blk.parm[0..7]`) and a 1024-byte doubleword-aligned work area.
+ */
+typedef struct sym_req {
+    os31_blk blk;
+    uint32_t target_len;
+    int32_t sym_rc;
+    alignas(8) unsigned char work[1024];
+} sym_req;
+
+static_assert(alignof(sym_req) == 8, "sym_req: doubleword alignment");
+static_assert(offsetof(sym_req, work) % 8 == 0,
+              "ASASYMBF work area must be doubleword aligned");
+
+/**
+ * @brief Substitute static and dynamic MVS system symbols via `ASASYMBF`.
+ *
+ * Invokes the AMODE 31 `ASASYMBF` service through `ZASHOS31` using the default
+ * system symbol table (`SYMBFPSYMBOLTABLE@ = 0`) and current timestamp
+ * (`SYMBFPTIMESTAMP@ = 0`).  Input and output are converted between ISO8859-1
+ * and IBM-1047.
+ *
+ * @param pattern NUL-terminated input template containing `&SYMBOL.` tokens.
+ * @param out     Output buffer receiving the NUL-terminated expanded string.
+ * @param outsz   Capacity of `out` in bytes (including NUL terminator).
+ * @return Length of expanded string (excluding NUL), or -1 with `errno` set.
+ */
+MVS_STATIC ssize_t sys_mvs_sym_subst(const char *pattern, char *out,
+                                     size_t outsz) {
+    static constexpr unsigned char asasymbf_name[8] = {
+        0xC1, 0xE2, 0xC1, 0xE2, 0xE8, 0xD4, 0xC2, 0xC6, /* "ASASYMBF" */
+    };
+    static constexpr size_t SYM_PAT_MAX = 4096;
+    static constexpr size_t SYM_OUT_MAX = 65535;
+    ssize_t rc = -1;
+    unsigned char *buf = nullptr;
+
+    if (!pattern || !out || outsz == 0) {
+        errno = EINVAL;
+        goto cleanup;
+    }
+    size_t patlen = strlen(pattern);
+    if (patlen == 0) {
+        out[0] = '\0';
+        rc = 0;
+        goto cleanup;
+    }
+    if (patlen > SYM_PAT_MAX) {
+        errno = EINVAL;
+        goto cleanup;
+    }
+    if (sym_dead) {
+        errno = ENOSYS;
+        goto cleanup;
+    }
+
+    size_t out_cap = outsz - 1;
+    if (out_cap > SYM_OUT_MAX)
+        out_cap = SYM_OUT_MAX;
+
+    buf = __malloc31(sizeof(sym_req) + patlen + out_cap);
+    if (!buf) {
+        errno = ENOMEM;
+        goto cleanup;
+    }
+    sym_req *req = (sym_req *)buf;
+    char *pat_ebc = (char *)(buf + sizeof(sym_req));
+    char *tgt_ebc = pat_ebc + patlen;
+
+    req->blk = (os31_blk){};
+    memcpy(req->blk.name, asasymbf_name, 8);
+    req->blk.ep = sym_ep;
+    req->target_len = (uint32_t)out_cap;
+    req->sym_rc = -1;
+
+    memcpy(pat_ebc, pattern, patlen);
+    mvs_to_ebcdic(pat_ebc, patlen);
+
+    /* SYMBFP parameter area (SYS1.MACLIB(ASASYMBP)); no VL bit. */
+    req->blk.parm[0] = (uint32_t)(uintptr_t)pat_ebc;
+    req->blk.parm[1] = (uint32_t)patlen;
+    req->blk.parm[2] = (uint32_t)(uintptr_t)tgt_ebc;
+    req->blk.parm[3] = (uint32_t)(uintptr_t)&req->target_len;
+    req->blk.parm[4] = 0u; /* default system symbol table */
+    req->blk.parm[5] = 0u; /* current system timestamp */
+    req->blk.parm[6] = (uint32_t)(uintptr_t)&req->sym_rc;
+    req->blk.parm[7] = (uint32_t)(uintptr_t)req->work;
+
+    bool abended = false;
+    (void)os31_call_guarded(&req->blk, &abended);
+    if (abended || !req->blk.ep) {
+        sym_ep = 0;
+        sym_dead = true;
+        errno = ENOSYS;
+        goto cleanup;
+    }
+    sym_ep = req->blk.ep;
+
+    if (req->sym_rc == 8) {
+        errno = ENOBUFS;
+        goto cleanup;
+    }
+    if (req->sym_rc != 0 && req->sym_rc != 4 && req->sym_rc != 12 &&
+        req->sym_rc != 16) {
+        errno = EIO;
+        goto cleanup;
+    }
+
+    size_t got = req->target_len;
+    if (got > out_cap)
+        got = out_cap;
+    memcpy(out, tgt_ebc, got);
+    mvs_from_ebcdic(out, got);
+    out[got] = '\0';
+    rc = (ssize_t)got;
+
+cleanup:
     free(buf);
     return rc;
 }

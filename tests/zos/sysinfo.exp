@@ -17,6 +17,11 @@ proc_human: ok
 badpid=2
 negpid=2
 nopid=1
+sym_sysname: ok
+sym_parseable: ok
+sym_yymmdd: ok
+sym_literal: ok
+sym_empty: ok
 badopt=2
 extra=2
 [status 0]

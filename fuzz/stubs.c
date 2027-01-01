@@ -508,3 +508,8 @@ WEAK bool sys_proc_info(pid_t, mvs_proc_info *) {
     errno = ENOSYS;
     return false;
 }
+
+WEAK ssize_t sys_mvs_sym_subst(const char *, char *, size_t) {
+    errno = ENOSYS;
+    return -1;
+}
