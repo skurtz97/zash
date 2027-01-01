@@ -675,17 +675,18 @@ static void sysinfo_print_proc(const mvs_proc_info *p, bool parseable) {
 
 /**
  * @brief The `sysinfo` builtin: show z/OS system identity, OMVS kernel
- *        resource metrics via `BPX4RMG`, and per-process metrics via `BPX4GTH`
- *        (z/OS only).
+ *        resource metrics via `BPX4RMG`, per-process metrics via `BPX4GTH`,
+ *        and MVS system symbol substitution via `ASASYMBF` (z/OS only).
  *
  * Usage:
- *   sysinfo [-prs] [-P pid]
- *     -p      machine-parseable KEY=VALUE lines
- *     -r      OMVS resource monitor (BPX4RMG)
- *     -s      system identity ($ZOS_*)
- *     -P pid  process metrics via BPX4GTH (0 = current shell)
+ *   sysinfo [-prs] [-P pid] [-S template]
+ *     -p           machine-parseable KEY=VALUE lines
+ *     -r           OMVS resource monitor (BPX4RMG)
+ *     -s           system identity ($ZOS_*)
+ *     -P pid       process metrics via BPX4GTH (0 = current shell)
+ *     -S template  substitute MVS system symbols via ASASYMBF
  *
- * @return 0 on success, 1 on BPX4RMG/BPX4GTH error, 2 for wrong usage.
+ * @return 0 on success, 1 on service error, 2 for wrong usage.
  */
 MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
     bool parseable = false;
@@ -693,9 +694,10 @@ MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
     bool want_sys = false;
     bool want_proc = false;
     pid_t target_pid = 0;
+    const char *sym_tmpl = nullptr;
     opt_state st = {.idx = 1};
     int c;
-    while ((c = next_opt(argc, argv, &st, "prsP:", "sysinfo")) != 0) {
+    while ((c = next_opt(argc, argv, &st, "prsP:S:", "sysinfo")) != 0) {
         if (c < 0)
             return 2;
         if (c == 'p') {
@@ -715,13 +717,15 @@ MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
             }
             target_pid = (pid_t)v;
             want_proc = true;
+        } else if (c == 'S') {
+            sym_tmpl = st.arg;
         }
     }
     if (st.idx < argc) {
-        sh_warn("usage: sysinfo [-prs] [-P pid]");
+        sh_warn("usage: sysinfo [-prs] [-P pid] [-S template]");
         return 2;
     }
-    if (!want_rmon && !want_sys && !want_proc) {
+    if (!want_rmon && !want_sys && !want_proc && !sym_tmpl) {
         want_sys = true;
         want_rmon = true;
     }
@@ -733,6 +737,11 @@ MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
     mvs_proc_info pi = {};
     if (want_proc && !sys_proc_info(target_pid, &pi)) {
         sh_warn("sysinfo: pid %ld: %s", (long)target_pid, strerror(errno));
+        return 1;
+    }
+    char sym_out[4096] = {};
+    if (sym_tmpl && sys_mvs_sym_subst(sym_tmpl, sym_out, sizeof sym_out) < 0) {
+        sh_warn("sysinfo: symbol substitution: %s", strerror(errno));
         return 1;
     }
     bool printed = false;
@@ -750,6 +759,15 @@ MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
         if (printed && !parseable)
             out_puts(&out1, "\n");
         sysinfo_print_proc(&pi, parseable);
+        printed = true;
+    }
+    if (sym_tmpl) {
+        if (printed && !parseable)
+            out_puts(&out1, "\n");
+        if (parseable)
+            out_printf(&out1, "SYMBOL=%s\n", sym_out);
+        else
+            out_printf(&out1, "%s\n", sym_out);
     }
     return 0;
 }

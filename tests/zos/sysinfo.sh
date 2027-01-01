@@ -33,5 +33,17 @@ sysinfo -P "$$" | grep -q '^pid ' && echo "proc_human: ok"
 sysinfo -P abc 2>/dev/null; echo "badpid=$?"
 sysinfo -P -1 2>/dev/null; echo "negpid=$?"
 sysinfo -P 999999999 2>/dev/null; echo "nopid=$?"
+# MVS system symbol substitution via ASASYMBF (-S template).
+sn=$(sysinfo -s -p | sed -n 's/^SYSNAME=//p')
+sym_sn=$(sysinfo -S '&SYSNAME.')
+[ "$sym_sn" = "$sn" ] && echo "sym_sysname: ok"
+sym_p=$(sysinfo -p -S '&SYSNAME.')
+[ "$sym_p" = "SYMBOL=$sn" ] && echo "sym_parseable: ok"
+sym_dt=$(sysinfo -S '&YYMMDD.')
+case $sym_dt in [0-9][0-9][0-9][0-9][0-9][0-9]) echo "sym_yymmdd: ok" ;; esac
+sym_lit=$(sysinfo -S 'literal-only')
+[ "$sym_lit" = 'literal-only' ] && echo "sym_literal: ok"
+sym_empty=$(sysinfo -S '')
+[ -z "$sym_empty" ] && echo "sym_empty: ok"
 sysinfo -Z 2>/dev/null; echo "badopt=$?"
 sysinfo extra 2>/dev/null; echo "extra=$?"

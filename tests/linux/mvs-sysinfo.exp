@@ -45,6 +45,12 @@ proc_human=ok
 badpid=2
 negpid=2
 nopid=1
+TESTSYS.TESTPLX.T1
+SYMBOL=LPAR=LPAR1
+sym_sub=TESTSYS-LPAR1
+plain-text
+
+&UNKNOWN.ok
 badopt=2
 extra=2
 [status 0]

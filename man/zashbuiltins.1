@@ -642,7 +642,7 @@ or scope
 .Ev STEPLIB
 for a single command invocation without modifying the parent shell's
 environment.
-.It Ic sysinfo Oo Fl prs Oc Oo Fl P Ar pid Oc
+.It Ic sysinfo Oo Fl prs Oc Oo Fl P Ar pid Oc Oo Fl S Ar template Oc
 Show z/OS system identity (from control blocks), system-wide OMVS
 kernel resource metrics (via
 .Li BPX4RMG ,
@@ -650,13 +650,14 @@ the
 .Li resource
 callable service: syscalls, kernel CPU time, processes, UIDs, SysV IPC,
 mmap, shared storage, shared library region, and queued signals, with
-current, maximum, and overrun counts), and per-process OMVS metrics (via
+current, maximum, and overrun counts), per-process OMVS metrics (via
 .Li BPX4GTH ,
 the
 .Li __getthent
 callable service: PIDs, UID/GID, ASID, job name, login name, threads,
 syscalls, microsecond CPU time, MEMLIMIT/MEMUSAGE, open FDs, and
-command line).
+command line), and MVS system symbol substitution (via
+.Li ASASYMBF ) .
 .Fl p
 prints machine-parseable
 .Ar KEY Ns Li = Ns Ar value
@@ -664,11 +665,16 @@ lines,
 .Fl r
 shows the OMVS resource monitor section,
 .Fl s
-shows system identity, and
+shows system identity,
 .Fl P Ar pid
 shows process metrics for
 .Ar pid
-(0 for the current shell).
+.Pq 0 for the current shell ,
+and
+.Fl S Ar template
+substitutes static and dynamic MVS system symbols in
+.Ar template
+.Pq e.g., Li '&SYSNAME.&YYMMDD.' .
 .El
 .Sh SEE ALSO
 .Xr zash 1 ,

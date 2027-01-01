@@ -19,6 +19,14 @@ sysinfo -P "$$" | grep -q '^fds ' && echo "proc_human=ok"
 sysinfo -P abc 2>/dev/null; echo "badpid=$?"
 sysinfo -P -1 2>/dev/null; echo "negpid=$?"
 sysinfo -P 999999999 2>/dev/null; echo "nopid=$?"
+# MVS system symbol substitution (-S template).
+sysinfo -S '&SYSNAME..&SYSPLEX..&SYSCLONE.'
+sysinfo -p -S 'LPAR=&LPARNAME'
+sym_sub=$(sysinfo -S '&SYSNAME-&LPARNAME')
+echo "sym_sub=$sym_sub"
+sysinfo -S 'plain-text'
+sysinfo -S ''
+sysinfo -S '&UNKNOWN.ok'
 sysinfo -Z 2>/dev/null; echo "badopt=$?"
 sysinfo extra 2>/dev/null; echo "extra=$?"
 END

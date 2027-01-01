@@ -245,6 +245,82 @@ bool sys_proc_info(pid_t pid, mvs_proc_info *out) {
     return mvs_pgth_decode(buf, sizeof buf, out);
 }
 
+static bool sim_sym_eq(const char *a, size_t alen, const char *b) {
+    if (strlen(b) != alen)
+        return false;
+    for (size_t i = 0; i < alen; i++) {
+        unsigned char ca = (unsigned char)a[i];
+        unsigned char cb = (unsigned char)b[i];
+        if (ca >= 'a' && ca <= 'z')
+            ca = (unsigned char)(ca - 'a' + 'A');
+        if (ca != cb)
+            return false;
+    }
+    return true;
+}
+
+ssize_t sys_mvs_sym_subst(const char *pattern, char *out, size_t outsz) {
+    static const struct {
+        const char *name;
+        const char *val;
+    } syms[] = {
+        {"SYSNAME", "TESTSYS"},
+        {"SYSPLEX", "TESTPLX"},
+        {"SYSCLONE", "T1"},
+        {"LPARNAME", "LPAR1"},
+    };
+    if (!pattern || !out || outsz == 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    size_t pos = 0;
+    const char *p = pattern;
+    while (*p) {
+        if (*p == '&') {
+            if (p[1] == '&') {
+                if (pos + 1 >= outsz) {
+                    errno = ENOBUFS;
+                    return -1;
+                }
+                out[pos++] = '&';
+                p += 2;
+                continue;
+            }
+            const char *s = p + 1;
+            while ((*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') ||
+                   (*s >= '0' && *s <= '9') || *s == '@' || *s == '#' ||
+                   *s == '$')
+                s++;
+            size_t nlen = (size_t)(s - (p + 1));
+            const char *val = nullptr;
+            for (size_t i = 0; i < sizeof syms / sizeof syms[0]; i++) {
+                if (sim_sym_eq(p + 1, nlen, syms[i].name)) {
+                    val = syms[i].val;
+                    break;
+                }
+            }
+            if (val) {
+                size_t vlen = strlen(val);
+                if (pos + vlen >= outsz) {
+                    errno = ENOBUFS;
+                    return -1;
+                }
+                memcpy(out + pos, val, vlen);
+                pos += vlen;
+                p = *s == '.' ? s + 1 : s;
+                continue;
+            }
+        }
+        if (pos + 1 >= outsz) {
+            errno = ENOBUFS;
+            return -1;
+        }
+        out[pos++] = *p++;
+    }
+    out[pos] = '\0';
+    return (ssize_t)pos;
+}
+
 /**
  * @brief Look up `path` in `ZASH_TEST_EXTLINK` (`path=TARGET`).
  * @return Pointer to TARGET inside the environment value, or nullptr.
