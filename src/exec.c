@@ -2780,10 +2780,11 @@ static int cmdsub_forkless(simple_cmd *sc, strbuf *sb) {
 /**
  * @brief Open the file of `$(<file)`: text is converted as `<` converts it.
  */
-static int open_input(const redir *r, const char *path, char *left,
-                      size_t leftsz) {
+static int open_input(const redir *r, const char *path, char *err, size_t errsz,
+                      char *left, size_t leftsz) {
     if (MVS_PATH(path))
-        return sys_mvs_open_in(path, var_get("TMPDIR"), left, leftsz);
+        return sys_mvs_open_in(path, var_get("TMPDIR"), err, errsz, left,
+                               leftsz);
     if (!SYS_MVS)
         return sys_open(path, O_RDONLY, 0);
     tag_mode mode = r->fd == 0 ? tag_redir[TAG_IN] : TAG_UNSET;
@@ -3103,8 +3104,9 @@ static int cmdsub_collect(node *n, strbuf *sb) {
         r->op == R_IN) {
         /* $(<file): read the file ourselves (including MVS data sets/DDs). */
         const char *path = expand_string(r->target->parts, XS_TILDE);
+        char err[128] = {};
         char left[PATH_MAX] = {};
-        int fd = open_input(r, path, left, sizeof left);
+        int fd = open_input(r, path, err, sizeof err, left, sizeof left);
         if (fd < 0) {
             int errnum = errno;
             const char *why = sh_tmpfile_error(errnum, left);
@@ -3112,6 +3114,8 @@ static int cmdsub_collect(node *n, strbuf *sb) {
                 sh_warn("cannot open %s: %s (temporary file created as %s may "
                         "remain linked)",
                         path, why, left);
+            else if (*err)
+                sh_warn("cannot open %s: %s: %s", path, why, err);
             else
                 sh_warn("cannot open %s: %s", path, why);
             errno = errnum;

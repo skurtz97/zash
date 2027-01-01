@@ -702,8 +702,10 @@ cleanup:
     return copy;
 }
 
-int sys_mvs_open_in(const char *path, const char *tmpdir, char *left,
-                    size_t leftsz) {
+int sys_mvs_open_in(const char *path, const char *tmpdir, char *err,
+                    size_t errsz, char *left, size_t leftsz) {
+    if (err && errsz)
+        err[0] = '\0';
     if (left && leftsz)
         left[0] = '\0';
     char real[PATH_MAX];

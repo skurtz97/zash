@@ -230,9 +230,11 @@ static void redir_warn(const fdplan *p, const char *fmt, ...) {
 static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
                             void **mvs_out, const fdplan *p, char *left,
                             size_t leftsz) {
+    char err[128] = {};
     switch (r->op) {
     case R_IN:
-        *fdp = sys_mvs_open_in(target, var_get("TMPDIR"), left, leftsz);
+        *fdp = sys_mvs_open_in(target, var_get("TMPDIR"), err, sizeof err, left,
+                               leftsz);
         break;
     case R_OUT:
     case R_CLOBBER:
@@ -255,6 +257,8 @@ static resolved resolve_mvs(const redir *r, const char *target, int *fdp,
                        "cannot %s %s: %s (temporary file created as %s may "
                        "remain linked)",
                        verb, target, why, left);
+        else if (*err)
+            redir_warn(p, "cannot %s %s: %s: %s", verb, target, why, err);
         else
             redir_warn(p, "cannot %s %s: %s", verb, target, why);
         errno = errnum;

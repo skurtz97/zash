@@ -224,4 +224,36 @@ design:
   process lifetime; supporting it would require an `atexit` / `shell_exit`
   commit hook.
 - Relative GDG names (`//'HLQ.GDG(+1)'`) and tape data sets are not yet
-  tested. VSAM record mode is tested only against the Linux simulator.
+  tested. VSAM record-mode reads are not emulated by the Linux simulator;
+  `tests/zos/mvs-records.sh` is the native contract test for record framing,
+  oversize rejection, zero-length records, and open errno. It uses
+  `tests/tools/mvs-record-helper.c` (built on z/OS as
+  `build/helpers/mvs-record-helper`) to load fixtures, report physical record
+  lengths, and check descriptor bytes directly so external `/bin/cat` output
+  tags cannot reconvert the evidence. An optional `ZASH_TEST_VOLSER` is
+  validated as a 1-6 character uppercase volume serial and passed as
+  `VOLUMES(...)` to `DEFINE CLUSTER`.
+
+  **Verified on z/OS 3.1 (2026-12-31)**:
+  direct `sys_mvs_open_in()` on A/B/C returned `410a420a430a`; the focused
+  test passed 1/0/0 and the full `./build.sh check` passed 320/2/0. Declared
+  max 65537 with A/B/C gave `bytes=6 hex=410a420a430a match=yes`; the
+  65536-byte tail gave `bytes=65539 nonf=3 match=yes`; 65537 and 70000 failed
+  status 2 with empty output and the diagnostic `record exceeds 65536 bytes`;
+  a record ending in EBCDIC `X'15'` framed as `410a0a420a`; missing input
+  failed status 2 on both runs with byte-identical stderr, one line naming the
+  DSN.
+
+  Limits: the ZERO text fixture on z/OS 3.1 physically holds lengths `1,1,4`
+  (the middle record is an `X'40'` blank, decoded to `0x20`), not `1,0,4` as
+  the manual describes for variable text with `_EDC_ZERO_RECLEN=Y`
+  (`z/OS XL C/C++ Programming Guide`,
+  `c-xl-programming-guide-cbcpx01_v3r2.txt:2744-2763`, `:4920-4947`). The
+  test passes zero-tail only for lengths `1,0,4`; otherwise it prints
+  `zero-tail: unverified status=0 physical=1,1,4 out=410a200a5441494c0a`.
+  An empty cluster fails to open with EDC5041I and
+  status 2, so the test reports `fallback-empty: status=2 outbytes=0 lines=1
+  fallback=unverified` and does not prove the fallback/final-`fldata()` path.
+  Native heap/leak gates: `./build.sh zos-heapcheck` passed 318/2/0 under
+  HEAPCHK (skip list) and 320/2/0 under HEAPZONES; `./build.sh zos-leakcheck`
+  passed 319/2/0 (13808 reports in `build/leaks`).

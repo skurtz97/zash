@@ -622,7 +622,10 @@ done
 if [ "$zos" = 1 ]; then
     emit_prog build/helpers/csi-ascii tool 'tests/tools/csi.c src/mvsfmt.c'
     emit_prog build/helpers/sleep tool tests/tools/sleep.c
+    emit_prog build/helpers/mvs-record-helper tool \
+        tests/tools/mvs-record-helper.c
     suite_tools="$suite_tools build/helpers/sleep build/helpers/csi-ascii"
+    suite_tools="$suite_tools build/helpers/mvs-record-helper"
 fi
 if [ "$system" = 'Linux' ]; then
     emit_prog build/helpers/waitrace.so preload tests/tools/waitrace.c

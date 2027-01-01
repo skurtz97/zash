@@ -301,7 +301,8 @@ MVS_STATIC bool sys_is_mvs_path(const char *path);
 MVS_STATIC mvs_kind sys_mvs_stat(const char *path, bool want_kind);
 MVS_STATIC bool sys_mvs_access(const char *path, char op);
 [[nodiscard]] MVS_STATIC int sys_mvs_open_in(const char *path,
-                                             const char *tmpdir, char *left,
+                                             const char *tmpdir, char *err,
+                                             size_t errsz, char *left,
                                              size_t leftsz);
 [[nodiscard]] MVS_STATIC int sys_mvs_open_out(const char *path, bool append,
                                               bool noclobber,

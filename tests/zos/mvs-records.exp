@@ -1,0 +1,9 @@
+declared-max-small: status=0 bytes=6 hex=410a420a430a match=yes errbytes=0
+fit-65536: status=0 bytes=65539 nonf=3 match=yes errbytes=0
+over-65537: status=2 outbytes=0 lines=1 diagnostic=yes
+over-70000: status=2 outbytes=0 lines=1 diagnostic=yes
+zero-tail: unverified status=0 physical=1,1,4 out=410a200a5441494c0a errbytes=0
+eol-0x15: status=0 bytes=5 hex=410a0a420a match=yes errbytes=0
+fallback-empty: status=2 outbytes=0 lines=1 fallback=unverified
+missing: status=2,2 same=yes outbytes=0,0 lines=1 named=yes
+[status 0]
