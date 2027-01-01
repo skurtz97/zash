@@ -219,6 +219,11 @@ WEAK const char *sys_info(sys_info_kind) {
     return nullptr;
 }
 
+WEAK bool sys_rmon(mvs_rmon *) {
+    errno = ENOSYS;
+    return false;
+}
+
 WEAK void sys_input_cvt(int) {
 }
 
@@ -345,6 +350,10 @@ WEAK int builtin_free(int, char **) {
 }
 
 WEAK int builtin_steplib(int, char **) {
+    return 1;
+}
+
+WEAK int builtin_sysinfo(int, char **) {
     return 1;
 }
 

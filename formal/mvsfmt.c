@@ -87,3 +87,28 @@ void check_pds_block_end(void) {
     ASSUME(blk[13] == 31 && blk[87] == 31 && blk[161] == 31);
     (void)pds_parse_block(blk, sink, &longest, &end);
 }
+
+/* Arbitrary bytes handed to mvs_rmon_decode(): never read past len, and a
+ * successful decode matches the big-endian BPXYRMON header and endpoints. */
+void check_rmon_decode(void) {
+    unsigned char buf[MVS_RMON_LEN + 4];
+    size_t len = nondet_size_t();
+    ASSUME(len <= sizeof buf);
+    mvs_rmon out = {};
+    if (mvs_rmon_decode(buf, len, &out)) {
+        PROVE(len >= MVS_RMON_LEN, "decoded buffer is at least MVS_RMON_LEN");
+        PROVE(buf[0] == 0xD9u && buf[1] == 0xD4u && buf[2] == 0xD6u &&
+                  buf[3] == 0xD5u,
+              "eyecatcher is IBM-1047 RMON");
+        PROVE(out.syscalls == be32(buf + 8), "syscalls matches offset +8");
+        PROVE(out.num_uid == (uint16_t)be16(buf + 36),
+              "num_uid matches offset +36");
+        PROVE(out.max_shr_pages == be32(buf + 100),
+              "max_shr_pages matches offset +100");
+        PROVE(out.ovr_queued_sigs == be32(buf + 128),
+              "ovr_queued_sigs matches offset +128");
+        REACH("decoded");
+    } else {
+        REACH("rejected");
+    }
+}

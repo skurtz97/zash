@@ -128,4 +128,52 @@ static constexpr unsigned PDS_DIRBLK = 256;
 [[nodiscard]] bool tiot_parse(const unsigned char *entries, size_t maxlen,
                               mvs_name_fn *fn, void *arg);
 
+/* ---- OMVS resource monitor (BPX4RMG / BPXYRMON) ----------------------- */
+
+/**
+ * @brief Byte length of the BPXYRMON control block (`SYS1.MACLIB(BPXYRMON)` on
+ *        z/OS 3.1; note `bpxb100_v3r2` PDF omits `RMONMAXSHRPAGES` at +100).
+ */
+static constexpr size_t MVS_RMON_LEN = 132;
+
+/** @brief Decoded BPXYRMON system-wide OMVS resource metrics. */
+typedef struct mvs_rmon {
+    uint32_t syscalls;        /**< total OMVS syscalls (wrapping) */
+    uint32_t cputime;         /**< kernel CPU time, hundredths of a second */
+    uint32_t ovr_proc;        /**< MAXPROCSYS overruns */
+    uint32_t ovr_uid;         /**< MAXUIDS overruns */
+    uint32_t ovr_pruid;       /**< MAXPROCUSER overruns */
+    uint16_t max_proc;        /**< MAXPROCSYS */
+    uint16_t max_uid;         /**< MAXUIDS */
+    uint16_t max_pruid;       /**< MAXPROCUSER */
+    uint16_t num_proc;        /**< current processes */
+    uint16_t num_uid;         /**< current active UIDs */
+    uint32_t ovr_ipc_msgnids; /**< IPC message queue ID overruns */
+    uint32_t ovr_ipc_semnids; /**< IPC semaphore ID overruns */
+    uint32_t ovr_ipc_shmnids; /**< IPC shared memory ID overruns */
+    uint32_t ovr_ipc_shmspgs; /**< IPC shared memory page overruns */
+    uint32_t max_ipc_msgnids; /**< max IPC message queue IDs */
+    uint32_t max_ipc_semnids; /**< max IPC semaphore IDs */
+    uint32_t max_ipc_shmnids; /**< max IPC shared memory IDs */
+    uint32_t max_ipc_shmspgs; /**< max IPC shared memory pages */
+    uint32_t num_ipc_msgnids; /**< current IPC message queue IDs */
+    uint32_t num_ipc_semnids; /**< current IPC semaphore IDs */
+    uint32_t num_ipc_shmnids; /**< current IPC shared memory IDs */
+    uint32_t num_ipc_shmspgs; /**< current IPC shared memory pages */
+    uint32_t ovr_mmap_area;   /**< mmap area page overruns */
+    uint32_t max_mmap_area;   /**< max mmap area pages */
+    uint32_t num_mmap_pages;  /**< current mmap pages in use */
+    uint32_t max_shr_pages;   /**< MAXSHAREPAGES() */
+    uint32_t num_shr_pages;   /**< current shared storage pages */
+    uint32_t ovr_shr_pages;   /**< shared storage page overruns */
+    uint32_t max_shrlib_rgn;  /**< SHRLIBRGNSIZE max (MB) */
+    uint32_t cur_shrlib_rgn;  /**< SHRLIBRGNSIZE current (MB) */
+    uint32_t ovr_shrlib_rgn;  /**< SHRLIBRGNSIZE overruns */
+    uint32_t max_queued_sigs; /**< MAXQUEUEDSIGS per process */
+    uint32_t ovr_queued_sigs; /**< MAXQUEUEDSIGS overruns */
+} mvs_rmon;
+
+[[nodiscard]] bool mvs_rmon_decode(const unsigned char *buf, size_t len,
+                                   mvs_rmon *out);
+
 #endif

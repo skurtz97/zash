@@ -642,6 +642,23 @@ or scope
 .Ev STEPLIB
 for a single command invocation without modifying the parent shell's
 environment.
+.It Ic sysinfo Oo Fl prs Oc
+Show z/OS system identity (from control blocks) and system-wide OMVS
+kernel resource metrics (via
+.Li BPX4RMG ,
+the
+.Li resource
+callable service: syscalls, kernel CPU time, processes, UIDs, SysV IPC,
+mmap, shared storage, shared library region, and queued signals, with
+current, maximum, and overrun counts).
+.Fl p
+prints machine-parseable
+.Ar KEY Ns Li = Ns Ar value
+lines,
+.Fl r
+shows only the OMVS resource monitor section, and
+.Fl s
+shows only system identity.
 .El
 .Sh SEE ALSO
 .Xr zash 1 ,

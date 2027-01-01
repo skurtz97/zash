@@ -1,0 +1,13 @@
+default: ok
+human_rmon: ok
+human_proc: ok
+sys_p: ok
+sys_no_rmon: ok
+rmon_no_sys: ok
+proc_bounds: ok
+uid_bounds: ok
+tail_bounds: ok
+syscalls_num: ok
+badopt=2
+extra=2
+[status 0]

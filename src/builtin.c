@@ -2080,6 +2080,7 @@ const builtin builtins[] = {
     {"alloc", builtin_alloc, 0},
     {"free", builtin_free, BI_FORK},
     {"steplib", builtin_steplib, BI_FORK},
+    {"sysinfo", builtin_sysinfo, BI_PURE | BI_WRITER},
     {"tag", builtin_tag, 0},
     {"withdd", builtin_withdd, BI_FORK},
 #endif

@@ -637,3 +637,65 @@ bool tiot_parse(const unsigned char *entries, size_t maxlen, mvs_name_fn *fn,
         off += len;
     }
 }
+
+/* ---- OMVS resource monitor (BPXYRMON) --------------------------------- */
+
+/**
+ * @brief Decode a big-endian BPXYRMON buffer returned by BPX4RMG (`resource`).
+ *
+ * Validates the IBM-1047 `"RMON"` eyecatcher (`D9 D4 D6 D5`) and length field
+ * (`>= MVS_RMON_LEN`), then reads every field at its documented BPXYRMON
+ * offset (bpxb100_v3r2, Appendix B, pp. 1143-1144).
+ *
+ * @param buf Raw BPXYRMON bytes.
+ * @param len Size of `buf` in bytes.
+ * @param out Receives the decoded metrics on success.
+ * @return true if valid, false on null pointers, short buffer, or bad header.
+ */
+bool mvs_rmon_decode(const unsigned char *buf, size_t len, mvs_rmon *out) {
+    /* IBM-1047 "RMON" eyecatcher at RMONID (+0). */
+    static const unsigned char RMON_EYE[4] = {0xD9u, 0xD4u, 0xD6u, 0xD5u};
+    if (!buf || !out || len < MVS_RMON_LEN)
+        return false;
+    if (memcmp(buf, RMON_EYE, sizeof RMON_EYE) != 0)
+        return false;
+    if (be32(buf + 4) < MVS_RMON_LEN)
+        return false;
+    *out = (mvs_rmon){
+        .syscalls = be32(buf + 8),
+        .cputime = be32(buf + 12),
+        .ovr_proc = be32(buf + 16),
+        .ovr_uid = be32(buf + 20),
+        .ovr_pruid = be32(buf + 24),
+        .max_proc = (uint16_t)be16(buf + 28),
+        .max_uid = (uint16_t)be16(buf + 30),
+        .max_pruid = (uint16_t)be16(buf + 32),
+        .num_proc = (uint16_t)be16(buf + 34),
+        .num_uid = (uint16_t)be16(buf + 36),
+        /* +38..+39 reserved */
+        .ovr_ipc_msgnids = be32(buf + 40),
+        .ovr_ipc_semnids = be32(buf + 44),
+        .ovr_ipc_shmnids = be32(buf + 48),
+        .ovr_ipc_shmspgs = be32(buf + 52),
+        .max_ipc_msgnids = be32(buf + 56),
+        .max_ipc_semnids = be32(buf + 60),
+        .max_ipc_shmnids = be32(buf + 64),
+        .max_ipc_shmspgs = be32(buf + 68),
+        .num_ipc_msgnids = be32(buf + 72),
+        .num_ipc_semnids = be32(buf + 76),
+        .num_ipc_shmnids = be32(buf + 80),
+        .num_ipc_shmspgs = be32(buf + 84),
+        .ovr_mmap_area = be32(buf + 88),
+        .max_mmap_area = be32(buf + 92),
+        .num_mmap_pages = be32(buf + 96),
+        .max_shr_pages = be32(buf + 100),
+        .num_shr_pages = be32(buf + 104),
+        .ovr_shr_pages = be32(buf + 108),
+        .max_shrlib_rgn = be32(buf + 112),
+        .cur_shrlib_rgn = be32(buf + 116),
+        .ovr_shrlib_rgn = be32(buf + 120),
+        .max_queued_sigs = be32(buf + 124),
+        .ovr_queued_sigs = be32(buf + 128),
+    };
+    return true;
+}

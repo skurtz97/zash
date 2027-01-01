@@ -988,14 +988,14 @@ static const char *const zash_builtins[] = {
     "free",    "functions", "getopts",  "hash",     "integer", "jobs",
     "kill",    "let",       "local",    "popd",     "print",   "printf",
     "pushd",   "pwd",       "read",     "readonly", "return",  "set",
-    "setvar",  "shift",     "steplib",  "tag",      "test",    "times",
-    "trap",    "true",      "type",     "typeset",  "ulimit",  "umask",
-    "unalias", "unset",     "wait",     "whence",   "withdd",
+    "setvar",  "shift",     "steplib",  "sysinfo",  "tag",     "test",
+    "times",   "trap",      "true",     "type",     "typeset", "ulimit",
+    "umask",   "unalias",   "unset",    "wait",     "whence",  "withdd",
 };
 
 /** @brief Builtins whose output is text zash writes, in ISO8859-1. */
 static const char *const text_writers[] = {
-    "echo", "print", "printf", "pwd", "type", "whence",
+    "echo", "print", "printf", "pwd", "sysinfo", "type", "whence",
 };
 
 /** @brief Is @p v `BIN` in either case, as tag_value() reads it? */
