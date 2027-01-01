@@ -21,4 +21,37 @@ bg_out
 bg_err
 cmdsub_done
 bg cmdsub
+mvs out diag: cannot create //'SKURTZ.TEST.SEQ': Permission denied (temporary file created as <tmp> may remain linked)
+mvs out path: ok/present
+mvs in diag: cannot open //'SKURTZ.TEST.SEQ': Permission denied (temporary file created as <tmp> may remain linked)
+mvs in path: ok/present
+mvs cmdsub diag: cannot open //'SKURTZ.TEST.SEQ': Permission denied (temporary file created as <tmp> may remain linked)
+mvs cmdsub path: ok/present
+mvs out fail status: 2
+mvs in fail status: 2
+mvs cmdsub fail status: 1
+mvs fail fds: 0
+mvs fail leftovers: 3
+mvs enoent-after out status: 0
+mvs enoent-after out err: 0
+mvs enoent-after in status: 0
+mvs enoent-after in err: 0
+mvs enoent-after in out: after removal
+mvs enoent-after cmdsub status: 0
+mvs enoent-after cmdsub err: 0
+mvs enoent-after cmdsub out: after removal
+mvs enoent-after fds: 0
+mvs enoent-after leftovers: 0
+mvs dup out diag: cannot create //'SKURTZ.TEST.DUP': Resource temporarily unavailable
+mvs dup out status: 2
+mvs dup in diag: cannot open //'SKURTZ.TEST.SEQ': Resource temporarily unavailable
+mvs dup in status: 2
+mvs dup cmdsub diag: cannot open //'SKURTZ.TEST.SEQ': Resource temporarily unavailable
+mvs dup cmdsub status: 1
+mvs dup fds: 0
+mvs dup leftovers: 0
+overwritten
+control out
+cmdsub control: control out
+mvs control files: 0
 [status 0]
