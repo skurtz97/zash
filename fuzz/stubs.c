@@ -489,3 +489,12 @@ WEAK int sys_open_nofollow(const char *, int, mode_t) {
     errno = ENOSYS;
     return -1;
 }
+
+WEAK bool sys_is_extlink(const char *) {
+    return false;
+}
+
+WEAK ssize_t sys_read_extlink(const char *, char *, size_t) {
+    errno = ENOSYS;
+    return -1;
+}

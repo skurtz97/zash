@@ -93,6 +93,7 @@ typedef enum sys_dir_type : uint8_t {
     SYS_DT_REG,     /**< regular file */
     SYS_DT_DIR,     /**< directory */
     SYS_DT_LNK,     /**< symbolic link (target type unknown) */
+    SYS_DT_EXTL,    /**< z/OS external symbolic link (MVS load module, etc.) */
     SYS_DT_OTHER,   /**< FIFO, socket, device, etc. */
 } sys_dir_type;
 
@@ -279,6 +280,9 @@ typedef enum sys_info_kind : uint8_t {
 
 MVS_STATIC const char *sys_info(sys_info_kind kind);
 [[nodiscard]] MVS_STATIC bool sys_rmon(mvs_rmon *out);
+MVS_STATIC bool sys_is_extlink(const char *path);
+[[nodiscard]] MVS_STATIC ssize_t sys_read_extlink(const char *path, char *buf,
+                                                  size_t bufsz);
 
 MVS_STATIC bool sys_has_catalog(void);
 [[nodiscard]] MVS_STATIC bool sys_catalog_list(const char *filter,

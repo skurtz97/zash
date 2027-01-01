@@ -105,6 +105,10 @@ static void add_files(candidates *c, const char *dir, const char *shown,
         if (execs) {
             if (dtype == SYS_DT_DIR || dtype == SYS_DT_OTHER)
                 continue;
+            if (dtype == SYS_DT_EXTL) {
+                add(c, "", name);
+                continue;
+            }
             arena_marker mark = arena_mark(&scratch);
             const char *path = join_dir_name(dir, name);
             bool ok = dtype == SYS_DT_REG ? access(path, X_OK) == 0

@@ -150,6 +150,41 @@ bool sys_rmon(mvs_rmon *out) {
     return mvs_rmon_decode(buf, sizeof buf, out);
 }
 
+/**
+ * @brief Look up `path` in `ZASH_TEST_EXTLINK` (`path=TARGET`).
+ * @return Pointer to TARGET inside the environment value, or nullptr.
+ */
+static const char *sim_extlink_target(const char *path) {
+    const char *spec = getenv("ZASH_TEST_EXTLINK");
+    if (!spec || !path)
+        return nullptr;
+    const char *eq = strchr(spec, '=');
+    if (!eq || eq == spec || !eq[1])
+        return nullptr;
+    size_t plen = (size_t)(eq - spec);
+    if (strlen(path) != plen || memcmp(path, spec, plen) != 0)
+        return nullptr;
+    return eq + 1;
+}
+
+bool sys_is_extlink(const char *path) {
+    return sim_extlink_target(path) != nullptr;
+}
+
+ssize_t sys_read_extlink(const char *path, char *buf, size_t bufsz) {
+    const char *target = sim_extlink_target(path);
+    if (!target || !buf || bufsz < 2) {
+        errno = EINVAL;
+        return -1;
+    }
+    size_t len = strlen(target);
+    if (len >= bufsz)
+        len = bufsz - 1;
+    memcpy(buf, target, len);
+    buf[len] = '\0';
+    return (ssize_t)len;
+}
+
 int sys_dd_info(const char *, char *, size_t) {
     return -1;
 }
