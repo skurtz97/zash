@@ -455,6 +455,11 @@ WEAK bool sys_wait_rusage_exact(void) {
     return false;
 }
 
+WEAK int sys_prlimit(pid_t, int, const struct rlimit *, struct rlimit *) {
+    errno = ENOSYS;
+    return -1;
+}
+
 WEAK void jobs_time_begin(time_scope *) {
 }
 

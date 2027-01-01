@@ -569,3 +569,24 @@ UNITY_STATIC bool sys_wait_rusage_exact(void) {
     return false;
 #endif
 }
+
+/**
+ * @brief Get and/or set resource limits for `pid` (0 = calling process).
+ */
+UNITY_STATIC int sys_prlimit(pid_t pid, int resource,
+                             const struct rlimit *new_lim,
+                             struct rlimit *old_lim) {
+#ifdef __linux__
+    return prlimit(pid, resource, new_lim, old_lim);
+#else
+    if (pid != 0 && pid != getpid()) {
+        errno = ENOSYS;
+        return -1;
+    }
+    if (old_lim && getrlimit(resource, old_lim) < 0)
+        return -1;
+    if (new_lim && setrlimit(resource, new_lim) < 0)
+        return -1;
+    return 0;
+#endif
+}

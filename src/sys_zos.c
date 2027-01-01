@@ -15,7 +15,8 @@
  */
 #ifdef __MVS__
 #define _XPLATFORM_SOURCE /* pipe2(), O_CLOEXEC, O_NOFOLLOW, O_PATH,           \
-                           * O_DIRECTORY, openat2(), getrandom(), wait4() */
+                           * O_DIRECTORY, openat2(), getrandom(), wait4(),     \
+                           * prlimit() */
 #endif
 #include <_Ccsid.h>
 #include <_Nascii.h>
@@ -2281,6 +2282,16 @@ UNITY_STATIC pid_t sys_wait(pid_t pid, int *wstatus, int options,
  */
 UNITY_STATIC bool sys_wait_rusage_exact(void) {
     return false;
+}
+
+/**
+ * @brief Get and/or set resource limits for `pid` (0 = calling process)
+ *        via `prlimit()` (`BPX4PRL`).
+ */
+UNITY_STATIC int sys_prlimit(pid_t pid, int resource,
+                             const struct rlimit *new_lim,
+                             struct rlimit *old_lim) {
+    return prlimit(pid, resource, new_lim, old_lim);
 }
 
 /* ---- privileges ------------------------------------------------------- */
