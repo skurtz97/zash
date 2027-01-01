@@ -220,4 +220,51 @@ typedef struct mvs_proc_info {
 [[nodiscard]] bool mvs_pgth_decode(const unsigned char *buf, size_t len,
                                    mvs_proc_info *out);
 
+/* ---- CPC / LPAR hardware information (CSRSI / CSRSIIDF) --------------- */
+
+/** @brief Header length (`SI00`, SYS1.MACLIB(CSRSIIDF)). */
+static constexpr size_t MVS_CSRSI_SI00_LEN = 64;
+/** @brief Length of each 4 KB STSI section (`SI11V1`, `SI22V1`, `SI22V2`). */
+static constexpr size_t MVS_CSRSI_SEC_LEN = 4096;
+/** @brief Output area length for V1CPC_MACHINE + V2CPC_LPAR (`SIV1V2`). */
+static constexpr size_t MVS_CSRSI_V1V2_LEN =
+    MVS_CSRSI_SI00_LEN + 3 * MVS_CSRSI_SEC_LEN;
+
+/** @brief Decoded CSRSI `SIV1V2` CPC and LPAR hardware information. */
+typedef struct mvs_csrsi {
+    uint8_t cpc_variety; /**< 1=Machine, 2=LPAR, 3=VM */
+    bool has_cpc;        /**< SI11V1 valid */
+    bool has_v1_cpus;    /**< SI22V1 valid */
+    bool has_lpar;       /**< SI22V2 valid */
+    /* SI11V1 (CPC general info) */
+    char manufacturer[17];
+    char type[5];
+    uint16_t max_pu;
+    char model[17];
+    char model_cap_id[17];
+    char sequence[17];
+    char plant[5];
+    uint32_t cap_rating;
+    /* SI22V1 (CPC physical CPU set) */
+    uint32_t cpu_capability;
+    uint16_t cpc_total_cpus;
+    uint16_t cpc_cfg_cpus;
+    uint16_t cpc_stby_cpus;
+    uint16_t cpc_rsv_cpus;
+    /* SI22V2 (LPAR logical CPU set) */
+    uint16_t lpar_num;
+    uint8_t lpar_flags; /**< 0x80=dedicated, 0x40=shared, 0x20=ulimit */
+    uint16_t lpar_total_cpus;
+    uint16_t lpar_cfg_cpus;
+    uint16_t lpar_stby_cpus;
+    uint16_t lpar_rsv_cpus;
+    char lpar_name[9];
+    uint32_t lpar_caf; /**< capability adjustment factor (0..1000) */
+    uint16_t lpar_ded_cpus;
+    uint16_t lpar_shr_cpus;
+} mvs_csrsi;
+
+[[nodiscard]] bool mvs_csrsi_decode(const unsigned char *buf, size_t len,
+                                    mvs_csrsi *out);
+
 #endif

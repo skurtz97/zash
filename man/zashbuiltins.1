@@ -642,8 +642,13 @@ or scope
 .Ev STEPLIB
 for a single command invocation without modifying the parent shell's
 environment.
-.It Ic sysinfo Oo Fl prs Oc Oo Fl P Ar pid Oc Oo Fl S Ar template Oc
-Show z/OS system identity (from control blocks), system-wide OMVS
+.It Ic sysinfo Oo Fl cprs Oc Oo Fl P Ar pid Oc Oo Fl S Ar template Oc
+Show z/OS system identity (from control blocks), CPC and LPAR hardware
+information (via
+.Li CSRSI :
+machine manufacturer, type, model, capacity identifier and rating,
+physical/logical CPU counts, LPAR name, and capability adjustment
+factor), system-wide OMVS
 kernel resource metrics (via
 .Li BPX4RMG ,
 the
@@ -658,6 +663,8 @@ callable service: PIDs, UID/GID, ASID, job name, login name, threads,
 syscalls, microsecond CPU time, MEMLIMIT/MEMUSAGE, open FDs, and
 command line), and MVS system symbol substitution (via
 .Li ASASYMBF ) .
+.Fl c
+shows CPC and LPAR hardware information,
 .Fl p
 prints machine-parseable
 .Ar KEY Ns Li = Ns Ar value

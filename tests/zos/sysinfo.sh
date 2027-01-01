@@ -45,5 +45,11 @@ sym_lit=$(sysinfo -S 'literal-only')
 [ "$sym_lit" = 'literal-only' ] && echo "sym_literal: ok"
 sym_empty=$(sysinfo -S '')
 [ -z "$sym_empty" ] && echo "sym_empty: ok"
+# CPC / LPAR hardware info via CSRSI (-c).
+csrsi_out=$(sysinfo -c -p)
+printf '%s\n' "$csrsi_out" | grep -Eq '^CPC_VARIETY=(MACHINE|LPAR|VM)$' && echo "csrsi_variety: ok"
+printf '%s\n' "$csrsi_out" | grep -q '^CPC_TYPE=[0-9][0-9][0-9][0-9]$' && echo "csrsi_type: ok"
+printf '%s\n' "$csrsi_out" | grep -q '^CPC_MANUFACTURER=.' && echo "csrsi_mfg: ok"
+sysinfo -c | grep -q '^cpc ' && echo "csrsi_human: ok"
 sysinfo -Z 2>/dev/null; echo "badopt=$?"
 sysinfo extra 2>/dev/null; echo "extra=$?"

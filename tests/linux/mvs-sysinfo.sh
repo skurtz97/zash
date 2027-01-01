@@ -27,6 +27,12 @@ echo "sym_sub=$sym_sub"
 sysinfo -S 'plain-text'
 sysinfo -S ''
 sysinfo -S '&UNKNOWN.ok'
+echo "---"
+# CPC / LPAR hardware info via CSRSI (-c).
+sysinfo -c -p
+sysinfo -c
+csrsi_sub=$(sysinfo -c -p | grep '^CPC_TYPE=')
+echo "csrsi_sub=$csrsi_sub"
 sysinfo -Z 2>/dev/null; echo "badopt=$?"
 sysinfo extra 2>/dev/null; echo "extra=$?"
 END

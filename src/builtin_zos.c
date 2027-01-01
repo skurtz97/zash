@@ -673,13 +673,91 @@ static void sysinfo_print_proc(const mvs_proc_info *p, bool parseable) {
         out_printf(&out1, "%-14s %s\n", "command", p->cmd);
 }
 
+/** @brief Print the CSRSI CPC/LPAR hardware section of `sysinfo -c`. */
+static void sysinfo_print_csrsi(const mvs_csrsi *cs, bool parseable) {
+    const char *var = cs->cpc_variety == 1   ? "MACHINE"
+                      : cs->cpc_variety == 2 ? "LPAR"
+                                             : "VM";
+    if (parseable) {
+        out_printf(&out1, "CPC_VARIETY=%s\n", var);
+        if (cs->has_cpc) {
+            out_printf(&out1, "CPC_MANUFACTURER=%s\n", cs->manufacturer);
+            out_printf(&out1, "CPC_TYPE=%s\n", cs->type);
+            out_printf(&out1, "CPC_MODEL=%s\n", cs->model);
+            out_printf(&out1, "CPC_CAP_ID=%s\n", cs->model_cap_id);
+            out_printf(&out1, "CPC_SEQUENCE=%s\n", cs->sequence);
+            out_printf(&out1, "CPC_PLANT=%s\n", cs->plant);
+            out_printf(&out1, "CPC_MAX_PU=%u\n", (unsigned)cs->max_pu);
+            out_printf(&out1, "CPC_CAP_RATING=%u\n", cs->cap_rating);
+        }
+        if (cs->has_v1_cpus) {
+            out_printf(&out1, "CPC_CPU_CAPABILITY=%u\n", cs->cpu_capability);
+            out_printf(&out1, "CPC_CPUS_TOTAL=%u\n",
+                       (unsigned)cs->cpc_total_cpus);
+            out_printf(&out1, "CPC_CPUS_CONFIGURED=%u\n",
+                       (unsigned)cs->cpc_cfg_cpus);
+            out_printf(&out1, "CPC_CPUS_STANDBY=%u\n",
+                       (unsigned)cs->cpc_stby_cpus);
+            out_printf(&out1, "CPC_CPUS_RESERVED=%u\n",
+                       (unsigned)cs->cpc_rsv_cpus);
+        }
+        if (cs->has_lpar) {
+            out_printf(&out1, "LPAR_NUMBER=%u\n", (unsigned)cs->lpar_num);
+            out_printf(&out1, "LPAR_NAME=%s\n", cs->lpar_name);
+            out_printf(&out1, "LPAR_CPUS_TOTAL=%u\n",
+                       (unsigned)cs->lpar_total_cpus);
+            out_printf(&out1, "LPAR_CPUS_CONFIGURED=%u\n",
+                       (unsigned)cs->lpar_cfg_cpus);
+            out_printf(&out1, "LPAR_CPUS_STANDBY=%u\n",
+                       (unsigned)cs->lpar_stby_cpus);
+            out_printf(&out1, "LPAR_CPUS_RESERVED=%u\n",
+                       (unsigned)cs->lpar_rsv_cpus);
+            out_printf(&out1, "LPAR_CPUS_DEDICATED=%u\n",
+                       (unsigned)cs->lpar_ded_cpus);
+            out_printf(&out1, "LPAR_CPUS_SHARED=%u\n",
+                       (unsigned)cs->lpar_shr_cpus);
+            out_printf(&out1, "LPAR_CAF=%u\n", cs->lpar_caf);
+            out_printf(&out1, "LPAR_CAPPED=%u\n",
+                       (cs->lpar_flags & 0x20u) ? 1u : 0u);
+        }
+        return;
+    }
+    if (cs->has_cpc) {
+        out_printf(&out1, "%-14s %s %s-%s (cap %s, rating %u, maxpu %u)\n",
+                   "cpc", cs->manufacturer, cs->type, cs->model,
+                   cs->model_cap_id, cs->cap_rating, (unsigned)cs->max_pu);
+        out_printf(&out1, "%-14s %s  plant %s  variety %s\n", "sequence",
+                   cs->sequence, cs->plant, var);
+    } else {
+        out_printf(&out1, "%-14s %s\n", "variety", var);
+    }
+    if (cs->has_v1_cpus)
+        out_printf(&out1, "%-14s %u total (%u cfg, %u stby, %u rsv)  cap %u\n",
+                   "cpc cpus", (unsigned)cs->cpc_total_cpus,
+                   (unsigned)cs->cpc_cfg_cpus, (unsigned)cs->cpc_stby_cpus,
+                   (unsigned)cs->cpc_rsv_cpus, cs->cpu_capability);
+    if (cs->has_lpar) {
+        out_printf(&out1, "%-14s %s (#%u, caf %u%s)\n", "lpar", cs->lpar_name,
+                   (unsigned)cs->lpar_num, cs->lpar_caf,
+                   (cs->lpar_flags & 0x20u) ? ", capped" : "");
+        out_printf(&out1,
+                   "%-14s %u total (%u cfg, %u stby, %u rsv; %u ded, %u shr)\n",
+                   "lpar cpus", (unsigned)cs->lpar_total_cpus,
+                   (unsigned)cs->lpar_cfg_cpus, (unsigned)cs->lpar_stby_cpus,
+                   (unsigned)cs->lpar_rsv_cpus, (unsigned)cs->lpar_ded_cpus,
+                   (unsigned)cs->lpar_shr_cpus);
+    }
+}
+
 /**
  * @brief The `sysinfo` builtin: show z/OS system identity, OMVS kernel
  *        resource metrics via `BPX4RMG`, per-process metrics via `BPX4GTH`,
- *        and MVS system symbol substitution via `ASASYMBF` (z/OS only).
+ *        CPC/LPAR hardware info via `CSRSI`, and MVS system symbol
+ *        substitution via `ASASYMBF` (z/OS only).
  *
  * Usage:
- *   sysinfo [-prs] [-P pid] [-S template]
+ *   sysinfo [-cprs] [-P pid] [-S template]
+ *     -c           CPC and LPAR hardware info (CSRSI)
  *     -p           machine-parseable KEY=VALUE lines
  *     -r           OMVS resource monitor (BPX4RMG)
  *     -s           system identity ($ZOS_*)
@@ -690,6 +768,7 @@ static void sysinfo_print_proc(const mvs_proc_info *p, bool parseable) {
  */
 MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
     bool parseable = false;
+    bool want_csrsi = false;
     bool want_rmon = false;
     bool want_sys = false;
     bool want_proc = false;
@@ -697,10 +776,12 @@ MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
     const char *sym_tmpl = nullptr;
     opt_state st = {.idx = 1};
     int c;
-    while ((c = next_opt(argc, argv, &st, "prsP:S:", "sysinfo")) != 0) {
+    while ((c = next_opt(argc, argv, &st, "cprsP:S:", "sysinfo")) != 0) {
         if (c < 0)
             return 2;
-        if (c == 'p') {
+        if (c == 'c') {
+            want_csrsi = true;
+        } else if (c == 'p') {
             parseable = true;
         } else if (c == 'r') {
             want_rmon = true;
@@ -722,12 +803,17 @@ MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
         }
     }
     if (st.idx < argc) {
-        sh_warn("usage: sysinfo [-prs] [-P pid] [-S template]");
+        sh_warn("usage: sysinfo [-cprs] [-P pid] [-S template]");
         return 2;
     }
-    if (!want_rmon && !want_sys && !want_proc && !sym_tmpl) {
+    if (!want_csrsi && !want_rmon && !want_sys && !want_proc && !sym_tmpl) {
         want_sys = true;
         want_rmon = true;
+    }
+    mvs_csrsi cs = {};
+    if (want_csrsi && !sys_csrsi(&cs)) {
+        sh_warn("sysinfo: csrsi: %s", strerror(errno));
+        return 1;
     }
     mvs_rmon rm = {};
     if (want_rmon && !sys_rmon(&rm)) {
@@ -747,6 +833,12 @@ MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
     bool printed = false;
     if (want_sys) {
         sysinfo_print_sys(parseable);
+        printed = true;
+    }
+    if (want_csrsi) {
+        if (printed && !parseable)
+            out_puts(&out1, "\n");
+        sysinfo_print_csrsi(&cs, parseable);
         printed = true;
     }
     if (want_rmon) {
