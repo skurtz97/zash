@@ -23,12 +23,14 @@
 # (physical lengths 1,1,4); a host yielding 1,0,4 prints the passing form.
 #
 # Needs mvscmdauth (ZOAU) or idcams on PATH and build/helpers/mvs-record-helper
-# (built by ./build.sh on z/OS).  ZASH_TEST_VOLSER, when set, must be a 1-6
-# character uppercase volume serial number (A-Z, 0-9, $, #, @); it is passed as
-# VOLUMES(...) to DEFINE CLUSTER.  The zero-length text fixture follows
-# z/OS XL C/C++ Programming Guide (c-xl-programming-guide-cbcpx01_v3r2.txt:
-# 2744-2763, :4920-4947); its physical records are checked rather than
-# assumed.
+# (built by ./build.sh on z/OS).  On SMS-managed systems DEFINE CLUSTER runs
+# without VOLUMES(...).  On non-SMS systems (IDC3506I), if ZASH_TEST_VOLSER is
+# unset, candidate online volumes already used by $hlq.* are discovered
+# automatically via dls (ZOAU) or tsocmd LISTC.  ZASH_TEST_VOLSER, when set,
+# must be a 1-6 character uppercase volume serial (A-Z, 0-9, $, #, @) and
+# overrides automatic selection.  The zero-length text fixture follows z/OS XL
+# C/C++ Programming Guide (c-xl-programming-guide-cbcpx01_v3r2.txt: 2744-2763,
+# :4920-4947); its physical records are checked rather than assumed.
 if command -v idcams >/dev/null 2>&1; then
     idcams_mode=idcams
 elif command -v mvscmdauth >/dev/null 2>&1; then
@@ -96,7 +98,34 @@ run_idcams() {
     ' | mvscmdauth --pgm=idcams --sysin=stdin --sysprint=stdout
 }
 
+discover_volsers() {
+    if command -v dls >/dev/null 2>&1; then
+        dls -l "$hlq.*" 2>/dev/null | awk '
+            {
+                v = $5
+                if (length(v) >= 1 && length(v) <= 6 &&
+                    v ~ /^[A-Z0-9$#@]+$/ &&
+                    v != "MIGRAT" && v != "ARCIVE" && !seen[v]++)
+                    print v
+            }
+        '
+    elif command -v tsocmd >/dev/null 2>&1; then
+        tsocmd "LISTC LEVEL($hlq) VOL" 2>/dev/null | awk '
+            /VOLSER-/ {
+                v = $0
+                sub(/.*VOLSER-+/, "", v)
+                sub(/[^A-Z0-9$#@].*/, "", v)
+                if (length(v) >= 1 && length(v) <= 6 &&
+                    v ~ /^[A-Z0-9$#@]+$/ &&
+                    v != "MIGRAT" && v != "ARCIVE" && !seen[v]++)
+                    print v
+            }
+        '
+    fi
+}
+
 cleanup() {
+    rm -f def.out
     for n in $created; do
         run_idcams "DELETE $n PURGE" >/dev/null 2>&1
     done
@@ -109,16 +138,31 @@ define_cluster() {
     shift
     attrs=$*
     if [ -n "$volser" ]; then
-        attrs="$attrs VOLUMES($volser)"
-    fi
-    if ! run_idcams "DEFINE CLUSTER(NAME($n) $attrs)" >def.out 2>&1; then
-        if [ -z "$volser" ] && grep -q 'IDC3506I' def.out; then
-            exit 77
+        if ! run_idcams "DEFINE CLUSTER(NAME($n) $attrs VOLUMES($volser))" \
+            >def.out 2>&1; then
+            echo "DEFINE failed: $n" >&2
+            exit 1
         fi
-        echo "DEFINE failed: $n" >&2
-        exit 1
+        created="$created $n"
+        return 0
     fi
-    created="$created $n"
+    if run_idcams "DEFINE CLUSTER(NAME($n) $attrs)" >def.out 2>&1; then
+        created="$created $n"
+        return 0
+    fi
+    if grep -q 'IDC3506I' def.out; then
+        for cand in $(discover_volsers); do
+            if run_idcams "DEFINE CLUSTER(NAME($n) $attrs VOLUMES($cand))" \
+                >def.out 2>&1; then
+                volser=$cand
+                created="$created $n"
+                return 0
+            fi
+        done
+        exit 77
+    fi
+    echo "DEFINE failed: $n" >&2
+    exit 1
 }
 
 load_records() {
