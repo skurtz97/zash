@@ -6,7 +6,7 @@ all 243 z/OS UNIX callable services in IBM *z/OS 3.2 UNIX System Services
 Programming: Assembler Callable Services Reference* (`SA23-2281` /
 `bpxb100_v3r2`) against the z/OS Language Environment (LE) C/C++ runtime
 library (`bpxbd00_v3r2` and live `/usr/include` headers + `SYS1.CSSLIB` on
-z/OS 3.1 `cbt`).
+z/OS 3.1).
 
 All findings below apply to problem-state, non-APF, 64-bit ASCII (`-m64
 -fzos-le-char-mode=ascii`) execution on z/OS 3.1+ (IBM z15+).
@@ -74,8 +74,7 @@ zash does not yet use or that LE's C headers omit completely:
 ### 2.1 Availability and Requirements
 
 - Introduced via APAR **OA61972** (z/OS 2.5+ and built into z/OS 3.1/3.2).
-  Verified present in `SYS1.CSSLIB(BPX4CLN)` on `cbt` (z/OS 3.1,
-  `OS/390 29.00`).
+  Verified present in `SYS1.CSSLIB(BPX4CLN)` on z/OS 3.1 (`OS/390 29.00`).
 - **Authorization:** Supervisor or problem state, **PSW key 8 and `TCBPKF=8`
   only** (any other key is rejected with `EAGAIN` / `JRNotKey8`).
 - **Namespace privilege:** Specifying any `CLONE_NEW*` flag requires UID 0 or
@@ -115,7 +114,7 @@ However, `BPX4CLN`'s parameter table (pp. 114-115) and `BPXYCLNP` macro
 (p. 1062) only list `CLONE_NEWPID`, `CLONE_NEWIPC`, and `CLONE_PARENT`, while
 `CLONE_NEWUTS` and `CLONE_NEWNS` are documented on `unshare` (`BPX4UNS`) and
 `setns` (`BPX4SNS`). Any future code targeting mount or UTS namespaces should
-verify empirically on `cbt` or use `unshare()`/`setns()`.
+verify empirically on a live z/OS 3.1 system or use `unshare()`/`setns()`.
 
 ### 2.3 `BPX4CLN` vs LE `<sched.h>` `clone()`
 
@@ -183,7 +182,7 @@ capabilities that LE's C library omits or that `zash` does not yet leverage**.
 
 ### 4.1 Tier 1: High-Value Opportunities for `zash`
 
-| Service (`BPX4*`) | LE C Status on z/OS 3.1 (`cbt`) | Extra Options / Capabilities | Concrete Opportunity for `zash` |
+| Service (`BPX4*`) | LE C Status on z/OS 3.1 | Extra Options / Capabilities | Concrete Opportunity for `zash` |
 | --- | --- | --- | --- |
 | `spawn` (`BPX4SPN`, `BPXYINHE`) | `spawn()` (`struct inheritance`) and `__spawn2()` (`struct __inheritance`) in `<spawn.h>` | `zash` currently calls plain `spawn()`. `__spawn2()` adds `SPAWN_SETCWD`, `SPAWN_SETUMASK`, `SPAWN_SETJOBNAME`, `SPAWN_MUSTBELOCAL`, `SPAWN_SETMEMLIMIT`, `SPAWN_SETREGIONSZ`, `SPAWN_SETTIMELIMIT`, `SPAWN_SETACCTDATA`. Direct `BPX4SPN` further exposes 32-bit `INHEFLAGS` + `INHESETDEBUGENV` (`0x08`), which `<spawn.h>`'s 16-bit `short flags` omits. | Upgrade `sys_spawn()` to `__spawn2()`: execute `(cd dir && cmd)` and `(umask 077 && cmd)` without `fork()`, set jobnames via `SPAWN_SETJOBNAME` without mutating `envp`, enforce local spawn with `SPAWN_MUSTBELOCAL`, and support per-command MVS resource limits. |
 | `fcntl` (`BPX4FCT`, `BPXYFCTL`) | `fcntl()` in `<fcntl.h>` | **`F_DUPFD3` (`EQU 17`) with `Fdup3CloExec` (`0x1000`) is NOT in `<fcntl.h>`** -- atomic `dup2` + `FD_CLOEXEC`. Also has `F_CLOSFD` (close FD range `[lo..hi]` in 1 syscall), `FCTLCLOFORK` (`FD_CLOFORK`), and `F_CONTROL_CVT` (`SETCVTALL`, `SETCVTAUTOALL`). | Eliminate the two-`fcntl()` `F_DUPFD` + `F_SETFD` sequence noted in `src/sys_zos.c:1909` via `BPX4FCT` `F_DUPFD3` (or test `fcntl(fd, 17, &dup3)`), and use `F_CLOSFD` for bulk FD cleanup instead of per-FD `close()` loops. |
@@ -235,10 +234,10 @@ omitted from this roadmap and left to IBM ZOAU (`mvscmd`).
 | 2 | **Done:** Use `__opendir2(32K)` + `__readdir2()` (`BPX4RD2`) in globbing and tab completion | LE C (`<dirent.h>`) | Medium | Implemented via `sys_dir_open()`/`sys_dir_next()` (13.1x faster on `/bin` on z/OS 3.1: 2.22 ms -> 0.17 ms; name-only globs keep `opendir()`/`readdir()` at 0.05 ms) |
 | 3 | **Done:** Bulk FD-range close via `BPX4FCT` `F_CLOSFD` (`sys_close_range()`) + `F_DUPFD3` audit | LE C (`<fcntl.h>`) | Low | Implemented `F_CLOSFD` (and Linux `close_range()`) in `spawn_dsn_writer()` (246 syscalls -> 1-2 syscalls, no 256 cap); verified on z/OS 3.1 that `F_DUPFD3` (`17`, `dup3()`) is exact-target `dup2+O_CLOEXEC` (not `F_DUPFD_CLOEXEC`), so `sys_dupfd()` keeps `F_DUPFD` + `F_SETFD` |
 | 4 | **Done:** Batch signal setup/reset via `__sigactionset()` (`BPX4SA2`) | LE C (`<signal.h>`) | Low | Implemented via `sys_sigaction_set()` with `__SSET_IGINVALID` in `trap.c` (`1.06 us` vs `1.80 us` for 6-signal reset on z/OS 3.1, 1.70x faster; `os31_call_guarded` kept on `sigaction` since `oldct=64` query measured 0.99x) |
-| 5 | **Done:** Use `getrandom()` (`BPX4GRD`) for `$RANDOM`/tempfiles and `wait4()` (`BPX4WTE`) / race-free `time` | LE C (`_XPLATFORM_SOURCE`) | Low | Implemented `sys_random_bytes()` (`1.01 us` vs `10.65 us` for `/dev/urandom` on z/OS 3.1, 10.5x faster, zero FDs) in `$RANDOM` and `sh_tmpfile()`; `time` uses `wait4()` on Linux and keeps `getrusage(RUSAGE_CHILDREN)` minus unrelated `jobs_reap()` reaps on z/OS after `cbt` proved z/OS 3.1 `BPX4WTE` truncates to 10 ms ticks and omits grandchildren |
-| 6 | **Done:** Race-free directory-relative opens (`openat2` `RESOLVE_*`) and dirfd-relative tags (`BPX4CRA` `__chattrat`) | LE C (`<fcntl.h>`, `<sys/stat.h>`) | Low | Implemented `sys_open_dir()` (`O_PATH \| O_DIRECTORY`), `sys_openat_safe()` (`openat2` `RESOLVE_BENEATH \| RESOLVE_NO_SYMLINKS` in `sh_tmpfile()`), `sys_open_nofollow()` (`openat2` `O_NOFOLLOW` in `hist_open()`), and dirfd-pinned `fstatat()` + `__chattrat()` in `sys_tag_set()`/`sys_fifo_tag()` (verified on z/OS 3.1 `cbt` including mode `0311` dirs and mode `0000` files) |
-| 7 | MVS system symbol substitution (`ASASYMBM`/`ASASYMBF`) and CPC/LPAR info (`CSRSI`) | Problem-state MVS services | Medium | Exposes site-defined MVS symbols and machine identity lazily with zero forks |
-| 8 | `prctl` (`PR_SET_NAME`/`PDEATHSIG`/`SUBREAPER`), `prlimit` (`RLIMIT_MEMLIMIT`), and `BPX4RDX` (`read_extlink`) | LE C + direct `BPX4RDX` | Low | Better SDSF/`ps` visibility, `ulimit` control, and external-symlink awareness |
-| 9 | 64-bit diagnostics (`BPX4GTH` `__getthent`, `BPX4RMG` `resource`, `BPX4PIO` `w_pioctl`, `BPX4PCT` `pfsctl`) & `inotify` (`BPX4INI`) | Direct `BPX4*` + LE `_XPLATFORM_SOURCE` | Medium | Native 64-bit process/FD/OMVS/zFS queries without 31-bit thunks; event-driven `MAILCHECK` |
+| 5 | **Done:** Use `getrandom()` (`BPX4GRD`) for `$RANDOM`/tempfiles and `wait4()` (`BPX4WTE`) / race-free `time` | LE C (`_XPLATFORM_SOURCE`) | Low | Implemented `sys_random_bytes()` (`1.01 us` vs `10.65 us` for `/dev/urandom` on z/OS 3.1, 10.5x faster, zero FDs) in `$RANDOM` and `sh_tmpfile()`; `time` uses `wait4()` on Linux and keeps `getrusage(RUSAGE_CHILDREN)` minus unrelated `jobs_reap()` reaps on z/OS after live z/OS 3.1 testing proved `BPX4WTE` truncates to 10 ms ticks and omits grandchildren |
+| 6 | **Done:** Race-free directory-relative opens (`openat2` `RESOLVE_*`) and dirfd-relative tags (`BPX4CRA` `__chattrat`) | LE C (`<fcntl.h>`, `<sys/stat.h>`) | Low | Implemented `sys_open_dir()` (`O_PATH \| O_DIRECTORY`), `sys_openat_safe()` (`openat2` `RESOLVE_BENEATH \| RESOLVE_NO_SYMLINKS` in `sh_tmpfile()`), `sys_open_nofollow()` (`openat2` `O_NOFOLLOW` in `hist_open()`), and dirfd-pinned `fstatat()` + `__chattrat()` in `sys_tag_set()`/`sys_fifo_tag()` (verified on z/OS 3.1 including mode `0311` dirs and mode `0000` files) |
+| 7 | **Done:** MVS system symbol substitution (`ASASYMBF`) and CPC/LPAR info (`CSRSI`) | Problem-state MVS services (`ZASHOS31`) | Medium | Implemented `sys_mvs_sym_subst()` (`ASASYMBF` via `sysinfo -S`) and `sys_csrsi()` + `mvs_csrsi_decode()` (`CSRSI` `SIV1V2` via `sysinfo -c`, with ESBMC proof and libFuzzer target), widening `ZASHOS31` to 8 parameter words |
+| 8 | **Partial (`prlimit` & `BPX4RDX` Done):** `prlimit` (`RLIMIT_MEMLIMIT`), `BPX4RDX` (`read_extlink`), and `prctl` (`PR_SET_NAME`/`PDEATHSIG`/`SUBREAPER`) | LE C + direct `BPX4RDX` | Low | Implemented `sys_prlimit()` in `ulimit` and `sys_read_extlink()` (`BPX4RDX`) in `path_search`/`is_exec_file`/`type`/`whence`/`complete`; `prctl` remains |
+| 9 | **Partial (`BPX4RMG` & `BPX4GTH` Done):** 64-bit diagnostics (`BPX4GTH` `__getthent`, `BPX4RMG` `resource`, `BPX4PIO` `w_pioctl`, `BPX4PCT` `pfsctl`) & `inotify` (`BPX4INI`) | Direct `BPX4*` + LE `_XPLATFORM_SOURCE` | Medium | Implemented `BPX4RMG` (`sysinfo -r`, `mvs_rmon_decode`) and `BPX4GTH` (`sysinfo -P`, `mvs_pgth_decode`) via `ZASHBPX4` with ESBMC proofs and libFuzzer targets; `BPX4PIO`/`BPX4PCT`/`inotify` remain |
 | 10 | Evaluate `loadhfs`/`deletehfs` (`BPX4LOD`/`BPX4LDX`/`BPX4DEL`) for optional loadable builtins | Direct `BPX4*` | High | Problem-state dynamic loading of USS modules into the shell process |
 | 11 | `BPX4CLN` / `BPX4UNS` / `BPX4SNS` container-namespace builtin | LE `<sched.h>` or `BPX4CLN` | Medium | Optional future feature for `UNIXPRIV/CONTAINERS` users only; not a `spawn()` replacement |
