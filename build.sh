@@ -136,6 +136,7 @@ OPT_V=''
 OPT_NINJA=''
 OPT_MAKE='make'
 OPT_PREFIX='/usr/local'
+OPT_LIBZSYS=''
 OPT_BINDIR=''
 OPT_LIBDIR=''
 OPT_INCLUDEDIR=''
@@ -223,6 +224,7 @@ options (*: kept for later runs until \`clean\`):
   CLANG_FORMAT   format, format-check [clang-format]
   CLANG_TIDY     tidy [clang-tidy]
   CHROME         docs: the browser that prints the PDFs
+  LIBZSYS        optional libzsys install prefix (or 'none' to disable)
 EOF
 }
 
@@ -279,6 +281,7 @@ while [ "$#" -gt 0 ]; do
         NINJA) OPT_NINJA=$_v ;;
         MAKE) OPT_MAKE=$_v ;;
         PREFIX) OPT_PREFIX=$_v ;;
+        LIBZSYS) OPT_LIBZSYS=$_v ;;
         BINDIR) OPT_BINDIR=$_v ;;
         LIBDIR) OPT_LIBDIR=$_v ;;
         INCLUDEDIR) OPT_INCLUDEDIR=$_v ;;
@@ -308,6 +311,38 @@ fi
 if [ -z "$OPT_BINDIR" ]; then OPT_BINDIR="$OPT_PREFIX/bin"; fi
 if [ -z "$OPT_LIBDIR" ]; then OPT_LIBDIR="$OPT_PREFIX/lib"; fi
 if [ -z "$OPT_INCLUDEDIR" ]; then OPT_INCLUDEDIR="$OPT_PREFIX/include"; fi
+
+libzsys_inc=''
+libzsys_lib=''
+if [ "$OPT_LIBZSYS" != 'none' ] && [ "$OPT_LIBZSYS" != '0' ]; then
+    _lz_candidates=''
+    if [ -n "$OPT_LIBZSYS" ]; then
+        _lz_candidates=$OPT_LIBZSYS
+    else
+        if command -v pkg-config >/dev/null 2>&1 &&
+            pkg-config --exists libzsys 2>/dev/null; then
+            _lz_pc=$(pkg-config --variable=prefix libzsys 2>/dev/null || true)
+            [ -n "$_lz_pc" ] && _lz_candidates="$_lz_pc"
+        fi
+        _lz_candidates="${_lz_candidates:+$_lz_candidates }$HOME/.local $OPT_PREFIX"
+    fi
+    for _lzp in $_lz_candidates; do
+        if [ -f "$_lzp/include/zsys/zsys.h" ]; then
+            if [ "$zos" = 1 ] && [ -f "$_lzp/lib/libzsys.x" ]; then
+                libzsys_inc="$_lzp/include"
+                libzsys_lib="$_lzp/lib"
+                break
+            elif [ "$zos" = 0 ] && [ -f "$_lzp/lib/libzsys.so" ]; then
+                libzsys_inc="$_lzp/include"
+                libzsys_lib="$_lzp/lib"
+                break
+            fi
+        fi
+    done
+    if [ -n "$OPT_LIBZSYS" ] && [ -z "$libzsys_inc" ]; then
+        die "LIBZSYS=$OPT_LIBZSYS does not contain include/zsys/zsys.h and lib/libzsys"
+    fi
+fi
 if [ -z "$OPT_MANDIR" ]; then OPT_MANDIR="$OPT_PREFIX/share/man"; fi
 if [ -z "$OPT_SYSCONFDIR" ]; then OPT_SYSCONFDIR="$OPT_PREFIX/etc"; fi
 
@@ -388,6 +423,13 @@ variant_flags() {
             printf '%s' "$strict -O3 -fPIC"
         fi
         ;;
+    plugin-zsys)
+        if [ "$zos" = 1 ]; then
+            printf '%s' "$release -I$libzsys_inc"
+        else
+            printf '%s' "$strict -O3 -fPIC -I$libzsys_inc"
+        fi
+        ;;
     *) die "unknown variant $1" ;;
     esac
 }
@@ -395,7 +437,7 @@ variant_flags() {
 variant_ldflags() {
     case $1 in
     release | release-check | canary) printf '%s' "$OPT_LDFLAGS" ;;
-    preload | plugin) printf '%s' '-shared' ;;
+    preload | plugin | plugin-zsys) printf '%s' '-shared' ;;
     *) ;;
     esac
 }
@@ -405,6 +447,13 @@ variant_ldlibs() {
     release | release-check | canary) printf '%s' "$OPT_LDLIBS" ;;
     asan | asan-check | mvslint)
         if [ "$system" = 'Linux' ]; then printf '%s' '-ldl'; fi
+        ;;
+    plugin-zsys)
+        if [ "$zos" = 1 ]; then
+            printf '%s' "$libzsys_lib/libzsys.x"
+        else
+            printf '%s' "-L$libzsys_lib -lzsys -Wl,-rpath,$libzsys_lib"
+        fi
         ;;
     *) ;;
     esac
@@ -419,6 +468,7 @@ headers=$(LC_ALL=C ls src/*.h tools/*.h include/*.h)
 manuals=$(LC_ALL=C ls man/*.1)
 
 sources_ws=$(printf '%s\n' "$sources" | tr '\n' ' ')
+plugins_ws=$(printf '%s\n' "$plugins_src" | tr '\n' ' ')
 tools_ws=$(printf '%s\n' "$tools" | tr '\n' ' ')
 headers_ws=$(printf '%s\n' "$headers" | tr '\n' ' ')
 manuals_ws=$(printf '%s\n' "$manuals" | tr '\n' ' ')
@@ -631,6 +681,10 @@ emit_prog zash-spc canary src/unity.c "$stubs"
 
 plugins='build/plugins/prctl.so'
 emit_prog build/plugins/prctl.so plugin plugins/prctl.c
+if [ -n "$libzsys_inc" ]; then
+    plugins="$plugins build/plugins/zsys.so"
+    emit_prog build/plugins/zsys.so plugin-zsys plugins/zsys.c
+fi
 
 bench_tools=''
 for _h in now cpu spawn; do
@@ -1078,10 +1132,10 @@ run_task() {
         run "ESBMC=$_eq python3 formal/run.py -j $OPT_PROOFJOBS"
         ;;
     format)
-        run "$OPT_CLANG_FORMAT -i $sources_ws $plugins_src $headers_ws $tools_ws"
+        run "$OPT_CLANG_FORMAT -i $sources_ws $plugins_ws $headers_ws $tools_ws"
         ;;
     format-check)
-        run "$OPT_CLANG_FORMAT --dry-run --Werror $sources_ws $plugins_src $headers_ws $tools_ws"
+        run "$OPT_CLANG_FORMAT --dry-run --Werror $sources_ws $plugins_ws $headers_ws $tools_ws"
         ;;
     tidy) ;;
     compdb) configure ;;
