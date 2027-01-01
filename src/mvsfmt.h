@@ -39,7 +39,7 @@ typedef enum mvs_charset : uint8_t {
 void mvs_from_ebcdic(char *s, size_t n);
 void mvs_to_ebcdic(char *s, size_t n);
 void mvs_name(const unsigned char *field, size_t n, char *dst);
-MVS_STATIC void mvs_put32(unsigned char *p, uint32_t v);
+void mvs_put32(unsigned char *p, uint32_t v);
 
 /**
  * @brief Called with each name a listing finds.
@@ -175,5 +175,49 @@ typedef struct mvs_rmon {
 
 [[nodiscard]] bool mvs_rmon_decode(const unsigned char *buf, size_t len,
                                    mvs_rmon *out);
+
+/* ---- OMVS process/thread inquiry (BPX4GTH / BPXYPGTH) ----------------- */
+
+/** @brief Input area length for BPX4GTH (`PGTHA`, SYS1.MACLIB(BPXYPGTH)). */
+static constexpr size_t MVS_PGTHA_LEN = 26;
+/** @brief Output header length (`PGTHB`). */
+static constexpr size_t MVS_PGTHB_LEN = 52;
+/** @brief Process data area length (`PGTHC`). */
+static constexpr size_t MVS_PGTHC_LEN = 140;
+/** @brief File data header length (`PGTHG`). */
+static constexpr size_t MVS_PGTHG_LEN = 68;
+/** @brief Maximum decoded command-line buffer size (including NUL). */
+static constexpr size_t MVS_PGTH_CMD_MAX = 256;
+
+/** @brief Decoded BPXYPGTH process, command, and file-table metrics. */
+typedef struct mvs_proc_info {
+    uint32_t pid;
+    uint32_t ppid;
+    uint32_t pgid;
+    uint32_t sid;
+    uint32_t euid;
+    uint32_t ruid;
+    uint32_t egid;
+    uint32_t rgid;
+    uint32_t syscalls;
+    uint32_t usertime;          /**< user CPU time, hundredths of a second */
+    uint32_t systime;           /**< system CPU time, hundredths of a second */
+    uint64_t user_us;           /**< user CPU time, microseconds */
+    uint64_t sys_us;            /**< system CPU time, microseconds */
+    uint16_t threads;           /**< current thread count */
+    uint16_t asid;              /**< address space ID */
+    uint32_t memlimit_val;      /**< MEMLIMIT value (bytes if mult == 0) */
+    char memlimit_mult;         /**< 'K'/'M'/'G'/'T'/'P', or 0 */
+    uint32_t memusage_val;      /**< MEMUSAGE value (bytes if mult == 0) */
+    char memusage_mult;         /**< 'K'/'M'/'G'/'T'/'P', or 0 */
+    bool has_files;             /**< true if PGTHG was present */
+    uint32_t open_files;        /**< open file entries (PGTHGCOUNT) */
+    char jobname[9];            /**< MVS job name (ASCII) */
+    char loginname[9];          /**< login/user name (ASCII) */
+    char cmd[MVS_PGTH_CMD_MAX]; /**< command line (ASCII) */
+} mvs_proc_info;
+
+[[nodiscard]] bool mvs_pgth_decode(const unsigned char *buf, size_t len,
+                                   mvs_proc_info *out);
 
 #endif

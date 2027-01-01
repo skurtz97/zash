@@ -489,3 +489,8 @@ WEAK int sys_open_nofollow(const char *, int, mode_t) {
     errno = ENOSYS;
     return -1;
 }
+
+WEAK bool sys_proc_info(pid_t, mvs_proc_info *) {
+    errno = ENOSYS;
+    return false;
+}

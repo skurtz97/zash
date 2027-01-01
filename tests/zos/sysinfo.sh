@@ -19,5 +19,19 @@ maxqs=$(printf '%s\n' "$rmon_out" | sed -n 's/^RMON_MAXQUEUEDSIGS=//p')
 [ "$maxu" -gt 0 ] && [ "$numu" -ge 1 ] && [ "$numu" -le "$maxu" ] && echo "uid_bounds: ok"
 [ "$maxsl" -gt 0 ] && [ "$cursl" -le "$maxsl" ] && [ "$maxqs" -gt 0 ] && echo "tail_bounds: ok"
 case $sysc in [0-9]*) echo "syscalls_num: ok" ;; esac
+# Per-process metrics via BPX4GTH (-P pid).
+proc_out=$(sysinfo -P "$$" -p)
+ppid_got=$(printf '%s\n' "$proc_out" | sed -n 's/^PROC_PID=//p')
+[ "$ppid_got" = "$$" ] && echo "proc_pid: ok"
+proc0_pid=$(sysinfo -P 0 -p | sed -n 's/^PROC_PID=//p')
+[ "$proc0_pid" = "$$" ] && echo "proc_zero: ok"
+printf '%s\n' "$proc_out" | grep -q '^PROC_JOBNAME=.' && echo "proc_job: ok"
+printf '%s\n' "$proc_out" | grep -q '^PROC_ASID=[0-9A-F][0-9A-F][0-9A-F][0-9A-F]$' && echo "proc_asid: ok"
+open_fds=$(printf '%s\n' "$proc_out" | sed -n 's/^PROC_OPEN_FDS=//p')
+[ "$open_fds" -ge 1 ] && echo "proc_fds: ok"
+sysinfo -P "$$" | grep -q '^pid ' && echo "proc_human: ok"
+sysinfo -P abc 2>/dev/null; echo "badpid=$?"
+sysinfo -P -1 2>/dev/null; echo "negpid=$?"
+sysinfo -P 999999999 2>/dev/null; echo "nopid=$?"
 sysinfo -Z 2>/dev/null; echo "badopt=$?"
 sysinfo extra 2>/dev/null; echo "extra=$?"

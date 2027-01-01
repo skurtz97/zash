@@ -205,14 +205,24 @@ static uint32_t be16(const unsigned char *p) {
     return (uint32_t)p[0] << 8 | p[1];
 }
 
+/** @brief Read a big-endian 24-bit unsigned integer. */
+static uint32_t be24(const unsigned char *p) {
+    return (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2];
+}
+
 /** @brief Read a big-endian fullword. */
 static uint32_t be32(const unsigned char *p) {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 |
            p[3];
 }
 
+/** @brief Read a big-endian doubleword. */
+static uint64_t be64(const unsigned char *p) {
+    return (uint64_t)be32(p) << 32 | be32(p + 4);
+}
+
 /** @brief Store a big-endian fullword. */
-MVS_STATIC void mvs_put32(unsigned char *p, uint32_t v) {
+void mvs_put32(unsigned char *p, uint32_t v) {
     p[0] = (unsigned char)(v >> 24);
     p[1] = (unsigned char)(v >> 16);
     p[2] = (unsigned char)(v >> 8);
@@ -697,5 +707,115 @@ bool mvs_rmon_decode(const unsigned char *buf, size_t len, mvs_rmon *out) {
         .max_queued_sigs = be32(buf + 124),
         .ovr_queued_sigs = be32(buf + 128),
     };
+    return true;
+}
+
+/* ---- OMVS process/thread inquiry (BPXYPGTH) --------------------------- */
+
+/** @brief Decode a PGTHC MEMLIMIT/MEMUSAGE 4-byte field (optional multiplier).
+ */
+static void pgth_mem_field(const unsigned char *p, bool has_mult,
+                           uint32_t *val_out, char *mult_out) {
+    if (has_mult) {
+        *val_out = be24(p);
+        unsigned char c = mvs_e2a[p[3]];
+        *mult_out = (c >= 'A' && c <= 'Z') ? (char)c : 0;
+    } else {
+        *val_out = be32(p);
+        *mult_out = 0;
+    }
+}
+
+/**
+ * @brief Decode a big-endian BPXYPGTH buffer returned by BPX4GTH
+ * (`__getthent`).
+ *
+ * Validates the IBM-1047 `"gthb"` header, `lenused` bound, mandatory `"gthc"`
+ * process area, and optional `"gthf"` (command) and `"gthg"` (file counts)
+ * sections using the offsets from `SYS1.MACLIB(BPXYPGTH)`.
+ *
+ * @param buf Raw BPXYPGTH bytes.
+ * @param len Size of `buf` in bytes.
+ * @param out Receives the decoded process information on success.
+ * @return true if valid, false on null pointers, short buffer, or bad offsets.
+ */
+bool mvs_pgth_decode(const unsigned char *buf, size_t len, mvs_proc_info *out) {
+    static const unsigned char EYE_B[4] = {0x87u, 0xA3u, 0x88u, 0x82u};
+    static const unsigned char EYE_C[4] = {0x87u, 0xA3u, 0x88u, 0x83u};
+    static const unsigned char EYE_F[4] = {0x87u, 0xA3u, 0x88u, 0x86u};
+    static const unsigned char EYE_G[4] = {0x87u, 0xA3u, 0x88u, 0x87u};
+    if (!buf || !out || len < MVS_PGTHB_LEN)
+        return false;
+    if (memcmp(buf, EYE_B, sizeof EYE_B) != 0)
+        return false;
+    uint32_t used = be32(buf + 20);
+    if (used < MVS_PGTHB_LEN || used > len)
+        return false;
+
+    uint32_t offc = be24(buf + 25);
+    if (offc < MVS_PGTHB_LEN || offc > used || used - offc < MVS_PGTHC_LEN)
+        return false;
+    const unsigned char *c = buf + offc;
+    if (memcmp(c, EYE_C, sizeof EYE_C) != 0)
+        return false;
+
+    mvs_proc_info res = {
+        .pid = be32(c + 8),
+        .ppid = be32(c + 12),
+        .pgid = be32(c + 16),
+        .sid = be32(c + 20),
+        .euid = be32(c + 28),
+        .ruid = be32(c + 32),
+        .egid = be32(c + 40),
+        .rgid = be32(c + 44),
+        .syscalls = be32(c + 56),
+        .usertime = be32(c + 60),
+        .systime = be32(c + 64),
+        .user_us = be64(c + 104),
+        .sys_us = be64(c + 112),
+        .threads = (uint16_t)be16(c + 76),
+        .asid = (uint16_t)be16(c + 78),
+    };
+    mvs_name(c + 80, 8, res.jobname);
+    mvs_name(c + 88, 8, res.loginname);
+    pgth_mem_field(c + 96, (c[5] & 0x80u) != 0, &res.memlimit_val,
+                   &res.memlimit_mult);
+    pgth_mem_field(c + 100, (c[6] & 0x80u) != 0, &res.memusage_val,
+                   &res.memusage_mult);
+
+    uint32_t offf = be24(buf + 37);
+    if (offf != 0) {
+        if (offf < MVS_PGTHB_LEN || offf > used || used - offf < 6)
+            return false;
+        const unsigned char *f = buf + offf;
+        if (memcmp(f, EYE_F, sizeof EYE_F) != 0)
+            return false;
+        size_t cmdlen = be16(f + 4);
+        if (cmdlen > used - offf - 6)
+            return false;
+        size_t n =
+            cmdlen < MVS_PGTH_CMD_MAX - 1 ? cmdlen : MVS_PGTH_CMD_MAX - 1;
+        for (size_t i = 0; i < n; i++) {
+            unsigned char raw = f[6 + i];
+            unsigned char ch = raw == 0 ? (unsigned char)' ' : mvs_e2a[raw];
+            res.cmd[i] = (ch < 0x20u || ch == 0x7fu) ? ' ' : (char)ch;
+        }
+        while (n > 0 && res.cmd[n - 1] == ' ')
+            n--;
+        res.cmd[n] = '\0';
+    }
+
+    uint32_t offg = be24(buf + 41);
+    if (offg != 0) {
+        if (offg < MVS_PGTHB_LEN || offg > used || used - offg < MVS_PGTHG_LEN)
+            return false;
+        const unsigned char *g = buf + offg;
+        if (memcmp(g, EYE_G, sizeof EYE_G) != 0)
+            return false;
+        res.has_files = true;
+        res.open_files = be32(g + 8);
+    }
+
+    *out = res;
     return true;
 }
