@@ -513,3 +513,8 @@ WEAK ssize_t sys_mvs_sym_subst(const char *, char *, size_t) {
     errno = ENOSYS;
     return -1;
 }
+
+WEAK bool sys_csrsi(mvs_csrsi *) {
+    errno = ENOSYS;
+    return false;
+}

@@ -819,3 +819,78 @@ bool mvs_pgth_decode(const unsigned char *buf, size_t len, mvs_proc_info *out) {
     *out = res;
     return true;
 }
+
+/* ---- CPC / LPAR hardware information (CSRSIIDF SIV1V2) ---------------- */
+
+/**
+ * @brief Decode a big-endian CSRSI `SIV1V2` buffer (`SYS1.MACLIB(CSRSIIDF)`).
+ *
+ * Validates `SI00` (`cpc_variety` in 1..3 and at least one of the `SI11V1`,
+ * `SI22V1`, `SI22V2` validity flags set) and extracts each valid 4 KB section
+ * using the offsets in *z/OS MVS Data Areas Vol. 1* (`CSRSIIDF`).
+ *
+ * @param buf Raw `SIV1V2` bytes (`MVS_CSRSI_V1V2_LEN`).
+ * @param len Size of `buf` in bytes.
+ * @param out Receives the decoded hardware information on success.
+ * @return true if valid, false on null pointers, short buffer, or bad header.
+ */
+bool mvs_csrsi_decode(const unsigned char *buf, size_t len, mvs_csrsi *out) {
+    if (!buf || !out || len < MVS_CSRSI_V1V2_LEN)
+        return false;
+    uint8_t variety = buf[0];
+    uint8_t valid = buf[1];
+    if (variety < 1u || variety > 3u || (valid & 0xE0u) == 0u)
+        return false;
+
+    mvs_csrsi res = {
+        .cpc_variety = variety,
+        .has_cpc = (valid & 0x80u) != 0u,
+        .has_v1_cpus = (valid & 0x40u) != 0u,
+        .has_lpar = (valid & 0x20u) != 0u,
+    };
+
+    if (res.has_cpc) {
+        const unsigned char *s11 = buf + MVS_CSRSI_SI00_LEN;
+        mvs_name(s11 + 32, 16, res.manufacturer);
+        mvs_name(s11 + 48, 4, res.type);
+        res.max_pu = (uint16_t)be16(s11 + 52);
+        mvs_name(s11 + 64, 16, res.model_cap_id);
+        mvs_name(s11 + 80, 16, res.sequence);
+        mvs_name(s11 + 96, 4, res.plant);
+        /* SI11V1CPCMODEL1 (+100) is valid when its first word is non-zero;
+         * otherwise SI11V1CPCMODEL (+64) holds the model identifier. */
+        if (be32(s11 + 100) != 0u)
+            mvs_name(s11 + 100, 16, res.model);
+        else
+            memcpy(res.model, res.model_cap_id, sizeof res.model);
+        res.cap_rating = be32(s11 + 148);
+    }
+
+    if (res.has_v1_cpus) {
+        const unsigned char *s22v1 =
+            buf + MVS_CSRSI_SI00_LEN + MVS_CSRSI_SEC_LEN;
+        res.cpu_capability = be32(s22v1 + 32);
+        res.cpc_total_cpus = (uint16_t)be16(s22v1 + 36);
+        res.cpc_cfg_cpus = (uint16_t)be16(s22v1 + 38);
+        res.cpc_stby_cpus = (uint16_t)be16(s22v1 + 40);
+        res.cpc_rsv_cpus = (uint16_t)be16(s22v1 + 42);
+    }
+
+    if (res.has_lpar) {
+        const unsigned char *s22v2 =
+            buf + MVS_CSRSI_SI00_LEN + 2 * MVS_CSRSI_SEC_LEN;
+        res.lpar_num = (uint16_t)be16(s22v2 + 32);
+        res.lpar_flags = s22v2[35];
+        res.lpar_total_cpus = (uint16_t)be16(s22v2 + 36);
+        res.lpar_cfg_cpus = (uint16_t)be16(s22v2 + 38);
+        res.lpar_stby_cpus = (uint16_t)be16(s22v2 + 40);
+        res.lpar_rsv_cpus = (uint16_t)be16(s22v2 + 42);
+        mvs_name(s22v2 + 44, 8, res.lpar_name);
+        res.lpar_caf = be32(s22v2 + 60);
+        res.lpar_ded_cpus = (uint16_t)be16(s22v2 + 80);
+        res.lpar_shr_cpus = (uint16_t)be16(s22v2 + 82);
+    }
+
+    *out = res;
+    return true;
+}

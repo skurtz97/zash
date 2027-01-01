@@ -93,7 +93,7 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size);
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     if (size < 1)
         return 0;
-    unsigned char which = data[0] % 9;
+    unsigned char which = data[0] % 10;
     data++;
     size--;
     /* An exact-size heap copy, so a read past the end is caught. */
@@ -189,6 +189,17 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
             buf[MVS_PGTHB_LEN + 2] = 0x88u;
             buf[MVS_PGTHB_LEN + 3] = 0x83u;
             (void)mvs_pgth_decode(buf, size, &pi);
+        }
+        break;
+    }
+    case 9: {
+        mvs_csrsi cs = {};
+        (void)mvs_csrsi_decode(buf, size, &cs);
+        if (size >= MVS_CSRSI_V1V2_LEN) {
+            buf[0] = 2u;
+            buf[1] = 0xE0u;
+            if (!mvs_csrsi_decode(buf, size, &cs))
+                abort();
         }
         break;
     }

@@ -321,6 +321,47 @@ ssize_t sys_mvs_sym_subst(const char *pattern, char *out, size_t outsz) {
     return (ssize_t)pos;
 }
 
+bool sys_csrsi(mvs_csrsi *out) {
+    unsigned char buf[MVS_CSRSI_V1V2_LEN] = {};
+    /* SI00: LPAR variety, SI11V1 + SI22V1 + SI22V2 valid. */
+    buf[0] = 2u;
+    buf[1] = 0xE0u;
+
+    /* SI11V1 (+64) */
+    unsigned char *s11 = buf + MVS_CSRSI_SI00_LEN;
+    sim_put_ebc(s11 + 32, "IBM", 16);
+    sim_put_ebc(s11 + 48, "3932", 4);
+    sim_put16(s11 + 52, 68u);
+    sim_put_ebc(s11 + 64, "704", 16);
+    sim_put_ebc(s11 + 80, "0000000000012345", 16);
+    sim_put_ebc(s11 + 96, "02", 4);
+    sim_put_ebc(s11 + 100, "A01", 16);
+    sim_put32(s11 + 148, 2200u);
+
+    /* SI22V1 (+4160) */
+    unsigned char *s22v1 = buf + MVS_CSRSI_SI00_LEN + MVS_CSRSI_SEC_LEN;
+    sim_put32(s22v1 + 32, 3294u);
+    sim_put16(s22v1 + 36, 12u);
+    sim_put16(s22v1 + 38, 10u);
+    sim_put16(s22v1 + 40, 2u);
+    sim_put16(s22v1 + 42, 0u);
+
+    /* SI22V2 (+8256) */
+    unsigned char *s22v2 = buf + MVS_CSRSI_SI00_LEN + 2 * MVS_CSRSI_SEC_LEN;
+    sim_put16(s22v2 + 32, 3u);
+    s22v2[35] = 0x40u; /* shared, uncapped */
+    sim_put16(s22v2 + 36, 6u);
+    sim_put16(s22v2 + 38, 4u);
+    sim_put16(s22v2 + 40, 2u);
+    sim_put16(s22v2 + 42, 0u);
+    sim_put_ebc(s22v2 + 44, "LPAR1", 8);
+    sim_put32(s22v2 + 60, 1000u);
+    sim_put16(s22v2 + 80, 0u);
+    sim_put16(s22v2 + 82, 4u);
+
+    return mvs_csrsi_decode(buf, sizeof buf, out);
+}
+
 /**
  * @brief Look up `path` in `ZASH_TEST_EXTLINK` (`path=TARGET`).
  * @return Pointer to TARGET inside the environment value, or nullptr.

@@ -22,6 +22,10 @@ sym_parseable: ok
 sym_yymmdd: ok
 sym_literal: ok
 sym_empty: ok
+csrsi_variety: ok
+csrsi_type: ok
+csrsi_mfg: ok
+csrsi_human: ok
 badopt=2
 extra=2
 [status 0]

@@ -148,3 +148,52 @@ void check_pgth_decode(void) {
         REACH("rejected");
     }
 }
+
+/* Arbitrary bytes handed to mvs_csrsi_decode(): never read past len, and a
+ * successful decode matches the SI00/SI11V1/SI22V1/SI22V2 big-endian fields. */
+void check_csrsi_decode(void) {
+    unsigned char buf[MVS_CSRSI_V1V2_LEN + 4];
+    size_t len = nondet_size_t();
+    ASSUME(len <= sizeof buf);
+    mvs_csrsi out = {};
+    if (mvs_csrsi_decode(buf, len, &out)) {
+        PROVE(len >= MVS_CSRSI_V1V2_LEN,
+              "decoded buffer is at least MVS_CSRSI_V1V2_LEN");
+        PROVE(out.cpc_variety >= 1u && out.cpc_variety <= 3u,
+              "cpc_variety in 1..3");
+        PROVE(out.has_cpc || out.has_v1_cpus || out.has_lpar,
+              "at least one section valid");
+        if (out.has_cpc) {
+            const unsigned char *s11 = buf + MVS_CSRSI_SI00_LEN;
+            PROVE(out.max_pu == (uint16_t)be16(s11 + 52),
+                  "max_pu matches SI11V1 +52");
+            PROVE(out.cap_rating == be32(s11 + 148),
+                  "cap_rating matches SI11V1 +148");
+            PROVE(out.manufacturer[16] == '\0' && out.model[16] == '\0',
+                  "SI11V1 strings NUL-terminated");
+            REACH("with_cpc");
+        }
+        if (out.has_v1_cpus) {
+            const unsigned char *s22v1 =
+                buf + MVS_CSRSI_SI00_LEN + MVS_CSRSI_SEC_LEN;
+            PROVE(out.cpu_capability == be32(s22v1 + 32),
+                  "cpu_capability matches SI22V1 +32");
+            PROVE(out.cpc_cfg_cpus == (uint16_t)be16(s22v1 + 38),
+                  "cpc_cfg_cpus matches SI22V1 +38");
+            REACH("with_v1_cpus");
+        }
+        if (out.has_lpar) {
+            const unsigned char *s22v2 =
+                buf + MVS_CSRSI_SI00_LEN + 2 * MVS_CSRSI_SEC_LEN;
+            PROVE(out.lpar_num == (uint16_t)be16(s22v2 + 32),
+                  "lpar_num matches SI22V2 +32");
+            PROVE(out.lpar_caf == be32(s22v2 + 60),
+                  "lpar_caf matches SI22V2 +60");
+            PROVE(out.lpar_name[8] == '\0', "lpar_name NUL-terminated");
+            REACH("with_lpar");
+        }
+        REACH("decoded");
+    } else {
+        REACH("rejected");
+    }
+}

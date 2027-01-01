@@ -1735,6 +1735,95 @@ cleanup:
     return rc;
 }
 
+/* ---- CPC / LPAR hardware information (CSRSI) -------------------------- */
+
+static uint32_t csrsi_ep; /**< cached CSRSI entry point */
+static bool csrsi_dead;   /**< LOAD failed */
+
+/**
+ * @brief Below-the-bar control block and `SIV1V2` output buffer for CSRSI.
+ */
+typedef struct csrsi_req {
+    os31_blk blk;
+    int32_t request;
+    int32_t infolen;
+    int32_t csrsi_rc;
+    alignas(8) unsigned char info[MVS_CSRSI_V1V2_LEN];
+} csrsi_req;
+
+static_assert(alignof(csrsi_req) == 8, "csrsi_req: doubleword alignment");
+
+/**
+ * @brief Query CPC and LPAR hardware information via AMODE 31 `CSRSI`.
+ *
+ * Requests `CSRSI_REQUEST_V1CPC_MACHINE | CSRSI_REQUEST_V2CPC_LPAR` (3)
+ * into a below-the-bar `SIV1V2` buffer (`MVS_CSRSI_V1V2_LEN` bytes) and
+ * decodes it with `mvs_csrsi_decode()`.
+ *
+ * @param out Receives the decoded hardware metrics on success.
+ * @return true on success, false with `errno` set on failure.
+ */
+MVS_STATIC bool sys_csrsi(mvs_csrsi *out) {
+    static constexpr unsigned char csrsi_name[8] = {
+        0xC3, 0xE2, 0xD9, 0xE2, 0xC9, 0x40, 0x40, 0x40, /* "CSRSI   " */
+    };
+    static constexpr int32_t CSRSI_REQ_V1V2 =
+        3; /* V1CPC_MACHINE | V2CPC_LPAR */
+    bool ok = false;
+    csrsi_req *req = nullptr;
+
+    if (!out) {
+        errno = EINVAL;
+        goto cleanup;
+    }
+    if (csrsi_dead) {
+        errno = ENOSYS;
+        goto cleanup;
+    }
+    req = __malloc31(sizeof(csrsi_req));
+    if (!req) {
+        errno = ENOMEM;
+        goto cleanup;
+    }
+
+    req->blk = (os31_blk){};
+    memcpy(req->blk.name, csrsi_name, 8);
+    req->blk.ep = csrsi_ep;
+    req->request = CSRSI_REQ_V1V2;
+    req->infolen = (int32_t)MVS_CSRSI_V1V2_LEN;
+    req->csrsi_rc = -1;
+    memset(req->info, 0, sizeof req->info);
+
+    req->blk.parm[0] = (uint32_t)(uintptr_t)&req->request;
+    req->blk.parm[1] = (uint32_t)(uintptr_t)&req->infolen;
+    req->blk.parm[2] = (uint32_t)(uintptr_t)req->info;
+    req->blk.parm[3] = (uint32_t)(uintptr_t)&req->csrsi_rc | OS_VL_BIT;
+
+    bool abended = false;
+    (void)os31_call_guarded(&req->blk, &abended);
+    if (abended || !req->blk.ep) {
+        csrsi_ep = 0;
+        csrsi_dead = true;
+        errno = ENOSYS;
+        goto cleanup;
+    }
+    csrsi_ep = req->blk.ep;
+
+    if (req->csrsi_rc != 0) {
+        errno = (req->csrsi_rc == 4 || req->csrsi_rc == 8) ? ENOSYS : EIO;
+        goto cleanup;
+    }
+    if (!mvs_csrsi_decode(req->info, sizeof req->info, out)) {
+        errno = EIO;
+        goto cleanup;
+    }
+    ok = true;
+
+cleanup:
+    free(req);
+    return ok;
+}
+
 /* ---- the code set of data sets ---------------------------------------- */
 
 /**
