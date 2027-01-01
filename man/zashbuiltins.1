@@ -106,6 +106,15 @@ plugin provides
 .Ic prctl Oo Fl p Oc Oo Fl n Ar name Oc Oo Fl P Ar sig Oc Oo Fl s Ar 0|1 Oc Oo Fl N Oc Oo Fl D Ar 0|1 Oc
 to query or set process attributes
 .Pq thread name, parent-death signal, child subreaper, no-new-privs, and dumpable .
+When built with
+.Pa libzsys ,
+the optional
+.Pa zsys.so
+plugin provides
+.Ic zsys Ar subcommand Op Ar args
+to query MVS system identity, RACF/SAF security, 64-bit memory, IPL PARMLIB,
+TIOT, TOD clock, file tags/extended attributes, abend/errno2 codes, subsystems,
+LNKLST, APF, JES2 jobs, OMVS resources, CSRSI hardware info, and MVS symbols.
 .It Ic cd Oo Fl L | Fl P | Fl e Oc Op Ar dir | Fl | Ar old new
 Change the working directory.
 .Fl L
