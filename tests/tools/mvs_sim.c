@@ -66,10 +66,88 @@ int sys_tag_set(const char *, const char *, int) {
     return no_tags();
 }
 
-/* ---- system facts and dynamic allocation: none ------------------------ */
+/* ---- system facts and dynamic allocation ------------------------------ */
 
-const char *sys_info(sys_info_kind) {
-    return nullptr;
+const char *sys_info(sys_info_kind kind) {
+    if (!getenv("ZASH_TEST_SYSINFO"))
+        return nullptr;
+    switch (kind) {
+    case SI_SYSNAME:
+        return "TESTSYS";
+    case SI_SYSPLEX:
+        return "TESTPLX";
+    case SI_SYSCLONE:
+        return "T1";
+    case SI_LPARNAME:
+        return "LPAR1";
+    case SI_RELEASE:
+        return "03.01.00";
+    case SI_ASID:
+        return "0042";
+    case SI_JOBNAME:
+        return "ZASHTST";
+    case SI_JOBID:
+        return "STC01234";
+    case SI_SMFID:
+        return "TST1";
+    case SI_IPLVOL:
+        return "RES001";
+    case SI_BPXPRM:
+        return "00";
+    default:
+        return nullptr;
+    }
+}
+
+static void sim_put16(unsigned char *p, uint16_t v) {
+    p[0] = (unsigned char)(v >> 8);
+    p[1] = (unsigned char)v;
+}
+
+static void sim_put32(unsigned char *p, uint32_t v) {
+    p[0] = (unsigned char)(v >> 24);
+    p[1] = (unsigned char)(v >> 16);
+    p[2] = (unsigned char)(v >> 8);
+    p[3] = (unsigned char)v;
+}
+
+bool sys_rmon(mvs_rmon *out) {
+    unsigned char buf[MVS_RMON_LEN] = {};
+    /* IBM-1047 "RMON" eyecatcher and 128-byte length. */
+    buf[0] = 0xD9u;
+    buf[1] = 0xD4u;
+    buf[2] = 0xD6u;
+    buf[3] = 0xD5u;
+    sim_put32(buf + 4, (uint32_t)MVS_RMON_LEN);
+    sim_put32(buf + 8, 123456u);  /* syscalls */
+    sim_put32(buf + 12, 4321u);   /* cputime (43.21s) */
+    sim_put32(buf + 16, 1u);      /* ovr_proc */
+    sim_put32(buf + 20, 0u);      /* ovr_uid */
+    sim_put32(buf + 24, 2u);      /* ovr_pruid */
+    sim_put16(buf + 28, 900u);    /* max_proc */
+    sim_put16(buf + 30, 200u);    /* max_uid */
+    sim_put16(buf + 32, 64u);     /* max_pruid */
+    sim_put16(buf + 34, 42u);     /* num_proc */
+    sim_put16(buf + 36, 7u);      /* num_uid */
+    sim_put32(buf + 56, 500u);    /* max_ipc_msgnids */
+    sim_put32(buf + 60, 500u);    /* max_ipc_semnids */
+    sim_put32(buf + 64, 500u);    /* max_ipc_shmnids */
+    sim_put32(buf + 68, 262144u); /* max_ipc_shmspgs */
+    sim_put32(buf + 72, 3u);      /* num_ipc_msgnids */
+    sim_put32(buf + 76, 4u);      /* num_ipc_semnids */
+    sim_put32(buf + 80, 5u);      /* num_ipc_shmnids */
+    sim_put32(buf + 84, 128u);    /* num_ipc_shmspgs */
+    sim_put32(buf + 92, 40960u);  /* max_mmap_area */
+    sim_put32(buf + 96, 512u);    /* num_mmap_pages */
+    sim_put32(buf + 100, 131072u); /* max_shr_pages */
+    sim_put32(buf + 104, 64u);     /* num_shr_pages */
+    sim_put32(buf + 108, 0u);      /* ovr_shr_pages */
+    sim_put32(buf + 112, 64u);     /* max_shrlib_rgn */
+    sim_put32(buf + 116, 16u);     /* cur_shrlib_rgn */
+    sim_put32(buf + 120, 0u);      /* ovr_shrlib_rgn */
+    sim_put32(buf + 124, 1000u);   /* max_queued_sigs */
+    sim_put32(buf + 128, 0u);      /* ovr_queued_sigs */
+    return mvs_rmon_decode(buf, sizeof buf, out);
 }
 
 int sys_dd_info(const char *, char *, size_t) {

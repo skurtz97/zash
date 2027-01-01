@@ -272,6 +272,7 @@ typedef enum sys_info_kind : uint8_t {
 } sys_info_kind;
 
 MVS_STATIC const char *sys_info(sys_info_kind kind);
+[[nodiscard]] MVS_STATIC bool sys_rmon(mvs_rmon *out);
 
 MVS_STATIC bool sys_has_catalog(void);
 [[nodiscard]] MVS_STATIC bool sys_catalog_list(const char *filter,

@@ -154,7 +154,7 @@ PROOFS: list[Proof] = [
         "edit_last_word",
         "edit_history",
     ),
-    *group("mvsfmt", 16, "mvs_split", "mvs_name"),
+    *group("mvsfmt", 16, "mvs_split", "mvs_name", "rmon_decode"),
     *group("mvsfmt", 46, "csi_parse", "csi_long", loops=f"{STRCHR},csi_parse:0:3"),
     *group(
         "mvsfmt",

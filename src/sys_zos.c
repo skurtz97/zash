@@ -1102,6 +1102,63 @@ extern int ZASHOS31(os31_blk *blk);
 /** @brief VL bit on the last 31-bit address in an OS parameter list. */
 static constexpr uint32_t OS_VL_BIT = 0x80000000u;
 
+/* ---- AMODE 64 BPX4* callable-service trampoline (zos_bpx4.s) ----------- */
+
+/** @brief Caller-provided 144-byte F4SA save area for AMODE 64 OS linkage. */
+typedef struct bpx4_f4sa {
+    alignas(8) unsigned char bytes[144];
+} bpx4_f4sa;
+
+static_assert(alignof(bpx4_f4sa) == 8, "F4SA must be doubleword aligned");
+static_assert(sizeof(bpx4_f4sa) == 144, "F4SA must be 144 bytes");
+
+/* An XPLINK function like any other: no `#pragma linkage(..., OS)`. */
+extern int ZASHBPX4(unsigned offset, void *const *plist, void *save144);
+
+/** @brief USS CSR table byte offset for BPX4RMG (`resource`, bpxb100_v3r2). */
+static constexpr unsigned BPX4_RMG_OFFSET = 8;
+
+/** @brief Invoke a native AMODE 64 BPX4* callable service via ZASHBPX4. */
+static int bpx4_call(unsigned offset, void *const *plist) {
+    bpx4_f4sa save = {};
+    return ZASHBPX4(offset, plist, save.bytes);
+}
+
+/**
+ * @brief Query system-wide OMVS resource metrics via BPX4RMG (`resource`).
+ *
+ * Calls BPX4RMG directly through ZASHBPX4 (no LE C wrapper exists) and decodes
+ * the returned big-endian BPXYRMON control block with mvs_rmon_decode().
+ *
+ * @param out Receives the decoded metrics on success.
+ * @return true on success, false with `errno` set on failure.
+ */
+MVS_STATIC bool sys_rmon(mvs_rmon *out) {
+    if (!out) {
+        errno = EINVAL;
+        return false;
+    }
+    int32_t rmon_len = (int32_t)MVS_RMON_LEN;
+    unsigned char buf[MVS_RMON_LEN] = {};
+    int32_t retval = -1;
+    int32_t retcode = 0;
+    int32_t rsncode = 0;
+    void *const plist[5] = {&rmon_len, buf, &retval, &retcode, &rsncode};
+    if (bpx4_call(BPX4_RMG_OFFSET, plist) < 0) {
+        errno = ENOSYS;
+        return false;
+    }
+    if (retval != 0) {
+        errno = retcode > 0 ? retcode : EIO;
+        return false;
+    }
+    if (!mvs_rmon_decode(buf, sizeof buf, out)) {
+        errno = EIO;
+        return false;
+    }
+    return true;
+}
+
 /* ---- the catalog ------------------------------------------------------- */
 
 /*
