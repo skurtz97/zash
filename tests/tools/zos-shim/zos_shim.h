@@ -15,6 +15,7 @@
  * Linux, and sys_zos.c asserts the real build is 31-bit. */
 #define ZASH_ZOS_SHIM 1
 #include <dirent.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>

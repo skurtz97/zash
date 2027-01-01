@@ -2064,22 +2064,53 @@ static int b_times([[maybe_unused]] int argc, [[maybe_unused]] char **argv) {
 /* ---- the table ------------------------------------------------------- */
 
 /**
- * @brief The `builtin` builtin: `builtin name [arg...]` runs the builtin
- *        `name`, even where a function of that name would be found first.
+ * @brief The `builtin` builtin: run a builtin directly, or load/unload/list
+ *        dynamically loadable `.so` builtin plugins.
  *
- * As in bash, ksh93 and FreeBSD sh.  A name that is not a builtin is an
- * error, not a search of PATH: `builtin ls` fails.
+ *     builtin [-l]                         list active builtins
+ *     builtin -f module.so [name...]       load plugin builtins
+ *     builtin -d name...                   unload dynamic builtins
+ *     builtin [--] name [arg...]           run builtin `name`
  */
 static int b_builtin(int argc, char **argv) {
-    int i = 1;
-    if (i < argc && streq(argv[i], "--"))
-        i++;
+    const char *load_path = nullptr;
+    bool unload = false;
+    bool list = false;
+    opt_state st = {.idx = 1};
+    int c;
+    while ((c = next_opt(argc, argv, &st, "f:dl", "builtin")) != 0) {
+        if (c < 0)
+            return 2;
+        if (c == 'f')
+            load_path = st.arg;
+        else if (c == 'd')
+            unload = true;
+        else if (c == 'l')
+            list = true;
+    }
+    int i = st.idx;
+    if ((load_path != nullptr) + unload + list > 1) {
+        sh_warn("usage: builtin [-l | -f module [name...] | -d name... |"
+                " name [arg...]]");
+        return 2;
+    }
+    if (load_path)
+        return dynbuiltin_load(load_path, argc - i, argv + i);
+    if (unload)
+        return dynbuiltin_unload(argc - i, argv + i);
+    if (list) {
+        if (i < argc) {
+            sh_warn("usage: builtin -l");
+            return 2;
+        }
+        dynbuiltin_list();
+        return 0;
+    }
     if (i >= argc)
         return 0;
-    for (size_t k = 0; k < nbuiltins; k++) {
-        if (streq(builtins[k].name, argv[i]))
-            return builtins[k].fn(argc - i, argv + i);
-    }
+    const builtin *bi = cmd_builtin_get(argv[i]);
+    if (bi)
+        return builtin_invoke(bi, argc - i, argv + i);
     sh_warn("builtin: %s: not a shell builtin", argv[i]);
     return 1;
 }

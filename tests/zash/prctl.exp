@@ -1,0 +1,9 @@
+get_name: ok
+get_dumpable: ok
+get_nnp: ok
+set_name: ok
+set_dumpable: ok
+set_pdeath: ok
+unload: ok
+gone: ok
+[status 0]

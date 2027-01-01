@@ -111,7 +111,11 @@ else
 fi
 def_CFLAGS="$std $warn -O3"
 def_LDFLAGS=''
-def_LDLIBS=''
+if [ "$system" = 'Linux' ]; then
+    def_LDLIBS='-ldl'
+else
+    def_LDLIBS=''
+fi
 
 OPT_CC=$def_CC
 OPT_TARGET=$def_TARGET
@@ -133,6 +137,8 @@ OPT_NINJA=''
 OPT_MAKE='make'
 OPT_PREFIX='/usr/local'
 OPT_BINDIR=''
+OPT_LIBDIR=''
+OPT_INCLUDEDIR=''
 OPT_MANDIR=''
 OPT_SYSCONFDIR=''
 OPT_DESTDIR=''
@@ -274,6 +280,8 @@ while [ "$#" -gt 0 ]; do
         MAKE) OPT_MAKE=$_v ;;
         PREFIX) OPT_PREFIX=$_v ;;
         BINDIR) OPT_BINDIR=$_v ;;
+        LIBDIR) OPT_LIBDIR=$_v ;;
+        INCLUDEDIR) OPT_INCLUDEDIR=$_v ;;
         MANDIR) OPT_MANDIR=$_v ;;
         SYSCONFDIR) OPT_SYSCONFDIR=$_v ;;
         DESTDIR) OPT_DESTDIR=$_v ;;
@@ -298,6 +306,8 @@ if [ "$easy" = 1 ]; then
 fi
 
 if [ -z "$OPT_BINDIR" ]; then OPT_BINDIR="$OPT_PREFIX/bin"; fi
+if [ -z "$OPT_LIBDIR" ]; then OPT_LIBDIR="$OPT_PREFIX/lib"; fi
+if [ -z "$OPT_INCLUDEDIR" ]; then OPT_INCLUDEDIR="$OPT_PREFIX/include"; fi
 if [ -z "$OPT_MANDIR" ]; then OPT_MANDIR="$OPT_PREFIX/share/man"; fi
 if [ -z "$OPT_SYSCONFDIR" ]; then OPT_SYSCONFDIR="$OPT_PREFIX/etc"; fi
 
@@ -371,6 +381,13 @@ variant_flags() {
     fuzztool-check) printf '%s' "$fuzzer -DZASH_CHECK" ;;
     tool) printf '%s' "$strict -O3" ;;
     preload) printf '%s' "$strict -O3 -fPIC" ;;
+    plugin)
+        if [ "$zos" = 1 ]; then
+            printf '%s' "$release"
+        else
+            printf '%s' "$strict -O3 -fPIC"
+        fi
+        ;;
     *) die "unknown variant $1" ;;
     esac
 }
@@ -378,7 +395,7 @@ variant_flags() {
 variant_ldflags() {
     case $1 in
     release | release-check | canary) printf '%s' "$OPT_LDFLAGS" ;;
-    preload) printf '%s' '-shared' ;;
+    preload | plugin) printf '%s' '-shared' ;;
     *) ;;
     esac
 }
@@ -386,6 +403,9 @@ variant_ldflags() {
 variant_ldlibs() {
     case $1 in
     release | release-check | canary) printf '%s' "$OPT_LDLIBS" ;;
+    asan | asan-check | mvslint)
+        if [ "$system" = 'Linux' ]; then printf '%s' '-ldl'; fi
+        ;;
     *) ;;
     esac
 }
@@ -393,8 +413,9 @@ variant_ldlibs() {
 # ---- sources ---------------------------------------------------------------
 
 sources=$(LC_ALL=C ls src/*.c)
+plugins_src=$(LC_ALL=C ls plugins/*.c 2>/dev/null || true)
 tools=$(LC_ALL=C ls tools/*.c)
-headers=$(LC_ALL=C ls src/*.h tools/*.h)
+headers=$(LC_ALL=C ls src/*.h tools/*.h include/*.h)
 manuals=$(LC_ALL=C ls man/*.1)
 
 sources_ws=$(printf '%s\n' "$sources" | tr '\n' ' ')
@@ -608,13 +629,17 @@ emit_prog zashfmt-asan asan "$fmt_srcs"
 emit_prog zash-mvslint mvslint 'src/unity.c tests/tools/mvs_sim.c'
 emit_prog zash-spc canary src/unity.c "$stubs"
 
+plugins='build/plugins/prctl.so'
+emit_prog build/plugins/prctl.so plugin plugins/prctl.c
+
 bench_tools=''
 for _h in now cpu spawn; do
     emit_prog "build/helpers/$_h" tool "tests/tools/$_h.c"
     bench_tools="${bench_tools:+$bench_tools }build/helpers/$_h"
 done
 
-suite_tools='build/helpers/now'
+suite_tools='build/helpers/now build/helpers/test_plugin.so'
+emit_prog build/helpers/test_plugin.so plugin tests/tools/test_plugin.c
 for _h in runtest ptydrive fdstat simd-test; do
     emit_prog "build/helpers/$_h" tool "tests/tools/$_h.c"
     suite_tools="$suite_tools build/helpers/$_h"
@@ -921,23 +946,24 @@ checked_zos() {
 
 task_needs() {
     case $1 in
-    all) printf '%s' "$programs" ;;
-    check) printf '%s' "$programs $suite_tools" ;;
+    all) printf '%s' "$programs $plugins" ;;
+    plugins) printf '%s' "$plugins" ;;
+    check) printf '%s' "$programs $plugins $suite_tools" ;;
     conform) printf '%s' 'zash' ;;
     bench) printf '%s' "zash $bench_tools" ;;
-    asan) printf '%s' "zash-asan zashcheck-asan zashfmt-asan $suite_tools" ;;
-    mvs-paths-linux-asan) printf '%s' "zash-mvslint zashcheck-asan zashfmt-asan $suite_tools" ;;
-    valgrind) printf '%s' "$programs $suite_tools" ;;
+    asan) printf '%s' "zash-asan zashcheck-asan zashfmt-asan $plugins $suite_tools" ;;
+    mvs-paths-linux-asan) printf '%s' "zash-mvslint zashcheck-asan zashfmt-asan $plugins $suite_tools" ;;
+    valgrind) printf '%s' "$programs $plugins $suite_tools" ;;
     zos-lint) printf '%s' "$linted" ;;
     fuzz) printf '%s' "$fuzzers" ;;
     tidy) printf '%s' "$tidy_ok" ;;
     zos-dasm | zos-dasmcheck | zos-thunkcheck | zos-storage)
         if [ "$zos" = 1 ]; then printf '%s' 'zash'; fi ;;
     zos-heapcheck | zos-leakcheck)
-        if [ "$zos" = 1 ]; then printf '%s' "$programs $suite_tools"; fi ;;
+        if [ "$zos" = 1 ]; then printf '%s' "$programs $plugins $suite_tools"; fi ;;
     zos-stackcheck)
-        if [ "$zos" = 1 ]; then printf '%s' "zash-spc $suite_tools"; fi ;;
-    install) printf '%s' "$programs" ;;
+        if [ "$zos" = 1 ]; then printf '%s' "zash-spc $plugins $suite_tools"; fi ;;
+    install) printf '%s' "$programs $plugins" ;;
     coverage | prove | format | format-check | compdb | doc | docs | man | dist | rpm | deb | clean | usage | help)
         printf '%s' '' ;;
     *) return 1 ;;
@@ -986,7 +1012,7 @@ do_page() {
 
 run_task() {
     case $1 in
-    all) ;;
+    all | plugins) ;;
     check) run_suite ./zash ;;
     conform)
         run "sh tests/conformance/fetch-freebsd.sh"
@@ -1052,10 +1078,10 @@ run_task() {
         run "ESBMC=$_eq python3 formal/run.py -j $OPT_PROOFJOBS"
         ;;
     format)
-        run "$OPT_CLANG_FORMAT -i $sources_ws $headers_ws $tools_ws"
+        run "$OPT_CLANG_FORMAT -i $sources_ws $plugins_src $headers_ws $tools_ws"
         ;;
     format-check)
-        run "$OPT_CLANG_FORMAT --dry-run --Werror $sources_ws $headers_ws $tools_ws"
+        run "$OPT_CLANG_FORMAT --dry-run --Werror $sources_ws $plugins_src $headers_ws $tools_ws"
         ;;
     tidy) ;;
     compdb) configure ;;
@@ -1140,12 +1166,16 @@ run_task() {
         ;;
     install)
         _bin=$(q "$OPT_DESTDIR$OPT_BINDIR")
+        _pdir=$(q "$OPT_DESTDIR$OPT_LIBDIR/zash")
+        _inc=$(q "$OPT_DESTDIR$OPT_INCLUDEDIR/zash")
         _man="$OPT_DESTDIR$OPT_MANDIR"
         _man1=$(q "$_man/man1")
         _etc=$(q "$OPT_DESTDIR$OPT_SYSCONFDIR")
         _skel=$(q "$OPT_DESTDIR$OPT_SYSCONFDIR/skel")
-        run "mkdir -p $_bin $_man1 $_etc $_skel"
+        run "mkdir -p $_bin $_pdir $_inc $_man1 $_etc $_skel"
         run "cp $programs $_bin"
+        run "cp $plugins $_pdir"
+        run "cp include/zash_builtin.h $_inc/builtin.h"
         run "cp $manuals_ws $_man1"
         run "[ -f $_etc/zashrc ] || cp packaging/zashrc $_etc/zashrc"
         run "[ -f $_skel/.zashrc ] || cp packaging/skel.zashrc $_skel/.zashrc"

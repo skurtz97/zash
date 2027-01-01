@@ -69,11 +69,13 @@ ldflags=$(echo '%{?__global_ldflags}' | sed -e 's/-specs=[^ ]*hardened-ld/-pie/'
 
 %install
 %if %{is_zos}
-./build.sh install DESTDIR=%{buildroot} PREFIX=%{_prefix}
+./build.sh install DESTDIR=%{buildroot} PREFIX=%{_prefix} LIBDIR=%{_prefix}/lib INCLUDEDIR=%{_prefix}/include
 chmod 0644 %{buildroot}%{_prefix}/etc/zashrc %{buildroot}%{_prefix}/etc/skel/.zashrc %{buildroot}%{_prefix}/etc/skel/.profile
+chmod 0644 %{buildroot}%{_prefix}/include/zash/builtin.h
 %else
-./build.sh install DESTDIR=%{buildroot} PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir}
+./build.sh install DESTDIR=%{buildroot} PREFIX=%{_prefix} LIBDIR=%{_libdir} INCLUDEDIR=%{_includedir} SYSCONFDIR=%{_sysconfdir}
 chmod 0644 %{buildroot}%{_sysconfdir}/zashrc %{buildroot}%{_sysconfdir}/skel/.zashrc %{buildroot}%{_sysconfdir}/skel/.profile
+chmod 0644 %{buildroot}%{_includedir}/zash/builtin.h
 %endif
 chmod 0755 %{buildroot}%{_bindir}/zash %{buildroot}%{_bindir}/zashcheck %{buildroot}%{_bindir}/zashfmt
 chmod 0644 %{buildroot}%{_mandir}/man1/zash.1 %{buildroot}%{_mandir}/man1/zashbuiltins.1 %{buildroot}%{_mandir}/man1/zashcheck.1 %{buildroot}%{_mandir}/man1/zashfmt.1
@@ -118,11 +120,15 @@ fi
 %config(noreplace) %{_prefix}/etc/zashrc
 %config(noreplace) %{_prefix}/etc/skel/.zashrc
 %config(noreplace) %{_prefix}/etc/skel/.profile
+%{_prefix}/lib/zash/prctl.so
+%{_prefix}/include/zash/builtin.h
 %else
 %files
 %config(noreplace) %{_sysconfdir}/zashrc
 %config(noreplace) %{_sysconfdir}/skel/.zashrc
 %config(noreplace) %{_sysconfdir}/skel/.profile
+%{_libdir}/zash/prctl.so
+%{_includedir}/zash/builtin.h
 %{_mandir}/man1/zash.1*
 %{_mandir}/man1/zashbuiltins.1*
 %{_mandir}/man1/zashcheck.1*

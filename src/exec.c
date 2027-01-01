@@ -671,6 +671,23 @@ UNITY_STATIC void exec_init(void) {
     var_find("OPTIND", 6, true)->hook = getopts_reset;
 }
 
+/** @brief Look up a builtin currently registered in the command table. */
+UNITY_STATIC const builtin *cmd_builtin_get(const char *name) {
+    const cmdent *e = cmd_lookup(name, false);
+    return e ? e->bi : nullptr;
+}
+
+/** @brief Install or replace a builtin in the command table; returns prior. */
+UNITY_STATIC const builtin *cmd_builtin_set(const char *name,
+                                            const builtin *bi) {
+    cmdent *e = cmd_lookup(name, bi != nullptr);
+    if (!e)
+        return nullptr;
+    const builtin *prev = e->bi;
+    e->bi = bi;
+    return prev;
+}
+
 /* ---- processes ------------------------------------------------------- */
 
 /**
@@ -1554,7 +1571,7 @@ static NOINLINE int run_special_guarded(const builtin *bi, simple_cmd *sc) {
         return exitstatus ? exitstatus : 2;
     }
     exc_catch(&jl);
-    int status = bi->fn(sc->argc, sc->argv);
+    int status = builtin_invoke(bi, sc->argc, sc->argv);
     exc_handler = prev;
     return status;
 }
@@ -1634,7 +1651,7 @@ static NOINLINE int run_writer(simple_cmd *sc, bool special) {
     else if (!mem)
         out1.fd = target;
     int saved_err = err_redirect(plan_errfd(&plan));
-    status = finish_builtin(sc->cmd.bi->fn(sc->argc, sc->argv));
+    status = finish_builtin(builtin_invoke(sc->cmd.bi, sc->argc, sc->argv));
     err_restore(saved_err);
 
 cleanup:
@@ -1698,7 +1715,7 @@ static int run_builtin(simple_cmd *sc) {
     } else {
         status = finish_builtin(sc->via_command && (bi->flags & BI_SPECIAL)
                                     ? run_special_guarded(bi, sc)
-                                    : bi->fn(sc->argc, sc->argv));
+                                    : builtin_invoke(bi, sc->argc, sc->argv));
         /* `exec >file` keeps the redirections; a failed `exec cmd` must put
          * the shell's own descriptors back. */
         if (n->redirs &&
@@ -1980,7 +1997,7 @@ static int run_pure(simple_cmd *sc, output *o) {
     pure_subshell = true;
     if (setjmp(jl.buf) == 0) {
         exc_catch(&jl);
-        status = sc->cmd.bi->fn(sc->argc, sc->argv);
+        status = builtin_invoke(sc->cmd.bi, sc->argc, sc->argv);
     } else {
         pure_subshell = saved_pure;
         if (exc_code == EXC_SUBFORK) {

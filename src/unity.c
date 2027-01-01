@@ -42,6 +42,7 @@
 #include "builtin_ext.c"
 #include "complete.c"
 #include "cond.c"
+#include "dynbuiltin.c"
 #include "edit_builtin.c"
 #include "exec.c"
 #include "expand.c"
