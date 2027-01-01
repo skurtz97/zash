@@ -366,7 +366,7 @@ variant_flags() {
     asan) printf '%s' "$asan" ;;
     asan-check) printf '%s' "$asan -DZASH_CHECK" ;;
     mvslint) printf '%s' "$asan -DZASH_LINT_MVS" ;;
-    fuzz) printf '%s' "$fuzzer -DZASH_LINT_MVS" ;;
+    fuzz) printf '%s' "$fuzzer -DZASH_LINT_MVS -DZASH_FUZZ_LAST_ARG" ;;
     fuzztool) printf '%s' "$fuzzer" ;;
     fuzztool-check) printf '%s' "$fuzzer -DZASH_CHECK" ;;
     tool) printf '%s' "$strict -O3" ;;
@@ -412,10 +412,25 @@ else
 fi
 
 programs='zash zashcheck zashfmt'
-stub=''
-stub_listing='build/obj/zos_os31.lst'
+asm_srcs=''
+stubs=''
+stub_listings=''
 if [ "$zos" = 1 ]; then
-    stub='build/obj/zos_os31.o'
+    # Keep zos_os31.s first so ZASHOS31 stays ESDID 0001 for tools/dasm.sh.
+    if [ -f src/zos_os31.s ]; then
+        asm_srcs='src/zos_os31.s'
+    fi
+    for _s in src/*.s; do
+        [ -f "$_s" ] || continue
+        [ "$_s" = 'src/zos_os31.s' ] && continue
+        asm_srcs="${asm_srcs:+$asm_srcs }$_s"
+    done
+    for _s in $asm_srcs; do
+        _sb=${_s##*/}
+        _sb=${_sb%.s}
+        stubs="${stubs:+$stubs }build/obj/$_sb.o"
+        stub_listings="${stub_listings:+$stub_listings }build/obj/$_sb.lst"
+    done
 fi
 
 # ---- build graph builder (Ninja or .POSIX: Makefile) -----------------------
@@ -559,33 +574,39 @@ tidy_extra_flag() {
 }
 
 if [ "$zos" = 1 ]; then
-    add_defined "$stub $stub_listing"
-    if [ "$build_tool" = 'ninja' ]; then
-        NINJA_EDGES="${NINJA_EDGES}build $stub | $stub_listing: as src/zos_os31.s
-  listing = $stub_listing
+    for _s in $asm_srcs; do
+        _sb=${_s##*/}
+        _sb=${_sb%.s}
+        _so="build/obj/$_sb.o"
+        _sl="build/obj/$_sb.lst"
+        add_defined "$_so $_sl"
+        if [ "$build_tool" = 'ninja' ]; then
+            NINJA_EDGES="${NINJA_EDGES}build $_so | $_sl: as $_s
+  listing = $_sl
 "
-    else
-        _as_msg=''
-        if [ -z "$OPT_V" ]; then
-            _as_msg="${TAB}@printf 'AS %s\\n' '$stub'
+        else
+            _as_msg=''
+            if [ -z "$OPT_V" ]; then
+                _as_msg="${TAB}@printf 'AS %s\\n' '$_so'
+"
+            fi
+            MAKE_RULES="${MAKE_RULES}$_so: $_s
+${TAB}@mkdir -p build/obj
+${_as_msg}${TAB}${make_q}as -mgoff -I CEE.SCEEMAC -aers=$_sl -o $_so $_s
+$_sl: $_so
 "
         fi
-        MAKE_RULES="${MAKE_RULES}$stub: src/zos_os31.s
-${TAB}@mkdir -p build/obj
-${_as_msg}${TAB}${make_q}as -mgoff -I CEE.SCEEMAC -aers=$stub_listing -o $stub src/zos_os31.s
-$stub_listing: $stub
-"
-    fi
+    done
 fi
 
-emit_prog zash release src/unity.c "$stub"
-emit_prog zashcheck release-check "$check_srcs" "$stub"
-emit_prog zashfmt release "$fmt_srcs" "$stub"
+emit_prog zash release src/unity.c "$stubs"
+emit_prog zashcheck release-check "$check_srcs" "$stubs"
+emit_prog zashfmt release "$fmt_srcs" "$stubs"
 emit_prog zash-asan asan src/unity.c
 emit_prog zashcheck-asan asan-check "$check_srcs"
 emit_prog zashfmt-asan asan "$fmt_srcs"
 emit_prog zash-mvslint mvslint 'src/unity.c tests/tools/mvs_sim.c'
-emit_prog zash-spc canary src/unity.c "$stub"
+emit_prog zash-spc canary src/unity.c "$stubs"
 
 bench_tools=''
 for _h in now cpu spawn; do
@@ -608,7 +629,8 @@ if [ "$zos" = 1 ]; then
 fi
 if [ "$system" = 'Linux' ]; then
     emit_prog build/helpers/waitrace.so preload tests/tools/waitrace.c
-    suite_tools="$suite_tools build/helpers/waitrace.so"
+    emit_prog build/helpers/unlinkfail.so preload tests/tools/unlinkfail.c
+    suite_tools="$suite_tools build/helpers/waitrace.so build/helpers/unlinkfail.so"
 fi
 
 # zos-lint edges.
@@ -1048,32 +1070,34 @@ run_task() {
         ;;
     zos-thunkcheck)
         [ "$zos" = 1 ] || die "zos-thunkcheck needs z/OS"
-        [ -f "$stub_listing" ] || die "missing $stub_listing"
-        awk '
-            index($0, " ST    R0,4(,R13)") { at["back"] = NR; print }
-            index($0, " ST    R0,8(,R13)") { at["forward"] = NR; print }
-            index($0, " STG   R4,SAVSTACK") { at["save"] = NR; print }
-            index($0, " BASR  R14,R15") { at["call"] = NR; print }
-            index($0, " LG    R4,SAVSTACK") { at["reload"] = NR; print }
-            index($0, " MVGHI SAVSTACK") { at["clear"] = NR; print }
-            END {
-                pairs[1] = "back call"
-                pairs[2] = "forward call"
-                pairs[3] = "save call"
-                pairs[4] = "call reload"
-                pairs[5] = "reload clear"
-                for (i = 1; i <= 5; i++) {
-                    split(pairs[i], p, " ")
-                    a = at[p[1]]
-                    b = at[p[2]]
-                    if (!(a && b && a < b)) {
-                        printf "build.sh: FAIL: no %s before %s\n", p[1], p[2] > "/dev/stderr"
-                        exit 1
+        for _sl in $stub_listings; do
+            [ -f "$_sl" ] || die "missing $_sl"
+            awk -v file="$_sl" '
+                index($0, " ST    R0,4(,R13)") || index($0, " STG   R0,F4BACK(,R13)") { at["back"] = NR; print }
+                index($0, " ST    R0,8(,R13)") || index($0, " STG   R0,F4FWD(,R13)") { at["forward"] = NR; print }
+                index($0, " STG   R4,SAVSTACK") { at["save"] = NR; print }
+                index($0, " BASR  R14,R15") { at["call"] = NR; print }
+                index($0, " LG    R4,SAVSTACK") { at["reload"] = NR; print }
+                index($0, " MVGHI SAVSTACK") { at["clear"] = NR; print }
+                END {
+                    pairs[1] = "back call"
+                    pairs[2] = "forward call"
+                    pairs[3] = "save call"
+                    pairs[4] = "call reload"
+                    pairs[5] = "reload clear"
+                    for (i = 1; i <= 5; i++) {
+                        split(pairs[i], p, " ")
+                        a = at[p[1]]
+                        b = at[p[2]]
+                        if (!(a && b && a < b)) {
+                            printf "build.sh: FAIL (%s): no %s before %s\n", file, p[1], p[2] > "/dev/stderr"
+                            exit 1
+                        }
                     }
+                    printf "PASS (%s) save chain terminated, SAVSTACK set around the call\n", file
                 }
-                print "PASS save chain terminated, SAVSTACK set around the call"
-            }
-        ' "$stub_listing" || exit 1
+            ' "$_sl" || exit 1
+        done
         ;;
     zos-heapcheck)
         [ "$zos" = 1 ] || die "zos-heapcheck needs z/OS"

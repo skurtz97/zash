@@ -75,3 +75,41 @@ ls >/dev/null
 hr() { hash -r; }
 _=$(hr)
 echo "23 hash=$(hash | grep -c '/ls$')"
+
+# $_ is hidden state: a forkless $(func) puts back both short inline and long
+# heap values, alternating between them.
+short_value=short-value
+long_value=0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-long
+arg_restore() { set -- inner; echo "inside:$_"; }
+set -- "$short_value"
+out1=$(arg_restore); got1=$_
+set -- "$long_value"
+out2=$(arg_restore); got2=$_
+set -- "$short_value"
+out3=$(arg_restore); got3=$_
+if [ "$got1" = "$short_value" ] && [ "$got2" = "$long_value" ] &&
+    [ "$got3" = "$short_value" ]; then
+    echo "24 underscore short/long/short kept: $out1"
+else
+    echo "24 underscore lost: [$got1] [${#got2}] [$got3]"
+fi
+
+# $RANDOM, $SECONDS and $_ are all restored after a forkless $(func).
+hidden_restore() { RANDOM=1; SECONDS=42; set -- inner; echo "inside:$_"; }
+RANDOM=7; SECONDS=1000; set -- outer
+before_random=$RANDOM
+RANDOM=7
+hidden_out=$(hidden_restore)
+after_random=$RANDOM
+got_underscore=$_
+if [ "$before_random" = "$after_random" ]; then
+    random_result=kept
+else
+    random_result=lost
+fi
+if [ "$SECONDS" -ge 1000 ]; then
+    seconds_result=kept
+else
+    seconds_result=lost
+fi
+echo "25 hidden rand=$random_result sec=$seconds_result us=$got_underscore [$hidden_out]"

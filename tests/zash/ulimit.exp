@@ -11,4 +11,14 @@ status=2
 0
 status=1
 ulimit: 18014398509481984: limit out of range
+pid0=same
+self=same
+attached=same
+all=same
+32
+missing=2
+neg=2
+bad=2
+nosuch=1
+nosuch_a=1:len=0
 [status 0]

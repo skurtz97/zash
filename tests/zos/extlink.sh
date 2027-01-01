@@ -1,0 +1,15 @@
+# z/OS: external symbolic links on PATH, type/whence -v (BPX4RDX), and execution.
+d="$PWD/extd"
+mkdir -p "$d"
+ln -e IEFBR14 "$d/br14"
+ln -s /nonexistent "$d/dangling"
+
+PATH="$d:$PATH"
+br14; echo "exec=$?"
+command -v br14 | sed "s|$d|<D>|g"
+type br14 | sed "s|$d|<D>|g"
+whence br14 | sed "s|$d|<D>|g"
+whence -v br14 | sed "s|$d|<D>|g"
+whence -a -v br14 | sed "s|$d|<D>|g"
+command -v dangling >/dev/null 2>&1; echo "dangling_cmd=$?"
+dangling >/dev/null 2>&1; echo "dangling_exec=$?"

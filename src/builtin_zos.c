@@ -8,6 +8,7 @@
  */
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -507,4 +508,248 @@ MVS_STATIC int builtin_steplib(int argc, char **argv) {
     }
     sh_warn("usage: steplib [-c | VALUE -- command [args...]]");
     return 2;
+}
+
+/* ---- sysinfo ---------------------------------------------------------- */
+
+/** @brief One system-identity row shown by `sysinfo`. */
+typedef struct sysinfo_item {
+    const char *key;
+    const char *label;
+    sys_info_kind kind;
+} sysinfo_item;
+
+static const sysinfo_item sysinfo_items[] = {
+    {"SYSNAME", "sysname", SI_SYSNAME},
+    {"SYSPLEX", "sysplex", SI_SYSPLEX},
+    {"SYSCLONE", "sysclone", SI_SYSCLONE},
+    {"LPARNAME", "lpar", SI_LPARNAME},
+    {"RELEASE", "release", SI_RELEASE},
+    {"SMFID", "smfid", SI_SMFID},
+    {"IPLVOL", "iplvol", SI_IPLVOL},
+    {"BPXPRM", "bpxprm", SI_BPXPRM},
+    {"JOBNAME", "jobname", SI_JOBNAME},
+    {"JOBID", "jobid", SI_JOBID},
+    {"ASID", "asid", SI_ASID},
+};
+
+/** @brief Print the system-identity section of `sysinfo`. */
+static void sysinfo_print_sys(bool parseable) {
+    for (size_t i = 0; i < ARRAY_LEN(sysinfo_items); i++) {
+        const char *val = sys_info(sysinfo_items[i].kind);
+        if (!val || !*val)
+            continue;
+        if (parseable)
+            out_printf(&out1, "%s=%s\n", sysinfo_items[i].key, val);
+        else
+            out_printf(&out1, "%-14s %s\n", sysinfo_items[i].label, val);
+    }
+}
+
+/** @brief Print one row of the human-readable OMVS resource table. */
+static void sysinfo_rmon_row(const char *name, bool has_cur, uint32_t cur,
+                             bool has_max, uint32_t max, uint32_t ovr) {
+    out_printf(&out1, "%-16s ", name);
+    if (has_cur)
+        out_printf(&out1, "%10u ", cur);
+    else
+        out_printf(&out1, "%10s ", "-");
+    if (has_max)
+        out_printf(&out1, "%10u ", max);
+    else
+        out_printf(&out1, "%10s ", "-");
+    out_printf(&out1, "%10u\n", ovr);
+}
+
+/** @brief Print the BPX4RMG resource-monitor section of `sysinfo`. */
+static void sysinfo_print_rmon(const mvs_rmon *rm, bool parseable) {
+    if (parseable) {
+        out_printf(&out1, "RMON_SYSCALLS=%u\n", rm->syscalls);
+        out_printf(&out1, "RMON_CPUTIME_CS=%u\n", rm->cputime);
+        out_printf(&out1, "RMON_NUMPROC=%u\n", (unsigned)rm->num_proc);
+        out_printf(&out1, "RMON_MAXPROC=%u\n", (unsigned)rm->max_proc);
+        out_printf(&out1, "RMON_OVRPROC=%u\n", rm->ovr_proc);
+        out_printf(&out1, "RMON_NUMUID=%u\n", (unsigned)rm->num_uid);
+        out_printf(&out1, "RMON_MAXUID=%u\n", (unsigned)rm->max_uid);
+        out_printf(&out1, "RMON_OVRUID=%u\n", rm->ovr_uid);
+        out_printf(&out1, "RMON_MAXPRUID=%u\n", (unsigned)rm->max_pruid);
+        out_printf(&out1, "RMON_OVRPRUID=%u\n", rm->ovr_pruid);
+        out_printf(&out1, "RMON_NUMIPCMSGNIDS=%u\n", rm->num_ipc_msgnids);
+        out_printf(&out1, "RMON_MAXIPCMSGNIDS=%u\n", rm->max_ipc_msgnids);
+        out_printf(&out1, "RMON_OVRIPCMSGNIDS=%u\n", rm->ovr_ipc_msgnids);
+        out_printf(&out1, "RMON_NUMIPCSEMNIDS=%u\n", rm->num_ipc_semnids);
+        out_printf(&out1, "RMON_MAXIPCSEMNIDS=%u\n", rm->max_ipc_semnids);
+        out_printf(&out1, "RMON_OVRIPCSEMNIDS=%u\n", rm->ovr_ipc_semnids);
+        out_printf(&out1, "RMON_NUMIPCSHMNIDS=%u\n", rm->num_ipc_shmnids);
+        out_printf(&out1, "RMON_MAXIPCSHMNIDS=%u\n", rm->max_ipc_shmnids);
+        out_printf(&out1, "RMON_OVRIPCSHMNIDS=%u\n", rm->ovr_ipc_shmnids);
+        out_printf(&out1, "RMON_NUMIPCSHMSPGS=%u\n", rm->num_ipc_shmspgs);
+        out_printf(&out1, "RMON_MAXIPCSHMSPGS=%u\n", rm->max_ipc_shmspgs);
+        out_printf(&out1, "RMON_OVRIPCSHMSPGS=%u\n", rm->ovr_ipc_shmspgs);
+        out_printf(&out1, "RMON_NUMMMAPPAGES=%u\n", rm->num_mmap_pages);
+        out_printf(&out1, "RMON_MAXMMAPAREA=%u\n", rm->max_mmap_area);
+        out_printf(&out1, "RMON_OVRMMAPAREA=%u\n", rm->ovr_mmap_area);
+        out_printf(&out1, "RMON_NUMSHRPAGES=%u\n", rm->num_shr_pages);
+        out_printf(&out1, "RMON_MAXSHRPAGES=%u\n", rm->max_shr_pages);
+        out_printf(&out1, "RMON_OVRSHRPAGES=%u\n", rm->ovr_shr_pages);
+        out_printf(&out1, "RMON_CURSHRLIBRGN=%u\n", rm->cur_shrlib_rgn);
+        out_printf(&out1, "RMON_MAXSHRLIBRGN=%u\n", rm->max_shrlib_rgn);
+        out_printf(&out1, "RMON_OVRSHRLIBRGN=%u\n", rm->ovr_shrlib_rgn);
+        out_printf(&out1, "RMON_MAXQUEUEDSIGS=%u\n", rm->max_queued_sigs);
+        out_printf(&out1, "RMON_OVRQUEUEDSIGS=%u\n", rm->ovr_queued_sigs);
+        return;
+    }
+    out_printf(&out1, "OMVS syscalls: %u  kernel CPU: %u.%02us\n", rm->syscalls,
+               rm->cputime / 100u, rm->cputime % 100u);
+    out_printf(&out1, "%-16s %10s %10s %10s\n", "RESOURCE", "CURRENT", "MAX",
+               "OVERRUNS");
+    sysinfo_rmon_row("processes", true, rm->num_proc, true, rm->max_proc,
+                     rm->ovr_proc);
+    sysinfo_rmon_row("uids", true, rm->num_uid, true, rm->max_uid, rm->ovr_uid);
+    sysinfo_rmon_row("procs/uid", false, 0, true, rm->max_pruid, rm->ovr_pruid);
+    sysinfo_rmon_row("ipc_msg_ids", true, rm->num_ipc_msgnids, true,
+                     rm->max_ipc_msgnids, rm->ovr_ipc_msgnids);
+    sysinfo_rmon_row("ipc_sem_ids", true, rm->num_ipc_semnids, true,
+                     rm->max_ipc_semnids, rm->ovr_ipc_semnids);
+    sysinfo_rmon_row("ipc_shm_ids", true, rm->num_ipc_shmnids, true,
+                     rm->max_ipc_shmnids, rm->ovr_ipc_shmnids);
+    sysinfo_rmon_row("ipc_shm_pages", true, rm->num_ipc_shmspgs, true,
+                     rm->max_ipc_shmspgs, rm->ovr_ipc_shmspgs);
+    sysinfo_rmon_row("mmap_pages", true, rm->num_mmap_pages, true,
+                     rm->max_mmap_area, rm->ovr_mmap_area);
+    sysinfo_rmon_row("shared_pages", true, rm->num_shr_pages, true,
+                     rm->max_shr_pages, rm->ovr_shr_pages);
+    sysinfo_rmon_row("shrlib_mb", true, rm->cur_shrlib_rgn, true,
+                     rm->max_shrlib_rgn, rm->ovr_shrlib_rgn);
+    sysinfo_rmon_row("queued_sigs", false, 0, true, rm->max_queued_sigs,
+                     rm->ovr_queued_sigs);
+}
+
+/** @brief Print the BPX4GTH process section of `sysinfo -P pid`. */
+static void sysinfo_print_proc(const mvs_proc_info *p, bool parseable) {
+    char lim_unit = p->memlimit_mult ? p->memlimit_mult : 'B';
+    char use_unit = p->memusage_mult ? p->memusage_mult : 'B';
+    if (parseable) {
+        out_printf(&out1, "PROC_PID=%u\n", p->pid);
+        out_printf(&out1, "PROC_PPID=%u\n", p->ppid);
+        out_printf(&out1, "PROC_PGID=%u\n", p->pgid);
+        out_printf(&out1, "PROC_SID=%u\n", p->sid);
+        out_printf(&out1, "PROC_EUID=%u\n", p->euid);
+        out_printf(&out1, "PROC_RUID=%u\n", p->ruid);
+        out_printf(&out1, "PROC_EGID=%u\n", p->egid);
+        out_printf(&out1, "PROC_RGID=%u\n", p->rgid);
+        out_printf(&out1, "PROC_ASID=%04X\n", (unsigned)p->asid);
+        out_printf(&out1, "PROC_JOBNAME=%s\n", p->jobname);
+        out_printf(&out1, "PROC_LOGIN=%s\n", p->loginname);
+        out_printf(&out1, "PROC_THREADS=%u\n", (unsigned)p->threads);
+        out_printf(&out1, "PROC_SYSCALLS=%u\n", p->syscalls);
+        out_printf(&out1, "PROC_USER_US=%llu\n",
+                   (unsigned long long)p->user_us);
+        out_printf(&out1, "PROC_SYS_US=%llu\n", (unsigned long long)p->sys_us);
+        out_printf(&out1, "PROC_MEMLIMIT=%u%c\n", p->memlimit_val, lim_unit);
+        out_printf(&out1, "PROC_MEMUSAGE=%u%c\n", p->memusage_val, use_unit);
+        if (p->has_files)
+            out_printf(&out1, "PROC_OPEN_FDS=%u\n", p->open_files);
+        if (p->cmd[0])
+            out_printf(&out1, "PROC_CMD=%s\n", p->cmd);
+        return;
+    }
+    out_printf(&out1, "%-14s %u  ppid %u  pgid %u  sid %u\n", "pid", p->pid,
+               p->ppid, p->pgid, p->sid);
+    out_printf(&out1, "%-14s %u/%u (real %u/%u)\n", "uid/gid", p->euid, p->egid,
+               p->ruid, p->rgid);
+    out_printf(&out1, "%-14s %s  asid %04X  login %s\n", "job/asid", p->jobname,
+               (unsigned)p->asid, p->loginname);
+    out_printf(&out1, "%-14s %u  syscalls %u\n", "threads",
+               (unsigned)p->threads, p->syscalls);
+    out_printf(&out1, "%-14s user %llu.%06llus  sys %llu.%06llus\n", "cpu",
+               p->user_us / 1000000ULL, p->user_us % 1000000ULL,
+               p->sys_us / 1000000ULL, p->sys_us % 1000000ULL);
+    out_printf(&out1, "%-14s usage %u%c  limit %u%c\n", "memory",
+               p->memusage_val, use_unit, p->memlimit_val, lim_unit);
+    if (p->has_files)
+        out_printf(&out1, "%-14s %u\n", "fds", p->open_files);
+    if (p->cmd[0])
+        out_printf(&out1, "%-14s %s\n", "command", p->cmd);
+}
+
+/**
+ * @brief The `sysinfo` builtin: show z/OS system identity, OMVS kernel
+ *        resource metrics via `BPX4RMG`, and per-process metrics via `BPX4GTH`
+ *        (z/OS only).
+ *
+ * Usage:
+ *   sysinfo [-prs] [-P pid]
+ *     -p      machine-parseable KEY=VALUE lines
+ *     -r      OMVS resource monitor (BPX4RMG)
+ *     -s      system identity ($ZOS_*)
+ *     -P pid  process metrics via BPX4GTH (0 = current shell)
+ *
+ * @return 0 on success, 1 on BPX4RMG/BPX4GTH error, 2 for wrong usage.
+ */
+MVS_STATIC int builtin_sysinfo(int argc, char **argv) {
+    bool parseable = false;
+    bool want_rmon = false;
+    bool want_sys = false;
+    bool want_proc = false;
+    pid_t target_pid = 0;
+    opt_state st = {.idx = 1};
+    int c;
+    while ((c = next_opt(argc, argv, &st, "prsP:", "sysinfo")) != 0) {
+        if (c < 0)
+            return 2;
+        if (c == 'p') {
+            parseable = true;
+        } else if (c == 'r') {
+            want_rmon = true;
+        } else if (c == 's') {
+            want_sys = true;
+        } else if (c == 'P') {
+            char *end = nullptr;
+            errno = 0;
+            long v = strtol(st.arg, &end, 10);
+            if (errno || !st.arg[0] || !end || *end != '\0' || v < 0 ||
+                v > INT_MAX) {
+                sh_warn("sysinfo: %s: invalid pid", st.arg);
+                return 2;
+            }
+            target_pid = (pid_t)v;
+            want_proc = true;
+        }
+    }
+    if (st.idx < argc) {
+        sh_warn("usage: sysinfo [-prs] [-P pid]");
+        return 2;
+    }
+    if (!want_rmon && !want_sys && !want_proc) {
+        want_sys = true;
+        want_rmon = true;
+    }
+    mvs_rmon rm = {};
+    if (want_rmon && !sys_rmon(&rm)) {
+        sh_warn("sysinfo: resource monitor: %s", strerror(errno));
+        return 1;
+    }
+    mvs_proc_info pi = {};
+    if (want_proc && !sys_proc_info(target_pid, &pi)) {
+        sh_warn("sysinfo: pid %ld: %s", (long)target_pid, strerror(errno));
+        return 1;
+    }
+    bool printed = false;
+    if (want_sys) {
+        sysinfo_print_sys(parseable);
+        printed = true;
+    }
+    if (want_rmon) {
+        if (printed && !parseable)
+            out_puts(&out1, "\n");
+        sysinfo_print_rmon(&rm, parseable);
+        printed = true;
+    }
+    if (want_proc) {
+        if (printed && !parseable)
+            out_puts(&out1, "\n");
+        sysinfo_print_proc(&pi, parseable);
+    }
+    return 0;
 }

@@ -219,6 +219,11 @@ WEAK const char *sys_info(sys_info_kind) {
     return nullptr;
 }
 
+WEAK bool sys_rmon(mvs_rmon *) {
+    errno = ENOSYS;
+    return false;
+}
+
 WEAK void sys_input_cvt(int) {
 }
 
@@ -234,9 +239,12 @@ WEAK bool sys_mvs_close_out(void *, bool) {
     return true;
 }
 
-WEAK int sys_mvs_open_in(const char *, const char *, char *err, size_t errsz) {
+WEAK int sys_mvs_open_in(const char *, const char *, char *err, size_t errsz,
+                         char *left, size_t leftsz) {
     if (err && errsz)
         err[0] = '\0';
+    if (left && leftsz)
+        left[0] = '\0';
     errno = ENOENT;
     return -1;
 }
@@ -350,6 +358,10 @@ WEAK int builtin_steplib(int, char **) {
     return 1;
 }
 
+WEAK int builtin_sysinfo(int, char **) {
+    return 1;
+}
+
 WEAK int builtin_tag(int, char **) {
     return 1;
 }
@@ -457,6 +469,11 @@ WEAK bool sys_wait_rusage_exact(void) {
     return false;
 }
 
+WEAK int sys_prlimit(pid_t, int, const struct rlimit *, struct rlimit *) {
+    errno = ENOSYS;
+    return -1;
+}
+
 WEAK void jobs_time_begin(time_scope *) {
 }
 
@@ -476,4 +493,18 @@ WEAK int sys_openat_safe(int, const char *, int, mode_t, unsigned) {
 WEAK int sys_open_nofollow(const char *, int, mode_t) {
     errno = ENOSYS;
     return -1;
+}
+
+WEAK bool sys_is_extlink(const char *) {
+    return false;
+}
+
+WEAK ssize_t sys_read_extlink(const char *, char *, size_t) {
+    errno = ENOSYS;
+    return -1;
+}
+
+WEAK bool sys_proc_info(pid_t, mvs_proc_info *) {
+    errno = ENOSYS;
+    return false;
 }

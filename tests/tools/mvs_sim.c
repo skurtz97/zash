@@ -66,10 +66,218 @@ int sys_tag_set(const char *, const char *, int) {
     return no_tags();
 }
 
-/* ---- system facts and dynamic allocation: none ------------------------ */
+/* ---- system facts and dynamic allocation ------------------------------ */
 
-const char *sys_info(sys_info_kind) {
-    return nullptr;
+const char *sys_info(sys_info_kind kind) {
+    if (!getenv("ZASH_TEST_SYSINFO"))
+        return nullptr;
+    switch (kind) {
+    case SI_SYSNAME:
+        return "TESTSYS";
+    case SI_SYSPLEX:
+        return "TESTPLX";
+    case SI_SYSCLONE:
+        return "T1";
+    case SI_LPARNAME:
+        return "LPAR1";
+    case SI_RELEASE:
+        return "03.01.00";
+    case SI_ASID:
+        return "0042";
+    case SI_JOBNAME:
+        return "ZASHTST";
+    case SI_JOBID:
+        return "STC01234";
+    case SI_SMFID:
+        return "TST1";
+    case SI_IPLVOL:
+        return "RES001";
+    case SI_BPXPRM:
+        return "00";
+    default:
+        return nullptr;
+    }
+}
+
+static void sim_put16(unsigned char *p, uint16_t v) {
+    p[0] = (unsigned char)(v >> 8);
+    p[1] = (unsigned char)v;
+}
+
+static void sim_put32(unsigned char *p, uint32_t v) {
+    p[0] = (unsigned char)(v >> 24);
+    p[1] = (unsigned char)(v >> 16);
+    p[2] = (unsigned char)(v >> 8);
+    p[3] = (unsigned char)v;
+}
+
+bool sys_rmon(mvs_rmon *out) {
+    unsigned char buf[MVS_RMON_LEN] = {};
+    /* IBM-1047 "RMON" eyecatcher and 128-byte length. */
+    buf[0] = 0xD9u;
+    buf[1] = 0xD4u;
+    buf[2] = 0xD6u;
+    buf[3] = 0xD5u;
+    sim_put32(buf + 4, (uint32_t)MVS_RMON_LEN);
+    sim_put32(buf + 8, 123456u);  /* syscalls */
+    sim_put32(buf + 12, 4321u);   /* cputime (43.21s) */
+    sim_put32(buf + 16, 1u);      /* ovr_proc */
+    sim_put32(buf + 20, 0u);      /* ovr_uid */
+    sim_put32(buf + 24, 2u);      /* ovr_pruid */
+    sim_put16(buf + 28, 900u);    /* max_proc */
+    sim_put16(buf + 30, 200u);    /* max_uid */
+    sim_put16(buf + 32, 64u);     /* max_pruid */
+    sim_put16(buf + 34, 42u);     /* num_proc */
+    sim_put16(buf + 36, 7u);      /* num_uid */
+    sim_put32(buf + 56, 500u);    /* max_ipc_msgnids */
+    sim_put32(buf + 60, 500u);    /* max_ipc_semnids */
+    sim_put32(buf + 64, 500u);    /* max_ipc_shmnids */
+    sim_put32(buf + 68, 262144u); /* max_ipc_shmspgs */
+    sim_put32(buf + 72, 3u);      /* num_ipc_msgnids */
+    sim_put32(buf + 76, 4u);      /* num_ipc_semnids */
+    sim_put32(buf + 80, 5u);      /* num_ipc_shmnids */
+    sim_put32(buf + 84, 128u);    /* num_ipc_shmspgs */
+    sim_put32(buf + 92, 40960u);  /* max_mmap_area */
+    sim_put32(buf + 96, 512u);    /* num_mmap_pages */
+    sim_put32(buf + 100, 131072u); /* max_shr_pages */
+    sim_put32(buf + 104, 64u);     /* num_shr_pages */
+    sim_put32(buf + 108, 0u);      /* ovr_shr_pages */
+    sim_put32(buf + 112, 64u);     /* max_shrlib_rgn */
+    sim_put32(buf + 116, 16u);     /* cur_shrlib_rgn */
+    sim_put32(buf + 120, 0u);      /* ovr_shrlib_rgn */
+    sim_put32(buf + 124, 1000u);   /* max_queued_sigs */
+    sim_put32(buf + 128, 0u);      /* ovr_queued_sigs */
+    return mvs_rmon_decode(buf, sizeof buf, out);
+}
+
+static void sim_put24(unsigned char *p, uint32_t v) {
+    p[0] = (unsigned char)(v >> 16);
+    p[1] = (unsigned char)(v >> 8);
+    p[2] = (unsigned char)v;
+}
+
+static void sim_put64(unsigned char *p, uint64_t v) {
+    sim_put32(p, (uint32_t)(v >> 32));
+    sim_put32(p + 4, (uint32_t)v);
+}
+
+static void sim_put_ebc(unsigned char *p, const char *s, size_t n) {
+    size_t len = strlen(s);
+    for (size_t i = 0; i < n; i++)
+        p[i] = i < len ? mvs_a2e[(unsigned char)s[i]] : 0x40u;
+}
+
+bool sys_proc_info(pid_t pid, mvs_proc_info *out) {
+    if (!out || pid < 0) {
+        errno = EINVAL;
+        return false;
+    }
+    if (pid == 999999999) {
+        errno = ESRCH;
+        return false;
+    }
+    pid_t target = pid == 0 ? getpid() : pid;
+    static const char cmd[] = "/bin/zash -i";
+    static constexpr size_t cmdlen = sizeof cmd - 1;
+    static constexpr size_t offc = MVS_PGTHB_LEN;
+    static constexpr size_t offf = offc + MVS_PGTHC_LEN;
+    static constexpr size_t offg = offf + 6 + cmdlen;
+    static constexpr size_t used = offg + MVS_PGTHG_LEN;
+    unsigned char buf[used] = {};
+
+    /* PGTHB ("gthb") */
+    buf[0] = 0x87u;
+    buf[1] = 0xA3u;
+    buf[2] = 0x88u;
+    buf[3] = 0x82u;
+    sim_put32(buf + 20, (uint32_t)used);
+    sim_put24(buf + 25, (uint32_t)offc);
+    sim_put24(buf + 37, (uint32_t)offf);
+    sim_put24(buf + 41, (uint32_t)offg);
+
+    /* PGTHC ("gthc") */
+    unsigned char *c = buf + offc;
+    c[0] = 0x87u;
+    c[1] = 0xA3u;
+    c[2] = 0x88u;
+    c[3] = 0x83u;
+    c[5] = 0x80u; /* PGTHCF2MEMLIMITMULT */
+    c[6] = 0x80u; /* PGTHCF3MEMUSAGEMULT */
+    sim_put32(c + 8, (uint32_t)target);
+    sim_put32(c + 12, (uint32_t)getppid());
+    sim_put32(c + 16, (uint32_t)getpgrp());
+    sim_put32(c + 20, (uint32_t)getpgrp());
+    sim_put32(c + 28, (uint32_t)geteuid());
+    sim_put32(c + 32, (uint32_t)getuid());
+    sim_put32(c + 40, (uint32_t)getegid());
+    sim_put32(c + 44, (uint32_t)getgid());
+    sim_put32(c + 56, 4200u);   /* syscalls */
+    sim_put32(c + 60, 12u);     /* usertime */
+    sim_put32(c + 64, 65u);     /* systime */
+    sim_put16(c + 76, 1u);      /* threads */
+    sim_put16(c + 78, 0x0042u); /* asid */
+    sim_put_ebc(c + 80, "ZASHTST", 8);
+    sim_put_ebc(c + 88, "SKURTZ", 8);
+    sim_put24(c + 96, 2u);
+    c[99] = 0xC7u; /* 'G' in IBM-1047 */
+    sim_put24(c + 100, 42u);
+    c[103] = 0xD4u; /* 'M' in IBM-1047 */
+    sim_put64(c + 104, 123456ULL);
+    sim_put64(c + 112, 654321ULL);
+
+    /* PGTHF ("gthf") */
+    unsigned char *f = buf + offf;
+    f[0] = 0x87u;
+    f[1] = 0xA3u;
+    f[2] = 0x88u;
+    f[3] = 0x86u;
+    sim_put16(f + 4, (uint16_t)cmdlen);
+    sim_put_ebc(f + 6, cmd, cmdlen);
+
+    /* PGTHG ("gthg") */
+    unsigned char *g = buf + offg;
+    g[0] = 0x87u;
+    g[1] = 0xA3u;
+    g[2] = 0x88u;
+    g[3] = 0x87u;
+    sim_put32(g + 8, 5u); /* PGTHGCOUNT */
+
+    return mvs_pgth_decode(buf, sizeof buf, out);
+}
+
+/**
+ * @brief Look up `path` in `ZASH_TEST_EXTLINK` (`path=TARGET`).
+ * @return Pointer to TARGET inside the environment value, or nullptr.
+ */
+static const char *sim_extlink_target(const char *path) {
+    const char *spec = getenv("ZASH_TEST_EXTLINK");
+    if (!spec || !path)
+        return nullptr;
+    const char *eq = strchr(spec, '=');
+    if (!eq || eq == spec || !eq[1])
+        return nullptr;
+    size_t plen = (size_t)(eq - spec);
+    if (strlen(path) != plen || memcmp(path, spec, plen) != 0)
+        return nullptr;
+    return eq + 1;
+}
+
+bool sys_is_extlink(const char *path) {
+    return sim_extlink_target(path) != nullptr;
+}
+
+ssize_t sys_read_extlink(const char *path, char *buf, size_t bufsz) {
+    const char *target = sim_extlink_target(path);
+    if (!target || !buf || bufsz < 2) {
+        errno = EINVAL;
+        return -1;
+    }
+    size_t len = strlen(target);
+    if (len >= bufsz)
+        len = bufsz - 1;
+    memcpy(buf, target, len);
+    buf[len] = '\0';
+    return (ssize_t)len;
 }
 
 int sys_dd_info(const char *, char *, size_t) {
@@ -477,23 +685,29 @@ bool sys_mvs_access(const char *path, char op) {
     return false;
 }
 
-static int posix_mvs_tmp(const char *tmpdir) {
-    char tmpl[PATH_MAX];
-    int fd = sh_tmpfile(tmpdir, "zashmvs", tmpl, sizeof tmpl);
+static int posix_mvs_tmp(const char *tmpdir, char *left, size_t leftsz) {
+    int fd = sh_tmpfile_unlinked(tmpdir, "zashmvs", left, leftsz);
+    int copy = -1;
     if (fd < 0)
-        return -1;
-    unlink(tmpl);
-    int copy = sys_dupfd(fd, SYS_NFD);
-    int errnum = errno;
-    close(fd);
-    errno = errnum;
+        goto cleanup;
+    copy = sys_dupfd(fd, SYS_NFD);
+
+cleanup:
+    if (fd >= 0) {
+        if (copy < 0)
+            (void)close_err(fd);
+        else
+            close(fd);
+    }
     return copy;
 }
 
 int sys_mvs_open_in(const char *path, const char *tmpdir, char *err,
-                    size_t errsz) {
+                    size_t errsz, char *left, size_t leftsz) {
     if (err && errsz)
         err[0] = '\0';
+    if (left && leftsz)
+        left[0] = '\0';
     char real[PATH_MAX];
     if (!posix_mvs_map(path, real, sizeof real)) {
         errno = EINVAL;
@@ -503,8 +717,9 @@ int sys_mvs_open_in(const char *path, const char *tmpdir, char *err,
     if (!f)
         return -1;
     bool ok = false;
+    int ret = -1;
     char buf[4096];
-    int fd = posix_mvs_tmp(tmpdir);
+    int fd = posix_mvs_tmp(tmpdir, left, leftsz);
     if (fd < 0)
         goto cleanup;
     ok = true;
@@ -525,18 +740,24 @@ int sys_mvs_open_in(const char *path, const char *tmpdir, char *err,
 
 cleanup:;
     int errnum = errno;
+    ret = ok ? fd : -1;
     fclose(f);
-    if (ok)
-        return fd;
-    if (fd >= 0)
-        close(fd);
-    errno = errnum ? errnum : EIO;
-    return -1;
+    if (ret < 0) {
+        if (fd >= 0) {
+            errno = errnum;
+            (void)close_err(fd);
+        }
+        errno = errnum ? errnum : EIO;
+    }
+    return ret;
 }
 
 int sys_mvs_open_out(const char *path, bool append, bool noclobber,
-                     const char *tmpdir, void **out) {
+                     const char *tmpdir, void **out, char *left,
+                     size_t leftsz) {
     *out = nullptr;
+    if (left && leftsz)
+        left[0] = '\0';
     char real[PATH_MAX];
     if (!posix_mvs_map(path, real, sizeof real)) {
         errno = EINVAL;
@@ -550,7 +771,7 @@ int sys_mvs_open_out(const char *path, bool append, bool noclobber,
             return -1;
         }
     }
-    int tfd = posix_mvs_tmp(tmpdir);
+    int tfd = posix_mvs_tmp(tmpdir, left, leftsz);
     if (tfd < 0)
         return -1;
     int wfd = sys_dupfd(tfd, SYS_NFD);

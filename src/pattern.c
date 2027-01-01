@@ -114,6 +114,52 @@ static int match_bracket(const char *p, const char **endp, unsigned char c) {
 }
 
 /**
+ * @brief Skip the bracket expression that starts at `p` (`[`).
+ *
+ * Everything up to the closing `]` is part of the expression, so a `|`,
+ * a parenthesis or a backslash inside it is a literal.  This is the one
+ * grammar for finding where a bracket expression ends: the callers that
+ * need it, find_extglob_end() and compile_branches(), must agree about
+ * which characters separate alternatives, or they cut the pattern in two
+ * different places.
+ *
+ * @param p    Points at the `[`.
+ * @param pend The end of the text the expression has to lie within.
+ * @return The position after the closing `]`, or nullptr if the expression
+ *         does not end before `pend`.
+ */
+static const char *skip_bracket(const char *p, const char *pend) {
+    p++;
+    if (p < pend && (*p == '!' || *p == '^'))
+        p++;
+    if (p < pend && *p == ']')
+        p++;
+    while (p < pend && *p != ']') {
+        if (*p == '[' && p + 1 < pend &&
+            (p[1] == ':' || p[1] == '.' || p[1] == '=')) {
+            char kind = p[1];
+            const char *q = p + 2;
+            while (pend - q > 1 && !(q[0] == kind && q[1] == ']'))
+                q++;
+            if (pend - q > 1) {
+                /* q is the character before the class's `]`, so the class
+                 * ends at q + 1 and the scan goes on at q + 2: the outer
+                 * bracket expression needs its own `]` after it, as in
+                 * `[[:alpha:]|x]`.  This used to stop on the class's `]`. */
+                p = q + 2;
+                continue;
+            }
+        }
+        if (*p == '\\' && p + 1 < pend)
+            p++;
+        p++;
+    }
+    if (p >= pend)
+        return nullptr;
+    return p + 1;
+}
+
+/**
  * @brief Find the closing `)` of an extended glob starting at `p` (`(`).
  * @return Pointer to the matching `)` before `pend`, or nullptr if unbalanced.
  */
@@ -125,29 +171,12 @@ static const char *find_extglob_end(const char *p, const char *pend) {
             continue;
         }
         if (*p == '[') {
-            p++;
-            if (p < pend && (*p == '!' || *p == '^'))
-                p++;
-            if (p < pend && *p == ']')
-                p++;
-            while (p < pend && *p != ']') {
-                if (*p == '[' && p + 1 < pend &&
-                    (p[1] == ':' || p[1] == '.' || p[1] == '=')) {
-                    char kind = p[1];
-                    const char *q = p + 2;
-                    while (pend - q > 1 && !(q[0] == kind && q[1] == ']'))
-                        q++;
-                    if (pend - q > 1) {
-                        p = q + 1;
-                        continue;
-                    }
-                }
-                if (*p == '\\' && p + 1 < pend)
-                    p++;
-                p++;
-            }
-            if (p >= pend)
+            const char *end = skip_bracket(p, pend);
+            /* No room to go on in: not a complete expression in `[p, pend)`,
+             * exactly as the scan this replaced found it. */
+            if (!end || end >= pend)
                 return nullptr;
+            p = end - 1;
             continue;
         }
         if (*p == '(') {
@@ -370,7 +399,13 @@ static void set_put(matcher *m, posset *t) {
 
 static pbranch *compile_pattern(const char *pat, const char *pend);
 
-/** @brief Compile the `|`-separated branches in `[body, bend)`. */
+/**
+ * @brief Compile the `|`-separated branches in `[body, bend)`.
+ *
+ * A bracket expression is one literal of a branch, so it is stepped over
+ * whole before `|` and parentheses are looked for: `@([|a])` has the
+ * single branch `[|a]`, not the two branches `[` and `a]`.
+ */
 static pbranch *compile_branches(const char *body, const char *bend) {
     pbranch *head = nullptr;
     pbranch **tail = &head;
@@ -378,12 +413,20 @@ static pbranch *compile_branches(const char *body, const char *bend) {
     for (const char *p = body;; p++) {
         if (p < bend) {
             char c = *p;
-            if (c == '\\' && p + 1 < bend)
+            if (c == '\\' && p + 1 < bend) {
                 p++;
-            else if (c == '(')
+            } else if (c == '[') {
+                /* An expression that does not end within the branch is not
+                 * one: its `[` is an ordinary character, as compile_node()
+                 * decides too. */
+                const char *end = skip_bracket(p, bend);
+                if (end)
+                    p = end - 1;
+            } else if (c == '(') {
                 depth++;
-            else if (c == ')' && depth > 0)
+            } else if (c == ')' && depth > 0) {
                 depth--;
+            }
             if (c != '|' || depth > 0)
                 continue;
         }
@@ -438,7 +481,9 @@ static const char *compile_node(pnode *e, const char *p, const char *pend) {
         e->ch = p[1];
         return p + 2;
     } else if (c == '[' && match_bracket(p, &end, '\0') >= 0) {
-        /* The `]` may be past the end of a branch, as in `@([|a])`. */
+        /* The expression has to end within this branch.  It may not, for
+         * one that compile_branches() could not step over, and a `[` that
+         * starts nothing is an ordinary character, as in sh. */
         if (end <= pend) {
             e->kind = PN_BRACKET;
             return end;

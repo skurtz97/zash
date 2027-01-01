@@ -234,7 +234,7 @@ design:
   validated as a 1-6 character uppercase volume serial and passed as
   `VOLUMES(...)` to `DEFINE CLUSTER`.
 
-  **Verified on z/OS 3.1 (`cbt`, 2026-12-31)** with VOLSER `CBTU02`:
+  **Verified on z/OS 3.1 (2026-12-31)**:
   direct `sys_mvs_open_in()` on A/B/C returned `410a420a430a`; the focused
   test passed 1/0/0 and the full `./build.sh check` passed 320/2/0. Declared
   max 65537 with A/B/C gave `bytes=6 hex=410a420a430a match=yes`; the
@@ -244,7 +244,7 @@ design:
   failed status 2 on both runs with byte-identical stderr, one line naming the
   DSN.
 
-  Limits: the ZERO text fixture on `cbt` physically holds lengths `1,1,4`
+  Limits: the ZERO text fixture on z/OS 3.1 physically holds lengths `1,1,4`
   (the middle record is an `X'40'` blank, decoded to `0x20`), not `1,0,4` as
   the manual describes for variable text with `_EDC_ZERO_RECLEN=Y`
   (`z/OS XL C/C++ Programming Guide`,

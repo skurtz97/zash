@@ -373,6 +373,7 @@ MVS_STATIC int builtin_alloc(int argc, char **argv);
 MVS_STATIC int builtin_free(int argc, char **argv);
 MVS_STATIC int builtin_withdd(int argc, char **argv);
 MVS_STATIC int builtin_steplib(int argc, char **argv);
+MVS_STATIC int builtin_sysinfo(int argc, char **argv);
 UNITY_STATIC int builtin_fc(int argc, char **argv);
 UNITY_STATIC int builtin_alias(int argc, char **argv);
 UNITY_STATIC int builtin_unalias(int argc, char **argv);

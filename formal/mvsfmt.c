@@ -87,3 +87,64 @@ void check_pds_block_end(void) {
     ASSUME(blk[13] == 31 && blk[87] == 31 && blk[161] == 31);
     (void)pds_parse_block(blk, sink, &longest, &end);
 }
+
+/* Arbitrary bytes handed to mvs_rmon_decode(): never read past len, and a
+ * successful decode matches the big-endian BPXYRMON header and endpoints. */
+void check_rmon_decode(void) {
+    unsigned char buf[MVS_RMON_LEN + 4];
+    size_t len = nondet_size_t();
+    ASSUME(len <= sizeof buf);
+    mvs_rmon out = {};
+    if (mvs_rmon_decode(buf, len, &out)) {
+        PROVE(len >= MVS_RMON_LEN, "decoded buffer is at least MVS_RMON_LEN");
+        PROVE(buf[0] == 0xD9u && buf[1] == 0xD4u && buf[2] == 0xD6u &&
+                  buf[3] == 0xD5u,
+              "eyecatcher is IBM-1047 RMON");
+        PROVE(out.syscalls == be32(buf + 8), "syscalls matches offset +8");
+        PROVE(out.num_uid == (uint16_t)be16(buf + 36),
+              "num_uid matches offset +36");
+        PROVE(out.max_shr_pages == be32(buf + 100),
+              "max_shr_pages matches offset +100");
+        PROVE(out.ovr_queued_sigs == be32(buf + 128),
+              "ovr_queued_sigs matches offset +128");
+        REACH("decoded");
+    } else {
+        REACH("rejected");
+    }
+}
+
+/* Arbitrary bytes handed to mvs_pgth_decode(): never read past len, and a
+ * successful decode matches the big-endian BPXYPGTH header and sections. */
+void check_pgth_decode(void) {
+    unsigned char buf[MVS_PGTHB_LEN + MVS_PGTHC_LEN + MVS_PGTHG_LEN + 14];
+    size_t len = nondet_size_t();
+    ASSUME(len <= sizeof buf);
+    if (len >= MVS_PGTHB_LEN) {
+        uint32_t offf = be24(buf + 37);
+        if (offf >= MVS_PGTHB_LEN && offf <= sizeof buf - 6)
+            ASSUME(be16(buf + offf + 4) <= 8);
+    }
+    mvs_proc_info out = {};
+    if (mvs_pgth_decode(buf, len, &out)) {
+        PROVE(len >= MVS_PGTHB_LEN + MVS_PGTHC_LEN, "minimum PGTHB+PGTHC size");
+        PROVE(buf[0] == 0x87u && buf[1] == 0xA3u && buf[2] == 0x88u &&
+                  buf[3] == 0x82u,
+              "eyecatcher is IBM-1047 gthb");
+        uint32_t offc = be24(buf + 25);
+        PROVE(offc >= MVS_PGTHB_LEN && offc + MVS_PGTHC_LEN <= len,
+              "PGTHC in bounds");
+        PROVE(out.pid == be32(buf + offc + 8), "pid matches PGTHC +8");
+        PROVE(out.asid == (uint16_t)be16(buf + offc + 78),
+              "asid matches PGTHC +78");
+        PROVE(out.user_us == be64(buf + offc + 104),
+              "user_us matches PGTHC +104");
+        PROVE(out.cmd[MVS_PGTH_CMD_MAX - 1] == '\0', "cmd NUL-terminated");
+        REACH("decoded");
+        if (out.cmd[0])
+            REACH("with_cmd");
+        if (out.has_files)
+            REACH("with_files");
+    } else {
+        REACH("rejected");
+    }
+}

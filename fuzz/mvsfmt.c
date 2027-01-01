@@ -93,7 +93,7 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size);
 int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     if (size < 1)
         return 0;
-    unsigned char which = data[0] % 7;
+    unsigned char which = data[0] % 9;
     data++;
     size--;
     /* An exact-size heap copy, so a read past the end is caught. */
@@ -151,6 +151,47 @@ int LLVMFuzzerTestOneInput(const unsigned char *data, size_t size) {
     case 6:
         guess_text(buf, size);
         break;
+    case 7: {
+        mvs_rmon rm = {};
+        (void)mvs_rmon_decode(buf, size, &rm);
+        if (size >= MVS_RMON_LEN) {
+            buf[0] = 0xD9u;
+            buf[1] = 0xD4u;
+            buf[2] = 0xD6u;
+            buf[3] = 0xD5u;
+            buf[4] = 0;
+            buf[5] = 0;
+            buf[6] = 0;
+            buf[7] = (unsigned char)MVS_RMON_LEN;
+            if (!mvs_rmon_decode(buf, size, &rm))
+                abort();
+        }
+        break;
+    }
+    case 8: {
+        mvs_proc_info pi = {};
+        (void)mvs_pgth_decode(buf, size, &pi);
+        if (size >= MVS_PGTHB_LEN + MVS_PGTHC_LEN) {
+            buf[0] = 0x87u;
+            buf[1] = 0xA3u;
+            buf[2] = 0x88u;
+            buf[3] = 0x82u;
+            uint32_t used = size > 0xffffffu ? 0xffffffu : (uint32_t)size;
+            buf[20] = (unsigned char)(used >> 24);
+            buf[21] = (unsigned char)(used >> 16);
+            buf[22] = (unsigned char)(used >> 8);
+            buf[23] = (unsigned char)used;
+            buf[25] = 0;
+            buf[26] = 0;
+            buf[27] = (unsigned char)MVS_PGTHB_LEN;
+            buf[MVS_PGTHB_LEN] = 0x87u;
+            buf[MVS_PGTHB_LEN + 1] = 0xA3u;
+            buf[MVS_PGTHB_LEN + 2] = 0x88u;
+            buf[MVS_PGTHB_LEN + 3] = 0x83u;
+            (void)mvs_pgth_decode(buf, size, &pi);
+        }
+        break;
+    }
     }
     free(buf);
     return 0;

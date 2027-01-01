@@ -1683,10 +1683,19 @@ static int b_pwd(int argc, char **argv) {
  */
 UNITY_STATIC void describe_line(const char *name, const char *what,
                                 const char *terse, bool verbose) {
-    if (verbose)
+    if (verbose) {
+        if (SYS_MVS && what == terse) {
+            char target[1024];
+            if (sys_read_extlink(what, target, sizeof target) > 0) {
+                out_printf(&out1, "%s is %s (extlink -> %s)\n", name, what,
+                           target);
+                return;
+            }
+        }
         out_printf(&out1, "%s is %s\n", name, what);
-    else
+    } else {
         out_printf(&out1, "%s\n", terse);
+    }
 }
 
 /**
@@ -1750,7 +1759,8 @@ UNITY_STATIC int describe_command(const char *name, bool verbose,
     cmdinfo ci;
     if (describe_in_shell(name, verbose, false, flags, &ci))
         return 0;
-    if (ci.kind == C_EXTERNAL && access(ci.path, X_OK) == 0) {
+    if (ci.kind == C_EXTERNAL &&
+        (access(ci.path, X_OK) == 0 || (SYS_MVS && sys_is_extlink(ci.path)))) {
         /* POSIX: as an absolute pathname, even when a PATH entry or the
          * name itself was relative (`PATH=. command -v ls`). */
         const char *path = ci.path;
@@ -2080,6 +2090,7 @@ const builtin builtins[] = {
     {"alloc", builtin_alloc, 0},
     {"free", builtin_free, BI_FORK},
     {"steplib", builtin_steplib, BI_FORK},
+    {"sysinfo", builtin_sysinfo, BI_PURE | BI_WRITER},
     {"tag", builtin_tag, 0},
     {"withdd", builtin_withdd, BI_FORK},
 #endif

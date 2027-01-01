@@ -530,7 +530,7 @@ or
 Without a value the variable is only marked.
 With no operand, list the variables selected by the attributes, or all
 variables when no attribute was given.
-.It Ic ulimit Oo Fl HSa Oc Oo Fl cdflmnstuvM Oc Op Ar limit
+.It Ic ulimit Oo Fl HSa Oc Oo Fl P Ar pid Oc Oo Fl cdflmnstuvM Oc Op Ar limit
 Show or set a resource limit, in the resource's own unit, or
 .Ql unlimited .
 .Fl H
@@ -539,6 +539,12 @@ is the hard limit,
 the soft one, and both are set unless one is named;
 .Fl a
 shows every limit.
+.Fl P Ar pid
+operates on process
+.Ar pid
+via
+.Xr prlimit 2
+(0 means the current shell).
 The default resource is the file size limit.
 .Bl -tag -width Ds -compact
 .It Fl c
@@ -636,6 +642,33 @@ or scope
 .Ev STEPLIB
 for a single command invocation without modifying the parent shell's
 environment.
+.It Ic sysinfo Oo Fl prs Oc Oo Fl P Ar pid Oc
+Show z/OS system identity (from control blocks), system-wide OMVS
+kernel resource metrics (via
+.Li BPX4RMG ,
+the
+.Li resource
+callable service: syscalls, kernel CPU time, processes, UIDs, SysV IPC,
+mmap, shared storage, shared library region, and queued signals, with
+current, maximum, and overrun counts), and per-process OMVS metrics (via
+.Li BPX4GTH ,
+the
+.Li __getthent
+callable service: PIDs, UID/GID, ASID, job name, login name, threads,
+syscalls, microsecond CPU time, MEMLIMIT/MEMUSAGE, open FDs, and
+command line).
+.Fl p
+prints machine-parseable
+.Ar KEY Ns Li = Ns Ar value
+lines,
+.Fl r
+shows the OMVS resource monitor section,
+.Fl s
+shows system identity, and
+.Fl P Ar pid
+shows process metrics for
+.Ar pid
+(0 for the current shell).
 .El
 .Sh SEE ALSO
 .Xr zash 1 ,

@@ -19,17 +19,23 @@
 #      fallback/final-fldata() path unverified
 #   8. missing input: deterministic failure and one diagnostic
 #
-# The .exp transcript records cbt's current ZERO fixture as unverified
+# The .exp transcript records z/OS 3.1's current ZERO fixture as unverified
 # (physical lengths 1,1,4); a host yielding 1,0,4 prints the passing form.
 #
-# Needs idcams on PATH and build/helpers/mvs-record-helper (built by
-# ./build.sh on z/OS).  ZASH_TEST_VOLSER, when set, must be a 1-6 character
-# uppercase volume serial number (A-Z, 0-9, $, #, @); it is passed as
+# Needs mvscmdauth (ZOAU) or idcams on PATH and build/helpers/mvs-record-helper
+# (built by ./build.sh on z/OS).  ZASH_TEST_VOLSER, when set, must be a 1-6
+# character uppercase volume serial number (A-Z, 0-9, $, #, @); it is passed as
 # VOLUMES(...) to DEFINE CLUSTER.  The zero-length text fixture follows
 # z/OS XL C/C++ Programming Guide (c-xl-programming-guide-cbcpx01_v3r2.txt:
-# 2744-2763, :4920-4947); on cbt its physical records are checked rather than
+# 2744-2763, :4920-4947); its physical records are checked rather than
 # assumed.
-command -v idcams >/dev/null 2>&1 || exit 77
+if command -v idcams >/dev/null 2>&1; then
+    idcams_mode=idcams
+elif command -v mvscmdauth >/dev/null 2>&1; then
+    idcams_mode=mvscmdauth
+else
+    exit 77
+fi
 helper=${MVS_RECORD_HELPER:-${TESTS:-.}/../build/helpers/mvs-record-helper}
 [ -x "$helper" ] || helper=./build/helpers/mvs-record-helper
 [ -x "$helper" ] || exit 77
@@ -61,9 +67,38 @@ empty=$base.EMPTY
 missing=$base.MISSING
 created=
 
+run_idcams() {
+    if [ "$idcams_mode" = idcams ]; then
+        idcams "$1"
+        return $?
+    fi
+    # IDCAMS SYSIN reads columns 2..72 (column 1 is reserved); wrap on spaces
+    # with trailing " -" continuation markers so no line exceeds 70 columns.
+    awk -v cmd="$1" '
+        BEGIN {
+            n = split(cmd, w, /[[:space:]]+/)
+            line = ""
+            for (i = 1; i <= n; i++) {
+                if (w[i] == "")
+                    continue
+                if (line == "") {
+                    line = " " w[i]
+                } else if (length(line) + 1 + length(w[i]) <= 68) {
+                    line = line " " w[i]
+                } else {
+                    print line " -"
+                    line = "  " w[i]
+                }
+            }
+            if (line != "")
+                print line
+        }
+    ' | mvscmdauth --pgm=idcams --sysin=stdin --sysprint=stdout
+}
+
 cleanup() {
     for n in $created; do
-        idcams "DELETE $n PURGE" >/dev/null 2>&1
+        run_idcams "DELETE $n PURGE" >/dev/null 2>&1
     done
 }
 trap cleanup EXIT
@@ -76,7 +111,10 @@ define_cluster() {
     if [ -n "$volser" ]; then
         attrs="$attrs VOLUMES($volser)"
     fi
-    if ! idcams "DEFINE CLUSTER(NAME($n) $attrs)" >/dev/null 2>&1; then
+    if ! run_idcams "DEFINE CLUSTER(NAME($n) $attrs)" >def.out 2>&1; then
+        if [ -z "$volser" ] && grep -q 'IDC3506I' def.out; then
+            exit 77
+        fi
         echo "DEFINE failed: $n" >&2
         exit 1
     fi

@@ -39,6 +39,7 @@
 /* getrlimit(): storage above the 2 GB bar, RACF's MEMLIMIT (sys/resource.h,
  * value from z/OS 3.1). */
 #define RLIMIT_MEMLIMIT 7
+int prlimit(pid_t, int, const struct rlimit *, struct rlimit *);
 
 #define F_CLOSFD 9
 #define F_SETTAG 12
@@ -89,13 +90,18 @@ struct file_tag {
 struct zos_stat {
     dev_t st_dev;
     ino_t st_ino;
+    nlink_t st_nlink;
     mode_t st_mode;
     uid_t st_uid;
     gid_t st_gid;
     off_t st_size;
     struct timespec st_mtim; /* st_mtime is a macro for a part of it */
+    unsigned int st_genvalue;
     struct file_tag st_tag;
 };
+/* <sys/modes.h>: external symbolic link flag in st_genvalue */
+#define S_IFEXTL 0x00000001u
+#define S_ISEXTL(m, gv) (S_ISLNK(m) && ((gv) & S_IFEXTL))
 /* "stat" names both the structure and the function, as on z/OS. */
 int zos_stat(const char *, struct zos_stat *);
 int zos_fstat(int, struct zos_stat *);

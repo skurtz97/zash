@@ -798,6 +798,22 @@ UNITY_STATIC void var_set_last_arg(const char *s) {
     last_arg_ptr = last_arg_heap;
 }
 
+#ifdef ZASH_FUZZ_LAST_ARG
+/**
+ * @brief Release the cached `$_` heap buffer between fuzzer inputs.
+ *
+ * Production keeps the buffer to avoid per-command heap churn, but a fuzzer
+ * input must not start with a large allocation retained from the previous
+ * input.
+ */
+UNITY_STATIC void var_fuzz_reset_last_arg(void) {
+    free(last_arg_heap);
+    last_arg_heap = nullptr;
+    last_arg_cap = 0;
+    last_arg_ptr = nullptr;
+}
+#endif
+
 /**
  * @brief Save what the variable table does not hold: the `$RANDOM`
  *        generator, the `SECONDS` origin and `$_`.
