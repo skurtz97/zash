@@ -506,36 +506,47 @@ static const limit limits[] = {
 /**
  * @brief Print one limit value, or "unlimited".
  * @param l    The resource.
+ * @param pid  Target process ID, or 0 for the current shell.
  * @param hard Whether to show the hard limit rather than the soft one.
+ * @param all  True when printing as part of `ulimit -a`.
+ * @return true on success, false if an error was reported.
  */
-static void limit_print(const limit *l, bool hard) {
-    struct rlimit rl;
-    if (getrlimit(l->resource, &rl) < 0) {
+static bool limit_print(const limit *l, pid_t pid, bool hard, bool all) {
+    struct rlimit rl = {};
+    if (sys_prlimit(pid, l->resource, nullptr, &rl) < 0) {
+        if (!all || errno == ESRCH || errno == EPERM || errno == ENOSYS) {
+            sh_warn("ulimit: %s", strerror(errno));
+            return false;
+        }
         out_puts(&out1, "unknown\n");
-        return;
+        return true;
     }
     rlim_t v = hard ? rl.rlim_max : rl.rlim_cur;
     if (v == RLIM_INFINITY)
         out_puts(&out1, "unlimited\n");
     else
         out_printf(&out1, "%llu\n", (unsigned long long)(v / l->scale));
+    return true;
 }
 
 /**
- * @brief The `ulimit` builtin: `ulimit [-HSa] [-cdflmnstuv] [limit]`.
+ * @brief The `ulimit` builtin:
+ *        `ulimit [-HSa] [-P pid] [-cdflmnstuvM] [limit]`.
  *
  * Shows or sets a resource limit of the shell (inherited by the commands
- * it runs).  The default resource is the file size limit, `-f`.  `limit`
- * is a number in the resource's unit or the word `unlimited`.  Setting
- * changes both the hard and the soft limit unless `-H` or `-S` chooses
- * one. A query reports the soft limit unless `-H` is given.
+ * it runs), or of another process when `-P pid` is given.  The default
+ * resource is the file size limit, `-f`.  `limit` is a number in the
+ * resource's unit or the word `unlimited`.  Setting changes both the hard
+ * and the soft limit unless `-H` or `-S` chooses one. A query reports the
+ * soft limit unless `-H` is given.
  *
- * @return 0, 1 if the limit could not be set, 2 for wrong usage.
+ * @return 0, 1 if the limit could not be queried or set, 2 for wrong usage.
  */
 UNITY_STATIC int builtin_ulimit(int argc, char **argv) {
     bool hard = false;
     bool soft = false;
     bool all = false;
+    pid_t target_pid = 0;
     const limit *l = nullptr;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
@@ -550,6 +561,22 @@ UNITY_STATIC int builtin_ulimit(int argc, char **argv) {
                 soft = true;
             } else if (*p == 'a') {
                 all = true;
+            } else if (*p == 'P') {
+                const char *arg = p[1] ? p + 1 : nullptr;
+                if (!arg) {
+                    if (i + 1 >= argc) {
+                        sh_warn("ulimit: -P: option requires an argument");
+                        return 2;
+                    }
+                    arg = argv[++i];
+                }
+                long pv = 0;
+                if (!parse_long(arg, &pv) || pv < 0 || (long)(pid_t)pv != pv) {
+                    sh_warn("ulimit: %s: bad pid", arg);
+                    return 2;
+                }
+                target_pid = (pid_t)pv;
+                break;
             } else {
                 const limit *found = nullptr;
                 for (size_t k = 0; k < ARRAY_LEN(limits); k++) {
@@ -565,13 +592,23 @@ UNITY_STATIC int builtin_ulimit(int argc, char **argv) {
         }
     }
     if (all) {
+        if (target_pid != 0) {
+            struct rlimit probe = {};
+            if (sys_prlimit(target_pid, limits[0].resource, nullptr, &probe) <
+                    0 &&
+                (errno == ESRCH || errno == EPERM || errno == ENOSYS)) {
+                sh_warn("ulimit: %s", strerror(errno));
+                return 1;
+            }
+        }
         for (size_t k = 0; k < ARRAY_LEN(limits); k++) {
             const limit *e = &limits[k];
             if (e->unit)
                 out_printf(&out1, "%-20s (%s, -%c) ", e->name, e->unit, e->opt);
             else
                 out_printf(&out1, "%-20s (-%c) ", e->name, e->opt);
-            limit_print(e, hard && !soft);
+            if (!limit_print(e, target_pid, hard && !soft, true))
+                return 1;
         }
         return 0;
     }
@@ -586,15 +623,8 @@ UNITY_STATIC int builtin_ulimit(int argc, char **argv) {
         sh_warn("ulimit: -f: not supported here");
         return 1;
     }
-    if (i >= argc) {
-        limit_print(l, hard && !soft);
-        return 0;
-    }
-    struct rlimit rl;
-    if (getrlimit(l->resource, &rl) < 0) {
-        sh_warn("ulimit: %s", strerror(errno));
-        return 1;
-    }
+    if (i >= argc)
+        return limit_print(l, target_pid, hard && !soft, false) ? 0 : 1;
     rlim_t v;
     if (streq(argv[i], "unlimited")) {
         v = RLIM_INFINITY;
@@ -613,11 +643,17 @@ UNITY_STATIC int builtin_ulimit(int argc, char **argv) {
         }
         v = (rlim_t)n * (rlim_t)l->scale;
     }
+    struct rlimit rl = {};
+    if (hard != soft &&
+        sys_prlimit(target_pid, l->resource, nullptr, &rl) < 0) {
+        sh_warn("ulimit: %s", strerror(errno));
+        return 1;
+    }
     if (hard || !soft)
         rl.rlim_max = v;
     if (soft || !hard)
         rl.rlim_cur = v;
-    if (setrlimit(l->resource, &rl) < 0) {
+    if (sys_prlimit(target_pid, l->resource, &rl, nullptr) < 0) {
         sh_warn("ulimit: %s", strerror(errno));
         return 1;
     }

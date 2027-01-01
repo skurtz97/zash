@@ -39,6 +39,7 @@
 /* getrlimit(): storage above the 2 GB bar, RACF's MEMLIMIT (sys/resource.h,
  * value from z/OS 3.1). */
 #define RLIMIT_MEMLIMIT 7
+int prlimit(pid_t, int, const struct rlimit *, struct rlimit *);
 
 #define F_CLOSFD 9
 #define F_SETTAG 12

@@ -530,7 +530,7 @@ or
 Without a value the variable is only marked.
 With no operand, list the variables selected by the attributes, or all
 variables when no attribute was given.
-.It Ic ulimit Oo Fl HSa Oc Oo Fl cdflmnstuvM Oc Op Ar limit
+.It Ic ulimit Oo Fl HSa Oc Oo Fl P Ar pid Oc Oo Fl cdflmnstuvM Oc Op Ar limit
 Show or set a resource limit, in the resource's own unit, or
 .Ql unlimited .
 .Fl H
@@ -539,6 +539,12 @@ is the hard limit,
 the soft one, and both are set unless one is named;
 .Fl a
 shows every limit.
+.Fl P Ar pid
+operates on process
+.Ar pid
+via
+.Xr prlimit 2
+(0 means the current shell).
 The default resource is the file size limit.
 .Bl -tag -width Ds -compact
 .It Fl c

@@ -11,6 +11,7 @@
 #include "mvsfmt.h"
 #include "shell.h"
 
+struct rlimit;
 struct rusage;
 
 /**
@@ -157,6 +158,11 @@ UNITY_STATIC void sys_sigaction_set(const sys_sigact *acts, size_t n);
 /* True if sys_wait() with `ru` gives microsecond accuracy incl. grandchildren.
  */
 UNITY_STATIC bool sys_wait_rusage_exact(void);
+
+/* Get and/or set resource limits for `pid` (0 = self) via prlimit(). */
+[[nodiscard]] UNITY_STATIC int sys_prlimit(pid_t pid, int resource,
+                                           const struct rlimit *new_lim,
+                                           struct rlimit *old_lim);
 
 /**
  * @brief 1 when built for z/OS (file tags, MVS services), else 0.
