@@ -283,6 +283,7 @@ MVS_STATIC const char *sys_info(sys_info_kind kind);
 MVS_STATIC bool sys_is_extlink(const char *path);
 [[nodiscard]] MVS_STATIC ssize_t sys_read_extlink(const char *path, char *buf,
                                                   size_t bufsz);
+[[nodiscard]] MVS_STATIC bool sys_proc_info(pid_t pid, mvs_proc_info *out);
 
 MVS_STATIC bool sys_has_catalog(void);
 [[nodiscard]] MVS_STATIC bool sys_catalog_list(const char *filter,

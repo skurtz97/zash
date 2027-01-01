@@ -8,6 +8,15 @@ proc_bounds: ok
 uid_bounds: ok
 tail_bounds: ok
 syscalls_num: ok
+proc_pid: ok
+proc_zero: ok
+proc_job: ok
+proc_asid: ok
+proc_fds: ok
+proc_human: ok
+badpid=2
+negpid=2
+nopid=1
 badopt=2
 extra=2
 [status 0]

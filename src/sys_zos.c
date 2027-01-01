@@ -1121,6 +1121,7 @@ extern int ZASHBPX4(unsigned offset, void *const *plist, void *save144);
 /** @brief USS CSR table byte offset for BPX4RMG (`resource`, bpxb100_v3r2). */
 static constexpr unsigned BPX4_RMG_OFFSET = 8;
 static constexpr unsigned BPX4_RDX_OFFSET = 940;
+static constexpr unsigned BPX4_GTH_OFFSET = 1056;
 
 /** @brief Invoke a native AMODE 64 BPX4* callable service via ZASHBPX4. */
 static int bpx4_call(unsigned offset, void *const *plist) {
@@ -1234,6 +1235,67 @@ MVS_STATIC bool sys_rmon(mvs_rmon *out) {
         return false;
     }
     if (!mvs_rmon_decode(buf, sizeof buf, out)) {
+        errno = EIO;
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Query process, command, and FD metrics via BPX4GTH (`__getthent`).
+ *
+ * Calls BPX4GTH directly through ZASHBPX4 (bypassing the 31-bit-era
+ * `w_getpsent()`) and decodes the returned big-endian BPXYPGTH control blocks
+ * with mvs_pgth_decode().
+ *
+ * @param pid Target PID, or 0 for the current process.
+ * @param out Receives the decoded process information on success.
+ * @return true on success, false with `errno` set on failure.
+ */
+MVS_STATIC bool sys_proc_info(pid_t pid, mvs_proc_info *out) {
+    if (!out || pid < 0) {
+        errno = EINVAL;
+        return false;
+    }
+    pid_t target = pid == 0 ? getpid() : pid;
+    unsigned char in[MVS_PGTHA_LEN] = {};
+    mvs_put32(in + 0, (uint32_t)target);
+    in[12] = 1u;    /* PGTH#CURRENT */
+    in[13] = 3u;    /* PGTH#LAST (skip thread entries) */
+    in[24] = 0x98u; /* PGTHAPROCESS | PGTHACOMMAND | PGTHAFILEDATA */
+    in[25] = 0u;
+
+    unsigned char outbuf[4096] = {};
+    int32_t in_len = (int32_t)sizeof in;
+    unsigned char *in_ptr = in;
+    int32_t out_len = (int32_t)sizeof outbuf;
+    unsigned char *out_ptr = outbuf;
+    int32_t retval = -1;
+    int32_t retcode = 0;
+    int32_t rsncode = 0;
+    void *const plist[7] = {&in_len, &in_ptr,  &out_len, &out_ptr,
+                            &retval, &retcode, &rsncode};
+    if (bpx4_call(BPX4_GTH_OFFSET, plist) < 0) {
+        errno = ENOSYS;
+        return false;
+    }
+    if (retval != 0 && retcode == EINVAL && (in[24] & 0x08u)) {
+        /* Target process may have too many open FDs for 4 KB; retry without
+         * PGTHAFILEDATA so process and command metrics still succeed. */
+        in[24] = 0x90u;
+        retval = -1;
+        retcode = 0;
+        rsncode = 0;
+        if (bpx4_call(BPX4_GTH_OFFSET, plist) < 0) {
+            errno = ENOSYS;
+            return false;
+        }
+    }
+    if (retval != 0) {
+        errno = retcode > 0 ? retcode : ESRCH;
+        return false;
+    }
+    if (!mvs_pgth_decode(outbuf, sizeof outbuf, out)) {
         errno = EIO;
         return false;
     }

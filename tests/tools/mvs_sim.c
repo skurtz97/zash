@@ -150,6 +150,101 @@ bool sys_rmon(mvs_rmon *out) {
     return mvs_rmon_decode(buf, sizeof buf, out);
 }
 
+static void sim_put24(unsigned char *p, uint32_t v) {
+    p[0] = (unsigned char)(v >> 16);
+    p[1] = (unsigned char)(v >> 8);
+    p[2] = (unsigned char)v;
+}
+
+static void sim_put64(unsigned char *p, uint64_t v) {
+    sim_put32(p, (uint32_t)(v >> 32));
+    sim_put32(p + 4, (uint32_t)v);
+}
+
+static void sim_put_ebc(unsigned char *p, const char *s, size_t n) {
+    size_t len = strlen(s);
+    for (size_t i = 0; i < n; i++)
+        p[i] = i < len ? mvs_a2e[(unsigned char)s[i]] : 0x40u;
+}
+
+bool sys_proc_info(pid_t pid, mvs_proc_info *out) {
+    if (!out || pid < 0) {
+        errno = EINVAL;
+        return false;
+    }
+    if (pid == 999999999) {
+        errno = ESRCH;
+        return false;
+    }
+    pid_t target = pid == 0 ? getpid() : pid;
+    static const char cmd[] = "/bin/zash -i";
+    static constexpr size_t cmdlen = sizeof cmd - 1;
+    static constexpr size_t offc = MVS_PGTHB_LEN;
+    static constexpr size_t offf = offc + MVS_PGTHC_LEN;
+    static constexpr size_t offg = offf + 6 + cmdlen;
+    static constexpr size_t used = offg + MVS_PGTHG_LEN;
+    unsigned char buf[used] = {};
+
+    /* PGTHB ("gthb") */
+    buf[0] = 0x87u;
+    buf[1] = 0xA3u;
+    buf[2] = 0x88u;
+    buf[3] = 0x82u;
+    sim_put32(buf + 20, (uint32_t)used);
+    sim_put24(buf + 25, (uint32_t)offc);
+    sim_put24(buf + 37, (uint32_t)offf);
+    sim_put24(buf + 41, (uint32_t)offg);
+
+    /* PGTHC ("gthc") */
+    unsigned char *c = buf + offc;
+    c[0] = 0x87u;
+    c[1] = 0xA3u;
+    c[2] = 0x88u;
+    c[3] = 0x83u;
+    c[5] = 0x80u; /* PGTHCF2MEMLIMITMULT */
+    c[6] = 0x80u; /* PGTHCF3MEMUSAGEMULT */
+    sim_put32(c + 8, (uint32_t)target);
+    sim_put32(c + 12, (uint32_t)getppid());
+    sim_put32(c + 16, (uint32_t)getpgrp());
+    sim_put32(c + 20, (uint32_t)getpgrp());
+    sim_put32(c + 28, (uint32_t)geteuid());
+    sim_put32(c + 32, (uint32_t)getuid());
+    sim_put32(c + 40, (uint32_t)getegid());
+    sim_put32(c + 44, (uint32_t)getgid());
+    sim_put32(c + 56, 4200u);   /* syscalls */
+    sim_put32(c + 60, 12u);     /* usertime */
+    sim_put32(c + 64, 65u);     /* systime */
+    sim_put16(c + 76, 1u);      /* threads */
+    sim_put16(c + 78, 0x0042u); /* asid */
+    sim_put_ebc(c + 80, "ZASHTST", 8);
+    sim_put_ebc(c + 88, "SKURTZ", 8);
+    sim_put24(c + 96, 2u);
+    c[99] = 0xC7u; /* 'G' in IBM-1047 */
+    sim_put24(c + 100, 42u);
+    c[103] = 0xD4u; /* 'M' in IBM-1047 */
+    sim_put64(c + 104, 123456ULL);
+    sim_put64(c + 112, 654321ULL);
+
+    /* PGTHF ("gthf") */
+    unsigned char *f = buf + offf;
+    f[0] = 0x87u;
+    f[1] = 0xA3u;
+    f[2] = 0x88u;
+    f[3] = 0x86u;
+    sim_put16(f + 4, (uint16_t)cmdlen);
+    sim_put_ebc(f + 6, cmd, cmdlen);
+
+    /* PGTHG ("gthg") */
+    unsigned char *g = buf + offg;
+    g[0] = 0x87u;
+    g[1] = 0xA3u;
+    g[2] = 0x88u;
+    g[3] = 0x87u;
+    sim_put32(g + 8, 5u); /* PGTHGCOUNT */
+
+    return mvs_pgth_decode(buf, sizeof buf, out);
+}
+
 /**
  * @brief Look up `path` in `ZASH_TEST_EXTLINK` (`path=TARGET`).
  * @return Pointer to TARGET inside the environment value, or nullptr.

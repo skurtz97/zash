@@ -501,3 +501,8 @@ WEAK ssize_t sys_read_extlink(const char *, char *, size_t) {
     errno = ENOSYS;
     return -1;
 }
+
+WEAK bool sys_proc_info(pid_t, mvs_proc_info *) {
+    errno = ENOSYS;
+    return false;
+}

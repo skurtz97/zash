@@ -28,6 +28,23 @@ processes                42        900          1
 uids                      7        200          0
 ---
 sub=SYSNAME=TESTSYS
+---
+PROC_ASID=0042
+PROC_JOBNAME=ZASHTST
+PROC_LOGIN=SKURTZ
+PROC_THREADS=1
+PROC_SYSCALLS=4200
+PROC_USER_US=123456
+PROC_SYS_US=654321
+PROC_MEMLIMIT=2G
+PROC_MEMUSAGE=42M
+PROC_OPEN_FDS=5
+PROC_CMD=/bin/zash -i
+proc_self=ok
+proc_human=ok
+badpid=2
+negpid=2
+nopid=1
 badopt=2
 extra=2
 [status 0]
