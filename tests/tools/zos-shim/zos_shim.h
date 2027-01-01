@@ -96,8 +96,12 @@ struct zos_stat {
     gid_t st_gid;
     off_t st_size;
     struct timespec st_mtim; /* st_mtime is a macro for a part of it */
+    unsigned int st_genvalue;
     struct file_tag st_tag;
 };
+/* <sys/modes.h>: external symbolic link flag in st_genvalue */
+#define S_IFEXTL 0x00000001u
+#define S_ISEXTL(m, gv) (S_ISLNK(m) && ((gv) & S_IFEXTL))
 /* "stat" names both the structure and the function, as on z/OS. */
 int zos_stat(const char *, struct zos_stat *);
 int zos_fstat(int, struct zos_stat *);

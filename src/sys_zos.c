@@ -286,6 +286,8 @@ UNITY_STATIC const char *sys_dir_next(sys_dir *d, sys_dir_type *type_out) {
             *type_out = SYS_DT_DIR;
         else if (S_ISREG(st.st_mode))
             *type_out = SYS_DT_REG;
+        else if (S_ISEXTL(st.st_mode, st.st_genvalue))
+            *type_out = SYS_DT_EXTL;
         else if (S_ISLNK(st.st_mode))
             *type_out = SYS_DT_LNK;
         else
@@ -1118,11 +1120,89 @@ extern int ZASHBPX4(unsigned offset, void *const *plist, void *save144);
 
 /** @brief USS CSR table byte offset for BPX4RMG (`resource`, bpxb100_v3r2). */
 static constexpr unsigned BPX4_RMG_OFFSET = 8;
+static constexpr unsigned BPX4_RDX_OFFSET = 940;
 
 /** @brief Invoke a native AMODE 64 BPX4* callable service via ZASHBPX4. */
 static int bpx4_call(unsigned offset, void *const *plist) {
     bpx4_f4sa save = {};
     return ZASHBPX4(offset, plist, save.bytes);
+}
+
+/**
+ * @brief Copy an ASCII C string to `dst` as IBM-1047 EBCDIC (not
+ * NUL-terminated).
+ * @return Byte length copied, or 0 with `errno` set if empty or too long.
+ */
+static size_t bpx4_to_ebcdic(const char *src, char *dst, size_t dstsz) {
+    if (!src || !*src) {
+        errno = ENOENT;
+        return 0;
+    }
+    size_t len = strlen(src);
+    if (len > dstsz) {
+        errno = ENAMETOOLONG;
+        return 0;
+    }
+    memcpy(dst, src, len);
+    mvs_to_ebcdic(dst, len);
+    return len;
+}
+
+/**
+ * @brief Is `path` a z/OS external symbolic link (e.g., `ln -e IEFBR14`)?
+ */
+MVS_STATIC bool sys_is_extlink(const char *path) {
+    struct stat st;
+    return lstat(path, &st) == 0 && S_ISEXTL(st.st_mode, st.st_genvalue);
+}
+
+/**
+ * @brief Read a z/OS external symbolic link's target via BPX4RDX
+ * (`read_extlink`).
+ *
+ * Calls BPX4RDX directly through ZASHBPX4 and converts the returned EBCDIC
+ * target string to ISO8859-1 ASCII, NUL-terminating `buf`.
+ *
+ * @param path  ASCII pathname of the external symbolic link.
+ * @param buf   Destination buffer for the NUL-terminated ASCII target.
+ * @param bufsz Size of `buf` in bytes (must be >= 2).
+ * @return Byte length of the target (excluding NUL) on success, or -1 with
+ *         `errno` set on failure.
+ */
+MVS_STATIC ssize_t sys_read_extlink(const char *path, char *buf, size_t bufsz) {
+    if (!buf || bufsz < 2) {
+        errno = EINVAL;
+        return -1;
+    }
+    char ebc_path[PATH_MAX];
+    size_t plen = bpx4_to_ebcdic(path, ebc_path, sizeof ebc_path);
+    if (plen == 0)
+        return -1;
+    int32_t path_len = (int32_t)plen;
+    size_t cap = bufsz - 1;
+    if (cap > (size_t)INT32_MAX)
+        cap = (size_t)INT32_MAX;
+    int32_t out_len = (int32_t)cap;
+    char *out_ptr = buf;
+    int32_t retval = -1;
+    int32_t retcode = 0;
+    int32_t rsncode = 0;
+    void *const plist[7] = {&path_len, ebc_path, &out_len, &out_ptr,
+                            &retval,   &retcode, &rsncode};
+    if (bpx4_call(BPX4_RDX_OFFSET, plist) < 0) {
+        errno = ENOSYS;
+        return -1;
+    }
+    if (retval < 0) {
+        errno = retcode > 0 ? retcode : EIO;
+        return -1;
+    }
+    size_t n = (size_t)retval;
+    if (n >= bufsz)
+        n = bufsz - 1;
+    mvs_from_ebcdic(buf, n);
+    buf[n] = '\0';
+    return (ssize_t)n;
 }
 
 /**

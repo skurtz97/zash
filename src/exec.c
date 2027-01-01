@@ -367,12 +367,14 @@ static void path_changed([[maybe_unused]] const char *value) {
 }
 
 /**
- * @brief Is `path` a regular file the shell may execute?
+ * @brief Is `path` a regular file (or z/OS external link) the shell may
+ * execute?
  */
 UNITY_STATIC bool is_exec_file(const char *path) {
     struct stat st;
-    return stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
-           access(path, X_OK) == 0;
+    if (stat(path, &st) == 0)
+        return S_ISREG(st.st_mode) && access(path, X_OK) == 0;
+    return SYS_MVS && sys_is_extlink(path);
 }
 
 /**
@@ -399,7 +401,23 @@ char *path_search(const char *name, const char *path, bool executable) {
             memcpy(full, name, nlen + 1);
         }
         struct stat st;
-        if (stat(full, &st) == 0) {
+        if (SYS_MVS && executable) {
+            if (lstat(full, &st) == 0) {
+                if (S_ISREG(st.st_mode) && access(full, X_OK) == 0)
+                    return full;
+                if (S_ISLNK(st.st_mode)) {
+                    if (sys_is_extlink(full))
+                        return full;
+                    if (stat(full, &st) == 0) {
+                        if (S_ISREG(st.st_mode) && access(full, X_OK) == 0)
+                            return full;
+                        denied = true;
+                    }
+                } else {
+                    denied = true;
+                }
+            }
+        } else if (stat(full, &st) == 0) {
             if (S_ISREG(st.st_mode) && (!executable || access(full, X_OK) == 0))
                 return full;
             denied = true;
