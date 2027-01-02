@@ -20,6 +20,16 @@ if [ "$(uname -s)" = "OS/390" ]; then
     zsys rmon -p | grep -q '^ZSYS_RMON_PROCS=' || exit 1
     zsys csrsi -p | grep -q '^ZSYS_CPC_TYPE=' || exit 1
     zsys sym '&SYSNAME.' | grep -q '.' || exit 1
+    zsys srm -p | grep -q '^ZSYS_SRM_UIC=' || exit 1
+    zsys hw -p | grep -q '^ZSYS_HW_ZARCH=1' || exit 1
+    zsys enq SYSDSN 'SYS1.*' | grep -q '^SYSDSN' || exit 1
+    zsys dsn SYS1.PARMLIB | grep -q '^dsn=SYS1.PARMLIB ' || exit 1
+    zsys nt set task ZASHTEST01 0102030405060708090A0B0C0D0E0F10 || exit 1
+    nt_tmp=${TMPDIR:-.}/zash-nt-$$.out
+    zsys nt get task ZASHTEST01 >"$nt_tmp" || exit 1
+    grep -q '^0102030405060708090A0B0C0D0E0F10$' "$nt_tmp" || exit 1
+    rm -f "$nt_tmp"
+    zsys nt del task ZASHTEST01 || exit 1
 fi
 echo "platform: ok"
 

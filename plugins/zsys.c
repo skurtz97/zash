@@ -5,7 +5,8 @@
  *
  * Exposes MVS, RACF/SAF, 64-bit memory, IPL PARMLIB, TIOT, STCK TOD clock,
  * USS file tag / extended attribute, abend / errno2, subsystem, LNKLST, APF,
- * JES2 job, BPX4RMG, CSRSI, and ASASYMBF queries directly inside `zash`.
+ * JES2 job, BPX4RMG, CSRSI, ASASYMBF, SRM health, STFLE hardware facilities,
+ * GRS ENQ, catalog dataset detail, MVS Name/Token, and WTO queries in `zash`.
  */
 #include <errno.h>
 #include <inttypes.h>
@@ -19,7 +20,8 @@
 /** @brief Print `zsys` usage diagnostic. */
 static int zsys_usage(const zash_host_api *api) {
     api->warn("usage: zsys <caps|sys|sec|mem|parmlib|tiot|stck|extattr|"
-              "abend|errno2|subsys|lnklst|apf|jobs|rmon|csrsi|sym> [args]");
+              "abend|errno2|subsys|lnklst|apf|jobs|rmon|csrsi|sym|"
+              "srm|hw|enq|dsn|nt|wto> [args]");
     return 2;
 }
 
@@ -342,6 +344,235 @@ static int cmd_sym(const zash_host_api *api, const char *tmpl) {
     return 0;
 }
 
+/** @brief `zsys srm [-p]` -- SRM system health from CVT -> RMCT -> RCT. */
+static int cmd_srm(const zash_host_api *api, bool parseable) {
+    zsys_srm s;
+    if (!zsys_srm_read(&s)) {
+        api->warn("zsys srm: unavailable on this platform");
+        return 1;
+    }
+    if (parseable) {
+        api->out_printf("ZSYS_SRM_UIC=%u\nZSYS_SRM_CPU_AVG=%u\n"
+                        "ZSYS_SRM_TOTAL_CPU_AVG=%u\nZSYS_SRM_MSU_4H=%" PRIu32
+                        "\nZSYS_SRM_PAGE_RATE=%" PRId32 "\n"
+                        "ZSYS_SRM_SWAP_RATE=%" PRId32 "\n"
+                        "ZSYS_SRM_AVAIL_FRAMES=%" PRId32 "\n",
+                        (unsigned)s.uic_avg, (unsigned)s.cpu_avg,
+                        (unsigned)s.total_cpu_avg, s.lpar_msu_4h, s.page_rate,
+                        s.swap_rate, s.avail_frames_avg);
+        return 0;
+    }
+    api->out_printf(
+        "uic=%u cpu_avg=%u total_cpu=%u msu4h=%" PRIu32 " page=%" PRId32
+        " swap=%" PRId32 " avail_frames=%" PRId32 "\n",
+        (unsigned)s.uic_avg, (unsigned)s.cpu_avg, (unsigned)s.total_cpu_avg,
+        s.lpar_msu_4h, s.page_rate, s.swap_rate, s.avail_frames_avg);
+    return 0;
+}
+
+/** @brief `zsys hw [-p]` -- z/Architecture STFLE CPU facility list. */
+static int cmd_hw(const zash_host_api *api, bool parseable) {
+    zsys_hw_caps h;
+    if (!zsys_hw_caps_read(&h)) {
+        api->warn("zsys hw: unavailable on this platform");
+        return 1;
+    }
+    if (parseable) {
+        api->out_printf(
+            "ZSYS_HW_ZARCH=%d\nZSYS_HW_MSA=%d\nZSYS_HW_STCKF=%d\n"
+            "ZSYS_HW_TX=%d\nZSYS_HW_VX=%d\nZSYS_HW_VXE1=%d\nZSYS_HW_VXE2=%d\n"
+            "ZSYS_HW_ENHANCED_SORT=%d\nZSYS_HW_DFLTCC=%d\nZSYS_HW_MSA9=%d\n"
+            "ZSYS_HW_NNPA=%d\n",
+            h.zarch ? 1 : 0, h.msa ? 1 : 0, h.stckf ? 1 : 0, h.tx ? 1 : 0,
+            h.vx ? 1 : 0, h.vxe1 ? 1 : 0, h.vxe2 ? 1 : 0,
+            h.enhanced_sort ? 1 : 0, h.dfltcc ? 1 : 0, h.msa9 ? 1 : 0,
+            h.nnpa ? 1 : 0);
+        return 0;
+    }
+    api->out_printf(
+        "facilities:%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s\n", h.zarch ? " zarch" : "",
+        h.msa ? " msa" : "", h.stckf ? " stckf" : "", h.tx ? " tx" : "",
+        h.msa3 ? " msa3" : "", h.msa4 ? " msa4" : "", h.vx ? " vx" : "",
+        h.vxe1 ? " vxe1" : "", h.msa8 ? " msa8" : "", h.vxe2 ? " vxe2" : "",
+        h.enhanced_sort ? " sortl" : "", h.dfltcc ? " dfltcc" : "",
+        h.vpde1 ? " vpde1" : "", h.msa9 ? " msa9" : "", h.nnpa ? " nnpa" : "");
+    return 0;
+}
+
+/** @brief `zsys enq [-c] [QNAME [RNAME]]` -- GRS ENQ / contention query. */
+static int cmd_enq(const zash_host_api *api, int argc, char **argv) {
+    bool contention = false;
+    int idx = 2;
+    if (idx < argc && strcmp(argv[idx], "-c") == 0) {
+        contention = true;
+        idx++;
+    }
+    const char *qname = idx < argc ? argv[idx++] : nullptr;
+    const char *rname = idx < argc ? argv[idx++] : nullptr;
+    if (!qname && !contention) {
+        api->warn("usage: zsys enq [-c] [QNAME [RNAME]]");
+        return 2;
+    }
+    zsys_enq_list *l = calloc(1u, sizeof *l);
+    if (!l) {
+        api->warn("zsys enq: out of memory");
+        return 1;
+    }
+    bool ok = zsys_enq_query(qname, rname, contention, l);
+    if (!ok) {
+        int err = errno;
+        int32_t rc = l->rc;
+        int32_t rsn = l->rsn;
+        free(l);
+        if (err == ENOSYS)
+            api->warn("zsys enq: unavailable on this platform");
+        else
+            api->warn("zsys enq: ISGQUERY failed (rc=%" PRId32 " rsn=%08" PRIX32
+                      ")",
+                      rc, (uint32_t)rsn);
+        return 1;
+    }
+    for (int32_t i = 0; i < l->nentry; i++) {
+        const zsys_enq_entry *e = &l->entry[i];
+        api->out_printf(
+            "%-8s %-7s %-4s %-4s %-8s %04X %s\n", e->qname, e->scope,
+            e->owner ? "OWN" : "WAIT", e->exclusive ? "EXCL" : "SHR",
+            e->jobname[0] ? e->jobname : "-", (unsigned)e->asid, e->rname);
+    }
+    free(l);
+    return 0;
+}
+
+/** @brief `zsys dsn <DSN>` -- catalog VOLSER, DEVTYP, and SMS classes. */
+static int cmd_dsn(const zash_host_api *api, const char *dsn) {
+    zsys_dsn_info info;
+    if (!zsys_dsn_info_read(dsn, &info)) {
+        api->warn("zsys dsn: %s: %s", dsn, strerror(errno));
+        return 1;
+    }
+    api->out_printf("dsn=%s type=%c devtyp=%08" PRIX32 " vol=", info.dsn,
+                    info.type ? info.type : '?', info.devtyp);
+    if (info.nvol == 0) {
+        api->out_printf("-");
+    } else {
+        for (int32_t i = 0; i < info.nvol; i++)
+            api->out_printf("%s%s", i > 0 ? "," : "", info.volser[i]);
+    }
+    api->out_printf(" mc=%s sc=%s dc=%s\n",
+                    info.mgmtclas[0] ? info.mgmtclas : "-",
+                    info.storclas[0] ? info.storclas : "-",
+                    info.dataclas[0] ? info.dataclas : "-");
+    return 0;
+}
+
+/** @brief Decode one hexadecimal digit, or -1 if invalid. */
+static int hex_nibble(unsigned char c) {
+    if (c >= '0' && c <= '9')
+        return (int)(c - '0');
+    if (c >= 'a' && c <= 'f')
+        return (int)(c - 'a' + 10);
+    if (c >= 'A' && c <= 'F')
+        return (int)(c - 'A' + 10);
+    return -1;
+}
+
+/** @brief Parse 32 hex digits into a 16-byte MVS Name/Token value. */
+static bool parse_hex16(const char *s, uint8_t out[16]) {
+    if (!s || strlen(s) != 32u)
+        return false;
+    for (size_t i = 0; i < 16u; i++) {
+        int hi = hex_nibble((unsigned char)s[i * 2u]);
+        int lo = hex_nibble((unsigned char)s[i * 2u + 1u]);
+        if (hi < 0 || lo < 0)
+            return false;
+        out[i] = (uint8_t)((hi << 4) | lo);
+    }
+    return true;
+}
+
+/** @brief Parse MVS Name/Token level name (`task|home|primary|system`). */
+static bool parse_nt_level(const char *s, zsys_nt_level *out) {
+    if (strcmp(s, "task") == 0)
+        *out = ZSYS_NT_TASK;
+    else if (strcmp(s, "home") == 0)
+        *out = ZSYS_NT_HOME;
+    else if (strcmp(s, "primary") == 0)
+        *out = ZSYS_NT_PRIMARY;
+    else if (strcmp(s, "system") == 0)
+        *out = ZSYS_NT_SYSTEM;
+    else
+        return false;
+    return true;
+}
+
+/** @brief `zsys nt <get|set|del> <level> <name> [hex16]` -- MVS Name/Token. */
+static int cmd_nt(const zash_host_api *api, int argc, char **argv) {
+    if (argc < 5) {
+        api->warn("usage: zsys nt <get|set|del> <task|home|primary|system> "
+                  "<name> [hex16]");
+        return 2;
+    }
+    const char *op = argv[2];
+    zsys_nt_level lvl;
+    if (!parse_nt_level(argv[3], &lvl)) {
+        api->warn("zsys nt: invalid level '%s'", argv[3]);
+        return 2;
+    }
+    const char *name = argv[4];
+
+    if (strcmp(op, "get") == 0) {
+        uint8_t tok[16] = {};
+        int32_t rc = zsys_nt_retrieve(lvl, name, tok);
+        if (rc != 0) {
+            api->warn("zsys nt get: %s (rc=%" PRId32 ")",
+                      rc < 0 ? strerror(errno) : "not found", rc);
+            return 1;
+        }
+        for (size_t i = 0; i < 16u; i++)
+            api->out_printf("%02X", (unsigned)tok[i]);
+        api->out_printf("\n");
+        return 0;
+    }
+    if (strcmp(op, "set") == 0) {
+        if (argc < 6) {
+            api->warn("zsys nt set: missing 32-char hex token");
+            return 2;
+        }
+        uint8_t tok[16] = {};
+        if (!parse_hex16(argv[5], tok)) {
+            api->warn("zsys nt set: token must be 32 hex digits");
+            return 2;
+        }
+        int32_t rc = zsys_nt_create(lvl, name, tok, ZSYS_NT_NOPERSIST);
+        if (rc != 0) {
+            api->warn("zsys nt set: %s (rc=%" PRId32 ")",
+                      rc < 0 ? strerror(errno) : "failed", rc);
+            return 1;
+        }
+        return 0;
+    }
+    if (strcmp(op, "del") == 0) {
+        int32_t rc = zsys_nt_delete(lvl, name);
+        if (rc != 0) {
+            api->warn("zsys nt del: %s (rc=%" PRId32 ")",
+                      rc < 0 ? strerror(errno) : "not found", rc);
+            return 1;
+        }
+        return 0;
+    }
+    api->warn("zsys nt: unknown op '%s'", op);
+    return 2;
+}
+
+/** @brief `zsys wto <message>` -- send problem-state WTO via `__console2`. */
+static int cmd_wto(const zash_host_api *api, const char *msg) {
+    if (!zsys_wto(msg, 11u, 0u)) {
+        api->warn("zsys wto: %s", strerror(errno));
+        return 1;
+    }
+    return 0;
+}
+
 /** @brief Entry point for the dynamically loaded `zsys` builtin. */
 static int builtin_zsys(int argc, char **argv, const zash_host_api *api) {
     if (argc < 2)
@@ -394,6 +625,24 @@ static int builtin_zsys(int argc, char **argv, const zash_host_api *api) {
         if (argc < 3)
             return zsys_usage(api);
         return cmd_sym(api, argv[2]);
+    }
+    if (strcmp(sub, "srm") == 0)
+        return cmd_srm(api, parseable);
+    if (strcmp(sub, "hw") == 0)
+        return cmd_hw(api, parseable);
+    if (strcmp(sub, "enq") == 0)
+        return cmd_enq(api, argc, argv);
+    if (strcmp(sub, "dsn") == 0) {
+        if (argc < 3)
+            return zsys_usage(api);
+        return cmd_dsn(api, argv[2]);
+    }
+    if (strcmp(sub, "nt") == 0)
+        return cmd_nt(api, argc, argv);
+    if (strcmp(sub, "wto") == 0) {
+        if (argc < 3)
+            return zsys_usage(api);
+        return cmd_wto(api, argv[2]);
     }
     return zsys_usage(api);
 }
